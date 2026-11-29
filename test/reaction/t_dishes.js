@@ -6,15 +6,15 @@ const SEED = seedOf(20261213), rnd = rng(SEED);
 const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 
 // ── 難度（線性，依洗了幾個盤子）──
-ok(T.spotsFor(0) === T.SPOTS[0] && T.spotsFor(T.RAMP_PLATES) === T.SPOTS[1] && T.spotsFor(999) === T.SPOTS[1], '污漬數 ' + T.SPOTS);
-ok(near(T.spotRFor(0), T.SPOT_R[0]) && near(T.spotRFor(T.RAMP_PLATES), T.SPOT_R[1]), '污漬半徑 ' + T.SPOT_R);
-ok(T.needFor(0) === T.NEED[0] && T.needFor(T.RAMP_PLATES) === T.NEED[1], '要刷的距離 ' + T.NEED);
-ok(near(T.visFor(0), T.VIS[0]) && near(T.visFor(T.RAMP_PLATES), T.VIS[1]), '污漬濃度 ' + T.VIS);
-ok(T.patsFor(0) === T.PATS[0] && T.patsFor(T.RAMP_PLATES) === T.PATS[1], '花紋數 ' + T.PATS);
-ok(T.simFor(0) === 0 && T.simFor(T.RAMP_PLATES) === T.SIM_MAX && T.simFor(999) === T.SIM_MAX, '花紋顏色級數 0 → ' + T.SIM_MAX);
-for (let n = 1; n <= T.RAMP_PLATES + 2; n++) ok(T.spotsFor(n) >= T.spotsFor(n - 1) && T.spotRFor(n) <= T.spotRFor(n - 1) && T.needFor(n) >= T.needFor(n - 1) && T.visFor(n) <= T.visFor(n - 1) && T.patsFor(n) >= T.patsFor(n - 1) && T.simFor(n) >= T.simFor(n - 1), '單調 ' + n);
-{ const d = []; for (let n = 1; n <= T.RAMP_PLATES; n++) d.push(T.needFor(n) - T.needFor(n - 1)); ok(Math.max(...d) - Math.min(...d) <= 1, '要刷的距離線性增加：每個盤子 +' + Math.min(...d) + '～+' + Math.max(...d)); }
-{ const lv = []; for (let n = 0; n <= T.RAMP_PLATES; n++) lv.push(T.simFor(n)); ok(new Set(lv).size === T.SIM_MAX + 1, '四個級數都出現過：' + lv.join('')); }
+ok(T.spotsFor(0) === T.SPOTS[0] && T.spotsFor(T.RAMP_LEVELS) === T.SPOTS[1] && T.spotsFor(999) === T.SPOTS[1], '污漬數 ' + T.SPOTS);
+ok(near(T.spotRFor(0), T.SPOT_R[0]) && near(T.spotRFor(T.RAMP_LEVELS), T.SPOT_R[1]), '污漬半徑 ' + T.SPOT_R);
+ok(T.needFor(0) === T.NEED[0] && T.needFor(T.RAMP_LEVELS) === T.NEED[1], '要刷的距離 ' + T.NEED);
+ok(near(T.visFor(0), T.VIS[0]) && near(T.visFor(T.RAMP_LEVELS), T.VIS[1]), '污漬濃度 ' + T.VIS);
+ok(T.patsFor(0) === T.PATS[0] && T.patsFor(T.RAMP_LEVELS) === T.PATS[1], '花紋數 ' + T.PATS);
+ok(T.simFor(0) === 0 && T.simFor(T.RAMP_LEVELS) === T.SIM_MAX && T.simFor(999) === T.SIM_MAX, '花紋顏色級數 0 → ' + T.SIM_MAX);
+for (let n = 1; n <= T.RAMP_LEVELS + 2; n++) ok(T.spotsFor(n) >= T.spotsFor(n - 1) && T.spotRFor(n) <= T.spotRFor(n - 1) && T.needFor(n) >= T.needFor(n - 1) && T.visFor(n) <= T.visFor(n - 1) && T.patsFor(n) >= T.patsFor(n - 1) && T.simFor(n) >= T.simFor(n - 1), '單調 ' + n);
+{ const d = []; for (let n = 1; n <= T.RAMP_LEVELS; n++) d.push(T.needFor(n) - T.needFor(n - 1)); ok(Math.max(...d) - Math.min(...d) <= 1, '要刷的距離線性增加：每個盤子 +' + Math.min(...d) + '～+' + Math.max(...d)); }
+{ const lv = []; for (let n = 0; n <= T.RAMP_LEVELS; n++) lv.push(T.simFor(n)); ok(new Set(lv).size === T.SIM_MAX + 1, '四個級數都出現過：' + lv.join('')); }
 
 // ── 產生盤子：全部難度掃一遍 ──
 const ST = { n: 0, minGap: 1e9, edge: 0, maxNeed: 0 }; let shr = 9;
@@ -57,7 +57,7 @@ function timeFor(n) { const p = T.makePlate(n, rnd); let dist = 0, x = 0, y = 0;
 { const rows = []; for (const n of [0, 6, 12, 18, 24, 40]) { let tot = 0, ok2 = 0, K = 40; for (let i = 0; i < K; i++) { const r = timeFor(n); tot += r.t; if (r.clean) ok2++; } rows.push(n + ':' + (tot / K).toFixed(2) + '秒'); ok(ok2 === K, '第 ' + n + ' 個盤子刷得乾淨'); }
   console.log('以 700 px/s 的手指速度，一個盤子大約要：' + rows.join('、')); }
 { // 時間預算：30 秒內，剛開始的盤子很快，後面的越來越久；到頂的盤子一個大約 4～12 秒
-  let a = 0, b = 0, K = 60; for (let i = 0; i < K; i++) { a += timeFor(0).t; b += timeFor(T.RAMP_PLATES).t; } a /= K; b /= K; ok(a < 3 && b > 3.5 && b < 14 && b > a * 2, '開頭的盤子 ' + a.toFixed(2) + ' 秒、到頂的盤子 ' + b.toFixed(2) + ' 秒（越後面越久）');
+  let a = 0, b = 0, K = 60; for (let i = 0; i < K; i++) { a += timeFor(0).t; b += timeFor(T.RAMP_LEVELS).t; } a /= K; b /= K; ok(a < 3 && b > 3.5 && b < 14 && b > a * 2, '開頭的盤子 ' + a.toFixed(2) + ' 秒、到頂的盤子 ' + b.toFixed(2) + ' 秒（越後面越久）');
   // 估成績：用同樣的速度一直洗到 30 秒
   let t = 0, n = 0; while (t < T.TIME_S) { t += timeFor(n).t + 0.35; if (t <= T.TIME_S) n++; } console.log('理想玩家（700 px/s、不浪費時間）30 秒大約洗 ' + n + ' 個盤子'); ok(n >= 6 && n <= 40, '成績範圍合理：' + n); }
 // 刷花紋沒有用：整個盤子刷花紋的位置（盤緣一圈）一萬 px，污漬完全不變

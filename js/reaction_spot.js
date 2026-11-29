@@ -26,6 +26,7 @@
     var h = UI.h;
     /* N：格子總數 16（4×4） */
     var N = 16;
+    var TIME_S = 60;                            /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒選就算答錯、挑戰結束 */
 
     /* 世界排行榜的成績規格（欄位說明見 js/leaderboard.js 開頭；資料庫 MF_games 裡 spot 那一列要一致）。
        成績是「撐到第幾關」＝整數、越大越好，所以不需要 4 位小數那一套（decimals: 0）。 */
@@ -36,18 +37,15 @@
 
     /* 難度曲線都寫成變數，想調難度改這裡就好 */
     /* ═══ 難度曲線：全部寫成變數，覺得曲線不對就直接改這裡 ═══
-       PERCEPT：單一一條「知覺差異」線性遞減曲線（跟頻道無關），第幾關減到多少。
+       PERCEPT：單一一條「知覺差異」線性遞減曲線（跟頻道無關）：第 1 關 → 第 RAMP_LEVELS 關。
        WEIGHT：知覺差異換算成各頻道「原始單位」要乘的倍率——換算基準是
        「V 差 10 ≈ H 差 20 ≈ S 差 20，人眼感受到的差異程度接近」，所以 V 的
        倍率是 1.0，H／S 的倍率是 2.0。同一個「知覺差異」數字，套到不同頻道，
        算出來的原始改變量不一樣，但人眼感受到的難度應該接近，不會忽難忽易。
        BASE：底色的 S／V 範圍，刻意收在中段，避免太淡、太暗讓差異看不出來。 */
-    /* PERCEPT：「知覺差異」的線性遞減曲線——start 第 1 關的值，step 每關減多少，floor 下限 */
-    var PERCEPT = {
-        start: 24,   /* 第 1 關的知覺差異 */
-        step: 0.9,   /* 每高一關，知覺差異減少多少 */
-        floor: 2.2   /* 知覺差異下限（約第幾關碰到人眼分辨極限，由這個值決定） */
-    };
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（之後維持最難）*/
+    /* PERCEPT：「知覺差異」[第 1 關, 到頂]；到頂的值是人眼分辨的極限附近 */
+    var PERCEPT = [24, 2.2];
     /* WEIGHT：把知覺差異換成各頻道原始單位要乘的倍率（人眼對明度最敏感，所以 V 的倍率最小） */
     var WEIGHT = { h: 1.5, s: 2.0, v: 1.0 };
     /* BASE：底色的飽和度 s、明度 v 範圍 */
@@ -56,9 +54,9 @@
         v: { lo: 80, hi: 80 }
     };
 
-    /* 第 level 關的知覺差異（線性遞減，但不低於下限） */
+    /* 第 level 關的知覺差異（線性遞減，第 RAMP_LEVELS 關之後維持不變） */
     function perceptFor(level) {
-        return Math.max(PERCEPT.floor, PERCEPT.start - PERCEPT.step * (level - 1));
+        return Reaction.kit.ramp(level, PERCEPT[0], PERCEPT[1], RAMP_LEVELS);
     }
     /* 把知覺差異換算成指定頻道（h 色相、s 彩度、v 明度）要改多少 */
     function diffFor(level, ch) {
@@ -159,9 +157,12 @@
         /* level：目前關卡 */
         /* V1.34.0：從「個人最佳關卡 − 4」開始，沒玩過就是第 1 關（kit.entryLevel，見 reaction_kit.js） */
         var level = Reaction.kit.entryLevel(ID, 0);          /* 這兩款的成績本身就是「撐到第幾關」，所以舊紀錄不用再 ＋1 */
+        var R = null, cd = null, T = null;                   /* R：這一關的計時器管家（kit.round）；cd：這一關的倒數（kit.countdown 的回傳物件）；T：最上方的資訊區（kit.top） */
 
         /* round：畫一關 */
         function round() {
+            if (R) R.dispose();                         /* 換關：上一關的計時器全部作廢 */
+            R = Reaction.kit.round();
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
             var best = fmtBest(Reaction.getBest(ID));   /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             ctx.setMeta('第 ' + level + ' 關' + (best ? '・' + best : ''));
@@ -179,7 +180,9 @@
                這裡印的才是「現在螢幕上看到的」這一組，可以直接拿數值跟畫面截圖核對。 */
             if (window.console && console.table) console.table([diffRow(level, ch, base, odd)]);
 
-            root.appendChild(h('div', { 'class': 'hint spot--on-dark', text: '找出顏色不一樣的那一格（第 ' + level + ' 關）' }));  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+            /* 最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top） */
+            T = Reaction.kit.top(root, { tip: '找出顏色不一樣的那一格' });
+            T.setHead('第 ' + level + ' 關');  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             /* 16 格的容器，CSS Grid 排成 4×4 */
             var grid = h('div', { 'class': 'spot-grid' });
             /* (function (i) {...})(i)：立即執行函式，讓每格的點擊事件記住自己的編號 */
@@ -192,12 +195,16 @@
                 })(i);
             }
             root.appendChild(grid);
+            /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到還沒選就算答錯 */
+            cd = Reaction.kit.countdown(R, T.time, TIME_S * 1000, function () { answer(false, null, grid, oddIdx, true); });
             /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在這一關「顏色不一樣的那一格」上（提醒玩家怎麼玩，也等於第一關的答案） */
             if (Reaction.kit.once('spot.hint')) Reaction.kit.hintOn(root, grid.children[oddIdx], { mode: 'tap', text: '請點擊不一樣的色塊' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
         }
 
         /* 答題：答對進下一關；答錯顯示正確位置並結算 */
-        function answer(ok, tile, grid, oddIdx) {
+        function answer(ok, tile, grid, oddIdx, timeout) {
+            if (cd) { cd.stop(); cd = null; }          /* 答了：停掉這一關的倒數（時間到的話時間橫條停在整條紅色） */
+            if (!timeout) T.time.clear();
             Array.prototype.forEach.call(grid.children, function (t) { t.disabled = true; });
             if (ok) {
                 if (window.Sfx) Sfx.play('ok');         /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -207,7 +214,7 @@
                 return;
             }
             if (window.Sfx) Sfx.play('bad');
-            tile.classList.add('spot-tile--bad');
+            if (tile) tile.classList.add('spot-tile--bad');
             grid.children[oddIdx].classList.add('spot-tile--ok');
             var isNew = Reaction.setBest(ID, level, function (v, b) { return v > b; });
             ctx.setMeta(fmtBest(Reaction.getBest(ID)));
@@ -222,7 +229,7 @@
                 /* 結算彈窗（公版 kit.result）：帶 score 會在彈窗「已經在畫面上」之後才自動送世界排行榜
                    （排行榜靠「畫面上有沒有結算卡片」判斷玩家是不是還在看結果，太早送的話恭喜就只剩小提示） */
                 Reaction.kit.result(root, {             /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
-                    num: '第 ' + level + ' 關', label: '答錯了，挑戰結束', isNew: isNew, score: level, level: level,
+                    num: '第 ' + level + ' 關', label: timeout ? '時間到了，挑戰結束' : '答錯了，挑戰結束', isNew: isNew, score: level, level: level,
                     sfx: level >= 8 ? 'win' : 'fail', onAgain: function () { level = 1; round(); }
                 });
             });
@@ -236,7 +243,7 @@
     Reaction.register({
         id: ID,
         name: '大家來找碴',
-        rule: '4×4 共 16 個方格，其中 15 格顏色完全一樣，**只有 1 格的顏色略有不同**（色相、彩度或明度）。點下你覺得不一樣的那一格；答對就進下一關，差異會越來越小，越後面要越仔細看。**答錯就結束**，比比看能撐到第幾關。',
+        rule: '4×4 共 16 個方格，其中 15 格顏色完全一樣，**只有 1 格的顏色略有不同**（色相、彩度或明度）。點下你覺得不一樣的那一格；答對就進下一關，差異會越來越小，越後面要越仔細看。**答錯或時間到就結束**，每一關限時 1 分鐘，比比看能撐到第幾關。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE

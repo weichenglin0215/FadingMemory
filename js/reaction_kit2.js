@@ -259,6 +259,9 @@
        o.head(level, S)：標題列左邊的文字（預設「第 N 關」）
        o.info(S)：標題列右邊的文字（預設：多條命時顯示命）
        o.lines(S)：結算頁的說明行
+       o.noTimer：true＝這款遊戲「自己控制時間／節奏」（東西自己飛過來／掉下來、漏掉或錯過就結束，或是考驗最短時間），所以沒有時間限制，也不放時間橫條（V1.58.0；不要拿它當不給時間限制的藉口——一般的解題遊戲一定要給時間）
+       o.steps：true＝這款遊戲有「步數限制」，資訊區多一條步數倒數橫條（橘白相間、每步一格；見 api.steps）
+       o.tip：true＝資訊區最下面多一行說明文字（見 api.setTip）
        o.resume：false 表示不提供從前 5 關繼續（也不會在下次進場時從「個人最佳關卡 − 4」開始）。
          ⚠ 只有「成績是累計分數／單局」（本來就沒有 scoreOf 以外的關卡數可記）或「後面的關卡要靠前面關卡的內容」（這個看過嗎、重心疊疊樂）才該設 false；
          一般的闖關遊戲（包含不限時的自由解題）都不要設，不然玩到高關卡後重玩永遠從第 1 關開始（V1.47 稽核：test/reaction/t_entrylevel.js）
@@ -268,7 +271,10 @@
        （V1.34.0）成績＝過關數的闖關遊戲，結算時會記下「到過第幾關」，下次進場從最佳關卡的前 5 關開始，見 kit.entryLevel（reaction_kit.js）
        api：
          api.level／api.S／api.stage／api.my／api.rand
-         api.timer(ms, onTimeout)／api.stopTimer()：時間條（只能同時有一個）；回傳 { left(), total, cut(d) }（cut＝扣掉 d 毫秒的剩餘時間）
+         api.timer(ms, onTimeout)／api.stopTimer()：時間倒數橫條（畫面最上方，由左向右增長；只能同時有一個）；回傳 { left(), total, cut(d), stop() }（cut＝扣掉 d 毫秒的剩餘時間）
+           ⚠ 每一款遊戲每一關都要呼叫 api.timer 給時間限制（時間可以寬裕，但不能沒有），不然玩家卡住只能按「返回」；
+              例外只有「遊戲自己控制時間／節奏」或「考驗最短時間完成」或「自動在特定秒數內結束」的遊戲（見 note/FadingMemory小遊戲企劃書規範.md）
+         api.steps(總步數[, 剩餘步數])／api.stepsLeft(剩餘步數)：步數倒數橫條（要 o.steps: true）；api.setTip(字)：說明文字（要 o.tip: true）
          api.after(ms, fn)：這一關專用的延遲（換關後自動作廢）
          api.pass({gain, delay, manual})：過關；manual(go)＝不自動換關，改呼叫 manual 並把「換關」函式 go 交給它，由它決定什麼時候呼叫（V1.43.0，見 kit.passNext）；
          api.fail({lines, delay})：失敗結束；api.lose({lines})：扣一條命（命沒了就失敗）
@@ -292,10 +298,13 @@
         });
     };
 
+    /* 沒有時間橫條的遊戲（o.noTimer）用的替身：api.timer 以外的地方照常呼叫 bar.set／clear／hold 都不會出錯 */
+    var NO_BAR = { el: null, set: function () { }, clear: function () { }, hold: function () { } };
+
     kit.run = function (root, ctx, o) {
         var R = null, S = null, api = null, tok = 0;
         var startAt = 1;                                /* 這一局從第幾關開始（V1.47.0：從「最佳關卡 − 4」進場時會大於 1；「返回」要用它判斷『這一局到底有沒有解開任何一題』） */
-        var elLv, elInfo, bar, stage;
+        var elLv, elInfo, bar, stage, top;              /* top：畫面最上方的資訊區（kit.top 的回傳物件）；bar：它的時間倒數橫條 */
         var G = o.G;
         function numText(v) { return o.numText(v); }
         function fmtBest(v) { return v == null ? '' : '最佳 ' + (o.fmtBest || numText)(v); }
@@ -322,14 +331,12 @@
             startAt = from;
             if (o.resume !== false && !o.scoreOf) Reaction.beginRun(o.id, from, o.scoreBase ? 0 : 1); else Reaction.entryRun = null;   /* 登記這一局從第幾關開始：優惠送的關卡不算成績（見 reaction_core.js） */
             S = { level: from, cleared: from - 1, lives: o.lives || 1, score: 0, over: false, finished: false, log: [] };
-            elLv = h('div', { 'class': 'rx-head__lv' });
-            elInfo = h('div', { 'class': 'rx-head__info' });
-            var head = h('div', { 'class': 'rx-head' }, [elLv, elInfo]);
-            bar = kit.timebar();
-            bar.el.classList.add('rx-timebar');
+            /* 畫面最上方的資訊區（V1.58.0 統一，見 kit.top）：「第 N 關」列＋時間倒數橫條＋（o.steps 才有）步數橫條＋（o.tip 才有）說明文字 */
+            top = kit.top(root, { steps: !!o.steps, tip: !!o.tip, time: !o.noTimer });
+            elLv = top.lv; elInfo = top.info; bar = top.time || NO_BAR;
             stage = h('div', { 'class': 'rx-stage' });
-            root.appendChild(head); root.appendChild(bar.el); root.appendChild(stage);
-            bar.set(0);
+            root.appendChild(stage);
+            bar.clear();
             if (o.mountExtra) o.mountExtra(root, my);
             my.after(250, function () { nextLevel(from); });
         }
@@ -339,49 +346,46 @@
             tok++;
             S.level = n;
             var my = R, myTok = tok;
-            var tm = null, tmLoop = null;
+            var cd = null;                              /* cd：這一關正在跑的倒數（kit.countdown 的回傳物件），同一時間只有一個 */
             stage.innerHTML = '';
             stage.className = 'rx-stage' + (o.stageClass ? ' ' + o.stageClass : '');
-            bar.set(0);
+            bar.clear();                                /* 時間橫條回到「還沒開始」（只有底色） */
+            if (top.steps) top.steps.clear();           /* 步數橫條也先藏起來，等這一關自己呼叫 api.steps 才出現 */
             api = {
                 level: n, S: S, stage: stage, my: my, rand: Math.random, over: false, root: root, maxLevel: o.maxLevel,
                 after: function (ms, fn) { return my.after(ms, function () { if (myTok === tok) fn(); }); },
                 setInfo: function (t) { elInfo.textContent = t; },
+                /* 說明文字（資訊區最下面一行，要 o.tip: true 才有）：api.setTip('請點擊…') */
+                setTip: function (t) { top.setTip(t); },
+                /* 步數倒數橫條（要 o.steps: true 才有）：api.steps(總步數[, 剩餘步數])＝這一關有幾步、剩幾步（第一次呼叫＝滿格）；
+                   之後每用掉一步，呼叫 api.stepsLeft(剩餘步數)——從右邊開始減少，最後一格（最左邊）是橘色。 */
+                steps: function (total, left) { if (top.steps) top.steps.set(left == null ? total : left, total); },
+                stepsLeft: function (left) { if (top.steps) top.steps.set(left); },
                 stopTimer: function () {
-                    if (tm != null) { my.cancel(tm); tm = null; }
-                    if (tmLoop) { tmLoop.stop(); tmLoop = null; }
+                    if (cd) { cd.stop(); cd = null; }
                 },
+                /* api.timer(毫秒, 時間到要做的事)：這一關開始倒數（時間倒數橫條由左向右增長，見 kit.countdown）；
+                   回傳 { left(), total, cut(d), stop() }，cut(d)＝從剩餘時間扣掉 d 毫秒（選錯的罰時） */
                 timer: function (ms, onTimeout) {
                     api.stopTimer();
-                    var t0 = performance.now();
-                    bar.set(1);
-                    function arm(wait) {
-                        tm = my.after(wait, function () {
-                            if (myTok !== tok || api.over) return;
-                            tm = null; if (tmLoop) { tmLoop.stop(); tmLoop = null; }
-                            bar.set(0); onTimeout();
-                        });
-                    }
-                    arm(ms);
-                    tmLoop = my.loop(function () { bar.set(1 - (performance.now() - t0) / ms); });
-                    /* cut(d)：從剩餘時間扣掉 d 毫秒（選錯的罰時）；時間條也跟著縮短 */
-                    return {
-                        left: function () { return Math.max(0, ms - (performance.now() - t0)); }, total: ms,
-                        cut: function (d) { if (tm == null) return; my.cancel(tm); ms -= d; arm(Math.max(0, ms - (performance.now() - t0))); }
-                    };
+                    cd = kit.countdown(my, bar, ms, function () {
+                        if (myTok !== tok || api.over) return;
+                        onTimeout();
+                    });
+                    return cd;
                 },
                 /* api.redo(ms)：不算過關也不算失敗，同一關重新出題（例如搶十五打成和局） */
                 redo: function (ms) {
-                    if (api.over) return; api.over = true; api.stopTimer(); bar.set(0);
+                    if (api.over) return; api.over = true; api.stopTimer(); bar.clear();
                     my.after(ms || 0, function () { nextLevel(n); });
                 },
                 /* api.skip(ms)：不算過關也不算失敗，直接進下一關（例如「先記住」的暖身題） */
                 skip: function (ms) {
-                    if (api.over) return; api.over = true; api.stopTimer(); bar.set(0);
+                    if (api.over) return; api.over = true; api.stopTimer(); bar.clear();
                     my.after(ms || 0, function () { nextLevel(n + 1); });
                 },
                 pass: function (x) {
-                    if (api.over) return; api.over = true; api.stopTimer(); bar.set(0);
+                    if (api.over) return; api.over = true; api.stopTimer(); bar.clear();
                     x = x || {};
                     S.cleared++; S.score += x.gain || 0;
                     if (x.log) S.log.push(x.log);
@@ -395,7 +399,7 @@
                     else my.after(wait, function () { nextLevel(n + 1); });
                 },
                 fail: function (x) {
-                    if (api.over) return; api.over = true; api.stopTimer(); bar.set(0);
+                    if (api.over) return; api.over = true; api.stopTimer();    /* 失敗：時間條停在原地（時間到的失敗，就停在整條紅色），不清掉 */
                     x = x || {};
                     Sfx.play('bad');
                     my.after(x.delay != null ? x.delay : 1500, function () { finish(x, false); });
@@ -484,13 +488,15 @@
        kit.single(root, ctx, o)：單回合（一次機會）遊戲骨架
        ───────────────────────────────────────────────────────────────
        o.id／o.G／o.title（上方說明文字）／o.better（'min'|'max'）
+       o.timeSec：時間限制（秒，V1.58.0）：這一回合開始就倒數（時間橫條在畫面最上方，由左向右增長），時間到還沒交卷 → 結算「時間到了」（沒有成績、不記最佳、不送排行榜）；
+         單次機會的「靠眼睛調整／畫圖」遊戲一定要給（不然玩家卡住只能按返回），時間要寬裕。不給＝這款遊戲自己控制節奏（東西自己在動，例如兩針重疊、貓咪走山路）或考驗最短時間（成績就是用時）
        o.setup(api)：每一回合開始呼叫，在 api.stage 裡畫題目
        o.numText(v)：結算大字；o.rating(v)；o.sfx(v)（'perfect'|'win'|'fail'）
        o.fake4：預設 true（成績第 3、4 位為 0 時偽造成非 0，結算時只產生一次）；整數成績設 false
        o.max：成績上限（偽造後不超過）
        api：
-         api.stage／api.my／api.setTip(text)
-         api.finish(real, x)：real 是真實成績；x.lines 是結算說明行；x.sign（選填，＋1／−1）：結算大字加正負號
+         api.stage／api.my／api.setTip(text)／api.stopTimer()
+         api.finish(real, x)：（交卷時會自動停掉倒數）real 是真實成績；x.lines 是結算說明行；x.sign（選填，＋1／−1）：結算大字加正負號
        ═══════════════════════════════════════════════════════════════ */
     kit.single = function (root, ctx, o) {
         var R = null, api = null, done = false, G = o.G;
@@ -504,16 +510,20 @@
             var my = R;
             done = false;
             root.innerHTML = '';
-            var tip = h('div', { 'class': 'rx-tip', text: o.title || '' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
+            /* 最上方的資訊區（V1.58.0 統一，見 kit.top）：說明文字；有 o.timeSec 才有時間倒數橫條 */
+            var top = kit.top(root, { head: false, tip: o.title || ' ', time: !!o.timeSec });
+            var tip = top.tip;                           /* tip：說明文字（操作說明、出錯的原因會寫在這裡） */
             var stage = h('div', { 'class': 'rx-stage' + (o.stageClass ? ' ' + o.stageClass : '') });
-            root.appendChild(tip); root.appendChild(stage);
+            root.appendChild(stage);
+            var cd = null;                               /* cd：這一回合的倒數（kit.countdown 的回傳物件） */
             api = {
                 stage: stage, my: my, root: root, rand: Math.random, tip: tip,
                 restart: function () { round(); },
-                setTip: function (t) { tip.textContent = t; },
+                setTip: function (t) { top.setTip(t); },
+                stopTimer: function () { if (cd) { cd.stop(); cd = null; } },
                 finish: function (real, x) {
                     if (done) return;
-                    done = true;
+                    done = true; if (cd) { cd.stop(); cd = null; }
                     x = x || {};
                     var v = o.fake4 === false ? real : Leaderboard.fake4(real);
                     if (o.max != null && v > o.max) v = o.max;
@@ -530,6 +540,18 @@
             };
             if (G) G.debug = o.debug ? o.debug(api) : {};
             o.setup(api);
+            /* 時間限制（V1.58.0）：時間橫條跑完還沒交卷 → 結算「時間到了」（沒有成績） */
+            if (o.timeSec) cd = kit.countdown(my, top.time, o.timeSec * 1000, function () {
+                if (done) return;
+                done = true; cd = null;
+                top.setTip('時間到了');
+                kit.flash(stage, false, my);
+                console.log('[' + (G && G.name || o.id) + '] 時間到了（' + o.timeSec + ' 秒），沒有成績');
+                kit.result(root, {
+                    num: '時間到了', label: '這一次沒有成績', lines: ['限時 ' + o.timeSec + ' 秒，還沒交卷'],
+                    sfx: 'fail', againText: '再挑戰一次', onAgain: round
+                });
+            });
         }
         round();
     };

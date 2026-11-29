@@ -10,7 +10,7 @@
    · 頓悟：個位數的限制讓「總重的個位數」大幅縮小可能（13×□ 的個位數只有 10 種）；偶數枚＝先把總重除以 2；
      有總枚數時就是雞兔同籠（全部當成輕的，多出來的重量÷重量差）。
    · 關卡（使用者要求「簡單關卡可以提供總硬幣數量」）：
-       第 1～6 關 2 種、給總枚數 → 第 7～12 關 2 種、只給總重 → 第 13～20 關 3 種、給總枚數 → 第 21 關起 3 種、只給總重（質數 23～47）。
+       第 1～9 關 2 種、給總枚數 → 第 10～18 關 2 種、只給總重 → 第 19～29 關 3 種、給總枚數 → 第 RAMP_LEVELS（30）關起 3 種、只給總重（質數 23～47）。
      第 7 關起每關有 EVEN_P 的機會是「偶數枚」。
    · 出題：亂數挑質數重量與枚數 → 窮舉所有符合規矩的組合，**只有一種組合重量（與枚數）對得上才出**。
      實測（note/原創篇實驗/exp_impl8.cjs ①）：3 種只給總重、質數 23～47 的唯一率約 43%，唯一題的答案不會偏向 1 或 9（含 1 或 9 枚的比例 54%，跟隨便亂出的 53% 差不多）；
@@ -28,14 +28,16 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（進入最後一個、最難的階段） */
     var STAGES = [                              /* to＝這個階段的最後一關；k＝幾種硬幣；giveN＝給不給總枚數；primes＝重量從哪些質數挑 */
-        { to: 6, k: 2, giveN: true, primes: [11, 13, 17, 19, 23, 29, 31] },
-        { to: 12, k: 2, giveN: false, primes: [11, 13, 17, 19, 23, 29, 31] },
-        { to: 20, k: 3, giveN: true, primes: [11, 13, 17, 19, 23, 29, 31, 37] },
+        { to: 9, k: 2, giveN: true, primes: [11, 13, 17, 19, 23, 29, 31] },
+        { to: 18, k: 2, giveN: false, primes: [11, 13, 17, 19, 23, 29, 31] },
+        { to: RAMP_LEVELS - 1, k: 3, giveN: true, primes: [11, 13, 17, 19, 23, 29, 31, 37] },
         { to: 9999, k: 3, giveN: false, primes: [23, 29, 31, 37, 41, 43, 47] }
     ];
     var EVEN_FROM = 7;                          /* 第幾關起會出現「偶數枚」的規矩 */
     var EVEN_P = 0.35;                          /* 「偶數枚」出現的機會 */
+    var TIME_S = 240;                           /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就用目前的組合判定（對就過關，不對就失敗） */
     var TRIES = 400;                            /* 找不到唯一解的題目時，最多重試幾次 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var FAIL_HOLD_MS = 6000;                    /* 猜錯時顯示正確算式的時間 */
@@ -173,6 +175,8 @@
         api.solve = function () { cs = pz.cs.slice(); paint(); openIt(); };  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
         api.wrong = function () { cs = pz.cs.slice(); cs[0] = cs[0] + r.step <= r.hi ? cs[0] + r.step : cs[0] - r.step; paint(); openIt(); };
         api.state = function () { return { cs: cs.slice(), over: over }; };
+        /* 時間限制（V1.58.0）：時間橫條跑完就用目前的組合判定（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；按「打開」時 api.pass／api.fail 會自己停掉倒數） */
+        api.timer(TIME_S * 1000, function () { openIt(); });
         paint();
     }
 
@@ -180,13 +184,13 @@
     var G = {
         id: ID,
         name: '撲滿有多少',
-        rule: '小豬撲滿打不開，裡面有幾種遊戲硬幣，**每種硬幣的重量都是質數**（寫在硬幣上）。你只知道**撲滿裡硬幣的總重**（前面幾關還會告訴你一共幾枚），以及一條規矩：**每種都是 1～9 枚，或每種都是偶數枚**。用「−」「＋」調出每種硬幣有幾枚，按「打開撲滿」。答案只有一種；**猜錯一次就結束**，會列出正確的算式。沒有時間限制，慢慢算。',
+        rule: '小豬撲滿打不開，裡面有幾種遊戲硬幣，**每種硬幣的重量都是質數**（寫在硬幣上）。你只知道**撲滿裡硬幣的總重**（前面幾關還會告訴你一共幾枚），以及一條規矩：**每種都是 1～9 枚，或每種都是偶數枚**。用「−」「＋」調出每種硬幣有幾枚，按「打開撲滿」。答案只有一種；**猜錯一次就結束**，會列出正確的算式。每一關限時 4 分鐘（很寬裕），時間到就用你調好的組合判定。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             stageOf: stageOf, rangeOf: rangeOf, weightOf: weightOf, countOf: countOf, countSolutions: countSolutions, makePuzzle: makePuzzle,
-            isRight: isRight, equation: equation, rating: rating, STAGES: STAGES, EVEN_FROM: EVEN_FROM, EVEN_P: EVEN_P, MAX_LEVEL: MAX_LEVEL
+            isRight: isRight, equation: equation, rating: rating, STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, EVEN_FROM: EVEN_FROM, EVEN_P: EVEN_P, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

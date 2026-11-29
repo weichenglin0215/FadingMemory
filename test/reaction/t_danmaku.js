@@ -7,12 +7,12 @@ const S = global.SimilarChars || (global.window && global.window.SimilarChars);
 const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 
 // ── 難度（輸入是已經點到幾個）──
-ok(near(T.rateFor(0), T.RATE[0]) && near(T.rateFor(T.RAMP_HITS), T.RATE[1]) && near(T.rateFor(999), T.RATE[1]), '每秒出現幾個字 ' + T.RATE);
-ok(near(T.speedFor(0), T.SPEED[0]) && near(T.speedFor(T.RAMP_HITS), T.SPEED[1]), '速度 ' + T.SPEED);
-ok(near(T.targetPx(0), T.TARGET_PX[0]) && near(T.targetPx(T.RAMP_HITS), T.TARGET_PX[1]), '目標字大小 ' + T.TARGET_PX);
-ok(T.strokeRange(0).join() === T.STROKES_LO[0] + ',' + T.STROKES_HI[0] && T.strokeRange(T.RAMP_HITS).join() === T.STROKES_LO[1] + ',' + T.STROKES_HI[1], '筆劃範圍');
+ok(near(T.rateFor(0), T.RATE[0]) && near(T.rateFor(T.RAMP_LEVELS), T.RATE[1]) && near(T.rateFor(999), T.RATE[1]), '每秒出現幾個字 ' + T.RATE);
+ok(near(T.speedFor(0), T.SPEED[0]) && near(T.speedFor(T.RAMP_LEVELS), T.SPEED[1]), '速度 ' + T.SPEED);
+ok(near(T.targetPx(0), T.TARGET_PX[0]) && near(T.targetPx(T.RAMP_LEVELS), T.TARGET_PX[1]), '目標字大小 ' + T.TARGET_PX);
+ok(T.strokeRange(0).join() === T.STROKES_LO[0] + ',' + T.STROKES_HI[0] && T.strokeRange(T.RAMP_LEVELS).join() === T.STROKES_LO[1] + ',' + T.STROKES_HI[1], '筆劃範圍');
 for (let k = 1; k <= 80; k++) ok(T.rateFor(k) >= T.rateFor(k - 1) && T.speedFor(k) >= T.speedFor(k - 1) && T.targetPx(k) <= T.targetPx(k - 1) && T.strokeRange(k)[1] >= T.strokeRange(k - 1)[1], '單調 ' + k);
-{ const d = []; for (let k = 1; k <= T.RAMP_HITS; k++) d.push(T.speedFor(k) - T.speedFor(k - 1)); ok(Math.max(...d) - Math.min(...d) < 1e-9, '速度隨點到的個數線性增加'); }
+{ const d = []; for (let k = 1; k <= T.RAMP_LEVELS; k++) d.push(T.speedFor(k) - T.speedFor(k - 1)); ok(Math.max(...d) - Math.min(...d) < 1e-9, '速度隨點到的個數線性增加'); }
 ok(T.segmentOf(0) === 0 && T.segmentOf(T.SEGMENT - 1) === 0 && T.segmentOf(T.SEGMENT) === 1 && T.segmentOf(T.SEGMENT * 3 + 2) === 3, '每 ' + T.SEGMENT + ' 個換一個目標字');
 
 // ── 目標字的比例與間隔 ──

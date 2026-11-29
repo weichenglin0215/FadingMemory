@@ -21,6 +21,10 @@
                           就會在卡片出現之後自動送到這一款遊戲的世界排行榜
        kit.hold()         「按住／放開」輸入（切到背景一律視為放開）
        kit.pt()／kit.evT()  取得事件的邏輯座標／高精度時間
+       kit.top()          畫面最上方的資訊區（V1.58.0 統一）：「第 N 關」列＋時間倒數橫條＋（有步數限制才有）步數倒數橫條＋說明文字
+       kit.timebar()      時間倒數橫條（由左向右增長：前 80% 藍、80～95% 整條漸漸變紅、95% 之後紅白閃爍、100% 整條紅）
+       kit.stepbar()      步數倒數橫條（每一步一格、橘白相間，從右邊開始減少，最後一格在最左邊）
+       kit.countdown()    開始一段倒數（時間條跑起來、時間到呼叫 onTimeout；自己寫 round 的遊戲用）
    ═══════════════════════════════════════════════════════════════════ */
 
 /* 【新手導讀】這個檔案是所有「秒反應」遊戲共用的工具箱，用法都是 Reaction.kit.xxx（遊戲檔案開頭把它存成 var kit = Reaction.kit;）。學習順序建議：先看 kit.round（每一局的計時器管家，每款遊戲都用）、再看 kit.ramp（線性難度）、kit.result（結算畫面）。 */
@@ -442,16 +446,174 @@
         var a = Stage.toLogical(e.clientX, e.clientY), o = Stage.toLogical(r.left, r.top);
         return { x: a.x - o.x, y: a.y - o.y };
     };
-    /* kit.timebar：時間條，set(0～1) 設定剩餘比例 */
-    /* 時間條：回傳 { el, set(0~1) }，樣式沿用 .ld-time */
-    kit.timebar = function (parent) {
-        var fill = h('div', { 'class': 'ld-time__fill' });
-        var bar = h('div', { 'class': 'ld-time' }, [fill]);
-        if (parent) parent.appendChild(bar);
-        return { el: bar, set: function (f) { fill.style.width = (100 * kit.clamp(f, 0, 1)).toFixed(1) + '%'; } };  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
-    };
     /* 線性插值：t 從 0 到 1，結果從 a 走到 b */
     kit.lerp = function (a, b, t) { return a + (b - a) * t; };
+
+    /* ═══════════════════════════════════════════════════════════════════
+       畫面最上方的「資訊區」（V1.58.0 統一改版）：kit.top／kit.timebar／kit.stepbar／kit.countdown
+       ───────────────────────────────────────────────────────────────────
+       為什麼：以前每款遊戲各自排「第 N 關」「時間條」「說明文字」，間距、字級、時間條位置（有的在下面）都不一樣，
+       而且時間條是「由滿變空」。現在全部遊戲共用同一套：
+         · 由上到下：「第 N 關」那一列 → 時間倒數橫條 →（有步數限制的遊戲才有）步數倒數橫條 → 說明文字；
+         · 尺寸、距離、顏色全是 css/theme.css 的變數（--rx-top-gap、--rx-timebar-h、--c-timebar-calm…），樣式在 css/reaction_common.css；
+         · 時間倒數橫條「由左向右增長」：0% 只有底色，前 80% 藍色，80%～95% 整條由藍漸漸變紅（同一個顏色、不是漸層），
+           95%～100% 紅白閃爍，100% 整條紅色；
+         · 步數倒數橫條：每一步一格，橘白相間，一開始滿格，從右邊開始減少，最後一格（最左邊）是橘色。
+       ═══════════════════════════════════════════════════════════════════ */
+
+    /* 時間倒數橫條的兩個門檻（已經過的時間比例）：前 CALM_UNTIL 維持藍色；CALM_UNTIL～RED_AT 整條由藍漸漸變紅；RED_AT 之後紅白閃爍 */
+    kit.TIMEBAR = { CALM_UNTIL: 0.8, RED_AT: 0.95 };
+
+    /* kit.timebarState(elapsed)：已經過的時間比例（0～1）→ 時間條該長什麼樣子（純函式，不碰畫面，測試直接測它）。
+       回傳 { width: 填滿的比例（＝已經過的比例）, mix: 紅色的成分（0＝純藍色、1＝純紅色）, flash: 要不要紅白閃爍 }。
+       flash 只有「95%～100%（不含 100%）」才是 true：時間用完（100%）就是整條紅色不閃了。 */
+    kit.timebarState = function (elapsed) {
+        var e = kit.clamp(+elapsed || 0, 0, 1), T = kit.TIMEBAR;
+        return { width: e, mix: kit.clamp((e - T.CALM_UNTIL) / (T.RED_AT - T.CALM_UNTIL), 0, 1), flash: e >= T.RED_AT && e < 1 };  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
+    };
+
+    /* 讀 CSS 變數的顏色並換成 [紅, 綠, 藍]：時間條要自己算「藍色→紅色」中間的顏色，所以需要數字。
+       做法：建一個看不見的小元素，background 設成 var(變數名)，再讀瀏覽器算好的 backgroundColor（一定是 rgb(…) 格式）。
+       讀不到（例如 Node 測試環境沒有 DOM）就用 fallback（備用色）。成功讀到的才存起來（一個頁面只讀一次）。 */
+    var colorCache = {};
+    function cssRgb(name, fallback) {
+        if (colorCache[name]) return colorCache[name];
+        try {
+            var probe = document.createElement('div');
+            probe.style.cssText = 'position:absolute;left:-99px;top:-99px;width:1px;height:1px;background:var(' + name + ')';
+            document.body.appendChild(probe);
+            var m = /rgba?\(\s*(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)/.exec(global.getComputedStyle(probe).backgroundColor);  /* getComputedStyle：取得瀏覽器「算完之後」真正套用的樣式 */
+            document.body.removeChild(probe);
+            if (m) { colorCache[name] = [+m[1], +m[2], +m[3]]; return colorCache[name]; }
+        } catch (e) { }
+        return fallback;
+    }
+    /* kit.mixRgb(a, b, t)：兩個 [r,g,b] 之間 t（0～1）的顏色，回傳 'rgb(r,g,b)' 字串（整條時間條就是這一個顏色，不是漸層） */
+    kit.mixRgb = function (a, b, t) {
+        return 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(kit.lerp(a[i], b[i], t)); }).join(',') + ')';  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
+    };
+
+    /* kit.timebar(parent)：時間倒數橫條。回傳 { el, set(剩餘比例), clear(), hold() }（樣式 .ld-time，見 css/reaction_common.css）：
+         set(f)：f＝「剩餘時間的比例」（1＝剛開始、0＝時間到；呼叫端不用改成「已經過」的算法），橫條會依 kit.timebarState 由左向右增長、變色、閃爍；
+         clear()：回到「還沒開始倒數」的樣子（只有底色）——換關、過關時用；注意 set(0) 是「時間用完」＝整條紅色，不是清空；
+         hold()：停止閃爍但保持目前的長度與顏色（倒數被中途停掉時用）。
+       parent 有給就直接放進去。 */
+    kit.timebar = function (parent) {
+        var fill = h('div', { 'class': 'ld-time__fill' });
+        var bar = h('div', { 'class': 'ld-time rx-timebar' }, [fill]);
+        if (parent) parent.appendChild(bar);
+        var lastW = '', lastBg = null;
+        function paint(elapsed) {
+            var s = kit.timebarState(elapsed);
+            var w = (100 * s.width).toFixed(1) + '%';
+            if (w !== lastW) { lastW = w; fill.style.width = w; }
+            /* 顏色：前 80% 不寫（用 CSS 的藍色）；之後依 mix 算出藍紅之間的單一顏色 */
+            var bg = s.mix > 0 ? kit.mixRgb(cssRgb('--c-timebar-calm', [63, 130, 198]), cssRgb('--c-timebar-hot', [222, 45, 36]), s.mix) : '';
+            if (bg !== lastBg) { lastBg = bg; fill.style.background = bg; }
+            bar.classList.toggle('ld-time--flash', s.flash);  /* classList.toggle(名稱, true／false)：加上或拿掉 CSS class，元素的外觀就跟著變 */
+        }
+        return {
+            el: bar,
+            set: function (f) { if (typeof f === 'number' && isFinite(f)) paint(1 - kit.clamp(f, 0, 1)); },
+            clear: function () { paint(0); },
+            hold: function () { bar.classList.remove('ld-time--flash'); }  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+        };
+    };
+
+    /* kit.stepbar(parent)：步數倒數橫條（有步數限制的遊戲，放在時間倒數橫條下面）。回傳 { el, set(剩餘步數, 總步數), clear() }：
+         set(left, total)：總共 total 格（每一步一格，橘、白相間，第 1 格＝最左邊＝橘色）；剩下 left 步就留左邊 left 格，
+                          其餘（右邊）的格子變透明——所以從右邊開始減少、最後一格在最左邊（橘色）。total 沒給就沿用上一次的格數；
+         clear()：整條藏起來（還沒設定步數、或換關的時候）。 */
+    kit.stepbar = function (parent) {
+        var bar = h('div', { 'class': 'rx-stepbar' });
+        bar.style.visibility = 'hidden';                /* 還沒 set 之前先藏起來（但仍佔著位置，整個畫面的版面不會在 set 時跳動） */
+        if (parent) parent.appendChild(bar);
+        var segs = [], total = 0;
+        function build(n) {
+            bar.innerHTML = ''; segs = []; total = n;   /* innerHTML = ''：把元素裡面的東西全部清掉 */
+            for (var i = 0; i < n; i++) { var seg = h('div', { 'class': 'rx-stepbar__seg' }); bar.appendChild(seg); segs.push(seg); }
+        }
+        return {
+            el: bar,
+            set: function (left, tot) {
+                var n = Math.max(0, Math.round(tot == null ? total : tot));
+                if (n !== total) build(n);
+                var keep = kit.clamp(Math.round(left), 0, n);
+                for (var i = 0; i < n; i++) segs[i].classList.toggle('rx-stepbar__seg--gone', i >= keep);
+                bar.style.visibility = n > 0 ? '' : 'hidden';
+                bar.setAttribute('aria-label', '剩餘 ' + keep + ' 步');  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
+            },
+            clear: function () { bar.style.visibility = 'hidden'; }
+        };
+    };
+
+    /* kit.top(parent, o)：建立畫面最上方的資訊區（.rx-top）放進 parent，由上到下：
+         「第 N 關」那一列（左 lv、右 info）→ 時間倒數橫條 →（o.steps 才有）步數倒數橫條 →（o.tip 才有）說明文字。
+       o.head：false＝不要「第 N 關」那一列（預設有）；o.time：false＝不要時間橫條（預設有）；
+       o.steps：true＝多一條步數橫條；o.tip：true 或一段字＝多一行說明文字（字串就是一開始的字）；
+       o.tipLines：說明文字最多會有幾行（預設 1）——說明文字那一列的最小高度就是這麼多行，文字換內容時下面的遊戲區才不會跳動。
+       回傳 { el, lv, info, setHead(字)／setInfo(字), time（kit.timebar 物件）, steps（kit.stepbar 物件，沒有就是 null）, tip（說明文字元素，沒有就是 null）, setTip(字) }。
+       整個資訊區的間距、字級、顏色都在 css/theme.css 的 --rx-* 變數，所有遊戲一樣。 */
+    kit.top = function (parent, o) {
+        o = o || {};
+        var el = h('div', { 'class': 'rx-top' });
+        var T = { el: el, lv: null, info: null, time: null, steps: null, tip: null };
+        if (o.head !== false) {
+            T.lv = h('div', { 'class': 'rx-head__lv' });
+            T.info = h('div', { 'class': 'rx-head__info' });
+            el.appendChild(h('div', { 'class': 'rx-head' }, [T.lv, T.info]));
+        }
+        if (o.time !== false) T.time = kit.timebar(el);
+        if (o.steps) T.steps = kit.stepbar(el);
+        if (o.tip) {
+            T.tip = h('div', { 'class': 'rx-tip', text: typeof o.tip === 'string' ? o.tip : '' });
+            T.tip.style.minHeight = 'calc(' + (o.tipLines || 1) + ' * var(--rx-tip-lh) * 1em)';   /* 最小高度＝行數 × 行高（em 是這個元素自己的字級），文字是空的、或只有一行時，這一列的高度也不變 */
+            el.appendChild(T.tip);
+        }
+        T.setHead = function (t) { if (T.lv) T.lv.textContent = t || ''; };  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+        T.setInfo = function (t) { if (T.info) T.info.textContent = t || ''; };
+        T.setTip = function (t) { if (T.tip) T.tip.textContent = t || ''; };
+        if (parent) parent.appendChild(el);
+        return T;
+    };
+
+    /* kit.countdown(my, bar, ms, onTimeout, onTick)：開始一段倒數——時間條（bar，kit.timebar 的回傳物件）跑起來，ms 毫秒後呼叫 onTimeout（時間條停在整條紅色）。
+       my：kit.round()（這一局作廢時計時器一起清掉）。時間條用 rAF 更新，另外用 setTimeout 保底（分頁在背景時 rAF 會被暫停，沒有保底就卡死）。
+       onTick（選填）：倒數期間每個畫面更新呼叫一次 onTick(剩幾毫秒)，例如拿來更新「剩 N 秒」的文字。
+       回傳 { total, left()（剩幾毫秒）, cut(d)（扣掉 d 毫秒的剩餘時間，例如選錯罰時）, stop()（停掉倒數，不會再呼叫 onTimeout；時間條停在原地不再閃） }。
+       kit.run 的 api.timer 就是用它；自己寫 round 的遊戲直接呼叫它。同一個時間條同一時間只開一個倒數。 */
+    kit.timeScale = 1;                                  /* 測試用：把所有倒數的時間乘上這個倍率（例如 0.01＝縮短成百分之一，不用真的等好幾分鐘就能驗證「時間到」）；正式遊戲永遠是 1 */
+    kit.countdown = function (my, bar, ms, onTimeout, onTick) {
+        ms = ms * (kit.timeScale > 0 ? kit.timeScale : 1);
+        var t0 = performance.now(), tm = null, loop = null, over = false;  /* performance.now()：高精度的時間（毫秒），計時用 */
+        bar.set(1);
+        function arm(wait) {
+            tm = my.after(wait, function () {
+                tm = null;
+                if (loop) { loop.stop(); loop = null; }
+                if (over) return;
+                over = true; bar.set(0);                /* 時間用完：整條紅色 */
+                onTimeout();
+            });
+        }
+        arm(ms);
+        loop = my.loop(function () {                    /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+            bar.set(1 - (performance.now() - t0) / ms);
+            if (onTick) onTick(Math.max(0, ms - (performance.now() - t0)));
+        });
+        if (onTick) onTick(ms);
+        return {
+            total: ms,
+            left: function () { return Math.max(0, ms - (performance.now() - t0)); },
+            cut: function (d) { if (tm == null) return; my.cancel(tm); ms -= d; arm(Math.max(0, ms - (performance.now() - t0))); },
+            stop: function () {
+                over = true;
+                if (tm != null) { my.cancel(tm); tm = null; }
+                if (loop) { loop.stop(); loop = null; }
+                bar.hold();
+            }
+        };
+    };
 
     /* kit.resumeFrom：失敗後預設從「失敗關卡 − 5」繼續（最少第 1 關） */
     /* 闖關式遊戲失敗後，預設從「失敗關卡的前 RESUME_BACK 關」繼續（最少第 1 關）。

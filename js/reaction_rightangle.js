@@ -72,6 +72,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.single(root, ctx, {
+            timeSec: 60,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
             title: '從起點往右拖，畫出和左上題目線垂直的線',
             numText: function (v) { return v.toFixed(4) + ' 度'; },
@@ -199,7 +200,7 @@
     var G = {
         id: ID,
         name: '畫成直角',
-        rule: '畫面下方中間是起點，左上方有一條題目線。手指從起點往右拖，**拖出一條和題目線垂直的線**，可以來回調整，**放開手指就是答案**。沒有任何量角器，只有一次機會，目標是 0.0000 度。',
+        rule: '畫面下方中間是起點，左上方有一條題目線。手指從起點往右拖，**拖出一條和題目線垂直的線**，可以來回調整，**放開手指就是答案**。沒有任何量角器，只有一次機會，目標是 0.0000 度。限時 1 分鐘，時間到就沒有成績。',
         mount: mount,
         score: SCORE,
         test: { makeRound: makeRound, angleOf: angleOf, errDeg: errDeg, angDiff: angDiff, signedDiff: signedDiff, zoomFor: zoomFor, rating: rating, S: S, ANG_MIN: ANG_MIN, ANG_MAX: ANG_MAX, AVOID: AVOID, Q_LEN: Q_LEN }

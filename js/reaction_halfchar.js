@@ -15,7 +15,7 @@
    · 題庫 ENTRIES 是**手工審校**的，不做自動產生：每題 { a:答案, side:差異部件在哪一側, d:[3 個干擾字] }（side 指的是「答案跟干擾字不一樣的那個部件」
      在字的哪一側：left／top 取拆解的第 0 個部件，right／bottom 取第 1 個）。題庫規則（checkData 逐題驗證）：3 個干擾字的拆解都含有那個相似部件，而且都不含答案的差異部件。
      遮片改版後，這份題庫還是用來出選項（干擾字都跟答案共用一個部件，長得很像），揭曉時也用它說明「相似的是 X，關鍵是 Y」。
-   · 難度（全部隨題號線性變難，第 LEVEL_RAMP 題到頂；參數格式都是 [第 1 題, 到頂]）：
+   · 難度（全部隨題號線性變難，第 RAMP_LEVELS 題到頂；參數格式都是 [第 1 題, 到頂]）：
         ① **遮片的空隙 OPEN**：看得到字的部分占多少（0.5＝一半是空隙 → 0.15）；空隙露出越少越難；
         ② **旋轉的速度 SPEED**（度／秒）：要適中——太慢，空隙幾乎停在原地，慢慢等它掃過就看得全；太快，眼睛會把一連串空隙的畫面疊在一起，反而認得出來。
            所以這個參數只從「慢」加快到「最難的速度」，不會再更快；每一題的速度在這一關的基準上下隨機 SPEED_JITTER，方向（順時針或逆時針）也隨機；
@@ -39,7 +39,7 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    var LEVEL_RAMP = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     var OPEN = [0.15, 0.025];                         /* 遮片的空隙（看得到字的部分）占多少：第 1 題 → 到頂。0.5＝一半是空隙，越小越難（棋盤格最多 0.5） */
     var SPEED = [40, 180];                          /* 遮片旋轉的速度（度／秒）：第 1 題 → 到頂。要適中：太慢或太快都比較好認，所以最快只加到「最難的速度」 */
     var SPEED_JITTER = 0.2;                         /* 每一題的速度，在這一關的基準上下隨機多少（0.2＝±20%） */
@@ -136,16 +136,16 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 每題的限時 */
-    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, LEVEL_RAMP); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這題有幾個選項（4 → 6，隨題號線性增加，四捨五入） */
     function optCount(level) { return Math.round(kit.ramp(level, OPT_START, OPT_END, OPT_RAMP)); }  /* Math.round：四捨五入成整數 */
 
     /* ─── 遮片（V1.57.0）─── */
-    function openFor(q) { return kit.ramp(q, OPEN[0], OPEN[1], LEVEL_RAMP); }          /* 這題遮片的空隙比例 */
-    function speedFor(q) { return kit.ramp(q, SPEED[0], SPEED[1], LEVEL_RAMP); }       /* 這題的基準轉速（度／秒） */
-    function colorPFor(q) { return kit.ramp(q, COLOR_P[0], COLOR_P[1], LEVEL_RAMP); }  /* 這題遮片變成五彩繽紛的機率 */
-    function emojiNFor(q) { return kit.clamp(Math.round(kit.ramp(q, EMOJI_N[0], EMOJI_N[1], LEVEL_RAMP)), Math.min(EMOJI_N[0], EMOJI_N[1]), Math.max(EMOJI_N[0], EMOJI_N[1])); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內 */
-    function pizzaCutsFor(q) { return Math.max(2, Math.round(kit.ramp(q, PIZZA_CUTS[0], PIZZA_CUTS[1], LEVEL_RAMP))); }   /* 這題比薩有幾個切口 */
+    function openFor(q) { return kit.ramp(q, OPEN[0], OPEN[1], RAMP_LEVELS); }          /* 這題遮片的空隙比例 */
+    function speedFor(q) { return kit.ramp(q, SPEED[0], SPEED[1], RAMP_LEVELS); }       /* 這題的基準轉速（度／秒） */
+    function colorPFor(q) { return kit.ramp(q, COLOR_P[0], COLOR_P[1], RAMP_LEVELS); }  /* 這題遮片變成五彩繽紛的機率 */
+    function emojiNFor(q) { return kit.clamp(Math.round(kit.ramp(q, EMOJI_N[0], EMOJI_N[1], RAMP_LEVELS)), Math.min(EMOJI_N[0], EMOJI_N[1]), Math.max(EMOJI_N[0], EMOJI_N[1])); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內 */
+    function pizzaCutsFor(q) { return Math.max(2, Math.round(kit.ramp(q, PIZZA_CUTS[0], PIZZA_CUTS[1], RAMP_LEVELS))); }   /* 這題比薩有幾個切口 */
     /* 這題出現的遮片形狀有哪幾種：已經「開始出現」（SHAPE_FROM ≤ 題號）的全部 */
     function shapesFor(q) { return Object.keys(SHAPE_FROM).filter(function (s) { return q >= SHAPE_FROM[s]; }); }  /* filter：留下符合條件的元素，回傳新陣列 */
     /* emoji 方陣用的圖案：人臉、水果、動物、交通工具、蔬菜（都是 emoji 圖片庫 Reaction.emojiPng 裡有的） */
@@ -345,15 +345,14 @@
             var q = (startAt || 1) - 1, right = q, lives = LIVES, newRec = false, state = 'idle', qid = 0, recent = [], cur = null, E = null, O = null, M = null;
             root.classList.add('halfchar-screen');      /* 加一個 class，讓標題與時間條的上下空隙縮小、把高度讓給題目字（樣式在 css/games/reaction_halfchar.css）；離開遊戲時拿掉 */
             my.onDispose(function () { root.classList.remove('halfchar-screen'); });
-            /* 建立畫面元素：標題（兼題目提示）、大字框（裡面一塊 canvas）、時間條、選項、解說 */
-            var head = h('div', { 'class': 'halfchar-head' });
+            /* 建立畫面元素：最上方的資訊區（「第 N 題」＋時間倒數橫條＋說明文字「遮片蓋住了字，是哪一個？」，答完換成解說，V1.58.0 統一，見 kit.top）、大字框（裡面一塊 canvas）、選項 */
+            var T = kit.top(root, { tip: true, tipLines: 2 });
+            var cd = null;                              /* cd：這一題的倒數（kit.countdown 的回傳物件） */
             var charBox = h('div', { 'class': 'halfchar-box' });
             var cv = h('canvas', { 'class': 'halfchar-canvas' });
             charBox.appendChild(cv);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            var tb = kit.timebar();
             var opts = h('div', { 'class': 'halfchar-opts' });
-            var tip = h('div', { 'class': 'halfchar-tip' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
-            [head, charBox, tb.el, opts, tip].forEach(function (n) { root.appendChild(n); });
+            [charBox, opts].forEach(function (n) { root.appendChild(n); });
             var g2 = cv.getContext('2d'), side = 300, DPR = Math.min(2, window.devicePixelRatio || 1), U = 0;
             var cs = getComputedStyle(document.documentElement), css = function (n, d) { return (cs.getPropertyValue(n) || '').trim() || d; };
             var pal = { white: css('--c-on-accent', '#ffffff'), edge: css('--c-ink-soft', '#7E6A3C'), ink: css('--c-black', '#000000'), bg: css('--c-gray-soft', '#e4e2de'), font: css('--font-note', 'serif') };
@@ -385,8 +384,7 @@
                 /* E 是題庫的一筆；O 是這題的選項；M 是這題的遮片 */
                 E = ENTRIES[idx]; O = makeOptions(E, null, optCount(q)); M = makeMask(q);
                 state = 'ask';
-                head.textContent = '第 ' + q + ' 題　遮片蓋住了字，是哪一個？';     /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                tip.textContent = '';
+                T.setHead('第 ' + q + ' 題'); T.setInfo(''); T.setTip('遮片蓋住了字，是哪一個？');
                 charBox.className = 'halfchar-box';
                 opts.innerHTML = '';
                 /* 選項的欄數：4 個以內 2 欄（2×2），5～6 個 3 欄（3×2），兩種都是 2 列，所以占的高度一樣 */
@@ -404,26 +402,26 @@
                 meta();
                 /* 主控台印出這題的細節（答案、遮片形狀、空隙、轉速、彩色與否、限時），方便驗證 */
                 try { console.info('[半邊字] 第 ' + q + ' 題：答案「' + E.a + '」；遮片 ' + M.shape + '，空隙 ' + (M.open * 100).toFixed(0) + '%，轉速 ' + M.speed.toFixed(0) + ' 度／秒（' + (M.dir > 0 ? '順' : '逆') + '時針）' + (M.colorful ? '，五彩繽紛' : '') + (M.n ? '，' + M.n + '×' + M.n + ' 宮格（' + M.cat + '）' : '') + '；選項 ' + O.options.join('、') + '；限時 ' + timeFor(q).toFixed(1) + ' 秒'); } catch (e) { }
-                var t0 = performance.now(), lim = timeFor(q) * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
+                var lim = timeFor(q) * 1000;
                 draw(0, true);
-                /* 每個畫面更新：遮片轉一點、倒數時間條 */
-                my.loop(function (now) { if (id !== qid || state !== 'ask') return false; tb.set(1 - (now - t0) / lim); draw((now - t0) / 1000, true); });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                /* 時間到：judge(-1) 代表沒有選 */
-                my.after(lim, function () { if (id === qid && state === 'ask') judge(-1); });
+                /* kit.countdown：時間橫條由左向右增長；每個畫面更新遮片轉一點（onTick）；時間到：judge(-1) 代表沒有選 */
+                cd = kit.countdown(my, T.time, lim, function () { if (id === qid && state === 'ask') judge(-1); },
+                    function (left) { if (id === qid && state === 'ask') draw((lim - left) / 1000, true); });
             }
 
             /* 判定：i 是玩家選的第幾個（−1＝超時） */
             function judge(i) {
                 if (state !== 'ask') return;
                 state = 'reveal';
-                tb.set(0);
+                if (cd) cd.stop();
+                if (i >= 0) T.time.clear();             /* 選了：橫條清空；時間到：停在整條紅色 */
                 draw(0, false);                         /* 揭曉：拿掉遮片，整個字亮出來 */
                 var ok = i === O.answer;
                 /* 正確選項標綠，選錯的標橘 */
                 [].forEach.call(opts.children, function (b, k) { if (k === O.answer) b.classList.add('halfchar-opt--ok'); else if (k === i) b.classList.add('halfchar-opt--bad'); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 charBox.classList.add(ok ? 'halfchar-box--ok' : 'halfchar-box--bad');
                 /* 解說：「大家都有 X，關鍵是 Y，合起來就是 Z」 */
-                tip.textContent = '大家都有「' + visiblePart(E) + '」，關鍵是「' + hiddenPart(E) + '」，合起來就是「' + E.a + '」';
+                T.setTip('大家都有「' + visiblePart(E) + '」，關鍵是「' + hiddenPart(E) + '」，合起來就是「' + E.a + '」');
                 /* 答對 */
                 if (ok) {
                     right++;
@@ -436,7 +434,7 @@
                 /* 答錯：扣機會 */
                 lives--;
                 Sfx.play('bad');
-                head.textContent = '第 ' + q + ' 題　' + (i < 0 ? '時間到！' : '選錯了…');
+                T.setInfo(i < 0 ? '時間到！' : '選錯了…');
                 meta();
                 /* 沒有機會了 → 結算 */
                 if (lives <= 0) {
@@ -485,7 +483,7 @@
             ENTRIES: ENTRIES, DECOMP: DECOMP, SIDE_IDX: SIDE_IDX, timeFor: timeFor, visiblePart: visiblePart, hiddenPart: hiddenPart, checkData: checkData, checkPool: checkPool, extraPool: extraPool, optCount: optCount, isTB: isTB, pickEntry: pickEntry, makeOptions: makeOptions, TB: TB,
             openFor: openFor, speedFor: speedFor, colorPFor: colorPFor, emojiNFor: emojiNFor, shapesFor: shapesFor, makeMask: makeMask, maskAngle: maskAngle, coverAt: coverAt, visibleFraction: visibleFraction, drawMask: drawMask, hueOf: hueOf, EMOJI_CATS: EMOJI_CATS,
             pizzaCutsFor: pizzaCutsFor, PIZZA_CUTS: PIZZA_CUTS, CHAR_W: CHAR_W,
-            LEVEL_RAMP: LEVEL_RAMP, OPEN: OPEN, SPEED: SPEED, SPEED_JITTER: SPEED_JITTER, COLOR_P: COLOR_P, EMOJI_N: EMOJI_N, SHAPE_FROM: SHAPE_FROM, PITCH: PITCH, EMOJI_SPAN: EMOJI_SPAN, OPT_START: OPT_START, OPT_END: OPT_END, OPT_RAMP: OPT_RAMP, TIME_START: TIME_START, TIME_END: TIME_END, LIVES: LIVES
+            RAMP_LEVELS: RAMP_LEVELS, OPEN: OPEN, SPEED: SPEED, SPEED_JITTER: SPEED_JITTER, COLOR_P: COLOR_P, EMOJI_N: EMOJI_N, SHAPE_FROM: SHAPE_FROM, PITCH: PITCH, EMOJI_SPAN: EMOJI_SPAN, OPT_START: OPT_START, OPT_END: OPT_END, OPT_RAMP: OPT_RAMP, TIME_START: TIME_START, TIME_END: TIME_END, LIVES: LIVES
         }
     };
     /* 登記到遊戲清單 */

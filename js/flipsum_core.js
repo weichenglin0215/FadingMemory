@@ -216,6 +216,7 @@
     FS.mount = function (root, ctx, cfg) {
         kit.run(root, ctx, {
             id: cfg.id, G: cfg.G, maxLevel: cfg.maxLevel, goodAt: 5,
+            steps: true,                                /* 有「翻牌次數上限」：畫面最上方的時間橫條下面多一條步數倒數橫條（橘白相間，一次一格，從右邊少）；見 kit.stepbar */
             numText: function (v) { return v + ' 關'; },
             rating: cfg.rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
@@ -246,6 +247,7 @@
         stage.appendChild(wrap);
 
         function paint() {
+            api.steps(pz.limit, Math.max(0, pz.limit - used));     /* 步數倒數橫條：這一關最多能翻 pz.limit 次，翻一次（翻滿 k 張）少一格 */
             info.textContent = '還能翻 ' + Math.max(0, pz.limit - used) + ' 次　已消 ' + (groupsTotal - groupsLeft) + '/' + groupsTotal;
             for (var i = 0; i < n; i++) {
                 var show = up.indexOf(i) >= 0 || (over && !gone[i]);

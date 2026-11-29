@@ -479,7 +479,7 @@
 /* 都沒玩過＝灰 */
 .str-grade--g0 { fill: var(--c-gray); }
 /* 小學＝紅 */
-.str-grade--g1 { fill: var(--c-grade-1); }
+.str-grade--g1 { fill: var(--c-grade-1-ink); }
 /* 中學＝橙 */
 .str-grade--g2 { fill: var(--c-grade-2); }
 /* 高中＝黃（深一點，淺色底上才看得清楚） */

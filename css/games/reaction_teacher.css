@@ -108,16 +108,6 @@
     white-space: nowrap;                                /* 文字不換行 */
 }
 
-/* 底下的說明文字 */
-.teacher-sub {
-    min-height: 1.4em;                                  /* 最小高度：1.4em */
-    text-align: center;                                 /* 文字置中 */
-    white-space: nowrap;                                /* 文字不換行 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
 /* 九宮格方向鍵：3×3 格子，只用上下左右四個位置 */
 .teacher-pad {
     flex: 1 1 0;                                        /* 彈性縮放：放大比例 1、縮小比例 1、基本大小 0（0 0 = 固定大小，1 1 auto = 有空間就長大） */

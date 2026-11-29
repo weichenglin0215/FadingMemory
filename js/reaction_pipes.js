@@ -13,7 +13,7 @@
        3. 把每一格隨機轉 0～3 次打亂；打亂後不能已經是解答，而且至少要轉 MIN_TAPS 次才接得通。
    · 判定（每轉一次就算一次）：從水龍頭開始廣度優先搜尋，開口兩邊互相對上才算接通。
      所有水桶都有水、而且有水的格子沒有任何開口朝向空處或沒對上的格子（漏水），就過關。
-   · 難度（第 1 → LEVEL_RAMP 關線性；V1.25 玩家意見：第十關起就感覺不到難度提升，所以延長到 30 關、各項上限加大）：
+   · 難度（第 1 → RAMP_LEVELS 關線性；V1.25 玩家意見：第十關起就感覺不到難度提升，所以延長到 30 關、各項上限加大）：
        棋盤 4×4 → 8×8、水桶 1 → 10（T 管 0 → 9 個）、水管占棋盤的比例 FILL 45% → 70%（路線更長更複雜）、
        打亂後至少要轉幾下 3 → 14、限時 45 → 150 秒（棋盤越大給越多時間）。
    · V1.25：長樹時往整個棋盤延伸（離水龍頭越遠越容易被選）、轉彎比直走容易，所以右下方不再空白、水管路線更曲折。
@@ -34,8 +34,8 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    /* 難度從第 1 關線性變到第 LEVEL_RAMP 關 */
-    var LEVEL_RAMP = 30;
+    /* 難度從第 1 關線性變到第 RAMP_LEVELS 關 */
+    var RAMP_LEVELS = 30;
     var GRID_START = 4, GRID_END = 8;               /* 棋盤邊長：第 1 關 4×4 → 到頂 8×8 */
     var BUCKETS_START = 1, BUCKETS_END = 10;        /* 水桶（出水口）數：第 1 關 1 個 → 到頂 10 個 */
     var TIME_START = 30, TIME_END = 180;            /* 每關限時（秒）：第 1 關 30 秒 → 到頂 180 秒（棋盤變大，時間給越多） */
@@ -66,16 +66,16 @@
     /* 計算有幾個開口（把 4 個 bit 加起來） */
     function bits(m) { return (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1); }
     /* 這一關棋盤邊長 */
-    function gridFor(level) { return Math.round(kit.ramp(level, GRID_START, GRID_END, LEVEL_RAMP)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function gridFor(level) { return Math.round(kit.ramp(level, GRID_START, GRID_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這一關水桶數 */
-    function bucketsFor(level) { return Math.round(kit.ramp(level, BUCKETS_START, BUCKETS_END, LEVEL_RAMP)); }  /* Math.round：四捨五入成整數 */
+    function bucketsFor(level) { return Math.round(kit.ramp(level, BUCKETS_START, BUCKETS_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     /* 這一關限時（棋盤越大給越多時間） */
-    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, LEVEL_RAMP); }
+    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }
     /* 樹要占幾格 */
-    function fillFor(level) { return kit.ramp(level, FILL[0], FILL[1], LEVEL_RAMP); }
+    function fillFor(level) { return kit.ramp(level, FILL[0], FILL[1], RAMP_LEVELS); }
     function sizeFor(N, level) { return Math.round(N * N * fillFor(level == null ? 1 : level)); }
     /* 打亂後至少要轉幾次 */
-    function minTapsFor(level) { return Math.round(kit.ramp(level, MIN_TAPS[0], MIN_TAPS[1], LEVEL_RAMP)); }
+    function minTapsFor(level) { return Math.round(kit.ramp(level, MIN_TAPS[0], MIN_TAPS[1], RAMP_LEVELS)); }
 
     /* 從答案反推題目：先隨機「長」出一棵水管樹（所以題目一定有解），回傳每格的開口與水桶位置；卡住就回傳 null。
        f ＝ 水龍頭所在的欄（上排第 f 格，預設 0＝左上角）。
@@ -218,13 +218,11 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* level 目前關卡（先減 1，startLevel 會先加 1）；passed 已過幾關；L 這關資料；board 目前每格開口；state 目前階段；token 流水號；times 每關花的秒數 */
-            var level = (startAt || 1) - 1, passed = level, L = null, board = null, state = 'idle', token = 0, times = [], t0 = 0, newRec = false;
+            var level = (startAt || 1) - 1, passed = level, L = null, board = null, state = 'idle', token = 0, times = [], t0 = 0, newRec = false, cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
             /* 建立畫面元素 */
-            var head = h('div', { 'class': 'pipes-head', text: ' ' });
-            var banner = h('div', { 'class': 'pipes-banner', text: ' ' });
+            var T = kit.top(root, { tip: ' ' });         /* 最上方的資訊區（「第 N 關」＋剩幾秒＋時間倒數橫條＋說明文字「水桶 N／M」，V1.58.0 統一，見 kit.top） */
             var field = h('div', { 'class': 'pipes-field' });
-            var tb = kit.timebar();
-            [head, banner, field, tb.el].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+            [field].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             ctx.setMeta(Reaction.getBest(ID) != null ? '最佳 ' + Reaction.getBest(ID) + ' 關' : '');  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
             /* svg 與每格的元素 */
@@ -276,7 +274,7 @@
                     e.g.setAttribute('class', 'pipes-cell' + (f.wet[i] ? ' pipes-cell--wet' : '') + (board[i] ? ' pipes-cell--pipe' : ''));
                 }
                 var full = L.buckets.filter(function (b) { return f.wet[b]; }).length;  /* filter：留下符合條件的元素，回傳新陣列 */
-                banner.textContent = '水桶 ' + full + '／' + L.buckets.length + (f.leaks.length ? '　漏水 ' + f.leaks.length + ' 處' : '');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setTip('水桶 ' + full + '／' + L.buckets.length + (f.leaks.length ? '　漏水 ' + f.leaks.length + ' 處' : ''));
                 return f;
             }
 
@@ -289,21 +287,15 @@
                 board = L.board.slice();                /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
                 var id = ++token;
                 state = 'play';
-                head.textContent = '第 ' + level + ' 關　限時 ' + Math.round(L.time) + ' 秒';
+                T.setHead('第 ' + level + ' 關');
                 build();
                 ctx.setMeta(kit.meta(['已過 ' + passed + ' 關', Reaction.getBest(ID) != null ? '最佳 ' + Reaction.getBest(ID) : '']));
                 t0 = performance.now();                 /* performance.now()：高精度的時間（毫秒），計時用 */
                 /* 主控台印出這關的實際資料（棋盤大小、水桶數、T 管數、至少要轉幾下、限時） */
                 try { console.info('[接水管] 第 ' + level + ' 關：' + L.N + '×' + L.N + '、水桶 ' + L.B + '、T 管 ' + (L.B - 1) + '、水龍頭第 ' + (L.faucet + 1) + ' 欄、樹 ' + L.S + ' 格、至少要轉 ' + tapsToSolve(L.board, L.sol) + ' 下、限時 ' + L.time.toFixed(1) + ' 秒'); } catch (e) { }
-                tb.set(1);
-                /* 倒數 */
-                my.loop(function (now) {                /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (id !== token || state !== 'play') return false;
-                    var left = L.time - (now - t0) / 1000;
-                    tb.set(left / L.time);
-                    head.textContent = '第 ' + level + ' 關　剩 ' + Math.max(0, Math.ceil(left)) + ' 秒';  /* Math.ceil：無條件進位成整數 */
-                });
-                my.after(L.time * 1000, function () { if (id === token && state === 'play') timeUp(); });
+                /* 倒數：kit.countdown 讓時間橫條由左向右增長，每個畫面更新一次「剩幾秒」（資訊區右上角） */
+                cd = kit.countdown(my, T.time, L.time * 1000, function () { if (id === token && state === 'play') timeUp(); },
+                    function (left) { T.setInfo('剩 ' + Math.max(0, Math.ceil(left / 1000)) + ' 秒'); });  /* Math.ceil：無條件進位成整數 */
             }
 
             /* 點一格：轉 90 度、重畫、檢查有沒有接通 */
@@ -316,10 +308,9 @@
                 if (solved(board, L.N, L.buckets, L.faucet)) {
                     state = 'won'; token++;
                     passed = level; times.push((performance.now() - t0) / 1000);
-                    tb.set(0);
+                    if (cd) cd.stop(); T.time.clear();
                     if (Reaction.setBest(ID, passed, function (v, b) { return v > b; })) newRec = true;
-                    banner.textContent = '通水了！';
-                    head.textContent = '第 ' + level + ' 關　過關';
+                    T.setTip('通水了！'); T.setInfo('過關');
                     Sfx.play('win');
                     ctx.setMeta(kit.meta(['已過 ' + passed + ' 關', '最佳 ' + Reaction.getBest(ID)]));
                     my.after(NEXT_MS, startLevel);
@@ -330,12 +321,12 @@
             /* 時間到：把答案亮出來，稍後結算 */
             function timeUp() {
                 state = 'over'; token++;
-                tb.set(0);
-                head.textContent = '時間到';
+                if (cd) cd.stop();                      /* 時間橫條停在整條紅色 */
+                T.setInfo('時間到');
                 /* 顯示答案（樹的原始形狀） */
                 board = L.sol.slice();                   /* 亮出答案 */
                 paint();
-                banner.textContent = '答案是這樣接';
+                T.setTip('答案是這樣接');
                 Sfx.play('bad');
                 my.after(ANSWER_MS, function () {
                     var avg = times.length ? times.reduce(function (a, b) { return a + b; }, 0) / times.length : null;  /* reduce：把陣列的元素一個一個累積成一個值（例如加總） */
@@ -379,7 +370,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { rot: rot, rotN: rotN, bits: bits, gridFor: gridFor, bucketsFor: bucketsFor, timeFor: timeFor, sizeFor: sizeFor, fillFor: fillFor, minTapsFor: minTapsFor, makeTree: makeTree, flow: flow, solved: solved, tapsFor: tapsFor, tapsToSolve: tapsToSolve, makeLevel: makeLevel, rating: rating, N_: N_, E_: E_, S_: S_, W_: W_, LEVEL_RAMP: LEVEL_RAMP, MIN_TAPS: MIN_TAPS, FILL: FILL, GRID_START: GRID_START, GRID_END: GRID_END, BUCKETS_START: BUCKETS_START, BUCKETS_END: BUCKETS_END, TIME_START: TIME_START, TIME_END: TIME_END }
+        test: { rot: rot, rotN: rotN, bits: bits, gridFor: gridFor, bucketsFor: bucketsFor, timeFor: timeFor, sizeFor: sizeFor, fillFor: fillFor, minTapsFor: minTapsFor, makeTree: makeTree, flow: flow, solved: solved, tapsFor: tapsFor, tapsToSolve: tapsToSolve, makeLevel: makeLevel, rating: rating, N_: N_, E_: E_, S_: S_, W_: W_, RAMP_LEVELS: RAMP_LEVELS, MIN_TAPS: MIN_TAPS, FILL: FILL, GRID_START: GRID_START, GRID_END: GRID_END, BUCKETS_START: BUCKETS_START, BUCKETS_END: BUCKETS_END, TIME_START: TIME_START, TIME_END: TIME_END }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

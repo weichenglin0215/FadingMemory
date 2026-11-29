@@ -3,8 +3,8 @@
    ───────────────────────────────────────────────────────────────────
    · 打開的地方：主畫面左上角漢堡選單的「👑我的強項」（index.html、js/menu_nav.js）；「秒反應」的「選一個想玩的遊戲」標題列右邊的「👑」按鈕（js/menu.js）。
    · 每個分類（記憶、視覺、反應、數字、邏輯、手感、目測…）的分數＝該類每一款遊戲最佳成績的分數（小學 1 分…博士 6 分、沒玩過 0 分）加起來 ÷ 該類的款數，
-     四捨五入（算法見 js/grade.js 的 byCategory）；一款都沒玩過停在圓心、顯示「都沒玩過」。下面一類一列：「名稱　階段　　總分 / 款數」。
-   · 彈窗是全畫面（保留四個圓角），雷達圖盡量大；小學～博士各有自己的顏色（紅、橙、黃、綠、藍、紫，css/theme.css 的 --c-grade-1～6）。
+     四捨五入（算法見 js/grade.js 的 byCategory）；一款都沒玩過停在圓心、顯示「都沒玩過」。下面一類一列：「名稱　階段　　N總分：玩過幾款 / 這一類總款數款」（V1.59）。
+   · 彈窗是全畫面（保留四個圓角），雷達圖盡量大；小學～博士各有自己的顏色（粉紅、橙、金黃、綠、藍、紫，css/theme.css 的 --c-grade-1～6）。
    · **分類有哪些、每款遊戲屬於哪一類，全部是現場從 js/menu.js 的 GAME_TABS／GAME_CELLS 讀的**（model）：
      刪遊戲、改遊戲的分類、增減分類之後，不用改這個檔案，雷達圖自動跟著變（軸的數量就是現有分類的數量；已經刪掉的遊戲，玩家手機裡留著的紀錄會被忽略）。
      少於 3 個分類畫不成雷達圖，就只留下面的清單。
@@ -91,14 +91,16 @@
         return root;
     }
 
-    /* 下面的清單：每個分類一列「名稱｜階段（各階段不同顏色）｜總分 / 款數」 */
+    /* 清單右邊那一格的文字：「N總分：玩過的款數 / 這一類的總款數款」（r＝model() 的一列） */
+    function scoreText(r) { return r.sum + '總分：' + r.played + ' / ' + r.count + '款'; }
+    /* 下面的清單：每個分類一列「名稱｜階段（各階段不同顏色）｜N總分：玩過 / 總款數款」 */
     function list(rows) {
         var box = h('div', { 'class': 'str-list' });
         rows.forEach(function (r) {
             box.appendChild(h('div', { 'class': 'str-row', attrs: { 'data-cat': r.id } }, [
                 h('span', { 'class': 'str-row__name', text: r.name }),
                 h('span', { 'class': 'str-row__stage str-row__stage--g' + r.value, text: gradeName(r.value) }),
-                h('span', { 'class': 'str-row__score', text: r.sum + ' 總分 / ' + r.count + ' 款' })
+                h('span', { 'class': 'str-row__score', text: scoreText(r) })
             ]));
         });
         return box;
@@ -119,5 +121,5 @@
         return openCtl;
     }
 
-    global.FMStrengths = { open: open, model: model, radar: radar, axisPoints: axisPoints, polygon: polygon, gradeName: gradeName, MIN_AXES: MIN_AXES, RADIUS: RADIUS, VIEW_W: VIEW_W, VIEW_H: VIEW_H };
+    global.FMStrengths = { open: open, model: model, radar: radar, scoreText: scoreText, axisPoints: axisPoints, polygon: polygon, gradeName: gradeName, MIN_AXES: MIN_AXES, RADIUS: RADIUS, VIEW_W: VIEW_W, VIEW_H: VIEW_H };
 })(window);

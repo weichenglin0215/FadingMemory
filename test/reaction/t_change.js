@@ -6,11 +6,11 @@ const SEED = seedOf(20261217), rnd = rng(SEED);
 const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 
 // ── 難度（線性）──
-ok(T.maxPriceFor(0) === T.MAX_PRICE[0] && T.maxPriceFor(T.RAMP_Q) === T.MAX_PRICE[1] && T.maxPriceFor(999) === T.MAX_PRICE[1], '價錢上限 ' + T.MAX_PRICE);
-ok(T.timeMs(0) === 8000 && T.timeMs(T.RAMP_Q) === 4000 && T.timeMs(999) === 4000, '每題限時 8 → 4 秒（使用者企劃）');
-ok(T.borrowMinFor(0) === T.BORROW_MIN[0] && T.borrowMinFor(T.RAMP_Q) === T.BORROW_MIN[1] && near(T.pExtraFor(T.RAMP_Q), T.P_EXTRA[1]) && T.pExtraFor(0) === 0 && T.pExtraFor(T.EXTRA_FROM - 1) === 0 && T.pExtraFor(T.EXTRA_FROM) > 0, '借位至少 0→2、多給零錢 ' + T.EXTRA_FROM + ' 題之後才有、到頂 0.4');
-for (let n = 1; n <= T.RAMP_Q + 2; n++) ok(T.maxPriceFor(n) >= T.maxPriceFor(n - 1) && T.timeMs(n) <= T.timeMs(n - 1) && T.borrowMinFor(n) >= T.borrowMinFor(n - 1) && T.minPriceFor(n) >= T.minPriceFor(n - 1), '單調 ' + n);
-{ const d = []; for (let n = 1; n <= T.RAMP_Q; n++) d.push(T.timeMs(n - 1) - T.timeMs(n)); ok(Math.max(...d) - Math.min(...d) <= 1, '限時線性縮短：每題 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
+ok(T.maxPriceFor(0) === T.MAX_PRICE[0] && T.maxPriceFor(T.RAMP_LEVELS) === T.MAX_PRICE[1] && T.maxPriceFor(999) === T.MAX_PRICE[1], '價錢上限 ' + T.MAX_PRICE);
+ok(T.timeMs(0) === 8000 && T.timeMs(T.RAMP_LEVELS) === 4000 && T.timeMs(999) === 4000, '每題限時 8 → 4 秒（使用者企劃）');
+ok(T.borrowMinFor(0) === T.BORROW_MIN[0] && T.borrowMinFor(T.RAMP_LEVELS) === T.BORROW_MIN[1] && near(T.pExtraFor(T.RAMP_LEVELS), T.P_EXTRA[1]) && T.pExtraFor(0) === 0 && T.pExtraFor(T.EXTRA_FROM - 1) === 0 && T.pExtraFor(T.EXTRA_FROM) > 0, '借位至少 0→2、多給零錢 ' + T.EXTRA_FROM + ' 題之後才有、到頂 0.4');
+for (let n = 1; n <= T.RAMP_LEVELS + 2; n++) ok(T.maxPriceFor(n) >= T.maxPriceFor(n - 1) && T.timeMs(n) <= T.timeMs(n - 1) && T.borrowMinFor(n) >= T.borrowMinFor(n - 1) && T.minPriceFor(n) >= T.minPriceFor(n - 1), '單調 ' + n);
+{ const d = []; for (let n = 1; n <= T.RAMP_LEVELS; n++) d.push(T.timeMs(n - 1) - T.timeMs(n)); ok(Math.max(...d) - Math.min(...d) <= 1, '限時線性縮短：每題 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
 
 // ── 借位：獨立算法（用「a − b」的結果驗證每一欄）──
 function ref(a, b) { // 另一種寫法：逐欄用十進位取餘數，記錄「這一欄被減數（扣掉前一欄借走的）小於減數」
@@ -44,7 +44,7 @@ ok(ST.digits.has(2) && ST.digits.has(3) && ST.digits.has(4) && ST.maxChange > 50
 // 第 0 題：價錢小、鈔票小
 { let mx = 0; for (let i = 0; i < 2000; i++) { const q = T.makeQuestion(0, rnd); mx = Math.max(mx, q.price); ok(q.base <= 1000 && q.extra === 0, '第 0 題的鈔票不大、沒有多給零錢'); } ok(mx <= 300, '第 0 題價錢 ≤ 300'); }
 // 到頂：借位至少 2 次（大部分）
-{ let ok2 = 0; for (let i = 0; i < 2000; i++) if (T.makeQuestion(T.RAMP_Q, rnd).borrows >= 2) ok2++; ok(ok2 / 2000 > 0.99, '到頂的題目借位至少 2 次：' + ok2); }
+{ let ok2 = 0; for (let i = 0; i < 2000; i++) if (T.makeQuestion(T.RAMP_LEVELS, rnd).borrows >= 2) ok2++; ok(ok2 / 2000 > 0.99, '到頂的題目借位至少 2 次：' + ok2); }
 // 說明
 { const q = { paid: 1000, price: 386, change: 614 }; ok(T.whyText(q, '714') === '找錯了！1000 − 386 ＝ 614，你輸入 714' && T.whyText(q, '') === '時間到！1000 − 386 ＝ 614' && T.whyText(q, null) === '時間到！1000 − 386 ＝ 614', 'whyText（含使用者企劃的 1000−386 例子）'); }
 

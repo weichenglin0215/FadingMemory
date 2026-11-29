@@ -11,7 +11,7 @@
    · 九個選項（makeOptions，V1.38.0）：玩家發現過關秘訣——**只算個位數**就能猜出答案（原本三個選項個位數都不同）。
      現在九個選項分成三組，**每組是三個連續整數、三組的個位數完全一樣**（例如 995 996 997／985 986 987／975 976 977），
      正確答案在其中一組（哪一組、組內第幾個都是隨機），九個按鈕的位置再整個打散；所以個位數、十位數都要算對才選得出來，猜不到。
-   · 難度（線性，依連續答對題數 n）：每題限時 18 → 7.5 秒（到 RAMP_Q 題到頂；V1.38.0 玩家意見：選項變九個，時間延長成原本的 300%）。
+   · 難度（線性，依連續答對題數 n）：每題限時 18 → 7.5 秒（到 RAMP_LEVELS 題到頂；V1.38.0 玩家意見：選項變九個，時間延長成原本的 300%）。
    · 揭曉：把整串數字列出來（最後 10 步），錯的那一步寫出算式（例如「986 − 7 ＝ 979，你選了 989」）。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -27,7 +27,7 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var START = 1000;                           /* 從幾開始數（使用者規定 1000） */
-    var RAMP_Q = 40;                            /* 答對幾題之後難度到頂 */
+    var RAMP_LEVELS = 40;                            /* 答對幾題之後難度到頂 */
     var TIME_S = [18, 7.5];                     /* 每題限時（秒）：第 0 題 → 到頂（原本 6 → 2.5，V1.38.0 九個選項、延長成 300%） */
     var DEC = 7;                                /* 一開始每次減多少 */
     var RULE2_FROM = 15, DEC2 = 13;             /* 第幾題起改成減 13 */
@@ -40,7 +40,7 @@
     var MINUS = '−';                            /* 減號（U+2212） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function timeMs(n) { var p = Math.min(1, Math.max(0, n / RAMP_Q)); return Math.round((TIME_S[0] + (TIME_S[1] - TIME_S[0]) * p) * 1000); }  /* Math.round：四捨五入成整數 */
+    function timeMs(n) { var p = Math.min(1, Math.max(0, n / RAMP_LEVELS)); return Math.round((TIME_S[0] + (TIME_S[1] - TIME_S[0]) * p) * 1000); }  /* Math.round：四捨五入成整數 */
     /* 第 i 題（從 0 算起）的變化量 */
     function stepDelta(i) { if (i < RULE2_FROM) return -DEC; if (i < RULE3_FROM) return -DEC2; return ((i - RULE3_FROM) % 2 === 0) ? ADD3 : -SUB3; }
     /* 答對 i 題之後的數字（i＝0 是起始值）：START ＋ 前 i 題的變化量總和 */
@@ -105,7 +105,7 @@
         var count = 0, q = null, phase = 'intro', picked = null;
         api.info = { get count() { return count; }, get q() { return q; }, get phase() { return phase; } };
         S.score = 0; api.setInfo('答對 0 題');
-        console.log('[一路減七] 開始：從 ' + START + ' 開始；每題限時 ' + timeMs(0) + ' → ' + timeMs(RAMP_Q) + ' 毫秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[一路減七] 開始：從 ' + START + ' 開始；每題限時 ' + timeMs(0) + ' → ' + timeMs(RAMP_LEVELS) + ' 毫秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'minus7-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -177,7 +177,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             timeMs: timeMs, stepDelta: stepDelta, valueAfter: valueAfter, deltaText: deltaText, bigText: bigText, noticeBefore: noticeBefore, makeOptions: makeOptions, makeQuestion: makeQuestion, formula: formula, whyText: whyText, chain: chain, rating: rating,
-            START: START, RAMP_Q: RAMP_Q, TIME_S: TIME_S, DEC: DEC, RULE2_FROM: RULE2_FROM, DEC2: DEC2, RULE3_FROM: RULE3_FROM, ADD3: ADD3, SUB3: SUB3, INTRO_MS: INTRO_MS, NOTICE_MS: NOTICE_MS, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
+            START: START, RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, DEC: DEC, RULE2_FROM: RULE2_FROM, DEC2: DEC2, RULE3_FROM: RULE3_FROM, ADD3: ADD3, SUB3: SUB3, INTRO_MS: INTRO_MS, NOTICE_MS: NOTICE_MS, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

@@ -127,6 +127,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.single(root, ctx, {
+            timeSec: 60,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'max', max: SCORE.max,
             title: '從起點出發，繞圓心畫一圈回到起點（筆跡會消失）',
             numText: function (v) { return v.toFixed(4) + '%'; },
@@ -253,7 +254,7 @@
     var G = {
         id: ID,
         name: '盲畫一個圓',
-        rule: '畫面上只有圓心的十字和右下方的起點。手指按住起點，**繞著圓心畫一圈回到起點**。**只看得到身後一小段虛線**，畫過的筆跡會消失！只有一次機會，放開手指後會告訴你圓度，目標是 100.0000%。',
+        rule: '畫面上只有圓心的十字和右下方的起點。手指按住起點，**繞著圓心畫一圈回到起點**。**只看得到身後一小段虛線**，畫過的筆跡會消失！只有一次機會，放開手指後會告訴你圓度，目標是 100.0000%。限時 1 分鐘，時間到就沒有成績。',
         mount: mount,
         score: SCORE,
         test: { tailOf: tailOf, TRAIL_LEN: TRAIL_LEN, arrowPoints: arrowPoints, ARROW: ARROW, START_R: START_R, makeRound: makeRound, resample: resample, analyze: analyze, rating: rating, CENTER: CENTER, R_MIN: R_MIN, R_MAX: R_MAX, ANG_MIN: ANG_MIN, ANG_MAX: ANG_MAX, TURN_MIN: TURN_MIN, TURN_MAX: TURN_MAX, STEP: STEP }

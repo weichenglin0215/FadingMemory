@@ -14,8 +14,8 @@ for (const n of [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 15, 16, 18, 19, 20, 22,
 // 1～91 之間要跳過的恰好就是「清單 + 49」
 ok(JSON.stringify(gotSkips) === JSON.stringify(skipSet.concat([49]).sort((a, b) => a - b)), 'skips in 1..91 are the user list + 49: ' + gotSkips.join());
 // 倒數：線性變快、最後維持
-ok(near(T.dwellFor(1), T.DWELL_START) && near(T.dwellFor(T.RAMP_N), T.DWELL_END) && near(T.dwellFor(T.RAMP_N + 40), T.DWELL_END), 'dwell endpoints and clamp');
-const d = []; for (let n = 1; n <= T.RAMP_N; n++) d.push(T.dwellFor(n));
+ok(near(T.dwellFor(1), T.DWELL_START) && near(T.dwellFor(T.RAMP_LEVELS), T.DWELL_END) && near(T.dwellFor(T.RAMP_LEVELS + 40), T.DWELL_END), 'dwell endpoints and clamp');
+const d = []; for (let n = 1; n <= T.RAMP_LEVELS; n++) d.push(T.dwellFor(n));
 let linear = true; for (let i = 2; i < d.length; i++) if (!near(d[i] - d[i - 1], d[1] - d[0], 1e-9)) linear = false;
 ok(linear && d[1] < d[0], 'dwell shrinks linearly');
 // 說明文字

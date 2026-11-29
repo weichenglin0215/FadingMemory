@@ -13,13 +13,13 @@ ok(T.TUBE_X.left < T.TUBE_X.down && T.TUBE_X.down < T.TUBE_X.right && near(T.TUB
 ok(T.isRight('c50', 'left') && !T.isRight('c50', 'down') && !T.isRight('c50', 'right') && T.isRight('c5', 'down') && !T.isRight('c5', 'left') && T.isRight('c10', 'right') && !T.isRight('c10', 'left'), 'isRight');
 
 // ── 難度（線性，依分對幾枚）──
-ok(T.fallMsFor(0) === T.FALL_S[0] * 1000 && T.fallMsFor(T.RAMP_COINS) === T.FALL_S[1] * 1000 && T.fallMsFor(9999) === T.FALL_S[1] * 1000, '掉落時間 ' + T.FALL_S + ' 秒');
-ok(near(T.backPFor(0), T.BACK_P[0]) && near(T.backPFor(T.RAMP_COINS), T.BACK_P[1]), '背面機率 ' + T.BACK_P);
-ok(near(T.ratio5For(0), T.RATIO5[0]) && near(T.ratio5For(T.RAMP_COINS), T.RATIO5[1]), '5 元的大小比 ' + T.RATIO5);
-{ const d = []; for (let n = 1; n <= T.RAMP_COINS; n++) { ok(T.fallMsFor(n) <= T.fallMsFor(n - 1) && T.backPFor(n) >= T.backPFor(n - 1) && T.ratio5For(n) >= T.ratio5For(n - 1), '單調 ' + n); d.push(T.fallMsFor(n - 1) - T.fallMsFor(n)); }
+ok(T.fallMsFor(0) === T.FALL_S[0] * 1000 && T.fallMsFor(T.RAMP_LEVELS) === T.FALL_S[1] * 1000 && T.fallMsFor(9999) === T.FALL_S[1] * 1000, '掉落時間 ' + T.FALL_S + ' 秒');
+ok(near(T.backPFor(0), T.BACK_P[0]) && near(T.backPFor(T.RAMP_LEVELS), T.BACK_P[1]), '背面機率 ' + T.BACK_P);
+ok(near(T.ratio5For(0), T.RATIO5[0]) && near(T.ratio5For(T.RAMP_LEVELS), T.RATIO5[1]), '5 元的大小比 ' + T.RATIO5);
+{ const d = []; for (let n = 1; n <= T.RAMP_LEVELS; n++) { ok(T.fallMsFor(n) <= T.fallMsFor(n - 1) && T.backPFor(n) >= T.backPFor(n - 1) && T.ratio5For(n) >= T.ratio5For(n - 1), '單調 ' + n); d.push(T.fallMsFor(n - 1) - T.fallMsFor(n)); }
   ok(Math.max(...d) - Math.min(...d) <= 1, '掉落時間線性縮短：每枚 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
-ok(T.fallMsFor(T.RAMP_COINS) >= 800, '到頂時硬幣還有 ' + T.fallMsFor(T.RAMP_COINS) + ' 毫秒可以滑（人反應得過來）');
-ok(T.prog(-5) === 0 && T.prog(T.RAMP_COINS * 3) === 1, 'prog 夾在 0～1');
+ok(T.fallMsFor(T.RAMP_LEVELS) >= 800, '到頂時硬幣還有 ' + T.fallMsFor(T.RAMP_LEVELS) + ' 毫秒可以滑（人反應得過來）');
+ok(T.prog(-5) === 0 && T.prog(T.RAMP_LEVELS * 3) === 1, 'prog 夾在 0～1');
 
 // ── 硬幣大小：50 和 10 一樣大；5 元比較小，而且越後面越接近 ──
 for (const W of [472, 440, 500]) for (const n of [0, 10, 20, 40, 80]) {
@@ -27,7 +27,7 @@ for (const W of [472, 440, 500]) for (const n of [0, 10, 20, 40, 80]) {
   ok(d50 === d10 && d50 === Math.round(W * T.COIN_D), '50 元和 10 元一樣大：' + d50);
   ok(d5 < d50 && d5 >= Math.round(d50 * 0.6), '5 元比較小（' + d5 + ' < ' + d50 + '）但還看得出差別：到頂 ' + (d5 / d50).toFixed(2));
 }
-ok(T.diameterOf('c5', T.RAMP_COINS, 472) / T.diameterOf('c50', T.RAMP_COINS, 472) <= 0.82, '到頂時 5 元仍比 50 元小至少約 20%（看得出差別，不會變成猜的）');
+ok(T.diameterOf('c5', T.RAMP_LEVELS, 472) / T.diameterOf('c50', T.RAMP_LEVELS, 472) <= 0.82, '到頂時 5 元仍比 50 元小至少約 20%（看得出差別，不會變成猜的）');
 
 // ── 滑的判定 ──
 { const m = T.SWIPE_MIN;
@@ -52,24 +52,24 @@ ok(T.diameterOf('c5', T.RAMP_COINS, 472) / T.diameterOf('c50', T.RAMP_COINS, 472
   ok(st.runMax <= T.MAX_SAME, '最多連續 ' + T.MAX_SAME + ' 枚同一種：' + st.runMax);
   // 背面機率隨分對枚數增加
   function backRate(n) { let k = 0, M = 20000; for (let i = 0; i < M; i++) if (T.nextCoin([], n, rnd).back) k++; return k / M; }
-  const mid = Math.round(T.RAMP_COINS / 2), a = backRate(0), b = backRate(mid), c = backRate(T.RAMP_COINS), bw = T.backPFor(mid);
+  const mid = Math.round(T.RAMP_LEVELS / 2), a = backRate(0), b = backRate(mid), c = backRate(T.RAMP_LEVELS), bw = T.backPFor(mid);
   ok(a === 0 && Math.abs(b - bw) < 0.03 && c > T.BACK_P[1] - 0.04 && c < T.BACK_P[1] + 0.04, '背面朝上的比例 ' + a + ' → ' + b.toFixed(2) + '（第 ' + mid + ' 枚）→ ' + c.toFixed(2)); }
 // 一直都是同一種的歷史：下一枚一定換
 { for (const t of T.TYPES) { const hist = [t, t, t]; for (let i = 0; i < 300; i++) ok(T.nextCoin(hist, 5, rnd).type !== t, '連 3 枚 ' + t + ' 之後換別種'); } }
 
 // ── V1.51：推進加快（玩家意見）──
-ok(T.RAMP_COINS <= 25 && T.FALL_S[0] <= 2.6 && T.FALL_S[1] <= 0.9, '難度推進加快：' + T.RAMP_COINS + ' 枚到頂、掉落 ' + T.FALL_S + ' 秒');
+ok(T.RAMP_LEVELS <= 25 && T.FALL_S[0] <= 2.6 && T.FALL_S[1] <= 0.9, '難度推進加快：' + T.RAMP_LEVELS + ' 枚到頂、掉落 ' + T.FALL_S + ' 秒');
 
 // ── V1.51：一次掉好幾枚（靠很近，要先滑最下面那枚）──
-ok(T.groupPFor(0) === 0 && T.groupPFor(T.GROUP_FROM - 1) === 0 && T.groupPFor(T.GROUP_FROM) === T.GROUP_P[0] && T.groupPFor(T.RAMP_COINS) === T.GROUP_P[1] && T.groupPFor(999) === T.GROUP_P[1], '一次好幾枚的機率：前 ' + T.GROUP_FROM + ' 枚沒有，之後 ' + T.GROUP_P);
-for (let n = T.GROUP_FROM + 1; n <= T.RAMP_COINS; n++) ok(T.groupPFor(n) >= T.groupPFor(n - 1) && T.trioPFor(n) >= T.trioPFor(n - 1) && T.gapRangeFor(n)[0] <= T.gapRangeFor(n - 1)[0] + 1e-12 && T.gapRangeFor(n)[1] <= T.gapRangeFor(n - 1)[1] + 1e-12 && T.edgePFor(n) >= T.edgePFor(n - 1), '單調（好幾枚、3 枚、高低差、貼邊）' + n);
-ok(near(T.gapRangeFor(0)[0], T.GAP_D[0][0]) && near(T.gapRangeFor(T.RAMP_COINS)[1], T.GAP_D[1][1]) && T.GAP_D[1][0] > 0.2, '高低差 ' + JSON.stringify(T.GAP_D) + '（到頂仍 ≥ 0.2 枚，看得出上下）');
+ok(T.groupPFor(0) === 0 && T.groupPFor(T.GROUP_FROM - 1) === 0 && T.groupPFor(T.GROUP_FROM) === T.GROUP_P[0] && T.groupPFor(T.RAMP_LEVELS) === T.GROUP_P[1] && T.groupPFor(999) === T.GROUP_P[1], '一次好幾枚的機率：前 ' + T.GROUP_FROM + ' 枚沒有，之後 ' + T.GROUP_P);
+for (let n = T.GROUP_FROM + 1; n <= T.RAMP_LEVELS; n++) ok(T.groupPFor(n) >= T.groupPFor(n - 1) && T.trioPFor(n) >= T.trioPFor(n - 1) && T.gapRangeFor(n)[0] <= T.gapRangeFor(n - 1)[0] + 1e-12 && T.gapRangeFor(n)[1] <= T.gapRangeFor(n - 1)[1] + 1e-12 && T.edgePFor(n) >= T.edgePFor(n - 1), '單調（好幾枚、3 枚、高低差、貼邊）' + n);
+ok(near(T.gapRangeFor(0)[0], T.GAP_D[0][0]) && near(T.gapRangeFor(T.RAMP_LEVELS)[1], T.GAP_D[1][1]) && T.GAP_D[1][0] > 0.2, '高低差 ' + JSON.stringify(T.GAP_D) + '（到頂仍 ≥ 0.2 枚，看得出上下）');
 { const W = 472, big = Math.round(W * T.COIN_D), lineY = 640 - 150 - 8 - 6, st = { 1: 0, 2: 0, 3: 0 }, early = { 1: 0, 2: 0, 3: 0 }, stat = { edge: 0, trick: 0, edgeN: 0, minGap: 99, minGapEarly: 99 };
   for (let k = 0; k < 20000; k++) {
-    const n = k % 2 ? T.RAMP_COINS + (k % 7) : (k % (T.GROUP_FROM + 3)), plan = T.planSpawn([], n, W, rnd);
+    const n = k % 2 ? T.RAMP_LEVELS + (k % 7) : (k % (T.GROUP_FROM + 3)), plan = T.planSpawn([], n, W, rnd);
     ok(plan.length >= 1 && plan.length <= 3, '一次 1～3 枚');
     if (n < T.GROUP_FROM) ok(plan.length === 1, '前 ' + T.GROUP_FROM + ' 枚一次只掉一枚');
-    (n >= T.RAMP_COINS ? st : early)[plan.length]++;
+    (n >= T.RAMP_LEVELS ? st : early)[plan.length]++;
     ok(plan[0].off === 0, '最下面那枚從畫面上緣出現（off 0）');
     plan.forEach((c, i) => {
       ok(T.TYPES.includes(c.type) && c.D === T.diameterOf(c.type, n, W), '種類與直徑');
@@ -80,13 +80,13 @@ ok(near(T.gapRangeFor(0)[0], T.GAP_D[0][0]) && near(T.gapRangeFor(T.RAMP_COINS)[
         // 上下關係在「上緣、中心、下緣」三種看法都一致：下面那枚的上緣也比較低
         ok((p.off - p.D) > (c.off - c.D) && (p.off - p.D / 2) > (c.off - c.D / 2), '上緣、中心、下緣的上下關係都一致（' + p.D + '/' + c.D + '，差 ' + gap + '）');
         ok(gap >= Math.abs(p.D - c.D) + T.GAP_EDGE * big - 1 && gap <= Math.max(gr[1] * big, Math.abs(p.D - c.D) + T.GAP_EDGE * big) + 1 + (T.overlaps(p, c.x, c.off + 4, c.D) ? 999 : 0), '高低差在範圍內：' + gap + '（放不下時才會往上挪）');
-        if (n >= T.RAMP_COINS) stat.minGap = Math.min(stat.minGap, gap); else stat.minGapEarly = Math.min(stat.minGapEarly, gap);
+        if (n >= T.RAMP_LEVELS) stat.minGap = Math.min(stat.minGap, gap); else stat.minGapEarly = Math.min(stat.minGapEarly, gap);
       }
       for (let j = 0; j < i; j++) ok(!T.overlaps(plan[j], c.x, c.off, c.D), '同一組的硬幣不會疊在一起');
     });
     // 同一組的速度一樣，所以最下面那枚最先到筒子口（off 最大＝時間最早）
     if (plan.length > 1) ok(plan.every((c, i) => !i || c.off < plan[i - 1].off), '由下往上排');
-    if (n >= T.RAMP_COINS && plan.length === 1) { const c = plan[0], lo0 = c.D / 2 + 4, hi0 = W - c.D / 2 - 4, band = T.EDGE_BAND * W; if (c.x <= lo0 + band || c.x >= hi0 - band) { stat.edge++; if (c.type !== 'c5') { stat.edgeN++; if ((T.DIR_OF[c.type] === 'left') === (c.x > W / 2)) stat.trick++; } } }
+    if (n >= T.RAMP_LEVELS && plan.length === 1) { const c = plan[0], lo0 = c.D / 2 + 4, hi0 = W - c.D / 2 - 4, band = T.EDGE_BAND * W; if (c.x <= lo0 + band || c.x >= hi0 - band) { stat.edge++; if (c.type !== 'c5') { stat.edgeN++; if ((T.DIR_OF[c.type] === 'left') === (c.x > W / 2)) stat.trick++; } } }
   }
   const tot = st[1] + st[2] + st[3], grp = (st[2] + st[3]) / tot, trio = st[3] / (st[2] + st[3]);
   console.log('到頂時：一次 1/2/3 枚 ' + JSON.stringify(st) + '；早期 ' + JSON.stringify(early) + '；最小高低差 ' + stat.minGap + 'px（早期 ' + stat.minGapEarly + 'px）；單枚貼邊 ' + stat.edge + '（反方向 ' + stat.trick + '/' + stat.edgeN + '）');
@@ -94,10 +94,10 @@ ok(near(T.gapRangeFor(0)[0], T.GAP_D[0][0]) && near(T.gapRangeFor(T.RAMP_COINS)[
   ok(stat.minGap >= big * 0.2, '到頂的高低差最小 ' + stat.minGap + 'px（≥ 0.2 枚）');
   ok(stat.edgeN > 0 && stat.trick / stat.edgeN > 0.58 && stat.trick / stat.edgeN < 0.72, '貼邊時多半放在反方向那邊：' + (stat.trick / stat.edgeN).toFixed(2));
   // 一組的掉落時間：最上面那枚最晚到，但也不會晚太多（玩家要連滑）
-  const fall = T.fallMsFor(T.RAMP_COINS) * T.GROUP_SLOW; ok(fall >= 1100, '到頂時一組的掉落時間 ' + fall + ' 毫秒');
+  const fall = T.fallMsFor(T.RAMP_LEVELS) * T.GROUP_SLOW; ok(fall >= 1100, '到頂時一組的掉落時間 ' + fall + ' 毫秒');
 }
 // 左右範圍：越後面越寬，到頂接近整個畫面
-{ const W = 472, D = Math.round(W * T.COIN_D), r0 = T.xRangeFor(0, D, W), r1 = T.xRangeFor(T.RAMP_COINS, D, W), rw = T.xRangeFor(0, D, W, true);
+{ const W = 472, D = Math.round(W * T.COIN_D), r0 = T.xRangeFor(0, D, W), r1 = T.xRangeFor(T.RAMP_LEVELS, D, W), rw = T.xRangeFor(0, D, W, true);
   ok(r0[1] - r0[0] < r1[1] - r1[0] && r1[0] >= D / 2 && r1[1] <= W - D / 2 && rw[0] === D / 2 + 4 && rw[1] === W - D / 2 - 4, '左右範圍 ' + r0.map(Math.round) + ' → ' + r1.map(Math.round));
   let xs = []; for (let i = 0; i < 4000; i++) xs.push(T.spawnX('c50', 0, D, W, rnd)); ok(Math.min(...xs) >= r0[0] && Math.max(...xs) <= r0[1], '一開始都在中間（不貼邊）'); }
 

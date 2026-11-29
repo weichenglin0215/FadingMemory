@@ -40,6 +40,23 @@
     stroke: var(--c-bad);                               /* SVG 線條顏色：主題變數 --c-bad */
 }
 
+/* 第二名（只有答對時畫）：白色細虛線。--c-on-accent 是主題裡的純白色 */
+.farpair-line--second {
+    stroke: var(--c-on-accent);                         /* SVG 線條顏色：白色 */
+    stroke-width: 3.5;                                  /* 線條粗細：比第一名的線（5）細 */
+    stroke-dasharray: 10 7;                             /* 虛線：畫 10px、空 7px */
+    stroke-linecap: butt;                               /* 虛線端點切平，段落才分明 */
+}
+
+/* 白虛線底下的深色細邊（跟白線同一組虛線，只粗一點點）：淺色底上白線才看得見 */
+.farpair-line--edge {
+    stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
+    stroke-width: 5.5;                                  /* 比白線每邊多露出 1px */
+    opacity: 0.45;                                      /* 半透明：只當陰影邊，看起來仍然是白線 */
+    stroke-dasharray: 10 7;                             /* 跟白線一樣的虛線 */
+    stroke-linecap: butt;                               /* 端點切平 */
+}
+
 /* 「farpair-dist」這個元素的樣式 */
 .farpair-dist {
     font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
@@ -55,6 +72,14 @@
 .farpair-dist.farpair-line--right {
     fill: var(--c-ok);                                  /* SVG 圖形的填色：主題變數 --c-ok */
     stroke: var(--c-paper);                             /* SVG 線條顏色：主題變數 --c-paper */
+}
+
+/* 第二名的距離數字：白字深色邊（跟白色虛線同一組顏色） */
+.farpair-dist.farpair-line--second {
+    fill: var(--c-on-accent);                           /* 文字填色：白色 */
+    stroke: var(--c-ink);                               /* 文字外框：主題變數 --c-ink */
+    stroke-width: 5px;                                  /* 外框粗細 */
+    stroke-dasharray: none;                             /* 文字外框不要虛線 */
 }
 
 /* 「farpair-line」在「錯誤時」的樣子（同時有 .farpair-dist）的樣式 */

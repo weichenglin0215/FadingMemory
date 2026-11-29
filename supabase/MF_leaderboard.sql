@@ -1411,7 +1411,7 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('babyscale',    '抱著量體重', 'max', 1, 90),
     ('skyshot',      '砲打飛機', 'max', 1, 85),
     ('forestpeek',   '草叢找動物', 'max', 1, 200),
-    ('rocketland',   '火箭回收', 'max', 1, 30),
+    ('rocketland',   '火箭回收', 'max', 1, 90),
     ('bubblespray',  '泡泡掃射', 'max', 1, 2000),
     ('emojisort',    'emoji選', 'max', 1, 22),
     ('hexcolor',     '六角著色', 'max', 1, 90),

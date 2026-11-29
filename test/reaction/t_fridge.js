@@ -13,8 +13,8 @@ ok(byZone.freeze >= 9 && byZone.cool >= 9 && byZone.pantry >= 9, 'zones balanced
 ok(F.filter(f => f.tricky).length >= 6 && F.filter(f => f.tricky).every(f => f.tip), 'tricky foods have tips');
 ok(F.find(f => f.name === '雞蛋').zone === 'cool' && F.find(f => f.name === '洋蔥').zone === 'pantry' && F.find(f => f.name === '冰淇淋').zone === 'freeze', 'spot check zones');
 // 時間與反直覺比例線性
-ok(near(T.timeFor(1), 3.0) && near(T.timeFor(T.RAMP_N), 1.2) && near(T.timeFor(15.5), 2.1, 1e-9) && T.timeFor(99) === T.timeFor(T.RAMP_N), 'time 3.0 -> 1.2');
-ok(near(T.trickyP(1), 0.10) && near(T.trickyP(T.RAMP_N), 0.50), 'tricky 10% -> 50%');
+ok(near(T.timeFor(1), 3.0) && near(T.timeFor(T.RAMP_LEVELS), 1.2) && near(T.timeFor(15.5), 2.1, 1e-9) && T.timeFor(99) === T.timeFor(T.RAMP_LEVELS), 'time 3.0 -> 1.2');
+ok(near(T.trickyP(1), 0.10) && near(T.trickyP(T.RAMP_LEVELS), 0.50), 'tricky 10% -> 50%');
 // 抽牌規則
 let hist = [], sameConsec = 0, maxRun = 0, run = 0, trickyEarly = 0, trickyLate = 0, early = 0, late = 0;
 for (let n = 1; n <= 6000; n++) {

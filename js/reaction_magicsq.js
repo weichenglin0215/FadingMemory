@@ -5,7 +5,7 @@
    · 玩法：把 1～N² 各填一次，使**每一橫排、每一直行、兩條對角線的加總都一樣**（3×3 是 15，4×4 是 34）。
      盤面已經給了幾個數字。點空格、點下面的數字（已經用過的數字會變灰）。每一排／列旁邊會即時顯示「還差多少」，
      對角線的狀況寫在盤面下面——填進一個數字，所有經過這一格的線的「還差多少」立刻變。
-   · 沒有時間限制、不會失敗：全部填對（答案唯一）就過關，換下一題；按左上角「返回」結束，成績＝解開幾題。
+   · 每題限時（3×3 120 秒、4×4 420 秒，很寬裕）：全部填對（答案唯一）就過關，換下一題；時間到還沒解開就結束，也可以按左上角「返回」提早結束，成績＝解開幾題。
    · 難度：3×3 洛書（第 1～8 關，題目給 3 → 2 個數字；3×3 剛好只有 8 種，這 8 關每關一種，不重複）→ 4×4（第 9 關起，總和 34，給 8 → 5 個數字，
      第 9 → 30 關線性）。企劃裡第 21～30 關的「魔術三角／星」這一版還沒做。
    · 出題：3×3 把 8 種全部列出來；4×4（共 7040 種）用回溯法隨機造一個。再從這個答案隨機挑 k 格當提示，
@@ -25,9 +25,10 @@
     /* ═══ 可以自己調的參數 ═══ */
     var LEVELS3 = 8;                            /* 前幾關是 3×3（最多 8，因為 3×3 只有 8 種）；之後是 4×4 */
     var GIVENS3 = [3, 2];                       /* 3×3 提示個數：第 1 關 → 第 LEVELS3 關 */
-    var GIVENS4 = [8, 5];                       /* 4×4 提示個數：第一個 4×4 關 → 第 RAMP4 關 */
-    var RAMP4 = 22;                             /* 4×4 的提示數走幾關到頂 */
+    var GIVENS4 = [8, 5];                       /* 4×4 提示個數：第一個 4×4 關 → 第 RAMP_LEVELS 關 */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（4×4 的提示個數到最少） */
     var HINTS = 3;                              /* 每一題可以用幾次提示（0＝關掉提示鈕） */
+    var TIME_S = { 3: 120, 4: 420 };            /* 每一題的時間限制（秒，V1.58.0；依盤面邊長，給得很寬裕）：時間到還沒解開就失敗 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var PASS_DELAY_MS = 1300;                       /* 答對（過關）後停多久才換下一關（毫秒，1300 毫秒＝1.3 秒） */
     var CELL_MAX = 84;                              /* 每個格子的最大邊長（px） */
@@ -40,7 +41,7 @@
     /* 這一關要給幾個提示數（已經填好的格子）：3×3 與 4×4 各自從第一個數字線性變到第二個（越少越難） */
     function givensFor(level) {
         if (sizeFor(level) === 3) return Math.round(kit.ramp(level, GIVENS3[0], GIVENS3[1], Math.max(2, Math.min(8, LEVELS3))));  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-        return Math.round(kit.ramp(level - Math.min(8, LEVELS3), GIVENS4[0], GIVENS4[1], RAMP4));  /* Math.round：四捨五入成整數 */
+        return Math.round(kit.ramp(level - Math.min(8, LEVELS3), GIVENS4[0], GIVENS4[1], RAMP_LEVELS - Math.min(8, LEVELS3)));  /* Math.round：四捨五入成整數 */
     }
     /* 所有的線（排、列、兩條對角線），每條線是 n 個格子的編號 */
     /* 列出所有「要加起來是魔術數」的線：n 條排、n 條列、2 條對角線；每條線是 n 個格子編號的陣列（編號 ＝ 排 × n ＋ 欄） */
@@ -290,6 +291,13 @@
         api.solve = function () { grid = pz.solution.slice(); paint(); if (isSolved(n, grid)) win(); };
         api.wrong = function () { for (var i = 0; i < total; i++) if (!pz.givens[i]) { grid[i] = pz.solution[i] % total + 1; break; } paint(); };
         api.state = function () { return { grid: grid.slice(), solved: solved, hintsLeft: hintsLeft }; };
+        /* 時間限制（V1.58.0）：時間橫條跑完還沒解開就失敗（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；解開時 api.pass 會自己停掉倒數） */
+        api.timer(TIME_S[n] * 1000, function () {
+            if (solved) return;
+            tip.textContent = '時間到了';
+            kit.flash(stage, false, api.my);
+            api.fail({ lines: ['這一題時間到了，還沒解開'] });
+        });
         paint();
     }
 
@@ -297,13 +305,13 @@
     var G = {
         id: ID,
         name: '魔方陣',
-        rule: '把數字 1、2、3… 各填一次，讓**每一橫排、每一直行、兩條對角線，加起來的總和都一樣**（3×3 是 15，4×4 是 34）。盤面已經給了幾個數字。點空格，再點下面的數字（用過的數字會變灰）；每一排、每一列旁邊會寫「差多少」（還需要再加多少），對角線的在盤面下面，填到剛好就變成 ✓。沒有時間限制，也不會失敗；全部填對就換下一題，想結束就按左上角「返回」，成績是解開幾題。',
+        rule: '把數字 1、2、3… 各填一次，讓**每一橫排、每一直行、兩條對角線，加起來的總和都一樣**（3×3 是 15，4×4 是 34）。盤面已經給了幾個數字。點空格，再點下面的數字（用過的數字會變灰）；每一排、每一列旁邊會寫「差多少」（還需要再加多少），對角線的在盤面下面，填到剛好就變成 ✓。每一題限時（3×3 是 2 分鐘、4×4 是 7 分鐘，很寬裕），**時間到還沒解開就結束**；全部填對就換下一題，想提早結束就按左上角「返回」，成績是解開幾題。',
         mount: mount,
         score: SCORE,
         test: {
             magicSum: magicSum, sizeFor: sizeFor, givensFor: givensFor, linesOf: linesOf, search: search, enumerate3: enumerate3, countMatching: countMatching,
             makePuzzle: makePuzzle, lineStatus: lineStatus, isSolved: isSolved, hintCell: hintCell, rating: rating,
-            LEVELS3: LEVELS3, GIVENS3: GIVENS3, GIVENS4: GIVENS4, RAMP4: RAMP4, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL
+            LEVELS3: LEVELS3, GIVENS3: GIVENS3, GIVENS4: GIVENS4, RAMP_LEVELS: RAMP_LEVELS, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

@@ -105,6 +105,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.single(root, ctx, {
+            timeSec: 90,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
             title: '拖曳十字箭頭，讓下上的面積相同',
             numText: function (v) { return v.toFixed(4) + '%'; },
@@ -216,7 +217,7 @@
     var G = {
         id: ID,
         name: '面積一樣大',
-        rule: '上方是一個圖形，下方是一個方塊。拖曳方塊右下角的十字箭頭，**讓方塊的面積和上方的圖形一樣大**。手指移動越慢，變化越細。沒有任何數字，**只有一次機會**，按「確定」後會疊在一起，並用跳動的數字告訴你差了幾 %。',
+        rule: '上方是一個圖形，下方是一個方塊。拖曳方塊右下角的十字箭頭，**讓方塊的面積和上方的圖形一樣大**。手指移動越慢，變化越細。沒有任何數字，**只有一次機會**，按「確定」後會疊在一起，並用跳動的數字告訴你差了幾 %。限時 1 分半鐘，時間到就沒有成績。',
         mount: mount,
         score: SCORE,
         test: { signedPct: signedPct, fmtDiff: fmtDiff, COUNT_MS: COUNT_MS, HOLD_MS: HOLD_MS, arrowPoints: arrowPoints, HANDLE: HANDLE, ANCHOR: ANCHOR, SHAPE_C: SHAPE_C, polyArea: polyArea, shapeOf: shapeOf, areaOf: areaOf, makeRound: makeRound, errPct: errPct, rating: rating, KINDS: KINDS, EQ_MIN: EQ_MIN, EQ_MAX: EQ_MAX, SQ_MIN: SQ_MIN, SQ_MAX: SQ_MAX }

@@ -10,43 +10,10 @@
 /* 整個遊戲畫面（.screen 是各遊戲共用的容器，JS 在 round 開頭加上 followme-screen、離開時拿掉）：
    區塊之間的空隙從 12px 縮成 3px、上方留白 14px → 4px、下方 14px → 8px，把高度讓給地圖 */
 .screen.followme-screen {
-    gap: 3px;
-    /* 子元素之間的空隙：3px */
-    padding-top: 4px;
-    /* 上方內縮：4px */
+    --screen-gap: 3px;
+    /* 子元素之間的空隙：3px（用變數改，資訊區才算得出跟下面地圖的距離） */
     padding-bottom: 8px;
     /* 下方內縮：8px */
-}
-
-.followme-head {
-    text-align: center;
-    /* 文字置中 */
-    font-size: var(--fs-lg);
-    /* 字級：主題變數 --fs-lg */
-    font-weight: var(--fw-black);
-    /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);
-    /* 文字顏色：主題變數 --c-ink */
-    padding: 0px;
-    line-height: 1.15;
-    /* 行高：1.15（原本是預設的 normal，約 1.47，一行會多出約 16px 的上下空白） */
-}
-
-/* 提示橫幅 */
-.followme-banner {
-    min-height: 1.15em;
-    /* 最小高度：1.15em（跟一行字一樣高；沒有文字時也不讓版面跳動） */
-    text-align: center;
-    /* 文字置中 */
-    font-size: var(--fs-md);
-    /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);
-    /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);
-    /* 文字顏色：主題變數 --c-ink-soft */
-    padding: 0px;
-    line-height: 1.15;
-    /* 行高：1.15（跟標題一樣，上下不留多餘空白） */
 }
 
 /* 地圖場地：SVG 地圖置中，overflow:hidden 裁掉超出的部分 */

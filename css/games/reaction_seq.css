@@ -4,15 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 猜下一個：看一排有規律的圖形，從四個選項中選出下一個。 */
-/* ═══ 猜下一個（.seq-）═══ */
-.seq-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
 /* 上方那排圖形（最後一格是問號）。align-items: flex-start：格子不要被拉成跟最高的一格一樣高，才會是正方形（V1.40.0：下方答案框跟它同樣的長寬比） */
 .seq-row {
     flex: none;                                         /* 彈性縮放：none */
@@ -93,14 +84,6 @@
 /* 「seq-c4」這個元素的樣式 */
 .seq-c4 {
     fill: var(--c-recall);                              /* SVG 圖形的填色：主題變數 --c-recall */
-}
-
-/* 問題文字 */
-.seq-ask {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
 }
 
 /* 四個選項（2×2 格子）。V1.40.0（玩家回饋：答案框的圖案分不出大小）：每個選項都是「正方形」，跟上方題目格（.seq-cell）同樣的長寬比、

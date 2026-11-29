@@ -44,6 +44,6 @@ ok(evenSeen > 50, '偶數枚的關卡有出現（' + evenSeen + '）');
   const q = { ws: [13, 17], cs: [4, 6], W: 154, N: null, mode: 'even' };
   ok(T.isRight(q, [4, 6]) && !T.isRight(q, [5, 6]), '偶數枚：奇數不算');
 }
-ok(T.stageOf(1).k === 2 && T.stageOf(1).giveN && !T.stageOf(7).giveN && T.stageOf(13).k === 3 && T.stageOf(13).giveN && !T.stageOf(21).giveN && T.stageOf(90).k === 3, '階段');
+ok(T.stageOf(1).k === 2 && T.stageOf(1).giveN && !T.stageOf(10).giveN && T.stageOf(19).k === 3 && T.stageOf(19).giveN && !T.stageOf(T.RAMP_LEVELS).giveN && T.stageOf(T.RAMP_LEVELS - 1).giveN && T.stageOf(90).k === 3, '階段：第 ' + T.RAMP_LEVELS + ' 關起進入最難的階段');
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');
 process.exitCode = bad ? 1 : 0;

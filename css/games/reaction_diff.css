@@ -4,31 +4,8 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 哪裡怪怪的：兩張圖找出不一樣的地方。 */
-/* ═══ 哪裡怪怪的（.diff-）═══ */
-/* 標題 */
-.diff-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: 700;                                   /* 字重（粗細）700（400 一般、700 粗體） */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
-/* 標題主要文字 */
-.diff-head__main {
-    display: block;                                     /* 獨佔一整行的區塊 */
-}
-
-/* 標題次要文字 */
-.diff-head__sub {
-    display: block;                                     /* 獨佔一整行的區塊 */
-    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
-    font-weight: 700;                                   /* 字重（粗細）700（400 一般、700 粗體） */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
-/* 警示色的次要文字 */
-.diff-head__sub--warn {
+/* 警示色的說明文字（只剩最後一次可以點錯的機會，資訊區的說明文字 .rx-tip 加上這個 class） */
+.diff-tip--warn {
     color: var(--c-bad);                                /* 文字顏色：主題變數 --c-bad */
 }
 

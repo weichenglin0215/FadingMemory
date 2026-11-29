@@ -30,6 +30,7 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
+    var TIME_S = 90;                            /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到就用目前調出來的顏色「確定」 */
     var GAP_PX = 100;                           /* 兩個色塊中間黑色長方形的寬度（跟色不異空一樣） */
     var CLOSE_MS = 500;                         /* 按「確定」後兩個色塊靠攏的時間 */
     var RATE = [28, 150];                       /* 按住時每秒變化多少單位（0～255）：剛按下 → 按住 RAMP_S 秒之後 */
@@ -100,6 +101,7 @@
             var my = R;
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
             ctx.setMeta(fmtBest(Reaction.getBest(ID))); /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
+            var T = kit.top(root, { head: false });       /* 最上方的資訊區（只有時間倒數橫條，V1.58.0 統一，見 kit.top） */
             var rd = newRound();
             var cur = { r: rd.start.r, g: rd.start.g, b: rd.start.b };         /* 浮點數，顯示時四捨五入 */
             var leftEl = h('div', { 'class': 'mixcolor-block' }), gapEl = h('div', { 'class': 'mixcolor-gap' }), rightEl = h('div', { 'class': 'mixcolor-block' });
@@ -157,11 +159,13 @@
             }
 
             /* 確定：右邊色塊定住，兩個色塊靠攏，顯示差異度 */
-            kit.onTap(okBtn, function () {              /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
+            /* submit(timeout)：交卷。timeout 為真是時間到（不用防誤觸判斷，直接用目前的顏色交卷） */
+            function submit(timeout) {
                 if (locked) return;
                 /* 防誤觸：還有 ＋／－ 按著、或剛放開不久，這一下很可能是手指滑到「確定」，不算 */
-                if (anyHeld() || performance.now() - lastAdjust < OK_GUARD_MS) return;
+                if (timeout !== true && (anyHeld() || performance.now() - lastAdjust < OK_GUARD_MS)) return;
                 locked = true; held = {};
+                if (cd) cd.stop();                      /* 交卷了：停掉倒數（時間橫條停在原地；時間到的話就是整條紅色） */
                 if (hint) { hint.remove(); hint = null; }
                 var shown = roundRgb(cur), real = diffPercent(rd.target, shown);
                 var diff = Leaderboard.fake4(real);
@@ -179,7 +183,10 @@
                         sfx: diff <= 1 ? 'perfect' : (diff <= 5 ? 'win' : 'neutral'), againText: '再玩一次', onAgain: round
                     });
                 });
-            });
+            }
+            kit.onTap(okBtn, function () { submit(false); });   /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
+            /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到就用目前調出來的顏色交卷 */
+            var cd = kit.countdown(my, T.time, TIME_S * 1000, function () { submit(true); });
             G.debug = {
                 state: function () { return { target: rd.target, cur: roundRgb(cur), locked: locked }; },
                 solve: function () { lastAdjust = -1e9; cur.r = rd.target.r; cur.g = rd.target.g; cur.b = rd.target.b; paint(); okBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 91 })); },
@@ -199,7 +206,7 @@
     var G = {
         id: ID,
         name: '混出什麼色',
-        rule: '左邊是目標顏色，右邊是你要調出來的顏色。下方三對按鈕分別控制右邊色塊的紅、綠、藍：亮色的「＋」按住會增加、暗色的「－」按住會減少，按越久變得越快。沒有任何數字，只能靠眼睛比；**調到你覺得兩邊完全一樣時按「確定」**，兩個色塊會靠在一起並告訴你顏色差異度，越接近 0% 越準，**只有一次機會**。',
+        rule: '左邊是目標顏色，右邊是你要調出來的顏色。下方三對按鈕分別控制右邊色塊的紅、綠、藍：亮色的「＋」按住會增加、暗色的「－」按住會減少，按越久變得越快。沒有任何數字，只能靠眼睛比；**調到你覺得兩邊完全一樣時按「確定」**，兩個色塊會靠在一起並告訴你顏色差異度，越接近 0% 越準，**只有一次機會**。限時 1 分半鐘，時間到就用目前調出來的顏色確定。',
         mount: mount,
         score: SCORE,
         test: { OK_GUARD_MS: OK_GUARD_MS, rateAt: rateAt, stepChannel: stepChannel, newRound: newRound, diffPercent: diffPercent, roundRgb: roundRgb, RATE: RATE, RAMP_S: RAMP_S, START_MIN: START_MIN, TARGET_RANGE: TARGET_RANGE, BUTTONS: BUTTONS }

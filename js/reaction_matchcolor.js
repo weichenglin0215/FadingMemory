@@ -21,7 +21,9 @@
      不直接比較色相／彩度／亮度的數字，是因為三個維度的單位不一樣（度／%／%），
      而且人眼對它們的敏感度也不同，用同一把「感知色差」的尺才公平，三種維度
      的成績才能放在一起比較。比的是畫面上「實際顯示」的顏色（8 位元 RGB 四捨五入
-     之後的值），不是計算過程中的小數，所以可以真的剛好 0.00%。
+     之後的值），不是計算過程中的小數，所以真實的差距可以剛好是 0。
+   · 成績（V1.59 玩家意見：第一名是 0.0000 之後，別人就沒有想追的動力）：整數與小數前兩位是真的差異度，
+     **小數第 3、4 位一律是亂數**（各 1～9，見 fakeScore）。就算完全命中，成績也是 0.0011～0.0099 之間，永遠還有進步的空間。
    · 觸發用 pointerdown（手指一碰到螢幕就算），不是 click（要等手指離開才算），
      跟「神準落下」「不可能任務」同一個理由：時機型的遊戲不能把手指按著不放的
      那段時間算進去。凍結的是「畫面上最後一次畫出來的顏色」（玩家眼睛實際看到
@@ -45,6 +47,7 @@
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
     /* 兩個色塊中間黑色長方形的寬度 */
+    var TIME_S = 60;            /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到就用右邊色塊當下的顏色算差異度（等於最後一刻才點下去） */
     var GAP_PX = 100;           /* 兩個色塊中間黑色長方形的寬度（邏輯 px） */
     var CLOSE_MS = 500;         /* 點擊之後，兩個色塊互相靠攏的時間 */
 
@@ -63,7 +66,15 @@
     /* 三個維度的代號 */
     var DIM_KEYS = ['h', 's', 'v'];
 
-    /* 差異度的顯示格式（4 位小數；成績用 Leaderboard.fake4 產生過，見 onDown） */
+    /* 成績：整數與小數前兩位＝真的差異度（無條件捨去），小數第 3、4 位一律用亂數（各 1～9，都不會是 0）。
+       只在結算那一刻呼叫一次，之後畫面、最佳紀錄、排行榜都用回傳的同一個數字。rand 可以傳自己的亂數函式（測試用） */
+    function fakeScore(real, rand) {
+        rand = rand || Math.random;
+        var head = Math.floor(real * 100 + 1e-7);       /* 前兩位小數（+1e-7 是避免 1.23 × 100 算成 122.999…） */
+        var tail = (1 + Math.floor(rand() * 9)) * 10 + (1 + Math.floor(rand() * 9));   /* 第 3 位、第 4 位 */
+        return (head * 100 + tail) / 10000;
+    }
+    /* 差異度的顯示格式（4 位小數；成績用上面的 fakeScore 產生過） */
     function fmtPct(v) { return v.toFixed(4) + '%'; }
     /* 最佳紀錄文字 */
     function fmtBest(v) { return v == null ? '' : '最佳 ' + fmtPct(v); }
@@ -161,12 +172,19 @@
     function mount(root, ctx) {
         /* 舊版最佳紀錄只有兩位小數的真實差異度：第一次進來換算成「4 位、第 3／4 位不為 0」 */
         Reaction.migrateBest(ID, function (v) { return Leaderboard.fake4(v); });
+        /* V1.59：以前完全命中會記成剛好 0.0000，換成 0.00XY（只做一次） */
+        Reaction.migrateBest(ID, function (v) { return v < 0.0011 ? fakeScore(0) : v; }, '.tail');
         /* 替整個畫面加上黑底 class（樣式在 css/games/reaction_matchcolor.css 的 .matchcolor-bg） */
         root.classList.add('matchcolor-bg');            /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+        var R = null;                                   /* R：這一局的計時器管家（kit.round），重玩時作廢上一局的倒數 */
 
         /* round：開一局 */
         function round() {
-            root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
+            if (R) R.dispose();
+            R = Reaction.kit.round();
+            var my = R;
+            root.innerHTML = '';
+            var T = Reaction.kit.top(root, { head: false });   /* 最上方的資訊區（只有時間倒數橫條，V1.58.0 統一，見 kit.top） */                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
             ctx.setMeta(fmtBest(Reaction.getBest(ID))); /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
             var rd = newRound();
@@ -213,16 +231,25 @@
             /* 點擊畫面任一處（pointerdown 一碰就算，不是 click）：凍結最後一次畫出來的顏色，算差異度 */
             /* 點擊畫面任一處：整個 root 監聽（不是某顆按鈕）。phase 不是 running 的時候
                （已經結算了），點畫面不做事，只有「再玩一次」按鈕能重來。 */
-            root.addEventListener('pointerdown', function onDown(e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
+            function onDown(e) {                        /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
                 if (phase !== 'running') return;
                 e.preventDefault();                     /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
+                settle();
+            }
+            root.addEventListener('pointerdown', onDown);
+            /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到就用右邊色塊當下的顏色結算（等於最後一刻才點下去） */
+            var cd = Reaction.kit.countdown(my, T.time, TIME_S * 1000, function () { settle(); });
+            /* 結算：凍結最後一次畫出來的顏色，算差異度（玩家點畫面，或時間到） */
+            function settle() {
+                if (phase !== 'running') return;
                 phase = 'done';
+                cd.stop();                              /* 停掉倒數（時間橫條停在原地；時間到的話就是整條紅色） */
                 cancelAnimationFrame(raf);
                 root.removeEventListener('pointerdown', onDown);
 
-                /* 最終成績（顏色差異度 %）：第 3、4 位不為 0，只產生這一次，結算文字、評語、最佳紀錄都用它 */
+                /* 最終成績（顏色差異度 %）：第 3、4 位是亂數，只產生這一次，結算文字、評語、最佳紀錄都用它 */
                 var realDiff = diffPercent(leftRgb, shownRgb);
-                var diff = Leaderboard.fake4(realDiff);
+                var diff = fakeScore(realDiff);
                 console.log('色不異空：實際差異度 ' + realDiff.toFixed(6) + '% → 成績 ' + fmtPct(diff));
                 var isNew = Reaction.setBest(ID, diff, function (v, b) { return v < b; });
                 ctx.setMeta(fmtBest(Reaction.getBest(ID)));
@@ -239,7 +266,7 @@
                     num: '顏色差異度 ' + fmtPct(diff), isNew: isNew, score: diff, dock: 'bottom',
                     sfx: diff <= 1 ? 'perfect' : (diff <= 5 ? 'win' : 'neutral'), againText: '再玩一次', onAgain: round
                 });
-            });
+            }
         }
 
         round();
@@ -249,12 +276,14 @@
     Reaction.register({
         id: ID,
         name: '色不異空',
-        rule: '畫面左右各有一個色塊，中間隔著一條黑色長方形。左邊的色塊顏色不會變，右邊的色塊顏色會一直在變（每一局只有色相、彩度、亮度其中一種在變）。用眼睛仔細看，覺得**兩個色塊的顏色「完全相同」的那一刻，馬上點擊畫面**！兩個色塊會靠在一起，並告訴你實際的顏色差異度，越接近 0% 就越準。',
+        rule: '畫面左右各有一個色塊，中間隔著一條黑色長方形。左邊的色塊顏色不會變，右邊的色塊顏色會一直在變（每一局只有色相、彩度、亮度其中一種在變）。用眼睛仔細看，覺得**兩個色塊的顏色「完全相同」的那一刻，馬上點擊畫面**！兩個色塊會靠在一起，並告訴你實際的顏色差異度，越接近 0% 就越準。限時 1 分鐘，時間到就用當下的顏色算。',
         mount: mount,
         /* 世界排行榜的成績規格 */
-        score: SCORE
+        score: SCORE,
+        /* test：給單元測試（test/reaction/t_matchcolor.js）用的內部函式 */
+        test: { fakeScore: fakeScore, diffPercent: diffPercent, hsvToRgb: hsvToRgb }
     });
     /* 讓 CLOSE_MS 同時決定 CSS transition 的時間（用 CSS 變數 --mc-close-ms） */
     /* 讓 CLOSE_MS 這個參數同時決定 CSS transition 的時間（見 mount 之後的 style 設定） */
-    document.documentElement.style.setProperty('--mc-close-ms', CLOSE_MS + 'ms');  /* style.setProperty('--名稱', 值)：用 JS 設定 CSS 變數，CSS 裡用 var(--名稱) 取用（把算好的尺寸交給樣式） */
+    if (typeof document !== 'undefined') document.documentElement.style.setProperty('--mc-close-ms', CLOSE_MS + 'ms');  /* style.setProperty('--名稱', 值)：用 JS 設定 CSS 變數，CSS 裡用 var(--名稱) 取用（把算好的尺寸交給樣式） */
 })();

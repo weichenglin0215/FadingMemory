@@ -39,7 +39,7 @@ export default {
       await take.tap();
       if (todo.length) await take.wait(seg.tapGapSec ?? 0.15);
     }
-    const banner = await take.b.evalJs(`document.querySelector('.chicks-banner').textContent`);
+    const banner = await take.b.evalJs(`document.querySelector('.rx-tip').textContent`);
     if (!banner.includes('全部找回來')) throw new Error('自動玩家沒有全部找到（遊戲可能改版了）：' + banner);
     await take.wait(Math.min(seg.holdSec ?? 1.0, 1.2));    // 再久遊戲就跳到下一關
     take.mark('end');

@@ -25,6 +25,26 @@
     font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
     line-height: 1.3;                                   /* 行高：1.3（文字每一行佔的高度） */
     text-align: center;                                 /* 文字置中 */
+    flex-wrap: wrap;                                    /* 顏色多的時候換行 */
+    align-content: center;                              /* 換行後整體仍置中 */
+}
+
+/* 提示列、規則彈窗裡的「小圓點＋顏色名」：圓點的顏色由 js 設成跟方塊底色一樣 */
+.rainbow-chip {
+    display: inline-flex;                               /* 圓點跟字排在一起，換行時不拆開 */
+    align-items: center;                                /* 上下置中 */
+    margin: 0 4px;                                      /* 左右留一點空隙 */
+    white-space: nowrap;                                /* 圓點跟顏色名不拆成兩行 */
+}
+
+/* 小圓點 */
+.rainbow-dot {
+    display: inline-block;                              /* 可以設定寬高 */
+    width: 0.95em;                                      /* 跟字差不多大 */
+    height: 0.95em;                                     /* 高度同寬 */
+    margin-right: 2px;                                  /* 跟顏色名之間的空隙 */
+    border-radius: 50%;                                 /* 圓形 */
+    box-shadow: 0 0 0 1.5px var(--c-on-accent);         /* 白色細邊：黑底、淺底上都看得清楚 */
 }
 
 /* 棋盤外層（置中） */

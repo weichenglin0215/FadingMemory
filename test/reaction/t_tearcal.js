@@ -45,8 +45,8 @@ const idx = T.getIndex();
 ok(idx.solar.length > 40 && idx.lunar.length > 30 && idx.term.length === 120, 'index sizes: ' + idx.solar.length + '/' + idx.lunar.length + '/' + idx.term.length);
 
 // ── 難度曲線（線性）──
-ok(T.dMax(1) < T.dMax(T.LEVEL_RAMP) && T.dMax(99) === T.dMax(T.LEVEL_RAMP) && Math.abs(T.dMax((1 + T.LEVEL_RAMP) / 2) - (T.dMax(1) + T.dMax(T.LEVEL_RAMP)) / 2) <= 1, 'dMax grows linearly then stays');
-ok(near(T.tapSec(1), 0.6) && near(T.tapSec(T.LEVEL_RAMP), 0.32) && near(T.slack(1), 8) && near(T.slack(T.LEVEL_RAMP), 4), 'tap/slack ramps');
+ok(T.dMax(1) < T.dMax(T.RAMP_LEVELS) && T.dMax(99) === T.dMax(T.RAMP_LEVELS) && Math.abs(T.dMax((1 + T.RAMP_LEVELS) / 2) - (T.dMax(1) + T.dMax(T.RAMP_LEVELS)) / 2) <= 1, 'dMax grows linearly then stays');
+ok(near(T.tapSec(1), 0.6) && near(T.tapSec(T.RAMP_LEVELS), 0.32) && near(T.slack(1), 8) && near(T.slack(T.RAMP_LEVELS), 4), 'tap/slack ramps');
 ok(near(T.timeFor(1, 10), 10 * 0.6 + 8), 'timeFor');
 
 // ── 出題性質 ──
@@ -88,4 +88,28 @@ ok(Object.keys(typeSeen).length === 7, 'all 7 types appear: ' + JSON.stringify(t
 // 關卡 → 題型對照
 const T_BY = { 1: 'date', 3: 'date', 4: 'dateX', 6: 'dateX', 7: 'weekday', 9: 'weekday', 10: 'solar', 12: 'solar', 13: 'lunar', 16: 'lunar', 17: 'term', 20: 'term' };
 for (const lv in T_BY) ok(T.levelType(+lv) === T_BY[lv], 'level ' + lv + ' type ' + T_BY[lv]);
+// V1.59 玩家意見：不能連續出現相同的題目——模擬很多局，每一關都用 nextLevel 出題
+{
+  const R2 = require('./load.js').rng(20261129);
+  let same = 0, inWindow = 0, sameTypeMix = 0, mix = 0, total = 0, plainSame = 0, plainTotal = 0, wrongLevel = 0;
+  for (let run = 0; run < 150; run++) {
+    const recent = []; let prev = null;
+    for (let lv = 1; lv <= 40; lv++) {
+      const L = T.nextLevel(lv, R2, recent); total++;
+      if (prev && L.prompt === prev.prompt) same++;
+      if (recent.some(r => r.prompt === L.prompt)) inWindow++;
+      if (lv >= T.MIX_FROM + 1) { mix++; if (prev && L.type === prev.type) sameTypeMix++; }
+      if (L.d !== L.target - L.start || L.d < 1) wrongLevel++;
+      prev = L; recent.push({ prompt: L.prompt, type: L.type }); if (recent.length > T.NO_REPEAT) recent.shift();
+    }
+    // 對照：不避開（舊版）時連續重複的次數
+    let p = null; for (let lv = 1; lv <= 40; lv++) { const L = T.makeLevel(lv, R2); if (p && L.prompt === p.prompt) plainSame++; plainTotal++; p = L; }
+  }
+  console.log('撕日曆連續重複：舊版 ' + plainSame + '/' + plainTotal + ' → 新版 ' + same + '/' + total + '；最近 ' + T.NO_REPEAT + ' 關內重複 ' + inWindow + '；混合階段連續同題型 ' + sameTypeMix + '/' + mix);
+  ok(same === 0, '連續兩關題目不會一樣（' + same + '）');
+  ok(inWindow === 0, '最近 NO_REPEAT 關內不重複（' + inWindow + '）');
+  ok(sameTypeMix <= mix * 0.01, '混合階段幾乎不連續同題型 ' + sameTypeMix + '/' + mix);
+  ok(plainSame > 0, '對照組：舊的出法確實會連續重複（' + plainSame + '）');
+  ok(wrongLevel === 0, '出的題目仍然正確');
+}
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');

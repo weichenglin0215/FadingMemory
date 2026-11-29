@@ -32,10 +32,10 @@ function spin(deg, startAngle) {
 ok(near(spin(720), 120, 1e-9) && near(spin(-360), -60, 1e-9) && near(spin(90), 15, 1e-9) && near(spin(1080, 123), 180, 1e-9), 'continuous spin accumulates minutes');
 // 難度
 /* 常數是使用者可以自己調的（目前的值看檔案最上面），所以這裡只驗證「線性、會變難、之後固定」，不寫死數字 */
-const tl1 = T.timeLimit(1), tlN = T.timeLimit(T.LEVEL_RAMP);
+const tl1 = T.timeLimit(1), tlN = T.timeLimit(T.RAMP_LEVELS);
 ok(tl1 > tlN && near(T.timeLimit(10.5), (tl1 + tlN) / 2, 1e-9) && T.timeLimit(99) === tlN && near(T.timeLimit(3) - T.timeLimit(2), T.timeLimit(9) - T.timeLimit(8), 1e-9), 'time limit shrinks linearly then stays');
 ok(T.TIME_START >= 12 && T.TIME_END >= 4, 'V1.43.0：基本限時延長（前面的關卡給最多）：' + T.TIME_START + ' → ' + T.TIME_END);
-ok(T.hourOffsetMax(1) < T.hourOffsetMax(T.LEVEL_RAMP) && T.hourOffsetMax(99) === T.hourOffsetMax(T.LEVEL_RAMP), 'hour offset grows then stays');
+ok(T.hourOffsetMax(1) < T.hourOffsetMax(T.RAMP_LEVELS) && T.hourOffsetMax(99) === T.hourOffsetMax(T.RAMP_LEVELS), 'hour offset grows then stays');
 let maxOff = {};
 for (let lv = 1; lv <= 30; lv++) {
   for (let k = 0; k < 400; k++) {

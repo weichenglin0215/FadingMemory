@@ -171,6 +171,7 @@
     function mount(root, ctx) {
         kit.run(root, ctx, {
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 5,
+            steps: true,                                /* 有「翻牌次數上限」：畫面最上方的時間橫條下面多一條步數倒數橫條（橘白相間，一次一格，從右邊少）；見 kit.stepbar */
             numText: function (v) { return v + ' 關'; },
             rating: rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
@@ -207,6 +208,7 @@
         /* 重畫畫面：依目前的狀態（選中了什麼、填了什麼、對或錯…）更新每個元素的外觀 */
         /* 重畫：上方顯示「還能翻幾次、已消幾組」，每張牌依狀態（蓋著／翻開／消掉／結束時揭曉）設 class 與數字 */
         function paint() {
+            api.steps(pz.limit, Math.max(0, pz.limit - used));     /* 步數倒數橫條：這一關最多能翻 pz.limit 次，翻一次（翻滿兩張）少一格 */
             info.textContent = '還能翻 ' + Math.max(0, pz.limit - used) + ' 次　已消 ' + (n / 2 - pairsLeft) + '/' + n / 2;  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             for (var i = 0; i < n; i++) {
                 var show = up.indexOf(i) >= 0 || (over && !gone[i]);  /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */

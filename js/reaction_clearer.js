@@ -33,6 +33,7 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var LEVELS = 10;                            /* 固定幾關 */
+    var RAMP_LEVELS = LEVELS;                   /* 第幾關起難度到頂：這款固定只有 LEVELS 關，所以跟著它 */
     var TIME_S = [8, 5];                        /* 每關限時（秒）：第 1 關 → 最後一關 */
     var BLUR_MAX = 24;                          /* 一開始的模糊半徑（px） */
     var SPIN_MAX = 720;                         /* 一開始的角速度（度／秒） */
@@ -48,7 +49,7 @@
     });
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function limitS(level) { return kit.ramp(level, TIME_S[0], TIME_S[1], LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function limitS(level) { return kit.ramp(level, TIME_S[0], TIME_S[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     function blurAt(level, ms) { var T = limitS(level) * 1000; return BLUR_MAX * (1 - kit.clamp(ms / T, 0, 1)); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
     function spinAt(level, ms) { var T = limitS(level) * 1000; return SPIN_MAX * (1 - kit.clamp(ms / T, 0, 1)); }
     /* 旋轉角度（度，未乘方向）：ω(t) 的積分 ＝ SPIN_MAX × (t − t²/(2T)) */

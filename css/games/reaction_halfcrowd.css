@@ -21,6 +21,11 @@
     color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
 }
 
+/* 還沒計算時，上方那一行寫要做什麼 */
+.halfcrowd-count__ask {
+    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
+}
+
 /* 「halfcrowd-count」裡面的「g」部分的樣式 */
 .halfcrowd-count__g {
     color: var(--c-green);                              /* 文字顏色：主題變數 --c-green */
@@ -94,80 +99,62 @@
     stroke: var(--c-bad-light);                         /* SVG 線條顏色：主題變數 --c-bad-light */
 }
 
-/* 「halfcrowd-line」這個元素的樣式 */
-.halfcrowd-line {
-    stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
-    stroke-width: 3;                                    /* SVG 線條粗細：3 */
-}
-
-/* 「halfcrowd-line」的「ans」變化版的樣式 */
-.halfcrowd-line--ans {
-    stroke: var(--c-green);                             /* SVG 線條顏色：主題變數 --c-green */
-    stroke-dasharray: 8 6;                              /* SVG 虛線的「畫／空」長度：8 6 */
-}
-
-/* 「halfcrowd-bar」這個元素的樣式 */
-.halfcrowd-bar {
+/* 接手指的透明層：蓋在人群區上面（top、height 由 js 設定） */
+.halfcrowd-pad {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 0;                                            /* 離左邊 0 */
     right: 0;                                           /* 離右邊 0 */
-    bottom: 96px;                                       /* 離下邊 96px */
-    height: 56px;                                       /* 高度：56px */
-    touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢（捲動、縮放），改由程式處理拖曳 */
-    cursor: ew-resize;                                  /* 滑鼠游標樣式：ew-resize */
+    touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢（捲動、縮放），改由程式處理畫圈 */
+    cursor: crosshair;                                  /* 滑鼠游標樣式：十字 */
+    user-select: none;                                  /* 文字不能被選取（避免拖曳時誤選） */
+    -webkit-user-select: none;                          /* 文字不能被選取（避免拖曳時誤選） */
 }
 
-/* 「halfcrowd-track」這個元素的樣式 */
-.halfcrowd-track {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 22px;                                         /* 離左邊 22px */
-    right: 22px;                                        /* 離右邊 22px */
-    top: 23px;                                          /* 離上邊 23px */
-    height: 10px;                                       /* 高度：10px */
-    border-radius: var(--r-pill);                       /* 圓角：主題變數 --r-pill */
-    background: var(--c-yellow-soft);                   /* 背景：主題變數 --c-yellow-soft */
-    border: 2px solid var(--c-ink-soft);                /* 邊框（粗細、線型、顏色）：2px solid 主題變數 --c-ink-soft */
+/* 正在畫的圈：虛線＋淡淡的底色，看得出圈住哪裡 */
+.halfcrowd-lasso {
+    fill: var(--c-yellow-soft);                         /* 圈裡面的淡底色 */
+    fill-opacity: 0.45;                                 /* 底色半透明，看得到底下的人 */
+    stroke: var(--c-black);                             /* 線條顏色：黑色 */
+    stroke-width: 3;                                    /* 線條粗細 */
+    stroke-dasharray: 9 6;                              /* 虛線 */
+    stroke-linejoin: round;                             /* 轉角圓滑 */
 }
 
-/* 「halfcrowd-knob」這個元素的樣式 */
-.halfcrowd-knob {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    top: 6px;                                           /* 離上邊 6px */
-    width: 44px;                                        /* 寬度：44px */
-    height: 44px;                                       /* 高度：44px */
-    border-radius: 50%;                                 /* 圓形（或膠囊形）的圓角 */
-    background: var(--c-orange);                        /* 背景：主題變數 --c-orange */
-    border: var(--bd);                                  /* 邊框（粗細、線型、顏色）：主題變數 --bd */
-    box-shadow: var(--shadow-card);                     /* 方塊陰影（立體感） */
+/* 已選取：人像外面套一個黑色粗圓框（畫在人像上面） */
+.halfcrowd-sel {
+    fill: none;                                         /* 只有框，不填色 */
+    stroke: var(--c-black);                             /* 框的顏色：黑色 */
+    stroke-width: 4;                                    /* 框的粗細 */
 }
 
-/* 「halfcrowd-nudge」這個元素的樣式 */
-.halfcrowd-nudge {
+/* 沒被選取：框藏起來 */
+.halfcrowd-sel--off {
+    display: none;                                      /* 不顯示 */
+}
+
+/* 按「計算數量」之後，整層黑框收起來 */
+.halfcrowd-sel--hide {
+    display: none;                                      /* 不顯示 */
+}
+
+/* 左下角「全部取消」按鈕 */
+.halfcrowd-clear {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
+    left: 0;                                            /* 離左邊 0 */
     bottom: 0;                                          /* 離下邊 0 */
-    width: 70px;                                        /* 寬度：70px */
+    width: 168px;                                       /* 寬度：168px */
     height: 84px;                                       /* 高度：84px */
     padding: 0;                                         /* 內縮（padding，內容跟邊框的距離）：四邊都是 0 */
-    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
-}
-
-/* 「halfcrowd-nudge」的「l」變化版的樣式 */
-.halfcrowd-nudge--l {
-    left: 0;                                            /* 離左邊 0 */
-}
-
-/* 「halfcrowd-nudge」的「r」變化版的樣式 */
-.halfcrowd-nudge--r {
-    right: 0;                                           /* 離右邊 0 */
 }
 
 /* 「halfcrowd-ok」這個元素的樣式 */
 .halfcrowd-ok {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 78px;                                         /* 離左邊 78px */
-    right: 78px;                                        /* 離右邊 78px */
+    left: 180px;                                        /* 離左邊 180px（左邊是「全部取消」） */
+    right: 0;                                           /* 離右邊 0 */
     bottom: 0;                                          /* 離下邊 0 */
     width: auto;                                        /* 寬度：auto */
+    height: 84px;                                       /* 高度：84px */
 }
 
 /* 「halfcrowd-msg」這個元素的樣式 */
@@ -181,6 +168,18 @@
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
+}
+
+/* 有字的時候墊一塊底色，壓在人像上也看得清楚 */
+.halfcrowd-msg--ok,
+.halfcrowd-msg--bad {
+    width: -moz-fit-content;                            /* 寬度剛好包住文字（Firefox 寫法） */
+    width: fit-content;                                 /* 寬度剛好包住文字 */
+    margin: 0 auto;                                     /* 水平置中 */
+    padding: 2px 16px;                                  /* 文字跟底色框邊緣的距離 */
+    border: var(--bd);                                  /* 邊框（粗細、線型、顏色）：主題變數 --bd */
+    border-radius: var(--r-pill);                       /* 膠囊形圓角 */
+    background: var(--c-card);                          /* 底色：主題變數 --c-card */
 }
 
 /* 「halfcrowd-msg」在「正確（成功）時」的樣子的樣式 */

@@ -4,15 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 左右顛倒：手指往左，球卻往右（鏡像操作）。 */
-/* ═══ 左右顛倒（.mirror-）═══ */
-.mirror-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
 /* 迷宮場地 */
 .mirror-field {
     position: relative;                                 /* 維持原位置，同時讓裡面 absolute 的子元素以它為基準 */
@@ -97,12 +88,4 @@
     fill: var(--c-orange);                              /* SVG 圖形的填色：主題變數 --c-orange */
     stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
     stroke-width: 3;                                    /* SVG 線條粗細：3 */
-}
-
-/* 底下的提示文字 */
-.mirror-hint {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
 }

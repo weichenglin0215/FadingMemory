@@ -5,7 +5,7 @@
    一格不一樣（形狀不同、顏色不同，或兩者都不同）——找出那一格、點下去。
    答對就進下一關，格子會越來越多、越來越小；答錯就結束，比比看能撐到第幾關。
    ───────────────────────────────────────────────────────────────────
-   · 難度曲線＝格子數量：第 1 關 2×3（6 格），之後每一關高度格數 +1、
+   · 難度曲線＝格子數量：第 1 關 2×3（6 格），之後高度格數線性增加到第 RAMP_LEVELS（30）關的 30 列，
      寬度格數＝高度格數 ÷ 1.5 四捨五入（跟畫面本身扣掉文字區後大約 2:3 的
      比例對齊），上限寬 20 格×高 30 格——格子越多、每一格越小，自然越難找。
    · 難度慢慢增加（玩家說：第 11 關突然出現很複雜的字、難度一下變很難，應該慢慢變難，字要隨機出現）：
@@ -14,7 +14,7 @@
         第 1～14 關是「混合」，第 15 關起是「形狀」（全部格子同一個白色，顏色不是線索，只有形狀不一樣）。
      ② 題材：每一組圖案有一個「複雜度」cx（0～1）：向量符號最簡單，其次是 emoji、數字、英文字母，中文字依筆畫由少到多
         （cx ＝ 0.15 ＋ 0.85 × (筆畫 − 3) ÷ 22，筆畫約 3 → 25 畫）。每一關有一個「目標複雜度」T：第 1～CX_FLAT（10）關固定在最低
-        （符號、數字、筆畫少的字），第 10 關之後線性升高，第 CX_RAMP（30）關到頂（筆畫最多的字）。
+        （符號、數字、筆畫少的字），第 10 關之後線性升高，第 RAMP_LEVELS（30）關到頂（筆畫最多的字）。
         抽題時每一組的權重＝鐘形 exp(−(cx − T)² ÷ (2σ²))：離目標複雜度越近越容易被抽到，所以符號、數字的機會慢慢減少、
         中文字的筆畫慢慢變多；另外「比目標複雜度難超過 CX_AHEAD（0.2）」的題材一律不抽（不會突然跳出太難的字，
         例如前 10 關只會有 6 畫以內的字）；而且每一關都是從題庫「隨機」抽（不是某一關固定出某個字）。
@@ -40,10 +40,11 @@
     /* 最佳紀錄文字 */
     function fmtBest(v) { return v == null ? '' : '最佳 第 ' + v + ' 關'; }
 
-    /* 格數：第 1 關 2×3，之後高度每關 +1，寬度＝高度 ÷ 1.5 四捨五入；Math.min 限制上限（寬 20、高 30） */
-    /* ═══ 格數：第 1 關 2×3，之後高度每關 +1，寬度＝高度/1.5 四捨五入，
-       上限寬 20、高 30（兩個上限剛好同時在高度=30 的時候碰到，不用另外處理）═══ */
-    function heightFor(level) { return Math.min(30, level + 2); }
+    /* ═══ 難度到頂的關卡與格數 ═══ */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（格數、題材複雜度） */
+    var HEIGHT = [3, 30];                       /* 格子的列數：第 1 關 → 到頂（寬度＝高度/1.5 四捨五入，上限寬 20） */
+    /* 第 1 關 2×3，之後線性變多，第 RAMP_LEVELS 關起 20×30 */
+    function heightFor(level) { return Math.round(Reaction.kit.ramp(level, HEIGHT[0], HEIGHT[1], RAMP_LEVELS)); }
     function widthFor(height) { return Math.min(20, Math.round(height / 1.5)); }  /* Math.round：四捨五入成整數 */
 
     /* ═══ 圖形／文字／emoji 的「一對」：a／b 兩個長得不一樣但同一類的東西，
@@ -53,6 +54,7 @@
        ★ 想增加題材：照同樣的格式加進這個陣列就好，不用改其他程式碼。 */
     /* PAIRS：「一對」長得相近的圖案資料表（a、b 兩邊，隨機決定誰當多數、誰當少數）。想增加題材只要在這裡加一筆 */
     var SIMILAR_MAX_ST = 26;                    /* 共用字庫的形近字，平均筆畫超過這個數就不用（太細，格子裡看不清楚） */
+    var TIME_S = 90;                            /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒選就算答錯、挑戰結束 */
     var PAIRS = [
         { type: 'svg', a: 'circle', b: 'octagon', colorable: true },
         { type: 'svg', a: 'circle', b: 'hexagon', colorable: true },
@@ -89,7 +91,7 @@
     var COLORABLE = PAIRS.filter(function (p) { return p.colorable; });
     /* ═══ 難度之一：題材的「複雜度」與每一關的「目標複雜度」（細節見檔頭說明）═══ */
     var CX_LOW = 0.10, CX_HIGH = 1.0;      /* 目標複雜度的最低（符號、數字、筆畫少的字）與最高（筆畫最多的字） */
-    var CX_FLAT = 10, CX_RAMP = 30;        /* 第 1～CX_FLAT 關維持最低，之後線性升高，第 CX_RAMP 關到頂 */
+    var CX_FLAT = 10;                      /* 第 1～CX_FLAT 關題材複雜度維持最低，之後線性升高，第 RAMP_LEVELS 關到頂 */
     var CX_SIGMA = 0.18;                   /* 鐘形的寬度：越小，越集中在目標複雜度附近 */
     var CX_AHEAD = 0.20;                   /* 比目標複雜度難超過這麼多的題材一律不抽（避免突然跳出太難的字）；比目標簡單的不限制，只是機會逐漸變小 */
     /* 一組圖案的複雜度 cx（0～1）：向量符號 0.05 → emoji 0.10 → 數字 0.12 → 英文字母 0.15 → 中文字 0.15～1.0（依平均筆畫 st：3 畫約 0.15、25 畫＝1.0） */
@@ -99,10 +101,10 @@
         if (p.st == null) return /^[0-9]$/.test(p.a) ? 0.12 : 0.15;
         return 0.15 + 0.85 * Math.min(1, Math.max(0, (p.st - 3) / 22));
     }
-    /* 第 level 關的目標複雜度：前 CX_FLAT 關固定最低，之後線性升高到第 CX_RAMP 關的最高 */
+    /* 第 level 關的目標複雜度：前 CX_FLAT 關固定最低，之後線性升高到第 RAMP_LEVELS 關的最高 */
     function targetCx(level) {
         if (level <= CX_FLAT) return CX_LOW;
-        return CX_LOW + (CX_HIGH - CX_LOW) * Math.min(1, (level - CX_FLAT) / (CX_RAMP - CX_FLAT));
+        return CX_LOW + (CX_HIGH - CX_LOW) * Math.min(1, (level - CX_FLAT) / (RAMP_LEVELS - CX_FLAT));
     }
     /* 從 pool 裡挑一組：每一組的權重＝exp(−(cx − T)² ÷ (2σ²))（鐘形；比目標難超過 CX_AHEAD 的權重是 0），再依權重隨機抽
        （輪盤抽法：總權重乘一個 0～1 的亂數，逐組扣掉權重，扣到小於 0 的那一組就是被抽到的） */
@@ -232,9 +234,12 @@
         /* level：目前關卡，放在 mount 裡讓下面的函式共用（閉包） */
         /* V1.34.0：從「個人最佳關卡 − 4」開始，沒玩過就是第 1 關（kit.entryLevel，見 reaction_kit.js） */
         var level = Reaction.kit.entryLevel(ID, 0);          /* 這兩款的成績本身就是「撐到第幾關」，所以舊紀錄不用再 ＋1 */
+        var R = null, cd = null, T = null;                   /* R：這一關的計時器管家（kit.round）；cd：這一關的倒數（kit.countdown 的回傳物件）；T：最上方的資訊區（kit.top） */
 
         /* round：畫一關 */
         function round() {
+            if (R) R.dispose();                         /* 換關：上一關的計時器全部作廢 */
+            R = Reaction.kit.round();
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
             var best = fmtBest(Reaction.getBest(ID));   /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             ctx.setMeta('第 ' + level + ' 關' + (best ? '・' + best : ''));
@@ -247,7 +252,9 @@
             var n = width * height;
             var oddIdx = Math.floor(Math.random() * n);
 
-            root.appendChild(h('div', { 'class': 'hint shapes--on-dark', text: hintTextFor(type) + '（第 ' + level + ' 關）' }));  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+            /* 最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top） */
+            T = Reaction.kit.top(root, { tip: hintTextFor(type) });
+            T.setHead('第 ' + level + ' 關');  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
 
             var wrap = h('div', { 'class': 'shapes-wrap' });  /* wrap：整個遊戲畫面的外框容器；下面建好的各個區塊（盤面、按鈕…）都放進它，最後再整個放進舞台 */
             var board = h('div', { 'class': 'shapes-board' });  /* board：盤面（所有格子都放在裡面） */
@@ -290,12 +297,16 @@
                     board.appendChild(cellEl);
                 })(i);
             }
+            /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到還沒選就算答錯 */
+            cd = Reaction.kit.countdown(R, T.time, TIME_S * 1000, function () { answer(false, null, board, oddIdx, true); });
             /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在這一關「不一樣的那一格」上（也等於第一關的答案） */
             if (Reaction.kit.once('shapes.hint')) Reaction.kit.hintOn(root, board.children[oddIdx], { mode: 'tap', text: '請點擊不一樣的圖形' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
         }
 
         /* 答題：答對進下一關；答錯顯示正確位置並結算 */
-        function answer(ok, cellEl, board, oddIdx) {
+        function answer(ok, cellEl, board, oddIdx, timeout) {
+            if (cd) { cd.stop(); cd = null; }          /* 答了：停掉這一關的倒數（時間到的話時間橫條停在整條紅色） */
+            if (!timeout) T.time.clear();
             Array.prototype.forEach.call(board.children, function (c) { c.disabled = true; });
             if (ok) {
                 if (window.Sfx) Sfx.play('ok');         /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -305,7 +316,7 @@
                 return;
             }
             if (window.Sfx) Sfx.play('bad');
-            cellEl.classList.add('shapes-cell--bad');
+            if (cellEl) cellEl.classList.add('shapes-cell--bad');
             board.children[oddIdx].classList.add('shapes-cell--ok');
             var isNew = Reaction.setBest(ID, level, function (v, b) { return v > b; });
             ctx.setMeta(fmtBest(Reaction.getBest(ID)));
@@ -315,7 +326,7 @@
                    留在背景，結算卡片疊一層半透明底蓋上去——跟其他遊戲同一套做法。 */
                 /* 結算彈窗（公版 kit.result）：帶 score 會在彈窗出現之後自動送世界排行榜 */
                 Reaction.kit.result(root, {             /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
-                    num: '第 ' + level + ' 關', label: '答錯了，挑戰結束', isNew: isNew, score: level, level: level,
+                    num: '第 ' + level + ' 關', label: timeout ? '時間到了，挑戰結束' : '答錯了，挑戰結束', isNew: isNew, score: level, level: level,
                     sfx: level >= 8 ? 'win' : 'fail', onAgain: function () { level = 1; round(); }
                 });
             });
@@ -329,7 +340,7 @@
     Reaction.register({
         id: ID,
         name: '形形色色',
-        rule: '畫面會被分成一格一格，裡面幾乎所有格子都長得一模一樣，**只有一格不一樣**。前面的關卡形狀和顏色都不同，顏色很鮮豔；越後面顏色越淡、差異越小，**第 15 關起變成黑白，只剩形狀不同**。圖案會從符號、數字，慢慢變成筆畫越來越多的字。找出那一格，點下去；答對就進下一關，格子會越來越多、越來越小。**答錯就結束**，比比看能撐到第幾關。',
+        rule: '畫面會被分成一格一格，裡面幾乎所有格子都長得一模一樣，**只有一格不一樣**。前面的關卡形狀和顏色都不同，顏色很鮮豔；越後面顏色越淡、差異越小，**第 15 關起變成黑白，只剩形狀不同**。圖案會從符號、數字，慢慢變成筆畫越來越多的字。找出那一格，點下去；答對就進下一關，格子會越來越多、越來越小。**答錯或時間到就結束**，每一關限時 1 分半鐘，比比看能撐到第幾關。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
@@ -337,7 +348,7 @@
         test: {
             PAIRS: PAIRS, COLORABLE: COLORABLE, complexityOf: complexityOf, targetCx: targetCx, pickPair: pickPair, satFor: satFor, hueDiffFor: hueDiffFor, typeFor: typeFor, hintTextFor: hintTextFor,
             hsvToRgb: hsvToRgb, heightFor: heightFor, widthFor: widthFor,
-            CX_LOW: CX_LOW, CX_HIGH: CX_HIGH, CX_FLAT: CX_FLAT, CX_RAMP: CX_RAMP, CX_SIGMA: CX_SIGMA, CX_AHEAD: CX_AHEAD, SAT_START: SAT_START, SAT_END_LEVEL: SAT_END_LEVEL, HUE_START: HUE_START, HUE_END: HUE_END
+            CX_LOW: CX_LOW, CX_HIGH: CX_HIGH, CX_FLAT: CX_FLAT, RAMP_LEVELS: RAMP_LEVELS, CX_SIGMA: CX_SIGMA, CX_AHEAD: CX_AHEAD, SAT_START: SAT_START, SAT_END_LEVEL: SAT_END_LEVEL, HUE_START: HUE_START, HUE_END: HUE_END
         }
     });
 })();

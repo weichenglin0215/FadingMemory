@@ -78,7 +78,7 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function emptyFor(level) { return Math.max(1, Math.round(kit.ramp(level, EMPTY[0], EMPTY[1], RAMP_LEVELS))); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function timeFor(level, empties) { return TIME_BASE + empties * kit.ramp(level, TIME_CELL[0], TIME_CELL[1], 30); }
+    function timeFor(level, empties) { return TIME_BASE + empties * kit.ramp(level, TIME_CELL[0], TIME_CELL[1], RAMP_LEVELS); }
     /* 這一關屬於哪個難度階段：依關卡編號找出對應的設定（參數區的階段表） */
     function stageOf(level) {
         level = Math.max(1, level);

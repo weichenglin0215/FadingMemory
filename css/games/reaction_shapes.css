@@ -4,8 +4,9 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 黑底上的提示文字改亮灰色 */
-.shapes--on-dark {
+/* 黑底上的資訊區文字（V1.58.0 統一的 .rx-top：「第 N 關」、說明文字）改亮灰色 */
+.shapes-dark-bg .rx-head,
+.shapes-dark-bg .rx-tip {
     color: hsl(0, 0%, 70%);                             /* 文字顏色：hsl(0, 0%, 70%) */
 }
 

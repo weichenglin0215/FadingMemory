@@ -141,6 +141,6 @@ ok(near(T.segHit(0, 100, 0, -100, 0, 0, 10), 0.45) && T.segHit(20, 100, 20, -100
   ok(/球碰到砲塔就失敗/.test(G.rule), '玩法說明有寫「球碰到砲塔就失敗」、紫球沒有數字');
   ok(/api\.timer\(TIME_S \* 1000/.test(src) && /scoreOf/.test(src), '限時用 api.timer、成績用 scoreOf');
   ok(/root\.classList\.add\('bubblespray-screen'\)/.test(src) && /root\.classList\.remove\('bubblespray-screen'\)/.test(src), '上方標題與時間條的緊湊版面 class 有加、有拿掉');
-  ok(/\.screen\.bubblespray-screen\s*\{[^}]*gap:\s*2px/.test(css) && /padding-top:\s*4px/.test(css), '標題列、時間條、遊戲區之間的空隙很小'); }
+  ok(/\.screen\.bubblespray-screen\s*\{[^}]*--screen-gap:\s*2px/.test(css) && /padding-bottom:\s*6px/.test(css), '遊戲區跟其他東西的空隙很小（V1.58.0：上方資訊區的間距改成全部遊戲統一，這裡只管 --screen-gap 與下方留白）'); }
 { const labels = []; for (let n = 0; n <= 3000; n += 5) labels.push(T.rating(n)); ok(new Set(labels).size >= 5 && labels.every((l, i) => i === 0 || l === labels[i - 1] || !labels.slice(0, i).includes(l)), '評語分級（至少 5 級，成績越高級別越高、不會來回跳）：' + Array.from(new Set(labels)).join(' → ')); }
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

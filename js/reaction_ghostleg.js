@@ -325,6 +325,7 @@
         Reaction.migrateBest(ID, function () { return null; }, '.v128');
         kit.run(root, ctx, {
             id: ID, G: G, maxLevel: RAMP_LEVELS, goodAt: 5,
+            steps: true,                                /* 這一關只能畫 NEED 條橫線（畫滿才評審）：時間橫條下面多一條步數倒數橫條，剩幾條就剩幾格（V1.58.0，見 kit.stepbar） */
             numText: function (v) { return v + ' 關'; },
             rating: rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
@@ -404,12 +405,14 @@
         stage.addEventListener('pointercancel', up);
 
         function flash(text) { msg.textContent = text; }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+        function syncSteps() { api.steps(NEED, Math.max(0, NEED - placed.length)); }       /* 步數倒數橫條：還要畫幾條橫線（畫一條少一格，刪掉一條加回一格） */
+        syncSteps();
         function progressText() { return NEED > 1 ? '已畫 ' + placed.length + '／' + NEED + ' 條（畫在同一條橫線上再畫一次＝刪掉它）' : ''; }
         function commit(d) {
             var col = Math.min(d.col, d.col + d.dir), row = d.row;
             /* V1.43.0：畫在自己已經畫過的橫線上（同一層、同一個位置）＝把那一條刪掉 */
             for (var i = 0; i < placed.length; i++) if (placed[i].row === row && placed[i].col === col) {
-                gUser.removeChild(d.line); gUser.removeChild(placed[i].line); placed.splice(i, 1);
+                gUser.removeChild(d.line); gUser.removeChild(placed[i].line); placed.splice(i, 1); syncSteps();
                 Sfx.play('click'); flash(progressText());  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 return;
             }
@@ -420,7 +423,7 @@
             }
             var y = rowY(row);
             d.line.setAttribute('x1', colX(col)); d.line.setAttribute('x2', colX(col + 1)); d.line.setAttribute('y1', y); d.line.setAttribute('y2', y);
-            placed.push({ row: row, col: col, line: d.line });
+            placed.push({ row: row, col: col, line: d.line }); syncSteps();
             Sfx.play('click');
             if (placed.length < NEED) { flash(progressText()); return; }       /* 還沒畫滿：繼續畫 */
             locked = true; api.stopTimer();

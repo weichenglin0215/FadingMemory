@@ -4,20 +4,10 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 半邊字：字被遮住一半，猜原本是哪個字。 */
-/* ═══ 半邊字（.hc-）═══ */
-.halfchar-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm（V1.57.0：標題兼題目提示，要放得進一行） */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
 /* 整個遊戲畫面（.screen 是各遊戲共用的容器，JS 在開局時加上 halfchar-screen、離開時拿掉；V1.57.0）：
-   標題、字框、時間條、選項、解說之間的空隙縮成 6px、上方留白 14px → 4px、下方 14px → 6px，把高度讓給題目字 */
+   字框、選項之間的空隙縮成 6px、下方留白 14px → 6px，把高度讓給題目字（上方資訊區的間距是全部遊戲統一的，見 css/theme.css 的 --rx-top-gap） */
 .screen.halfchar-screen {
-    gap: 6px;                                           /* 子元素之間的空隙：6px */
-    padding-top: 4px;                                   /* 上方內縮：4px */
+    --screen-gap: 6px;                                  /* 子元素之間的空隙：6px（用變數改，資訊區才算得出跟下面遊戲區的距離） */
     padding-bottom: 6px;                                /* 下方內縮：6px */
 }
 
@@ -89,13 +79,4 @@
 .halfchar-opt--bad {
     background: var(--c-bad-soft);                      /* 背景：主題變數 --c-bad-soft */
     border-color: var(--c-bad);                         /* 邊框顏色：主題變數 --c-bad */
-}
-
-/* 底下的說明文字（答案揭曉時顯示偏旁解說） */
-.halfchar-tip {
-    min-height: 2.8em;                                  /* 最小高度：2.8em（V1.57.0：先留兩行的高度，揭曉時解說換成兩行字，字框的高度才不會被擠小、題目字也不會被切到） */
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
 }

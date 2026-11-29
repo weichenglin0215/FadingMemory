@@ -4,25 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 找回小雞：先看哪幾隻小雞有星星，它們混進一群小雞四處亂跑，最後點出星星小雞。 */
-/* ═══ 找回小雞（.chicks-）═══ */
-.chicks-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
-/* 提示橫幅（nowrap = 不換行） */
-.chicks-banner {
-    min-height: 1.4em;                                  /* 最小高度：1.4em */
-    white-space: nowrap;                                /* 文字不換行 */
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
 /* 院子：JS 以 clientWidth／clientHeight 算小雞的活動範圍，所以一定要有確定的大小 */
 /* 院子：JS 要靠它的實際寬高來算小雞的活動範圍，所以一定要有確定的大小 */
 .chicks-field {

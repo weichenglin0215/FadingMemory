@@ -28,6 +28,7 @@
     /* 第一關亮 3 盞，每關多一盞，最多 32 盞 */
     var N_START = 3;            /* 第一關亮幾盞 */
     var N_MAX = 32;             /* 上限（7×7 共 32 格，亮太多就不是記憶而是猜了） */
+    var RAMP_LEVELS = N_MAX - N_START + 1;      /* 第幾關起難度到頂：每關多一盞，所以正好是 30 關（改 N_START、N_MAX 會跟著變） */
     /* 亮燈時間：第一關 1 秒，到最大盞數時 10 秒（線性） */
     var SHOW_START = 1.0;       /* 第一關亮燈時間（秒） */
     var SHOW_END = 10.0;        /* N 到最大時的亮燈時間 */
@@ -47,7 +48,7 @@
     /* 亮 n 盞時燈板是幾×幾：盞數越多燈板越大（3×3→7×7） */
     function gridFor(n) { return n <= 4 ? 3 : (n <= 8 ? 4 : (n <= 16 ? 5 : (n <= 24 ? 6 : 7))); }
     /* 亮燈時間：隨盞數線性變長 */
-    function showSecFor(n) { return kit.ramp(n - N_START + 1, SHOW_START, SHOW_END, N_MAX - N_START + 1); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function showSecFor(n) { return kit.ramp(n - N_START + 1, SHOW_START, SHOW_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 回想時限 */
     function recallSecFor(n) { return RECALL_BASE + RECALL_PER * n; }
     /* 從 g×g 個格子隨機挑 n 個要亮的位置（洗牌後取前 n 個） */
@@ -79,19 +80,16 @@
             var hits = 0;
 
             ctx.setMeta(kit.meta(['亮 ' + n + ' 盞', fmtBest(Reaction.getBest(ID))]));  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
-            /* 建立畫面元素：提示、時間條、燈板 */
-            var hint = h('div', { 'class': 'hint', text: '準備…記住亮起來的燈' });
-            var barWrap = h('div', { 'class': 'ld-time' }, [h('div', { 'class': 'ld-time__fill' })]);
-            var fill = barWrap.firstChild;
+            /* 建立畫面元素：最上方的資訊區（「亮 N 盞」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、燈板 */
+            var T = kit.top(root, { tip: '準備…記住亮起來的燈' });
+            T.setHead('亮 ' + n + ' 盞');
             var panel = h('div', { 'class': 'lights-panel' });
             var grid = h('div', { 'class': 'lights-grid' });
             /* 用 CSS Grid 排成 g×g：欄與列都設成 repeat(g, 1fr)（g 個等寬） */
             grid.style.gridTemplateColumns = 'repeat(' + g + ', 1fr)';
             grid.style.gridTemplateRows = 'repeat(' + g + ', 1fr)';
             panel.appendChild(grid);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            root.appendChild(hint);
             root.appendChild(panel);
-            root.appendChild(barWrap);
 
             /* 燈板是正方形：取可用寬高中較小的那個 */
             /* 燈板是正方形：取可用寬高較小的那個 */
@@ -129,14 +127,14 @@
             /* 全對過關：下一關多亮一盞 */
             function levelClear() {
                 state = 'clear';
-                my.cancel(timer);
+                if (cd) cd.stop();
                 cleared = Math.max(cleared, n);
                 if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                 ctx.setMeta(kit.meta(['亮 ' + n + ' 盞', fmtBest(Reaction.getBest(ID))]));
-                fill.style.width = '0%';
+                T.time.clear();
                 Sfx.play('win');
                 if (n >= N_MAX) { my.after(CLEAR_MS, finishAll); return; }
-                hint.textContent = g !== gridFor(n + 1) ? '全對！燈板要變大了…' : '全對！再多一盞…';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setTip(g !== gridFor(n + 1) ? '全對！燈板要變大了…' : '全對！再多一盞…');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                 my.after(CLEAR_MS, function () { round(n + 1); });
             }
 
@@ -155,8 +153,7 @@
             function fail(reason) {
                 if (state === 'done') return;
                 state = 'fail';
-                my.cancel(timer);
-                fill.style.width = '0%';
+                if (cd) cd.stop();                      /* 時間橫條停在原地（時間到的話就是整條紅色） */
                 /* 把還沒點到的目標用黃框標出來，讓玩家看到「剛才亮的是這些」 */
                 targets.forEach(function (t) { if (!tapped[t]) lamps[t].classList.add('lights-lamp--reveal'); });  /* forEach：對陣列的每個元素各做一次 */
                 my.after(1100, function () {
@@ -172,29 +169,23 @@
             }
 
             /* timer：回想階段的限時計時器 */
-            var timer = null;
+            var cd = null;                              /* cd：回想階段的倒數（kit.countdown 的回傳物件） */
             /* 流程：準備 → 亮燈 → 熄燈 → 回想（限時） */
             /* 流程：準備 → 亮 → 熄 → 回想（限時） */
             my.after(PREP_MS, function () {
                 state = 'show';
-                hint.textContent = '看！';
+                T.setTip('看！');
                 Sfx.play('go');
                 targets.forEach(function (t) { lamps[t].classList.add('lights-lamp--lit'); });
                 my.after(showSecFor(n) * 1000, function () {
                     targets.forEach(function (t) { lamps[t].classList.remove('lights-lamp--lit'); });
-                    hint.textContent = '把剛才亮過的燈點出來（共 ' + n + ' 盞）';
+                    T.setTip('把剛才亮過的燈點出來（共 ' + n + ' 盞）');
                     my.after(AFTER_LIT_MS, function () {
                         state = 'recall';
                         /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在「剛才亮過的燈」上（第一關的正確答案之一） */
                         if (Reaction.kit.once('lights.hint')) Reaction.kit.hintOn(root, lamps[targets[0]], { mode: 'tap', text: '請點擊亮過的燈' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
-                        var limit = recallSecFor(n) * 1000;
-                        var t0 = performance.now();     /* performance.now()：高精度的時間（毫秒），計時用 */
-                        /* 倒數條 */
-                        my.loop(function (now) {        /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                            if (state !== 'recall') return false;
-                            fill.style.width = (100 * Math.max(0, 1 - (now - t0) / limit)).toFixed(1) + '%';
-                        });
-                        timer = my.after(limit, function () { if (state === 'recall') fail('時間到了'); });
+                        /* 倒數：kit.countdown 讓時間橫條由左向右增長，時間到就失敗 */
+                        cd = kit.countdown(my, T.time, recallSecFor(n) * 1000, function () { if (state === 'recall') fail('時間到了'); });
                     });
                 });
             });
@@ -220,7 +211,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { gridFor: gridFor, showSecFor: showSecFor, recallSecFor: recallSecFor, pickCells: pickCells, N_START: N_START, N_MAX: N_MAX }
+        test: { gridFor: gridFor, showSecFor: showSecFor, recallSecFor: recallSecFor, pickCells: pickCells, N_START: N_START, N_MAX: N_MAX, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

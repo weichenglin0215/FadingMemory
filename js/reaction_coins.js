@@ -44,7 +44,7 @@
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
     /* 難度升到頂的關卡 */
-    var LEVEL_RAMP = 30;           /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var RAMP_LEVELS = 30;           /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     /* 每題限時（秒）從 TIME_START 線性變到 TIME_END（V1.21.0 縮成三分之一變 15→10 秒；V1.43.0 加上「限定枚數、答案唯一」變難，延長成 30→20 秒；目前使用者手調成 30→90 秒，越後面時間越長） */
     var TIME_START = 30, TIME_END = 90;     /* 每題限時（秒）：第 1 關 30 秒 → 到頂 90 秒 */
     /* 題目金額範圍、桌上硬幣數、「多給」的枚數，都隨關卡線性增加（V1.21.0 把題目金額調大，第 1 關就是 60～100） */
@@ -71,12 +71,12 @@
     /* 這一關有哪些面額：V1.21.0 起每一關都是五種（桌上每一種至少有一枚）；level 參數保留，之後要依關卡增減面額時用 */
     function denomsFor(level) { return [50, 20, 10, 5, 1]; }
     /* 題目金額至少要是桌上總額的幾成（比例隨關卡線性升高） */
-    function minRatio(level) { return kit.ramp(level, RATIO_START, RATIO_END, LEVEL_RAMP); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, LEVEL_RAMP); }
+    function minRatio(level) { return kit.ramp(level, RATIO_START, RATIO_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }
     /* 答案裡每種面額最多拿幾枚 */
     /* 答案裡每種幣值最多拿幾枚 */
     function cntMax(level, d) {
-        var r = function (a, b) { return Math.round(kit.ramp(level, a, b, LEVEL_RAMP)); };  /* Math.round：四捨五入成整數 */
+        var r = function (a, b) { return Math.round(kit.ramp(level, a, b, RAMP_LEVELS)); };  /* Math.round：四捨五入成整數 */
         if (d === 50) return r(1, 9);
         if (d === 20) return r(1, 5);
         if (d === 10) return r(2, 9);
@@ -84,13 +84,13 @@
         return r(3, 19);
     }
     /* 「多給」的枚數上限（桌上比答案多放的硬幣就是陷阱） */
-    function surpMax(level) { return Math.round(kit.ramp(level, SURP_START, SURP_END, LEVEL_RAMP)); }
+    function surpMax(level) { return Math.round(kit.ramp(level, SURP_START, SURP_END, RAMP_LEVELS)); }
     /* 桌上硬幣總數的上限／下限 */
-    function coinCap(level) { return Math.round(kit.ramp(level, COINS_START, COINS_END, LEVEL_RAMP)); }
-    function coinMin(level) { return Math.round(kit.ramp(level, MIN_START, MIN_END, LEVEL_RAMP)); }
+    function coinCap(level) { return Math.round(kit.ramp(level, COINS_START, COINS_END, RAMP_LEVELS)); }
+    function coinMin(level) { return Math.round(kit.ramp(level, MIN_START, MIN_END, RAMP_LEVELS)); }
     /* 題目金額範圍 */
-    function nRange(level) { return [Math.round(kit.ramp(level, N_LO_START, N_LO_END, LEVEL_RAMP)), Math.round(kit.ramp(level, N_HI_START, N_HI_END, LEVEL_RAMP))]; }
-    function bulkLow(level) { return Math.round(kit.ramp(level, 5, 13, LEVEL_RAMP)); }
+    function nRange(level) { return [Math.round(kit.ramp(level, N_LO_START, N_LO_END, RAMP_LEVELS)), Math.round(kit.ramp(level, N_HI_START, N_HI_END, RAMP_LEVELS))]; }
+    function bulkLow(level) { return Math.round(kit.ramp(level, 5, 13, RAMP_LEVELS)); }
 
     /* 遞迴計算湊成 N 的方法有幾種：從大面額開始，每種面額試各種數量，剩下的交給小面額；用上下界剪枝（拿太多會超過、拿太少補不滿的都不用試） */
     /* 湊成 N 的方法有幾種（den 由大到小，a 是各幣值桌上枚數）；數到 limit 就停 */
@@ -211,8 +211,8 @@
         var cap = coinCap(level), capMin = coinMin(level), sMax = surpMax(level), nr = nRange(level);
         var minUsed = level <= 2 ? 2 : 3;        /* 答案裡至少用到幾種幣值 */
         /* 各種陷阱的機率隨關卡線性增加 */
-        var pOver = has50 ? kit.ramp(level, 0.35, 0.9, LEVEL_RAMP) : 0, pBulk = kit.ramp(level, 0.15, 0.85, LEVEL_RAMP);
-        var pDecoy = level >= 5 ? kit.ramp(level, 0.4, 0.8, LEVEL_RAMP) : 0, pGF = level >= GREEDY_FROM ? kit.ramp(level, 0.2, 0.6, LEVEL_RAMP) : 0;
+        var pOver = has50 ? kit.ramp(level, 0.35, 0.9, RAMP_LEVELS) : 0, pBulk = kit.ramp(level, 0.15, 0.85, RAMP_LEVELS);
+        var pDecoy = level >= 5 ? kit.ramp(level, 0.4, 0.8, RAMP_LEVELS) : 0, pGF = level >= GREEDY_FROM ? kit.ramp(level, 0.2, 0.6, RAMP_LEVELS) : 0;
         /* 這一題要不要這些陷阱：每題只抽一次；找不到就放寬條件（先放棄直覺失敗，再放棄全部） */
         /* 這一題要不要這些陷阱：每題只抽一次（不是每次嘗試都抽，否則「沒要求」的嘗試比較容易成功，陷阱就變少）；
            第一輪照要求，找不到就放寬（先放棄直覺失敗，再放棄全部）*/
@@ -302,23 +302,21 @@
             /* level 目前關卡；cleared 已過幾關；newRec 有沒有破紀錄 */
             var level = start || 1, cleared = level - 1, newRec = false;
 
-            /* 建立畫面元素：題目、已選總額、桌面、時間條、「全部放回」按鈕 */
+            /* 建立畫面元素：最上方的資訊區（「第 N 關」＋時間倒數橫條，V1.58.0 統一，見 kit.top）、題目、已選總額、桌面、「全部放回」按鈕 */
+            var top = kit.top(root);
             var target = h('div', { 'class': 'coins-target' });
             var sumLine = h('div', { 'class': 'coins-sum' });
             var table = h('div', { 'class': 'coins-table' });
-            var bar = h('div', { 'class': 'ld-time' }, [h('div', { 'class': 'ld-time__fill' })]);
-            var fill = bar.firstChild;
             var clearBtn = h('button', { 'class': 'btn btn--line btn--sm', text: '全部放回' });
             root.appendChild(target);                   /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             root.appendChild(sumLine);
             root.appendChild(table);
-            root.appendChild(bar);
             root.appendChild(clearBtn);
 
             /* q 這一題；coins 桌上的硬幣；sum 目前已選的總額；state 目前階段；timer／loop 倒數 */
-            var q = null, coins = [], sum = 0, cnt = 0, state = 'idle', timer = null, loop = null;
+            var q = null, coins = [], sum = 0, cnt = 0, state = 'idle', cd = null;     /* cd：這一題的倒數（kit.countdown 的回傳物件） */
 
-            function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
+            function meta() { top.setHead('第 ' + level + ' 關'); ctx.setMeta(kit.meta([fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
             /* 更新「已選幾枚、幾元／還差」文字（V1.43.0：枚數和金額都要剛好），超過就變橘色 */
             function paintSum() {
@@ -393,19 +391,13 @@
                     Reaction.kit.hintOn(root, hintCoin.el, { mode: 'tap', text: '請點擊硬幣湊出題目' });
                 }
                 /* 倒數時間條 */
-                var limit = timeFor(level) * 1000, t0 = performance.now();  /* performance.now()：高精度的時間（毫秒），計時用 */
-                loop = my.loop(function (now) {         /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (state !== 'play') return false;
-                    fill.style.width = (100 * Math.max(0, 1 - (now - t0) / limit)).toFixed(1) + '%';
-                });
-                timer = my.after(limit, timeUp);
+                cd = kit.countdown(my, top.time, timeFor(level) * 1000, timeUp);   /* kit.countdown：時間橫條由左向右增長，時間到呼叫 timeUp */
             }
 
             /* 過關：剛好湊成題目 */
             function solved() {
                 state = 'won';
-                my.cancel(timer); loop.stop();
-                fill.style.width = '0%';
+                cd.stop(); top.time.clear();
                 cleared = level;
                 if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                 coins.forEach(function (co) { if (co.on) co.el.classList.add('coins-coin--ok'); });
@@ -420,7 +412,6 @@
             function timeUp() {
                 if (state !== 'play') return;
                 state = 'over';
-                fill.style.width = '0%';
                 /* 答案的硬幣用黃框標出來（每種幣值取前 c 枚） */
                 var left = q.c.slice();
                 coins.forEach(function (co) {
@@ -476,7 +467,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { countSolutionsK: countSolutionsK, planBase: planBase, TIME_START: TIME_START, TIME_END: TIME_END, UNIQ_TRIES: UNIQ_TRIES, findSolution: findSolution, planGreedyFail: planGreedyFail, coinMin: coinMin, plan: plan, countSolutions: countSolutions, greedy: greedy, decompose: decompose, denomsFor: denomsFor, minRatio: minRatio, coinCap: coinCap, timeFor: timeFor, nRange: nRange, bulkLow: bulkLow, cntMax: cntMax, scatter: scatter, SIZE: SIZE, LEVEL_RAMP: LEVEL_RAMP, COINS_END: COINS_END }
+        test: { countSolutionsK: countSolutionsK, planBase: planBase, TIME_START: TIME_START, TIME_END: TIME_END, UNIQ_TRIES: UNIQ_TRIES, findSolution: findSolution, planGreedyFail: planGreedyFail, coinMin: coinMin, plan: plan, countSolutions: countSolutions, greedy: greedy, decompose: decompose, denomsFor: denomsFor, minRatio: minRatio, coinCap: coinCap, timeFor: timeFor, nRange: nRange, bulkLow: bulkLow, cntMax: cntMax, scatter: scatter, SIZE: SIZE, RAMP_LEVELS: RAMP_LEVELS, COINS_END: COINS_END }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

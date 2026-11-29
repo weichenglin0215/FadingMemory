@@ -2,7 +2,7 @@ const { game } = require('./load.js');
 const G = game('reaction_bread.js'); const T = G.test;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } };
 // 門檻
-ok(T.thrFor(1) === 10 && T.thrFor(2) === 9 && T.thrFor(10) === 1 && T.thrFor(11) === 1 && T.thrFor(30) === 1, 'thr');
+ok(T.thrFor(1) === T.THR[0] && Math.abs(T.thrFor(2) - (T.THR[0] + (T.THR[1] - T.THR[0]) / (T.RAMP_LEVELS - 1))) < 1e-9 && T.thrFor(T.RAMP_LEVELS) === T.THR[1] && T.thrFor(T.RAMP_LEVELS + 20) === T.THR[1], 'thr');
 // 面積
 ok(Math.abs(T.polyArea([[0, 0], [360, 0], [360, 140], [0, 140]]) - 50400) < 1e-9, 'rect area');
 for (let lv = 1; lv <= 25; lv++) for (let k = 0; k < 300; k++) {

@@ -33,6 +33,7 @@
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
     /* 相框大小與外框粗細（px） */
+    var TIME_S = 60;                            /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到就用相框目前的角度「掛好了」 */
     var FRAME_W = 300, FRAME_H = 220, BORDER = 16;
     var CONTRAST = 7;                                   /* 畫框比牆面暗幾個 L%（越小越難分；舊版第 1 → 5 回合是 10 → 4，單次取中間） */
     var START_DEV = 16;                                 /* 起始歪斜角度上限（度；舊版第 1 → 5 回合是 25 → 8，單次取中間） */
@@ -111,16 +112,16 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* theta 相框目前的旋轉角度；cfg 這一次的設定；lastErr 這一次的誤差（按下「掛好了」之後才有） */
-            var theta = 0, state = 'idle', cfg = null, lastErr = null;
-            /* 建立畫面元素：標題、牆面場地、◀ 掛好了 ▶ 按鈕列、結果橫幅 */
-            var head = h('div', { 'class': 'hangpic-head' });
+            var theta = 0, state = 'idle', cfg = null, lastErr = null, cd = null;     /* cd：這一次的倒數（kit.countdown 的回傳物件） */
+            /* 建立畫面元素：最上方的資訊區（時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top；這款只有一次機會、沒有關卡，所以不要「第 N 關」那一列）、牆面場地、◀ 掛好了 ▶ 按鈕列、結果橫幅 */
+            var T = kit.top(root, { head: false, tip: true });
             var field = h('div', { 'class': 'hangpic-field' });
             var nudgeL = h('button', { 'class': 'btn btn--line hangpic-nudge', text: '◀' });
             var doneBtn = h('button', { 'class': 'btn btn--go hangpic-done', text: '掛好了' });
             var nudgeR = h('button', { 'class': 'btn btn--line hangpic-nudge', text: '▶' });
             var ctrl = h('div', { 'class': 'hangpic-ctrl' }, [nudgeL, doneBtn, nudgeR]);
             var verdict = h('div', { 'class': 'hangpic-verdict' });
-            [head, field, ctrl].forEach(function (x) { root.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
+            [field, ctrl].forEach(function (x) { root.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
             field.appendChild(verdict);                 /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             ctx.setMeta(fmtBest(Reaction.getBest(ID))); /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
@@ -203,7 +204,9 @@
                 build();
                 verdict.textContent = ''; verdict.classList.remove('hangpic-verdict--on');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 state = 'play';
-                head.textContent = '只有一次機會　把相框轉成水平';    /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setTip('只有一次機會　把相框轉成水平');
+                /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到就用相框目前的角度「掛好了」 */
+                cd = kit.countdown(my, T.time, TIME_S * 1000, function () { submit(); });
                 try { console.info('[掛畫] 牆面 ' + cfg.wall + (cfg.wall === 'stripes' ? '（條紋傾斜 ' + cfg.alpha.toFixed(1) + '°）' : '') + '，畫框比牆暗 ' + cfg.contrast.toFixed(1) + '%，起始歪斜 ' + cfg.start.toFixed(2) + '°'); } catch (e) { }
             }
 
@@ -269,7 +272,7 @@
             /* 送出：算出誤差，顯示紅線與綠線，然後依序把鏡頭推進到右下角 */
             function submit() {
                 if (state !== 'play') return;
-                state = 'zoom';
+                state = 'zoom'; if (cd) cd.stop();      /* 掛好了：停掉倒數（時間橫條停在原地；時間到的話就是整條紅色） */
                 if (bg) { bg.hide(); wallBase.setAttribute('fill-opacity', 1); }  /* 鏡頭推進時背景不跟著放大：收起動態條紋，牆面底色換回實心 */
                 /* 這一次的誤差（度）＝最終成績：第 3、4 位不為 0，只產生這一次；畫面上的文字、最佳紀錄、世界排行榜都用它。
                    放大看到的紅線與綠線（zoomPlan）仍然是真實的角度差 */
@@ -281,7 +284,7 @@
                 var bl = corner(-1), br = corner(1);
                 refLine.setAttribute('y1', bl.y); refLine.setAttribute('y2', bl.y); refLine.setAttribute('opacity', 1);
                 edgeLine.setAttribute('opacity', 1);
-                head.textContent = '紅線是真正的水平，綠線是畫框的下緣';
+                T.setTip('紅線是真正的水平，綠線是畫框的下緣');
                 /* plan＝要放大的倍率清單 */
                 var plan = zoomPlan(Math.abs(br.y - bl.y));
                 /* my.wait 回傳 Promise（等一下）；用 .then 把每一段放大動畫「串」起來，一段播完才播下一段 */
@@ -345,7 +348,7 @@
     var G = {
         id: ID,
         name: '掛畫',
-        rule: '**把相框轉到剛好水平**。牆上沒有水平或垂直的線，畫框顏色又和牆很像，只能靠眼睛判斷。手指繞著相框轉，慢慢轉可以微調，也可以按 ◀ ▶。**每次只有一次機會**，按「掛好了」之後鏡頭會放大，告訴你差了幾度，目標是 0.0000 度！',
+        rule: '**把相框轉到剛好水平**。牆上沒有水平或垂直的線，畫框顏色又和牆很像，只能靠眼睛判斷。手指繞著相框轉，慢慢轉可以微調，也可以按 ◀ ▶。**每次只有一次機會**，按「掛好了」之後鏡頭會放大，告訴你差了幾度，目標是 0.0000 度！限時 1 分鐘，時間到就用目前的角度掛好。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

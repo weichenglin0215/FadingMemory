@@ -35,7 +35,8 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var STAGES = [                              /* to＝這個階段的最後一關；n＝邊長；diag＝連斜角也不能相鄰；extra＝比「剛好唯一」的最少個數多放幾個暖身的圖形：階段第一關 → 第 10 關（之後維持） */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（暖身圖形到最少、每格限時到最短） */
+    var STAGES = [                              /* to＝這個階段的最後一關；n＝邊長；diag＝連斜角也不能相鄰；extra＝比「剛好唯一」的最少個數多放幾個暖身的圖形：階段第一關 → 第 10 關（之後維持）；最後一個階段走到第 RAMP_LEVELS 關 */
         { to: 3, n: 3, diag: false, extra: [1, 0] },
         { to: 10, n: 4, diag: false, extra: [2, 0] },
         { to: 20, n: 4, diag: true, extra: [3, 0] },
@@ -49,18 +50,18 @@
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var PASS_DELAY_MS = 1400;                       /* 答對（過關）後停多久才換下一關（毫秒，1400 毫秒＝1.4 秒） */
     var FAIL_HOLD_MS = 6000;                        /* 答錯（失敗）後停多久才跳出結算畫面（毫秒，6000 毫秒＝6 秒），讓玩家先看清楚答案 */
-    var TIME_BASE = 25, TIME_CELL = [15, 30];  /* 每一關限時（秒）＝基本 ＋ 每一個空格幾秒（第 1 關 → 第 30 關，線性縮短）；時間到了＝失敗，並亮出答案（V1.43.1） */
+    var TIME_BASE = 25, TIME_CELL = [15, 30];  /* 每一關限時（秒）＝基本 ＋ 每一個空格幾秒（第 1 關 → 第 RAMP_LEVELS 關，線性縮短）；時間到了＝失敗，並亮出答案（V1.43.1） */
     var SHAPES = ['圓形', '三角形', '正方形', '星形', '菱形'];  /* 五種形狀的名稱：圓形、三角形、正方形、星形、菱形 */
     var COLORS = ['紅色', '藍色', '綠色', '黃色', '紫色'];    /* 五種顏色的名稱：紅、藍、綠、黃、紫 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function timeFor(level, empties) { return TIME_BASE + empties * kit.ramp(level, TIME_CELL[0], TIME_CELL[1], 30); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function timeFor(level, empties) { return TIME_BASE + empties * kit.ramp(level, TIME_CELL[0], TIME_CELL[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這一關屬於哪個難度階段：依關卡編號找出對應的設定（參數區的階段表） */
     function stageOf(level) {
         level = Math.max(1, level);
         var from = 1;
         for (var i = 0; i < STAGES.length; i++) {
-            if (level <= STAGES[i].to || i === STAGES.length - 1) return { st: STAGES[i], idx: level - from + 1, len: Math.min(STAGES[i].to - from + 1, 10) };
+            if (level <= STAGES[i].to || i === STAGES.length - 1) return { st: STAGES[i], idx: level - from + 1, len: i === STAGES.length - 1 ? Math.max(2, RAMP_LEVELS - from + 1) : Math.min(STAGES[i].to - from + 1, 10) };
             from = STAGES[i].to + 1;
         }
     }
@@ -374,7 +375,7 @@
         test: {
             layoutFor: layoutFor, BOARD_FRAC: BOARD_FRAC, CHIP_MAX: CHIP_MAX, CHIP_MIN: CHIP_MIN, CHIP_GAP: CHIP_GAP,
             stageOf: stageOf, timeFor: timeFor, TIME_BASE: TIME_BASE, TIME_CELL: TIME_CELL, shapeOf: shapeOf, colorOf: colorOf, canTouch: canTouch, neighbors: neighbors, violations: violations, solve: solve, search: search, countSolutions: countSolutions, isUnique: isUnique,
-            makePuzzle: makePuzzle, whyText: whyText, rating: rating, STAGES: STAGES, HINTS: HINTS, NODE_LIMIT: NODE_LIMIT, MAX_LEVEL: MAX_LEVEL, SHAPES: SHAPES, COLORS: COLORS
+            makePuzzle: makePuzzle, whyText: whyText, rating: rating, STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, HINTS: HINTS, NODE_LIMIT: NODE_LIMIT, MAX_LEVEL: MAX_LEVEL, SHAPES: SHAPES, COLORS: COLORS
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

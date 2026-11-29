@@ -4,15 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 切蔥花：點一下切一刀，20 秒內切越多段越好。 */
-/* ═══ 切蔥花（.sl-）═══ */
-.scallion-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
 /* 上方的計數區：數字和「段」用 baseline 對齊文字底線 */
 .scallion-top {
     display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */

@@ -251,7 +251,7 @@ ok(T.SIZE_W[1] <= 9 && T.SIZE_H[1] <= 12 && T.PALETTE.length >= T.COLORS[1], '�
 // ── 程式裡的接線 ──
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_wirelink.js'), css = rd('../../css/games/reaction_wirelink.css').replace(/[ \t]*\/\*[\s\S]*?\*\//g, '').split(/\s+/).join(' '), theme = rd('../../css/theme.css'), boot = rd('../../js/boot.js');
   ok(/stageClass: 'wirelink-stage'/.test(src) && /\.wirelink-stage \{ touch-action: none;/.test(css), '舞台不捲動');
-  ok(/\.screen:has\(> \.wirelink-stage\) \{ gap: 4px; \}/.test(css) && /topPad = 26/.test(src), '上方三行靠緊（只對接電線）、盤面從 26px 開始');
+  ok(/\.screen:has\(> \.wirelink-stage\) \{ --screen-gap: 4px; \}/.test(css) && /topPad = 26/.test(src), '盤面跟下面物件的空隙縮小（--screen-gap；V1.58.0：上方「第 X 關」「時間橫條」的間距改成全部遊戲統一）、盤面從 26px 開始');
   for (let i = 0; i < 10; i++) ok(new RegExp('--wlk-' + i + ': hsl').test(theme) && new RegExp('\\.wirelink-c' + i + ' \\{ --wc: var\\(--wlk-' + i + '\\); \\}').test(css), '電線顏色 ' + i + ' 有 CSS 變數');
   ok(/api\.fail\(\{ delay: 3000/.test(src) && /wirelink-board--lit/.test(src), '失敗停格 3 秒、全部接好整塊板子亮燈');
   ok(boot.indexOf("'js/reaction_wirelink.js'") > 0 && boot.indexOf("'js/wirelink_bank.js'") > 0 && boot.indexOf("'js/wirelink_bank.js'") < boot.indexOf("'js/reaction_wirelink.js'"), 'boot.js 有載入題庫（在遊戲檔之前）與遊戲檔'); }

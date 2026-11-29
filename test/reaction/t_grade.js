@@ -125,14 +125,18 @@ ok(Grade.stage(null, 10) === -1 && Grade.stage(undefined, 10) === -1 && Grade.st
   ok(m.length === 1 && m[0].name === '甲' && m[0].sum === 3 && m[0].count === 1 && m[0].stage === 2 && m[0].value === 3, 'model(env)：用傳進來的分類、遊戲、成績算（第 12 關 → 3 分 / 1 款 → 高中）');
   ok(FS.gradeName(0) === '都沒玩過' && FS.gradeName(1) === '小學' && FS.gradeName(6) === '博士', '分數 0＝「都沒玩過」、1～6＝小學～博士'); }
 
-// ── 顏色（紅橙黃綠藍紫）與全畫面彈窗 ──
+// ── 顏色（粉紅、橙、金黃、綠、藍、紫）與全畫面彈窗 ──
 { const theme = fs.readFileSync(ROOT + 'css/theme.css', 'utf8'), nav = fs.readFileSync(ROOT + 'css/menu_nav.css', 'utf8').replace(/[ \t]*\/\*[\s\S]*?\*\//g, ''), st = fs.readFileSync(ROOT + 'js/strengths.js', 'utf8');
   const hue = (n) => { const m = new RegExp('--c-grade-' + n + ': hsl\\((\\d+),').exec(theme); return m ? +m[1] : -1; };
   const h = [1, 2, 3, 4, 5, 6].map(hue);
-  ok((h[0] < 12 || h[0] > 345) && h[1] >= 18 && h[1] <= 36 && h[2] >= 40 && h[2] <= 62 && h[3] >= 90 && h[3] <= 165 && h[4] >= 190 && h[4] <= 235 && h[5] >= 255 && h[5] <= 300, '六個階段的色相依序是紅、橙、黃、綠、藍、紫：' + h.join('、'));
+  ok(h[0] >= 320 && h[0] <= 350 && h[1] >= 18 && h[1] <= 36 && h[2] >= 40 && h[2] <= 50 && h[3] >= 90 && h[3] <= 165 && h[4] >= 190 && h[4] <= 235 && h[5] >= 255 && h[5] <= 300, '六個階段的色相依序是粉紅、橙、金黃、綠、藍、紫：' + h.join('、'));
   [1, 2, 3, 4, 5, 6].forEach(n => ok(new RegExp('\\.str-row__stage--g' + n + '\\s*\\{[^}]*var\\(--c-grade-' + n + '\\)').test(nav) && new RegExp('\\.str-grade--g' + n + '\\s*\\{[^}]*var\\(--c-grade-' + n).test(nav), '清單藥丸與雷達圖文字：第 ' + n + ' 階用 --c-grade-' + n));
   ok(/\.dlg\.dlg--strengths\s*\{[^}]*top:\s*0/.test(nav) && /\.dlg--strengths \.dlg__card\s*\{[^}]*max-width:\s*none[^}]*height:\s*100%/.test(nav) && !/\.dlg--strengths \.dlg__card\s*\{[^}]*border-radius:\s*0/.test(nav), '「我的強項」彈窗是全畫面（保留圓角）');
-  ok(!/每類取玩得最好/.test(st) && !/str-note/.test(st) && /總分 \/ /.test(st), '「每類取玩得最好的一款…」說明拿掉了；清單寫「N 總分 / M 款」'); }
+  const light = n => +new RegExp('--c-grade-' + n + ': hsl\\(\\d+, \\d+%, (\\d+)%').exec(theme)[1];
+  ok(light(1) >= 62, '小學的粉紅色比較淡、不強烈（亮度 ' + light(1) + '%）');
+  const inkL = +/--c-grade-3-ink: hsl\(\d+, \d+%, (\d+)%/.exec(theme)[1];
+  ok(inkL >= 40, '高中的文字色是金黃色、不是暗土色（亮度 ' + inkL + '%）');
+  ok(!/每類取玩得最好/.test(st) && !/str-note/.test(st) && global.FMStrengths.scoreText({ sum: 45, played: 12, count: 30 }) === '45總分：12 / 30款' && global.FMStrengths.scoreText({ sum: 0, played: 0, count: 8 }) === '0總分：0 / 8款' && /scoreText\(r\)/.test(st), '「每類取玩得最好的一款…」說明拿掉了；清單寫「N總分：玩過款數 / 總款數款」'); }
 // ── 檔案接線 ──
 { const boot = fs.readFileSync(ROOT + 'js/boot.js', 'utf8'), kit = fs.readFileSync(ROOT + 'js/reaction_kit.js', 'utf8'), menu = fs.readFileSync(ROOT + 'js/menu.js', 'utf8'), nav = fs.readFileSync(ROOT + 'js/menu_nav.js', 'utf8');
   const page = (name) => { const i = boot.indexOf(name + ': {'); return boot.slice(i, i + 12000); };

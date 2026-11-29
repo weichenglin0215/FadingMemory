@@ -13,7 +13,7 @@
         coupon  折價券折 X 元                 price − X
         member  會員再享 N 折（兩張都有且完全相同，永遠排在最後；因為是最後一步的同比例打折，
                 不會改變兩張的大小順序，是刻意的「混淆優惠」，玩家不用去算）
-   · 難度（第 1 → LEVEL_RAMP 題）：
+   · 難度（第 1 → RAMP_LEVELS 題）：
         優惠種類逐題解鎖：1–2 題只有打折；3 題加現折；4 題起可以「先打折再折」；5 題加「每滿 E 減 M」；
         6 題加「滿額折」；7 題加「折價券」；8 題起兩張都會出現「會員再享 N 折」的混淆優惠；
         每張標籤的優惠數：1 → 最多 3 個（有會員優惠時最多 2 個＋會員）。
@@ -46,7 +46,7 @@
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
     /* 難度推到最難的題數 */
-    var LEVEL_RAMP = 30;                       /* 難度推到最難的題數（優惠種類、限時、中文大寫）*/
+    var RAMP_LEVELS = 30;                       /* 難度推到最難的題數（優惠種類、限時、中文大寫）*/
     var TIME_START = 14, TIME_END = 7;              /* 每題限時（秒）：第 1 關 14 秒 → 到頂 7 秒 */
     var FORMAL_END = 0.5;                           /* 標籤出現「formal（正式寫法）」的機率：第 1 關 0 → 到頂 50%（formalP） */
     /* 實付金額差距的目標（元）：[題號, 差距] 之間用線性內插，過了最後一個錨點就固定 */
@@ -169,10 +169,10 @@
         var gap = gapFor(level);
         return {
             gap: gap, gapLow: gap * GAP_LOW,
-            time: kit.ramp(level, TIME_START, TIME_END, LEVEL_RAMP),  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-            formalP: kit.ramp(level, 0, FORMAL_END, LEVEL_RAMP),
+            time: kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS),  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+            formalP: kit.ramp(level, 0, FORMAL_END, RAMP_LEVELS),
             unit: level <= 3 ? 100 : (level <= 6 ? 50 : 10),
-            maxOrig: Math.round(kit.ramp(level, 3000, 9000, LEVEL_RAMP) / 100) * 100,
+            maxOrig: Math.round(kit.ramp(level, 3000, 9000, RAMP_LEVELS) / 100) * 100,
             member: level >= 8
         };
     }
@@ -208,8 +208,8 @@
     /* 一張標籤的優惠清單（種類不重複；coupon 排在最後；fold 優先排前面）*/
     function randSteps(level, withMember, rand) {
         var kinds = kindsFor(level), n = Math.min(maxSteps(level) - (withMember && maxSteps(level) > 2 ? 1 : 0), kinds.length);
-        var want = 1 + (n > 1 && rand() < kit.ramp(level, 0.15, 0.8, LEVEL_RAMP) ? 1 : 0);
-        if (n > 2 && want === 2 && rand() < kit.ramp(level, 0, 0.6, LEVEL_RAMP)) want = 3;
+        var want = 1 + (n > 1 && rand() < kit.ramp(level, 0.15, 0.8, RAMP_LEVELS) ? 1 : 0);
+        if (n > 2 && want === 2 && rand() < kit.ramp(level, 0, 0.6, RAMP_LEVELS)) want = 3;
         var picked = kit.shuffle(kinds.slice(), rand).slice(0, want);  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
         var order = { fold: 0, step: 1, thresh: 2, off: 3, coupon: 4 };
         picked.sort(function (a, b) { return order[a] - order[b]; });  /* sort：排序；比較函式回傳負數代表 a 排前面、回傳正數代表 b 排前面 */
@@ -276,14 +276,10 @@
             /* level 目前題號；right 答對數；state 目前階段；Q 這一題 */
             var level = start || 1, right = level - 1, newRec = false, state = 'idle', Q = null;
 
-            /* 建立畫面元素：標題、時間條、兩張價格標籤 */
-            var head = h('div', { 'class': 'price-head' });
-            var bar = h('div', { 'class': 'ld-time' }, [h('div', { 'class': 'ld-time__fill' })]);
-            var fill = bar.firstChild;
+            /* 建立畫面元素：最上方的資訊區（「第 N 題」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、兩張價格標籤 */
+            var top = kit.top(root, { tip: true });
             var wrap = h('div', { 'class': 'price-wrap' });  /* wrap：整個遊戲畫面的外框容器；下面建好的各個區塊（盤面、按鈕…）都放進它，最後再整個放進舞台 */
-            root.appendChild(head);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            root.appendChild(bar);
-            root.appendChild(wrap);
+            root.appendChild(wrap);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             var tagEls = [];
 
             function meta() { ctx.setMeta(kit.meta(['答對 ' + right, fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
@@ -317,7 +313,7 @@
                 if (my.dead) return;
                 Q = makeQuestion(level);
                 state = 'ask';
-                head.textContent = '第 ' + level + ' 題　付得比較少的是哪張？';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                top.setHead('第 ' + level + ' 題'); top.setTip('付得比較少的是哪張？');
                 meta();
                 wrap.innerHTML = '';
                 /* 建立兩張標籤（吊牌造型的按鈕）：原價、優惠行、算式（答完才顯示） */
@@ -344,27 +340,20 @@
                         ' ⇒ 答案是' + (Q.lowIdx ? '下' : '上') + '面那張');
                 } catch (e) { }
                 /* 倒數時間條 */
-                var t0 = performance.now(), limit = Q.params.time * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
-                var lp = my.loop(function (now) {       /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (state !== 'ask') return false;
-                    fill.style.width = (100 * Math.max(0, 1 - (now - t0) / limit)).toFixed(1) + '%';
-                });
-                Q.timer = my.after(limit, function () { if (state === 'ask') answer(-1); });
-                Q.lp = lp;
+                Q.cd = kit.countdown(my, top.time, Q.params.time * 1000, function () { if (state === 'ask') answer(-1); });   /* kit.countdown：時間橫條由左向右增長，時間到就當作沒選（-1） */
             }
 
             /* 作答：揭曉兩張的實際算式，便宜的標綠、貴的標紅，被點的加粗 */
             function answer(i) {
                 if (state !== 'ask') return;
                 state = 'rev';
-                my.cancel(Q.timer); Q.lp.stop();
-                fill.style.width = '0%';
+                Q.cd.stop(); if (i >= 0) top.time.clear();      /* 選了：橫條清空；時間到：停在整條紅色 */
                 var ok = i === Q.lowIdx;
                 tagEls.forEach(function (el, k) {
                     el.classList.add('price-tag--rev', k === Q.lowIdx ? 'price-tag--low' : 'price-tag--high');       /* price-tag--rev：顯示算式 */
                 });
                 if (i >= 0) tagEls[i].classList.add('price-tag--pick');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-                head.textContent = (i < 0 ? '時間到！' : (ok ? '答對了！' : '答錯了…')) + (Q.lowIdx ? '下' : '上') + '面便宜（差 ' + Q.gap + ' 元）';
+                top.setTip((i < 0 ? '時間到！' : (ok ? '答對了！' : '答錯了…')) + (Q.lowIdx ? '下' : '上') + '面便宜（差 ' + Q.gap + ' 元）');
                 if (ok) {
                     right++;
                     Sfx.play('ok');                     /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -413,7 +402,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { fitScale: fitScale, K_MIN: K_MIN, K_STEP: K_STEP, toChinese: toChinese, priceText: priceText, foldText: foldText, applyStep: applyStep, payOf: payOf, discLines: discLines, calcText: calcText, stepKey: stepKey, rateOf: rateOf, gapFor: gapFor, paramsFor: paramsFor, kindsFor: kindsFor, maxSteps: maxSteps, makeQuestion: makeQuestion, GAP_LOW: GAP_LOW, LEVEL_RAMP: LEVEL_RAMP }
+        test: { fitScale: fitScale, K_MIN: K_MIN, K_STEP: K_STEP, toChinese: toChinese, priceText: priceText, foldText: foldText, applyStep: applyStep, payOf: payOf, discLines: discLines, calcText: calcText, stepKey: stepKey, rateOf: rateOf, gapFor: gapFor, paramsFor: paramsFor, kindsFor: kindsFor, maxSteps: maxSteps, makeQuestion: makeQuestion, GAP_LOW: GAP_LOW, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

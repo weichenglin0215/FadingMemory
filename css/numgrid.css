@@ -11,20 +11,16 @@
     -webkit-user-select: none;                          /* 文字不能被選取（避免拖曳時誤選） */
 }
 
-/* 上方兩行（第 X 關＋得分、限時橫條）靠緊一點，空間留給下面的盤面（第 1 關 5×7，第 20 關起 8×11）。
-   只對數字方格系列生效：「#screen 裡面有 .numgrid-stage」時才套用（:has 選擇器），其他遊戲不受影響 */
+/* 盤面跟其他東西靠緊一點，空間留給下面的盤面（第 1 關 5×7，第 20 關起 8×11）。
+   只對數字方格系列生效：「#screen 裡面有 .numgrid-stage」時才套用（:has 選擇器），其他遊戲不受影響。
+   V1.58.0：上面「第 X 關＋得分」「限時橫條」的間距與行高改由全部遊戲統一的資訊區管（css/theme.css 的 --rx-top-gap） */
 .screen:has(> .numgrid-stage) {
-    gap: 4px;                                           /* 子元素之間的空隙：4px（原本是主題變數 --sp-3） */
+    --screen-gap: 4px;                                  /* 子元素之間的空隙：4px（原本是主題變數 --sp-3；用變數改，資訊區才算得出跟下面盤面的距離） */
 }
 
 /* 標題列右邊（得分 X／XX、暫時換成的提醒）：不換行（換行會把標題列撐高、盤面往下掉） */
 .screen:has(> .numgrid-stage) .rx-head__info {
     white-space: nowrap;                                /* 不換行 */
-}
-
-/* 「第 X 關」那一行：行高縮小 */
-.screen:has(> .numgrid-stage) .rx-head {
-    line-height: 1.15;                                  /* 行高：字高的 1.15 倍 */
 }
 
 /* 盤面（canvas，大小與位置由 js 設定） */

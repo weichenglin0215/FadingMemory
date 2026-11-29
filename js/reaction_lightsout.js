@@ -9,7 +9,7 @@
      再列舉零空間（自由變數的所有組合）取按的格數最少的那一組。
        3×3：零空間 0 維（解唯一）；4×4：4 維（16 組解）；5×5：2 維（4 組解）。
    · 題目篩選：至少有 1 盞亮、而且最少步數 ≥ max(2, k 的一半)，避免一按就過的無聊題。
-   · 難度（第 1 → LEVEL_RAMP 關）：棋盤 3×3（1–5 關）→ 4×4（6–10 關）→ 5×5（11 關以後，解鎖點），
+   · 難度（第 1 → RAMP_LEVELS 關）：棋盤 3×3（1–5 關）→ 4×4（6–10 關）→ 5×5（11 關以後，解鎖點），
      打亂次數 k 3 → 12、每關限時 60 → 35 秒（線性）。
    · V1.25（玩家意見）：取消「機會」，時間到就失敗、直接結束，並把最少步數的解法疊在盤面上給你看。
    · 成績：通過的關數（越大越好）；副榜：剛好用最少步數的「完美」關數。
@@ -29,7 +29,7 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    var LEVEL_RAMP = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     /* 第 1 關起 3×3、第 6 關起 4×4、第 11 關起 5×5 */
     var SIZE_AT = [1, 6, 11];                 /* 第幾關開始變成 3×3、4×4、5×5 */
     /* 打亂次數 k 與每關限時，隨關卡線性變化 */
@@ -43,9 +43,9 @@
     /* 這一關棋盤邊長 */
     function sizeFor(level) { return level >= SIZE_AT[2] ? 5 : (level >= SIZE_AT[1] ? 4 : 3); }
     /* 這一關打亂幾下 */
-    function kFor(level) { return Math.round(kit.ramp(level, K_START, K_END, LEVEL_RAMP)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function kFor(level) { return Math.round(kit.ramp(level, K_START, K_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這一關限時 */
-    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, LEVEL_RAMP); }
+    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }
     /* 【位元遮罩（bit mask）小常識】整個棋盤用一個整數表示：第 i 格的燈亮不亮就是這個整數的第 i 個 bit（1＝亮）。1 << j 是「把 1 左移 j 位」＝只有第 j 個 bit 是 1 的數字。| 是「或」，把多個格子合起來。 */
     /* 按第 j 格會反轉哪幾格（bit mask）*/
     /* 按第 j 格會反轉哪幾格：它自己、左、右、上、下（不能超出棋盤） */
@@ -138,13 +138,11 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* level 目前關卡；passed 已過幾關；perfect 剛好用最少步數的關數；P 這關的題目；board 目前的盤面（整數）；presses 已按幾下；token 流水號；logs 紀錄 */
-            var level = (startAt || 1) - 1, passed = level, perfect = 0, P = null, board = 0, presses = 0, state = 'idle', token = 0, t0 = 0, newRec = false, logs = [];
+            var level = (startAt || 1) - 1, passed = level, perfect = 0, P = null, board = 0, presses = 0, state = 'idle', token = 0, t0 = 0, newRec = false, logs = [], cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
             /* 建立畫面元素 */
-            var head = h('div', { 'class': 'lightsout-head', text: ' ' });
-            var banner = h('div', { 'class': 'lightsout-banner', text: ' ' });
+            var T = kit.top(root, { tip: ' ' });         /* 最上方的資訊區（「第 N 關」＋剩幾秒＋時間倒數橫條＋說明文字「步數／最少」，V1.58.0 統一，見 kit.top） */
             var field = h('div', { 'class': 'lightsout-field' });
-            var tb = kit.timebar();
-            [head, banner, field, tb.el].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+            root.appendChild(field);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
 
             /* SVG 與每格的元素 */
             var svg, cellEls = [], hintEls = [];
@@ -173,7 +171,7 @@
             /* 依目前的盤面更新每格亮不亮；(board >> i) & 1 取出第 i 個 bit */
             function paint() {
                 for (var i = 0; i < P.N * P.N; i++) cellEls[i].setAttribute('class', 'lightsout-cell' + (((board >> i) & 1) ? ' lightsout-cell--on' : ''));  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
-                banner.textContent = '步數 ' + presses + '　最少 ' + P.min;  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setTip('步數 ' + presses + '　最少 ' + P.min);  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             }
 
             /* 開始一關或重來同一關（時間到後換新題） */
@@ -184,20 +182,14 @@
                 P = makePuzzle(level);
                 board = P.board; presses = 0; state = 'play';
                 var id = ++token;
-                head.textContent = '第 ' + level + ' 關　限時 ' + Math.round(P.time) + ' 秒';  /* Math.round：四捨五入成整數 */
+                T.setHead('第 ' + level + ' 關');
                 build(); meta();
                 t0 = performance.now();                 /* performance.now()：高精度的時間（毫秒），計時用 */
                 /* 主控台印出這關的實際資料（棋盤、打亂次數、最少步數、限時） */
                 try { console.info('[關燈] 第 ' + level + ' 關：' + P.N + '×' + P.N + '、打亂 ' + P.k + ' 下、最少 ' + P.min + ' 步（零空間 ' + P.nullity + ' 維）、限時 ' + P.time.toFixed(1) + ' 秒'); } catch (e) { }
-                tb.set(1);
-                /* 倒數 */
-                my.loop(function (now) {                /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (id !== token || state !== 'play') return false;
-                    var left = P.time - (now - t0) / 1000;
-                    tb.set(left / P.time);
-                    head.textContent = '第 ' + level + ' 關　剩 ' + Math.max(0, Math.ceil(left)) + ' 秒';  /* Math.ceil：無條件進位成整數 */
-                });
-                my.after(P.time * 1000, function () { if (id === token && state === 'play') timeUp(); });
+                /* 倒數：kit.countdown 讓時間橫條由左向右增長，每個畫面更新一次「剩幾秒」（資訊區右上角） */
+                cd = kit.countdown(my, T.time, P.time * 1000, function () { if (id === token && state === 'play') timeUp(); },
+                    function (left) { T.setInfo('剩 ' + Math.max(0, Math.ceil(left / 1000)) + ' 秒'); });  /* Math.ceil：無條件進位成整數 */
             }
 
             /* 按一格：用 XOR 反轉自己和上下左右 */
@@ -214,9 +206,9 @@
                     if (isPerfect) perfect++;
                     logs.push('第 ' + level + ' 關：最少 ' + P.min + ' 步，你用了 ' + presses + ' 步' + (isPerfect ? '（完美）' : ''));
                     if (Reaction.setBest(ID, passed, function (v, b) { return v > b; })) newRec = true;  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
-                    tb.set(0);
-                    banner.textContent = isPerfect ? '完美！剛好最少 ' + P.min + ' 步' : '過關！最少 ' + P.min + ' 步，你用了 ' + presses + ' 步';
-                    head.textContent = '第 ' + level + ' 關　過關';
+                    if (cd) cd.stop(); T.time.clear();
+                    T.setTip(isPerfect ? '完美！剛好最少 ' + P.min + ' 步' : '過關！最少 ' + P.min + ' 步，你用了 ' + presses + ' 步');
+                    T.setInfo('過關');
                     Sfx.play(isPerfect ? 'win' : 'pop');
                     meta();
                     my.after(NEXT_MS, function () { startPuzzle(false); });
@@ -226,9 +218,9 @@
             /* 時間到：失敗結束，把最少步數的解答用虛線框疊在盤面上 */
             function timeUp() {
                 state = 'over'; token++;
-                tb.set(0); meta();
-                head.textContent = '時間到';
-                banner.textContent = '按這幾格就能關燈（最少 ' + P.min + ' 步）';
+                if (cd) cd.stop(); meta();                  /* 時間橫條停在整條紅色 */
+                T.setInfo('時間到');
+                T.setTip('按這幾格就能關燈（最少 ' + P.min + ' 步）');
                 for (var i = 0; i < P.N * P.N; i++) hintEls[i].setAttribute('display', ((P.minMask >> i) & 1) ? 'inline' : 'none');
                 logs.push('第 ' + level + ' 關時間到（最少 ' + P.min + ' 步）');
                 Sfx.play('bad');
@@ -271,7 +263,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { sizeFor: sizeFor, kFor: kFor, timeFor: timeFor, toggleMask: toggleMask, popcount: popcount, applyPresses: applyPresses, solveMin: solveMin, makePuzzle: makePuzzle, rating: rating, LEVEL_RAMP: LEVEL_RAMP }
+        test: { sizeFor: sizeFor, kFor: kFor, timeFor: timeFor, toggleMask: toggleMask, popcount: popcount, applyPresses: applyPresses, solveMin: solveMin, makePuzzle: makePuzzle, rating: rating, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

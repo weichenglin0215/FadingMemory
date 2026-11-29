@@ -4,8 +4,8 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 25) console.log('
 const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
 
 // 難度曲線（常數是使用者可以自己調的，只驗線性、會變難、之後固定）
-ok(T.kFor(1) < T.kFor(T.LEVEL_RAMP) && T.totalFor(1) < T.totalFor(T.LEVEL_RAMP) && T.kFor(99) === T.kFor(T.LEVEL_RAMP) && T.totalFor(99) === T.totalFor(T.LEVEL_RAMP), 'targets and total grow then stay');
-ok(T.speedFor(1) < T.speedFor(T.LEVEL_RAMP) && T.moveFor(1) <= T.moveFor(T.LEVEL_RAMP) && T.moveFor(99) === T.moveFor(T.LEVEL_RAMP) && near(T.speedFor(8) - T.speedFor(7), T.speedFor(3) - T.speedFor(2), 1e-9), 'speed ramps linearly');
+ok(T.kFor(1) < T.kFor(T.RAMP_LEVELS) && T.totalFor(1) < T.totalFor(T.RAMP_LEVELS) && T.kFor(99) === T.kFor(T.RAMP_LEVELS) && T.totalFor(99) === T.totalFor(T.RAMP_LEVELS), 'targets and total grow then stay');
+ok(T.speedFor(1) < T.speedFor(T.RAMP_LEVELS) && T.moveFor(1) <= T.moveFor(T.RAMP_LEVELS) && T.moveFor(99) === T.moveFor(T.RAMP_LEVELS) && near(T.speedFor(8) - T.speedFor(7), T.speedFor(3) - T.speedFor(2), 1e-9), 'speed ramps linearly');
 
 // V1.38.0 起小雞會互相碰撞（simulate）：整段移動任何時候都不重疊、不穿過；撞牆會反彈；最後煞車停住
 const FW = 468, FH = 560;
@@ -56,7 +56,7 @@ console.log('min distance over whole movement', minAll.toFixed(1), 'chicks check
 }
 // 平均速度隨關卡上升，而且不會退化成原地不動
 function avgSpeed(lv) { let sum = 0, n = 0; for (let k = 0; k < 8; k++) { const S = T.makeLevel(lv, FW, FH); S.chicks.forEach(c => { for (let t = 0; t < S.tMove - T.moveFor(lv) * 0.15; t += 0.1) { const a = T.posAt(c, t), b = T.posAt(c, t + 0.1); sum += Math.hypot(b.x - a.x, b.y - a.y) / 0.1; n++; } }); } return sum / n; }
-const s1 = avgSpeed(1), sN = avgSpeed(T.LEVEL_RAMP); ok(sN > s1 * 1.5 && s1 > 30, 'average speed rises: ' + s1.toFixed(0) + ' -> ' + sN.toFixed(0));
+const s1 = avgSpeed(1), sN = avgSpeed(T.RAMP_LEVELS); ok(sN > s1 * 1.5 && s1 > 30, 'average speed rises: ' + s1.toFixed(0) + ' -> ' + sN.toFixed(0));
 // 判定：只有「還沒點過的星星小雞」算命中；其他任何東西都是 miss
 ok(T.judgeTap([1, 3], [], 1) === 'hit' && T.judgeTap([1, 3], [1], 1) === 'again' && T.judgeTap([1, 3], [], 2) === 'miss' && T.judgeTap([1, 3], [], null) === 'miss' && T.judgeTap([], [], 0) === 'miss', 'judgeTap');
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');

@@ -112,6 +112,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.single(root, ctx, {
+            timeSec: 90,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
             title: '拖曳水位線，讓線以下的花瓶面積剛好是一半',
             numText: function (v) { return v.toFixed(4) + '%'; },
@@ -229,7 +230,7 @@
     var G = {
         id: ID,
         name: '容量一半',
-        rule: '畫面上是一個花瓶。上下拖曳水位線，**讓線以下的花瓶面積剛好是一半**。注意：**一半的高度不等於一半的面積**！每次花瓶都不一樣，只有一次機會，按「確定」後水會升上來告訴你差了幾 %。',
+        rule: '畫面上是一個花瓶。上下拖曳水位線，**讓線以下的花瓶面積剛好是一半**。注意：**一半的高度不等於一半的面積**！每次花瓶都不一樣，只有一次機會，按「確定」後水會升上來告訴你差了幾 %。限時 1 分半鐘，時間到就沒有成績。',
         mount: mount,
         score: SCORE,
         test: { signedPct: signedPct, fmtSigned: fmtSigned, RISE_MS: RISE_MS, REVEAL_PAUSE_MS: REVEAL_PAUSE_MS, radiusAt: radiusAt, cumulative: cumulative, volumeAt: volumeAt, halfHeight: halfHeight, errPct: errPct, makeRound: makeRound, rating: rating, VASE_H: VASE_H, NODES: NODES, R_FLOOR: R_FLOOR, MIN_GAP: MIN_GAP, START_GAP: START_GAP }

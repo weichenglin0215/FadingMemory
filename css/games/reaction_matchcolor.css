@@ -16,6 +16,12 @@
     padding: 0;                                         /* 內縮（padding，內容跟邊框的距離）：四邊都是 0 */
 }
 
+/* 最上方的時間倒數橫條（V1.58.0 統一的 .rx-top）：色塊滿版沒有內縮，這裡補上橫條四周的留白 */
+.screen.matchcolor-bg .rx-top {
+    padding: var(--sp-2) var(--sp-3);                   /* 內縮（padding，內容跟邊框的距離）：上下 主題變數、左右 --sp-3 */
+    margin-bottom: 0;                                   /* 下外距：0（橫條下面直接接兩個色塊） */
+}
+
 /* 兩個色塊所在的橫列 */
 .matchcolor-field {
     flex: 1 1 auto;                                     /* 彈性縮放：放大比例 1、縮小比例 1、基本大小 auto（0 0 = 固定大小，1 1 auto = 有空間就長大） */

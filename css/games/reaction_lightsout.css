@@ -4,25 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 關燈：點一格會讓它和上下左右的燈一起切換，目標是把所有燈關掉。 */
-/* ═══ 關燈（.lightsout-）═══ */
-.lightsout-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
-/* 提示橫幅 */
-.lightsout-banner {
-    min-height: 1.4em;                                  /* 最小高度：1.4em */
-    text-align: center;                                 /* 文字置中 */
-    white-space: nowrap;                                /* 文字不換行 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
 /* 燈盤場地 */
 .lightsout-field {
     flex: 1 1 0;                                        /* 彈性縮放：放大比例 1、縮小比例 1、基本大小 0（0 0 = 固定大小，1 1 auto = 有空間就長大） */

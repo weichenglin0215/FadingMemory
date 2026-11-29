@@ -23,7 +23,7 @@
    6. 失敗動畫（V1.28 玩家意見）：失敗的那一塊（連同壓在它上面的）以「下方方塊互相碰撞的角落頂點」（checkTower 的 pivot）當旋轉中心，
       先慢慢轉開（越轉越快）、轉過 TIP_ANGLE 度之後失去支撐、一邊繼續轉一邊往下掉（tipPose）。
    【難度（隨關卡線性）】前 2 關只有長方形；第 3 關起出現梯形（機率 0 → 30%）；
-   第 6 關起出現三角形（5% → 25%）。方塊寬度＝畫面寬的 1/6～1/2，高度固定 BLOCK_H。
+   第 6 關起出現三角形（5% → 25%）；兩種機率都到第 RAMP_LEVELS（30）關升到最高。方塊寬度＝畫面寬的 1/6～1/2，高度固定 BLOCK_H。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
     /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
@@ -38,14 +38,16 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var MAX_LEVEL = 180;                 /* 疊滿幾塊算全破 */
+    var TIME_S = 45;                    /* 每一塊的時間限制（秒，V1.58.0，給得很寬裕）：時間到就把方塊放在目前的位置（站不穩就失敗） */
     var BLOCK_H = 48;                   /* 方塊高度（固定，px） */
     var W_MIN_RATIO = 1 / 16, W_MAX_RATIO = 1 / 3;      /* 方塊寬度佔畫面寬的比例範圍 */
     var TRAP_TOP = 0.5;                 /* 梯形的頂寬是底寬的幾倍 */
     var EPS = 2;                        /* 兩個高度差在這個值以內算「一樣高」（接觸）（px） */
     var MIN_CONTACT = 8;                /* 支撐範圍至少要多寬，不然算落在尖點或斜面上、會滑掉（px） */
     var TOL = 0.5;                      /* 重心超出支撐範圍多少以內還算站得住（px） */
-    var TRAP_FROM = 3, TRAP_P = [0, 0.3], TRAP_RAMP = 12;   /* 梯形：第幾關起、機率範圍、幾關升到頂 */
-    var TRI_FROM = 6, TRI_P = [0.05, 0.25], TRI_RAMP = 20;  /* 三角形 */
+    var RAMP_LEVELS = 30;               /* 第幾關（第幾塊）起難度到頂：梯形、三角形出現的機率升到最高 */
+    var TRAP_FROM = 3, TRAP_P = [0, 0.3];      /* 梯形：第幾關起、機率範圍（第 TRAP_FROM 關 → 第 RAMP_LEVELS 關） */
+    var TRI_FROM = 6, TRI_P = [0.05, 0.25];    /* 三角形：第幾關起、機率範圍（第 TRI_FROM 關 → 第 RAMP_LEVELS 關） */
     var PREVIEW_H = 84;                 /* 上方預覽區的高度（px） */
     var BAR_H = 56;                     /* 橫桿區高度（px） */
     var FALL_MS = 380;                  /* 方塊落下的時間 */
@@ -148,8 +150,8 @@
     /* 出一塊：形狀（依關卡機率）、寬度（畫面寬的 1/6～1/2）、顏色 */
     function makeBlock(level, W, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var pT = level >= TRAP_FROM ? kit.ramp(level - TRAP_FROM + 1, TRAP_P[0], TRAP_P[1], TRAP_RAMP) : 0;  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-        var pR = level >= TRI_FROM ? kit.ramp(level - TRI_FROM + 1, TRI_P[0], TRI_P[1], TRI_RAMP) : 0;
+        var pT = level >= TRAP_FROM ? kit.ramp(level - TRAP_FROM + 1, TRAP_P[0], TRAP_P[1], RAMP_LEVELS - TRAP_FROM + 1) : 0;  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+        var pR = level >= TRI_FROM ? kit.ramp(level - TRI_FROM + 1, TRI_P[0], TRI_P[1], RAMP_LEVELS - TRI_FROM + 1) : 0;
         var r = rand(), kind = r < pR ? 'tri' : (r < pR + pT ? 'trap' : 'rect');
         return { kind: kind, w: kit.randInt(Math.round(W * W_MIN_RATIO), Math.round(W * W_MAX_RATIO), rand), h: BLOCK_H, hue: Math.round(rand() * 360) };  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
     }
@@ -279,7 +281,7 @@
         /* 放下：先算結果，再播落下動畫 */
         function drop() {
             if (locked || api.over) return;
-            locked = true;
+            locked = true; api.stopTimer();            /* 放下了：停掉這一塊的倒數（時間橫條停在原地） */
             if (hint) { hint.remove(); hint = null; }
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             var res = evaluateDrop(tower, block, x0, W, ZH);
@@ -321,6 +323,8 @@
                 api.fail({ delay: 500, lines: [FAIL_TEXT[res.reason] || '失敗了', '塔上共 ' + tower.length + ' 塊'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
             });
         }
+        /* 時間限制（V1.58.0）：時間橫條跑完就把方塊放在目前的位置（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；按「放下」時 drop 會先停掉倒數） */
+        api.timer(TIME_S * 1000, function () { drop(); });
         kit.onTap(okBtn, drop);                         /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
 
         /* 驗證用：solve 放在一個站得住的位置；wrong 放在一個站不住的位置（找不到就直接判失敗） */
@@ -341,7 +345,7 @@
     var G = {
         id: ID,
         name: '重心疊疊樂',
-        rule: '上方有一個方塊，拖曳下方的橫桿決定它落下的左右位置，按「放下」就會掉下去。**方塊要平穩地擺在地板或別的方塊上**：**重心超出底下的支撐會傾倒**、落在斜面或尖端會滑掉、疊太高碰到天花板也不行。越後面越常出現梯形和三角形。看你能疊幾塊！',
+        rule: '上方有一個方塊，拖曳下方的橫桿決定它落下的左右位置，按「放下」就會掉下去。**方塊要平穩地擺在地板或別的方塊上**：**重心超出底下的支撐會傾倒**、落在斜面或尖端會滑掉、疊太高碰到天花板也不行。越後面越常出現梯形和三角形。每一塊限時 45 秒，時間到就放在目前的位置。看你能疊幾塊！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

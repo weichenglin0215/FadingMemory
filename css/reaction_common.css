@@ -55,8 +55,8 @@
     font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
+}
+
 /* 結算評價後面的「學歷階段」（小學、中學、高中、大學、碩士、博士；js/grade.js）：藥丸形狀，細黑框、白底、黑字 */
 .rx-result__stage {
     display: inline-block;                              /* 行內方塊：可以設定內縮與框線，又跟評價文字排在同一行 */
@@ -142,19 +142,67 @@
     text-overflow: ellipsis;                            /* 文字太長時，用「…」顯示 */
 }
 
-/* 時間條（底） */
+/* ═══ 時間倒數橫條（V1.58.0 統一改版，由 js/reaction_kit.js 的 kit.timebar 建立與更新）═══
+   · 由左向右「增長」：0% 只看得到底色、100% 整條都是紅色（填滿的寬度＝已經過的時間比例）。
+   · 前 80% 是藍色；80%～95% 整條由藍色漸漸變成紅色（整條同一個顏色，不是漸層；顏色由 JS 算好直接寫在填滿部分上）；
+     95%～100% 紅色、白色來回閃爍提醒玩家（加上 ld-time--flash 這個 class，閃爍由下面的 @keyframes 負責）。
+   · 高度、顏色都是 css/theme.css 的變數（--rx-timebar-h、--c-timebar-calm、--c-timebar-hot），要調整改變數就好。 */
 .ld-time {
-    height: 10px;                                       /* 高度：10px */
-    border-radius: 5px;                                 /* 圓角：5px */
-    background: var(--c-yellow-soft);                   /* 背景：主題變數 --c-yellow-soft */
+    flex: none;                                         /* 彈性縮放：none（不被壓扁、也不被拉長） */
+    height: var(--rx-timebar-h);                        /* 高度：主題變數 --rx-timebar-h（全部遊戲一樣） */
+    border-radius: calc(var(--rx-timebar-h) / 2);       /* 圓角：高度的一半（兩端是半圓） */
+    background: var(--c-yellow-soft);                   /* 背景（底色）：主題變數 --c-yellow-soft */
+    overflow: hidden;                                   /* 超出範圍的內容裁掉不顯示（填滿部分的角被底色的圓角裁圓） */
+}
+
+/* 時間倒數橫條（填滿部分，寬度＝已經過的時間比例，由 JS 設定；顏色在 JS 依比例算出來） */
+.ld-time__fill {
+    height: 100%;                                       /* 高度：100% */
+    width: 0;                                           /* 寬度：0（剛開始沒有填滿） */
+    background: var(--c-timebar-calm);                  /* 背景：主題變數 --c-timebar-calm（藍色）；時間過了 80% 之後 JS 會改寫成漸漸變紅的顏色 */
+}
+
+/* 時間過了 95%：填滿部分在紅色與白色之間來回閃（steps(1) ＝ 瞬間切換，不是漸變；動畫的顏色會蓋過 JS 寫的顏色） */
+.ld-time--flash .ld-time__fill {
+    animation: rx-timebar-flash 0.36s steps(1, end) infinite;   /* 動畫：每 0.36 秒一輪（紅 0.18 秒、白 0.18 秒），無限重複 */
+}
+
+/* 閃爍的兩個顏色：前半紅色、後半白色 */
+@keyframes rx-timebar-flash {
+    0% { background: var(--c-timebar-hot); }            /* 前半段：紅色 */
+    50% { background: var(--c-on-accent); }             /* 後半段：白色 */
+}
+
+/* ═══ 步數倒數橫條（V1.58.0，由 kit.stepbar 建立）═══
+   有「步數限制」的遊戲（翻牌湊十系列、照著走…）放在時間倒數橫條的下面：每一步是一格，橘色、白色相間，一開始是滿格，
+   每用掉一步，就從「最右邊」拿掉一格，最後一格在最左邊（第 1 格一定是橘色，所以最後一格是橘色）。
+   拿掉的格子只是變透明（露出底色與外框），所以整條橫條的長度不變，玩家看得出「總共幾步、剩幾步」。 */
+.rx-stepbar {
+    flex: none;                                         /* 彈性縮放：none */
+    display: flex;                                      /* 彈性盒子：每一格排成一列 */
+    height: var(--rx-stepbar-h);                        /* 高度：主題變數 --rx-stepbar-h */
+    border-radius: calc(var(--rx-stepbar-h) / 2);       /* 圓角：高度的一半 */
+    background: var(--c-yellow-soft);                   /* 背景（底色）：拿掉的格子露出來的顏色 */
+    box-sizing: border-box;                             /* 寬高含邊框（高度才會剛好是 --rx-stepbar-h） */
+    border: 2px solid var(--c-stepbar-a);               /* 外框：2px 橘色（框住整條；格子拿掉之後還看得到原本的長度，白色的格子也才分得出來） */
     overflow: hidden;                                   /* 超出範圍的內容裁掉不顯示 */
 }
 
-/* 時間條（填滿部分） */
-.ld-time__fill {
-    height: 100%;                                       /* 高度：100% */
-    width: 0;                                           /* 寬度：0 */
-    background: var(--c-blue);                          /* 背景：主題變數 --c-blue */
+/* 步數橫條的每一格：平均分掉整條的寬度 */
+.rx-stepbar__seg {
+    flex: 1 1 0;                                        /* 彈性縮放：每格一樣寬 */
+    min-width: 0;                                       /* 最小寬度：0（格子很多時也能縮得很細） */
+    background: var(--c-stepbar-a);                     /* 背景：奇數格（第 1、3、5… 格）橘色 */
+}
+
+/* 偶數格（第 2、4、6… 格）白色 */
+.rx-stepbar__seg:nth-child(even) {
+    background: var(--c-stepbar-b);                     /* 背景：白色 */
+}
+
+/* 已經用掉的步數：整格變透明（從右邊開始） */
+.rx-stepbar__seg--gone {
+    visibility: hidden;                                 /* 看不見但還佔著位置（整條長度不變） */
 }
 
 /* 這個遊戲專用的 6 種音符顏色，放在 :root 讓所有 .py- 規則都能用 var(--py-red) 之類的寫法 */
@@ -167,13 +215,37 @@
     --py-purple: #8E5BB6;                               /* 自訂變數 --py-purple（下面用 var(--py-purple) 取用；可以由 JS 動態設定） */
 }
 
+/* ═══ 共用：畫面最上方的「資訊區」（V1.58.0）═══
+   .rx-top 把「第 N 關」那一列（.rx-head）、時間倒數橫條（.ld-time）、步數倒數橫條（.rx-stepbar，有步數限制才有）、
+   說明文字（.rx-tip）疊在一起，列與列的距離全部是 --rx-top-gap（4px，原本各遊戲各自為政，12～14px 不等），
+   把空間留給下面的遊戲區。由 js/reaction_kit.js 的 kit.top 建立。 */
+.rx-top {
+    flex: none;                                         /* 彈性縮放：none（高度由內容決定） */
+    display: flex;                                      /* 彈性盒子：各列排成一欄 */
+    flex-direction: column;                             /* 子元素由上往下排 */
+    gap: var(--rx-top-gap);                             /* 子元素之間的空隙：主題變數 --rx-top-gap */
+    /* .screen 是 flex 直排、子元素之間本來空 --screen-gap（預設 12px）；這裡用負的下邊距把「資訊區 → 遊戲區」的距離也縮成 --rx-top-gap */
+    margin-bottom: calc(var(--rx-top-gap) - var(--screen-gap));
+}
+
+/* 畫面最上緣的留白：有資訊區的畫面，上方留白從 14px 縮成 --rx-top-gap 的 1.5 倍（6px），再多省一點高度 */
+.screen:has(> .rx-top) {
+    padding-top: calc(var(--rx-top-gap) * 1.5);         /* 上方內縮：6px（原本是 --pad-screen＝14px） */
+}
+
+/* 資訊區裡的說明文字：不要再加自己的上下空隙（空隙統一由 .rx-top 的 gap 管） */
+.rx-top > .rx-tip {
+    margin: 0;                                          /* 外距：0 */
+}
+
 /* ═══ 共用：標題列（第 N 關 ／ 命） ═══ */
 .rx-head {
     flex: none;                                         /* 彈性縮放：none */
     display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
     justify-content: space-between;                     /* 頭尾貼邊，剩下的空間平均分給中間 */
     align-items: baseline;                              /* 子元素的文字基準線對齊 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
+    font-size: var(--rx-head-fs);                       /* 字級：主題變數 --rx-head-fs（跟 --fs-md 一樣） */
+    line-height: var(--rx-head-lh);                     /* 行高：主題變數 --rx-head-lh（行高縮小，不要多撐出上下空白） */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
 }
@@ -193,10 +265,10 @@
 .rx-tip {
     flex: none;                                         /* 彈性縮放：none */
     text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
+    font-size: var(--rx-tip-fs);                        /* 字級：主題變數 --rx-tip-fs（全部遊戲的說明文字一樣大） */
     font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
     color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-    line-height: var(--lh-body);                        /* 行高：主題變數 --lh-body（文字每一行佔的高度） */
+    line-height: var(--rx-tip-lh);                      /* 行高：主題變數 --rx-tip-lh（行高縮小，省高度） */
 }
 
 /* 遊戲區：吃掉剩下的高度；子元素用絕對定位排版（座標＝這個區域左上角起算的邏輯 px） */

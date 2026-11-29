@@ -24,15 +24,16 @@ Object.keys(rows).forEach(r => {
 });
 ok(T.PEGS.every(p => p.x > T.BALL_R && p.x < T.BW - T.BALL_R), 'no peg inside the wall margin');
 
-// ═══ 關卡：簾子高度的基數 1 → 每關 +0.333 → 超過 11 的那一關是最後一關 ═══
-ok(near(T.baseAt(1), 1) && near(T.baseAt(2), 1.333) && near(T.baseAt(4), 1 + 3 * 0.333) && T.CURTAIN_BASE_START === 1 && T.CURTAIN_BASE_STEP === 0.333, 'base 1, +0.333 per level');
-ok(T.LAST_LEVEL === 32 && T.baseAt(T.LAST_LEVEL - 1) <= T.CURTAIN_BASE_LAST && T.baseAt(T.LAST_LEVEL) > T.CURTAIN_BASE_LAST, 'the last level is the first one whose base exceeds 11 (level ' + T.LAST_LEVEL + ': ' + T.baseAt(T.LAST_LEVEL).toFixed(3) + ', the one before: ' + T.baseAt(T.LAST_LEVEL - 1).toFixed(3) + ')');
+// ═══ 關卡：簾子高度的基數從第 1 關的 CURTAIN_BASE[0] 線性升到第 RAMP_LEVELS 關的 CURTAIN_BASE[1]，之後維持；最後一關是 LAST_LEVEL ═══
+const stepB = (T.CURTAIN_BASE[1] - T.CURTAIN_BASE[0]) / (T.RAMP_LEVELS - 1);
+ok(near(T.baseAt(1), T.CURTAIN_BASE[0]) && near(T.baseAt(2), T.CURTAIN_BASE[0] + stepB) && near(T.baseAt(T.RAMP_LEVELS), T.CURTAIN_BASE[1]) && near(T.baseAt(T.LAST_LEVEL), T.CURTAIN_BASE[1]), 'base ' + T.CURTAIN_BASE + ' linear up to level ' + T.RAMP_LEVELS);
+ok(T.LAST_LEVEL === 32 && T.LAST_LEVEL >= T.RAMP_LEVELS, 'the last level is ' + T.LAST_LEVEL);
 ok(T.SCORE_MAX >= T.LAST_LEVEL, 'the leaderboard score range covers every level');
 // 簾子高度＝收集口高度 + LEAD_BALLS × 基數 × 珠子半徑，每關線性變高；上緣＝檯面高 − 簾子高度
 for (let L = 1; L <= T.LAST_LEVEL; L++) {
   ok(near(T.hiddenH(L), T.SLOT_H + T.LEAD_BALLS * T.baseAt(L) * T.BALL_R), 'hidden height formula level ' + L);
   ok(near(T.curtainY(L), T.BH - T.hiddenH(L)), 'curtain top level ' + L);
-  if (L > 1) ok(T.hiddenH(L) > T.hiddenH(L - 1), 'curtain grows every level');
+  if (L > 1) ok(L <= T.RAMP_LEVELS ? T.hiddenH(L) > T.hiddenH(L - 1) : near(T.hiddenH(L), T.hiddenH(L - 1)), 'curtain grows every level up to RAMP_LEVELS, then stays');
 }
 ok(T.hiddenH(1) >= T.SLOT_H + T.BALL_R, 'level 1: the curtain covers the slots plus about one ball');
 ok(T.curtainY(1) > 70 + (T.ROWS - 1) * T.ROW_GAP, 'level 1: the whole peg field is visible (the curtain is below the last peg row)');
@@ -144,10 +145,10 @@ ok(near(p0.x, 224) && near(p0.y, T.BALL_R + 4) && pEnd.y >= T.DIV_Y - 1e-6 && pM
   // round() 建好版面後、還沒排 startLevel 之前，就已經設了標題、擺好簾子與收集口、先 setArmed(false)
   const iLayout = src.indexOf('layoutCurtain(hiddenH(level + 1));'), iStart = src.indexOf('my.after(400, startLevel)');
   ok(iLayout > 0 && iStart > iLayout, '開局版面在 400 毫秒的 startLevel 之前就擺好了');
-  ok(/head\.textContent = '第 ' \+ \(level \+ 1\) \+ ' 關/.test(src), '開局標題一開始就有字（檯子不會往上偏）');
+  ok(/T\.setHead\('第 ' \+ \(level \+ 1\) \+ ' 關'\)/.test(src), '開局標題一開始就有字（檯子不會往上偏；V1.58.0 改成資訊區 kit.top 的 T.setHead）');
   ok(/y: curtainY\(level \+ 1\), width: BW, height: hiddenH\(level \+ 1\)/.test(src), '簾子一開始就是這一關的高度');
   ok(/function choose\(s\) \{\s*if \(state !== 'fall' \|\| !armed\) return;/.test(src), '還沒 armed（珠子沒掉完）時點了沒反應');
-  ok(/if \(t >= cur\.sim\.tLand\) \{ setArmed\(true\); return false; \}/.test(src), '珠子掉到底（tLand）才 setArmed(true)');
+  ok(/if \(t >= cur\.sim\.tLand\) \{\s*setArmed\(true\);/.test(src), '珠子掉到底（tLand）才 setArmed(true)（V1.58.0：同一個時間點開始猜收集口的倒數）');
   ok(/classList\.toggle\('bounce-slot--wait', !on\)/.test(src) && /\.bounce-slot--wait \{[^}]*opacity: 0\.35;[^}]*pointer-events: none;/.test(css), '還沒掉完：收集口按鈕半透明、點不到');
   ok(/trailPoints\(sim, tS\)/.test(src) && /tS = sim\.tSee/.test(src), '揭曉第一段：只畫到 tSee（珠子最後完整露出）為止的軌跡');
   ok(/my\.after\(REVEAL_SEEN_MS/.test(src) && /my\.tween\(revealMs\(sim\)/.test(src) && /trailPoints\(sim, ts, tS\)/.test(src) && /\.then\(function \(\) \{ if \(id === rid\) conclude\(s\); \}\)/.test(src), '揭曉第二段：停一下之後，從 tSee 起用慢動作播到落點，播完才 conclude');

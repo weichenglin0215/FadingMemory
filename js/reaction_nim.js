@@ -24,13 +24,15 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（最後一個階段的最後一關） */
     var STAGES = [                              /* to＝這個階段的最後一關；piles＝幾堆；maxTake＝一次最多拿幾根（0＝不限）；misere＝拿最後一根的人輸；size＝每堆最多幾根：階段第 1 關 → 最後一關 */
         { to: 4, piles: 1, maxTake: 3, misere: false, size: [9, 21] },
         { to: 10, piles: 2, maxTake: 0, misere: false, size: [3, 8] },
         { to: 20, piles: 3, maxTake: 0, misere: false, size: [3, 7] },
         { to: 25, piles: 4, maxTake: 0, misere: false, size: [3, 8] },
-        { to: 30, piles: 4, maxTake: 0, misere: true, size: [3, 8] }
+        { to: RAMP_LEVELS, piles: 4, maxTake: 0, misere: true, size: [3, 8] }
     ];
+    var TIME_S = 120;                           /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒贏就失敗 */
     var COMPUTER_THINK_MS = 800;                /* 電腦「思考」多久才出手 */
     var COMPUTER_SHOW_MS = 700;                 /* 電腦選好要拿的火柴之後，停多久才真的拿走 */
     var PASS_DELAY_MS = 1400;                       /* 答對（過關）後停多久才換下一關（毫秒，1400 毫秒＝1.4 秒） */
@@ -263,6 +265,14 @@
             var mv = bad.length ? bad[0] : movesOf(piles, maxTake)[0]; sel = { pile: mv.pile, count: mv.take }; take();
         };
         api.state = function () { return { piles: piles.slice(), busy: busy, over: over }; };
+        /* 時間限制（V1.58.0）：時間橫條跑完還沒贏就失敗（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；贏了 api.pass 會自己停掉倒數） */
+        api.timer(TIME_S * 1000, function () {
+            if (over) return;
+            over = true; busy = true; btns.style.display = 'none'; paint();
+            turn.textContent = '時間到了';
+            kit.flash(stage, false, api.my);
+            api.fail({ lines: ['這一關時間到了，還沒贏'] });
+        });
         paint();
     }
 
@@ -270,12 +280,12 @@
     var G = {
         id: ID,
         name: '取火柴',
-        rule: '桌上有幾堆火柴（一排一堆）。**你和電腦輪流，每回合只能從「同一堆」拿走任意根（至少 1 根）；拿走最後一根的人贏**（後面幾關相反：拿走最後一根的人輸）。你先手，點一根火柴會選取它和它右邊所有的火柴，再按「拿走」。**每一關你都有必勝的走法**，電腦每一步都會抓住你的失誤；只要你有一步走錯，這一關就結束，並告訴你錯在哪。提示：把每堆的根數寫成二進位看看。',
+        rule: '桌上有幾堆火柴（一排一堆）。**你和電腦輪流，每回合只能從「同一堆」拿走任意根（至少 1 根）；拿走最後一根的人贏**（後面幾關相反：拿走最後一根的人輸）。你先手，點一根火柴會選取它和它右邊所有的火柴，再按「拿走」。每一關限時 2 分鐘，時間到就結束。**每一關你都有必勝的走法**，電腦每一步都會抓住你的失誤；只要你有一步走錯，這一關就結束，並告訴你錯在哪。提示：把每堆的根數寫成二進位看看。',
         mount: mount,
         score: SCORE,
         test: {
             stageOf: stageOf, isWinning: isWinning, movesOf: movesOf, applyMove: applyMove, winningMoves: winningMoves, xorOf: xorOf, makePuzzle: makePuzzle,
-            computerMove: computerMove, rating: rating, STAGES: STAGES, MAX_LEVEL: MAX_LEVEL
+            computerMove: computerMove, rating: rating, STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

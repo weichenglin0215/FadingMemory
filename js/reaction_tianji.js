@@ -25,6 +25,7 @@
     var STRENGTH_MAX = 99;                      /* 戰力數字的最大值（最小是 1） */
     var GAP_MIN = [6, 1];                       /* 同一邊相鄰兩匹馬至少差多少戰力：第 1 關 → 第 30 關（差得少，越難分）*/
     var RAMP_LEVELS = 30;                           /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var TIME_S = { 3: 60, 5: 150, 7: 240, 9: 360 };     /* 每一關的時間限制（秒，V1.58.0；依每邊幾匹馬，給得很寬裕）：時間到還沒出陣就失敗 */
     var TRIES = 3000;                               /* 出題時最多重抽幾次，抽到符合條件的戰力排列就停 */
     var REVEAL_STEP_MS = 700;                   /* 逐場揭曉，每一場停多久 */
     var PASS_DELAY_MS = 1500;                       /* 答對（過關）後停多久才換下一關（毫秒，1500 毫秒＝1.5 秒） */
@@ -206,6 +207,14 @@
         api.solve = function () { if (over || busy) return; arr = pz.bestOrder.slice(); paint(); confirm(); };
         api.wrong = function () { if (over || busy) return; arr = rankMatch(pz.mine, pz.theirs); if (winsOf(arr, pz.theirs) >= pz.best) arr = pz.theirs.map(function () { return 0; }).map(function (_, i) { return pz.bestOrder[(i + 1) % n]; }); paint(); confirm(); };
         api.state = function () { return { arr: arr.slice(), busy: busy, over: over }; };
+        /* 時間限制（V1.58.0）：時間橫條跑完還沒按「確定出陣」就失敗（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；過關時 api.pass 會自己停掉倒數） */
+        api.timer(TIME_S[pz.n] * 1000, function () {
+            if (over) return;
+            over = true; busy = true; btns.style.display = 'none';
+            result.textContent = '時間到了';
+            kit.flash(stage, false, api.my);
+            api.fail({ lines: ['這一關時間到了，還沒出陣'] });
+        });
         paint();
     }
 
@@ -213,7 +222,7 @@
     var G = {
         id: ID,
         name: '田忌賽馬',
-        rule: '對方的馬已經排好出場順序，每匹馬有一個**戰力數字**（一開始就看得到）。你也有同樣多匹馬，**排出你的出場順序**；每一場戰力高的贏。**你要贏到「這一關最多能贏的場數」**。點一匹馬，再點另一匹馬，兩匹會互換位置；排好按「確定出陣」，會逐場揭曉。贏得比較少，這一關就結束，並把最好的排法給你看。提示：不要「強對強」，想一想歷史上田忌是怎麼贏齊威王的。',
+        rule: '對方的馬已經排好出場順序，每匹馬有一個**戰力數字**（一開始就看得到）。你也有同樣多匹馬，**排出你的出場順序**；每一場戰力高的贏。**你要贏到「這一關最多能贏的場數」**。點一匹馬，再點另一匹馬，兩匹會互換位置；排好按「確定出陣」，會逐場揭曉。每一關限時（從 1 分鐘到 6 分鐘，很寬裕），贏得比較少或時間到，這一關就結束，並把最好的排法給你看。提示：不要「強對強」，想一想歷史上田忌是怎麼贏齊威王的。',
         mount: mount,
         score: SCORE,
         test: {

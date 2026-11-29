@@ -9,7 +9,7 @@
    · 每一叢灌木是一團大小不一的葉球＋葉片紋理＋好幾朵不同顏色的花（BUSH_*、FLOWERS、COL.flower），開場時各畫成一張小圖，之後每一格只要貼圖，手機也跑得動。
    · 小動物除了原本的顏色，還蓋上一層淡淡的綠色（TINT），跟灌木混在一起更難分辨。
    · 出場前先試幾條路線（VIS_TRIES），用像素算出沿路「最多露出幾成」，挑落在 VIS（一成多～五成）之間的：一定看得到一部分、但看不到整隻。
-   · 難度跟著「分數」走（LEVEL_RAMP＝30 分到頂，線性）：出現的間隔 INTERVAL_S 1.2 → 0.3 秒、同時出現的隻數 1 → 3（ALIVE_AT：0／6／18 分）、
+   · 難度跟著「分數」走（RAMP_LEVELS＝30 分到頂，線性）：出現的間隔 INTERVAL_S 1.2 → 0.3 秒、同時出現的隻數 1 → 3（ALIVE_AT：0／6／18 分）、
      露臉的時間 SHOW_S 2.0 → 0.8 秒、跑的速度 SPEED 60 → 180 px／秒。
    · 跟著「時間」走（60 秒內線性）：小動物的大小 SIZE_PX 60 → 20 px（越後面越小、越難點）。
      前 HINT_S（10）秒是新手期：小動物出現時，牠身邊的灌木會用力晃動，刻意提醒你牠在哪裡。
@@ -31,7 +31,7 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var TIME_S = 60;                                    /* 限時幾秒 */
-    var LEVEL_RAMP = 30;                                /* 幾分之後難度到頂 */
+    var RAMP_LEVELS = 30;                                /* 幾分之後難度到頂 */
     var INTERVAL_S = [1.2, 0.3];                        /* 兩隻小動物出現的平均間隔（秒）：0 分 → 到頂（每次再乘 0.7～1.3 的隨機倍率） */
     var ALIVE_AT = [0, 6, 18];                          /* 同時最多幾隻：0 分起 1 隻、6 分起 2 隻、18 分起 3 隻 */
     var SHOW_S = [2.0, 0.8];                            /* 每隻露臉的時間（秒，含冒出來與沉下去）：0 分 → 到頂 */
@@ -66,7 +66,7 @@
     };
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function prog(score) { return Math.min(1, Math.max(0, score / LEVEL_RAMP)); }
+    function prog(score) { return Math.min(1, Math.max(0, score / RAMP_LEVELS)); }
     function lerp(pair, p) { return pair[0] + (pair[1] - pair[0]) * p; }
     /* 難度（輸入＝目前分數）：{ interval（秒）, alive（同時最多幾隻）, show（露臉秒數）, speed（px／秒）} */
     function diffFor(score) {
@@ -170,7 +170,7 @@
         var animals = [], floats = [], rings = [], clock = 0, nextAt = 0.8, last = null, over = false, started = false;
         S.score = 0; api.setInfo('找到 0 隻');
         api.info = { get animals() { return animals; }, get clock() { return clock; }, get score() { return S.score; } };
-        console.log('[草叢找動物] 開始：' + ROWS + ' 排草叢，難度 ' + JSON.stringify(diffFor(0)) + ' → ' + JSON.stringify(diffFor(LEVEL_RAMP)));  /* 在瀏覽器主控台（按 F12）印出設定，方便除錯 */
+        console.log('[草叢找動物] 開始：' + ROWS + ' 排草叢，難度 ' + JSON.stringify(diffFor(0)) + ' → ' + JSON.stringify(diffFor(RAMP_LEVELS)));  /* 在瀏覽器主控台（按 F12）印出設定，方便除錯 */
         if (kit.once('forestpeek.hint')) kit.hintOn(stage, null, { mode: 'tap', x: W * 0.5, y: H * 0.6, delay: 600, text: '小動物冒出來就點牠' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
         api.timer(TIME_S * 1000, timeUp);               /* 開始倒數（畫面上方的時間條）：時間到就呼叫 timeUp */
         started = true;
@@ -377,7 +377,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             diffFor: diffFor, sizeFor: sizeFor, hintOn: hintOn, pickAnimal: pickAnimal, planPath: planPath, poseAt: poseAt, hitAnimal: hitAnimal, rowY: rowY, layoutRow: layoutRow, rating: rating,
-            TIME_S: TIME_S, LEVEL_RAMP: LEVEL_RAMP, INTERVAL_S: INTERVAL_S, ALIVE_AT: ALIVE_AT, SHOW_S: SHOW_S, SPEED: SPEED, SIZE_PX: SIZE_PX, HINT_S: HINT_S, POP_S: POP_S, HIT_K: HIT_K, HIT_PAD: HIT_PAD, ROWS: ROWS, ROW_TOP: ROW_TOP, BUSH_W: BUSH_W, BUSH_H: BUSH_H, BUSH_GAP: BUSH_GAP, HOLE_W: HOLE_W, BUSH_DY: BUSH_DY, FLOWERS: FLOWERS, RISE: RISE, VIS: VIS, VIS_TRIES: VIS_TRIES, TINT: TINT, ANIMALS: ANIMALS, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
+            TIME_S: TIME_S, RAMP_LEVELS: RAMP_LEVELS, INTERVAL_S: INTERVAL_S, ALIVE_AT: ALIVE_AT, SHOW_S: SHOW_S, SPEED: SPEED, SIZE_PX: SIZE_PX, HINT_S: HINT_S, POP_S: POP_S, HIT_K: HIT_K, HIT_PAD: HIT_PAD, ROWS: ROWS, ROW_TOP: ROW_TOP, BUSH_W: BUSH_W, BUSH_H: BUSH_H, BUSH_GAP: BUSH_GAP, HOLE_W: HOLE_W, BUSH_DY: BUSH_DY, FLOWERS: FLOWERS, RISE: RISE, VIS: VIS, VIS_TRIES: VIS_TRIES, TINT: TINT, ANIMALS: ANIMALS, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

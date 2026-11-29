@@ -109,7 +109,7 @@ ok(T.rating(2) !== T.rating(5) && T.rating(5) !== T.rating(8) && T.rating(8) !==
   const src = rd('../../js/reaction_triple100.js'), css = rd('../../css/games/reaction_triple100.css'), boot = rd('../../js/boot.js'), kit2 = rd('../../js/reaction_kit2.js'), menu = rd('../../js/menu.js');
   ok(/if \(!hasMove\(remainingValues\(\)\)\) api\.after\(500, function \(\) \{ fail\('stuck'\); \}\)/.test(src), '消除之後剩下的牌湊不出任何 100 → 卡住結束');
   ok(src.indexOf("fail('time')") > 0 && src.indexOf('api.timer(spec.limitS * 1000') > 0, '超過時間限制結束');
-  ok(src.indexOf('tm.cut(PENALTY_MS)') > 0 && /cut: function \(d\)/.test(kit2), '選錯一組從剩餘時間扣 3 秒（kit.run 的 timer.cut）');
+  ok(src.indexOf('tm.cut(PENALTY_MS)') > 0 && /cut: function \(d\)/.test(rd('../../js/reaction_kit.js')), '選錯一組從剩餘時間扣 3 秒（kit.run 的 timer.cut，V1.58.0 起實作在 kit.countdown）');
   ok(src.indexOf('api.pass(') > 0 && src.indexOf('maxLevel: MAX_LEVEL') > 0, '全部消完過關、關卡制');
   ok(src.indexOf("addEventListener('click'") > 0, '牌用 click（上下捲動時不誤選）');
   ok(src.indexOf("migrateBest(ID, function () { return null; }, '.v127')") > 0, '舊版（用時）的最佳紀錄清掉一次');

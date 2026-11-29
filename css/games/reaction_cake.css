@@ -4,24 +4,10 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 分蛋糕：拖曳藍線切蛋糕，每一塊的面積要幾乎一樣大。 */
-/* ═══ 分蛋糕（.cake-）═══ */
-.cake-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
-/* 提示橫幅 */
+/* 資訊區的說明文字（JS 在 .rx-tip 上另外加上這個 class）：
+   pre-line：文字裡的換行符號會真的換行；結算時的算式（4 位小數）比較長，分成兩行（字級、字重、顏色沿用 .rx-tip） */
 .cake-banner {
-    min-height: 1.4em;                                  /* 最小高度：1.4em */
-    /* pre-line：文字裡的換行符號會真的換行；結算時的算式（4 位小數）比較長，分成兩行 */
     white-space: pre-line;                              /* 保留換行字元、其餘空白合併 */
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
 }
 
 /* 蛋糕場地 */

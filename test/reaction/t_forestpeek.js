@@ -8,7 +8,7 @@ const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 const W = 472;
 
 // ── 難度（輸入是分數）──
-{ const a = T.diffFor(0), b = T.diffFor(T.LEVEL_RAMP), c = T.diffFor(999);
+{ const a = T.diffFor(0), b = T.diffFor(T.RAMP_LEVELS), c = T.diffFor(999);
   ok(near(a.interval, T.INTERVAL_S[0]) && near(b.interval, T.INTERVAL_S[1]) && near(c.interval, T.INTERVAL_S[1]), '出現間隔 ' + T.INTERVAL_S);
   ok(near(a.show, T.SHOW_S[0]) && near(b.show, T.SHOW_S[1]), '露臉時間 ' + T.SHOW_S);
   ok(near(a.speed, T.SPEED[0]) && near(b.speed, T.SPEED[1]), '速度 ' + T.SPEED);

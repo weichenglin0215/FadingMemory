@@ -43,9 +43,9 @@
      (6) 保底（serpentine）：萬一候選路線全部失敗（參數調得太擠），改用「橫掃一列、往上兩格、再橫掃回來」的蛇形路線，一定走得出來。
    · 起點的欄：cols 是偶數時沒有「正中間的那一欄」，取偏左的那一欄（startCol＝floor((cols−1)/2)）。
      （V1.48.0 修正：舊版用 (cols−1)/2，偶數欄變成 4.5 這種小數，格子編號對不上，BFS 與陷阱全部失效，所以偶數欄時陷阱整個消失。）
-   · 難度（第 1 → LEVEL_RAMP 關線性，之後維持）：步數 STEPS、地圖列數 ROWS、欄數 COLS、岔路數 DECOYS、
+   · 難度（第 1 → RAMP_LEVELS 關線性，之後維持）：步數 STEPS、地圖列數 ROWS、欄數 COLS、岔路數 DECOYS、
      轉彎比例 TURN、往下走的步數 DOWNS、碰邊緣的機率 EDGE_P、旗子在低處的機率 LOW_P、最長直走 RUN。
-   · 不限時。進陷阱、或步數用完沒站在終點就失敗（只有一次機會），成績＝通過關數（越多越好）；失敗後可從「失敗關卡 − 5」繼續。
+   · 玩家開始走之後限時 TIME_S 秒（V1.58.0，很寬裕）。進陷阱、步數用完沒站在終點、或時間到就失敗（只有一次機會），成績＝通過關數（越多越好）；失敗後可從「失敗關卡 − 5」繼續。
    ═══════════════════════════════════════════════════════════════════ */
 
 /* （檔案結構說明見 js/reaction_sticks.js 開頭的「新手導讀」） */
@@ -62,15 +62,16 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    var LEVEL_RAMP = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
-    /* 步數、地圖大小、岔路數都隨關卡線性增加（kit.ramp：第 1 關是 START、第 LEVEL_RAMP 關是 END，中間平均分配） */
+    var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    /* 步數、地圖大小、岔路數都隨關卡線性增加（kit.ramp：第 1 關是 START、第 RAMP_LEVELS 關是 END，中間平均分配） */
+    var TIME_S = 150;                           /* 玩家走路階段的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒走到旗子就失敗 */
     var STEPS_START = 10, STEPS_END = 40;       /* 要走幾步（＝正確路線的長度） */
     var ROWS_START = 6, ROWS_END = 12;          /* 地圖列數（愈後面的關卡地圖愈高；列數太多格子會縮小，12 列時一格約 44 像素） */
     var COLS_START = 4, COLS_END = 8;          /* 地圖欄數（愈後面的關卡地圖愈寬；奇數、偶數都可以） */
     var DECOYS_START = 1, DECOYS_END = 5;       /* 混淆岔路的條數 */
     var DECOY_LEN = [2, 5];                     /* 每條岔路的長度範圍 [最短, 最長]（格） */
     var TRAP_MIN = 0.5;                         /* 陷阱至少要佔地圖的幾成（0.5＝一半以上）；地圖太小放不下的岔路會被省略，路線本身不受影響 */
-    /* 路線風格：每一關想要的路線長相，也是第 1 關線性走到第 LEVEL_RAMP 關 */
+    /* 路線風格：每一關想要的路線長相，也是第 1 關線性走到第 RAMP_LEVELS 關 */
     var TURN_START = 0.4, TURN_END = 0.65;      /* 轉彎數佔步數的比例（0.5＝每兩步就轉一次彎） */
     var DOWNS_START = 0, DOWNS_END = 3;         /* 希望路線至少有幾步是「往下走」 */
     var EDGE_P_START = 0.4, EDGE_P_END = 0.8;   /* 「路線要走到最左或最右邊緣」的機率 */
@@ -97,22 +98,22 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 這一關要走幾步 */
-    function stepsWanted(level) { return Math.round(kit.ramp(level, STEPS_START, STEPS_END, LEVEL_RAMP)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function stepsWanted(level) { return Math.round(kit.ramp(level, STEPS_START, STEPS_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這一關地圖有幾列 */
-    function rowsFor(level) { return Math.round(kit.ramp(level, ROWS_START, ROWS_END, LEVEL_RAMP)); }  /* Math.round：四捨五入成整數 */
+    function rowsFor(level) { return Math.round(kit.ramp(level, ROWS_START, ROWS_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     /* 這一關地圖有幾欄 */
-    function colsFor(level) { return Math.round(kit.ramp(level, COLS_START, COLS_END, LEVEL_RAMP)); }
+    function colsFor(level) { return Math.round(kit.ramp(level, COLS_START, COLS_END, RAMP_LEVELS)); }
     /* 這一關有幾條混淆岔路 */
-    function decoysFor(level) { return Math.round(kit.ramp(level, DECOYS_START, DECOYS_END, LEVEL_RAMP)); }
+    function decoysFor(level) { return Math.round(kit.ramp(level, DECOYS_START, DECOYS_END, RAMP_LEVELS)); }
     /* 這一關想要的路線風格（rand：亂數函式，用來決定「要不要碰邊緣」「旗子高或低」） */
     function wantFor(level, rand) {
         rand = rand || Math.random;
         return {
-            turn: kit.ramp(level, TURN_START, TURN_END, LEVEL_RAMP),                 /* 轉彎數要佔步數的幾成 */
-            downs: Math.round(kit.ramp(level, DOWNS_START, DOWNS_END, LEVEL_RAMP)),  /* 至少幾步往下走 */
-            edge: rand() < kit.ramp(level, EDGE_P_START, EDGE_P_END, LEVEL_RAMP),    /* true＝路線要碰到左右邊緣 */
-            low: rand() < kit.ramp(level, LOW_P_START, LOW_P_END, LEVEL_RAMP),       /* true＝旗子要比路線最高處還低；false＝旗子在最高處 */
-            run: Math.round(kit.ramp(level, RUN_START, RUN_END, LEVEL_RAMP))         /* 最多連續直走幾步 */
+            turn: kit.ramp(level, TURN_START, TURN_END, RAMP_LEVELS),                 /* 轉彎數要佔步數的幾成 */
+            downs: Math.round(kit.ramp(level, DOWNS_START, DOWNS_END, RAMP_LEVELS)),  /* 至少幾步往下走 */
+            edge: rand() < kit.ramp(level, EDGE_P_START, EDGE_P_END, RAMP_LEVELS),    /* true＝路線要碰到左右邊緣 */
+            low: rand() < kit.ramp(level, LOW_P_START, LOW_P_END, RAMP_LEVELS),       /* true＝旗子要比路線最高處還低；false＝旗子在最高處 */
+            run: Math.round(kit.ramp(level, RUN_START, RUN_END, RAMP_LEVELS))         /* 最多連續直走幾步 */
         };
     }
     /* 起點的欄：最下面「正中間」。欄數是偶數時沒有正中間，取偏左那一欄；一定要是整數（V1.48.0 修正偶數欄的 bug） */
@@ -424,19 +425,18 @@
             my.onDispose(function () { root.classList.remove('followme-screen'); });
 
             /* level 關卡；cleared 已過幾關；state 目前階段（demo 示範中/play 玩家走/end 結束）；L 這關的資料；pos 玩家目前位置；remain 剩餘步數；CELL 一格的大小 */
-            var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0, L = null, pos = null, remain = 0, CELL = 40;
+            var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0, L = null, pos = null, remain = 0, CELL = 40, cd = null;     /* cd：玩家走路階段的倒數（kit.countdown 的回傳物件） */
             /* trail 玩家走過的格子（從起點到現在，pos 就是最後一格）；dragging 手指是不是正按著小人在拖；dragId 那根手指的編號；grab 手指按下去時離小人中心多遠；dragMoved 這一次拖曳小人走了幾步 */
             var trail = [], dragging = false, dragId = null, grab = null, dragMoved = 0, countFs = 0;
-            /* 建立畫面元素：標題、提示、地圖、四顆方向鈕 */
-            var head = h('div', { 'class': 'followme-head' });
-            var banner = h('div', { 'class': 'followme-banner' });
+            /* 建立畫面元素：最上方的資訊區（「第 N 關」＋剩餘步數＋時間倒數橫條＋「剩餘步數」的步數倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、地圖、四顆方向鈕 */
+            var T = kit.top(root, { steps: true, tip: true });
             var field = h('div', { 'class': 'followme-field' });
             var bL = h('button', { 'class': 'btn btn--sky followme-btn', text: '◀ 左方' });
             var bF = h('button', { 'class': 'btn btn--go followme-btn', text: '▲ 前進' });
             var bB = h('button', { 'class': 'btn btn--go followme-btn', text: '▼ 後退' });
             var bR = h('button', { 'class': 'btn btn--sky followme-btn', text: '右方 ▶' });
             var btns = h('div', { 'class': 'followme-btns' }, [bL, bF, bB, bR]);
-            [head, banner, field, btns].forEach(function (n) { root.appendChild(n); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+            [field, btns].forEach(function (n) { root.appendChild(n); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             var svg = null, man = null, flag = null, trapEls = {}, trailEl = null, countEl = null;
 
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關'])); }
@@ -518,7 +518,9 @@
             function setButtons(on) { [bL, bF, bB, bR].forEach(function (b) { b.disabled = !on; }); }
             /* 更新標題文字 */
             function paintHead() {
-                head.textContent = state === 'play' ? '剩餘步數 ' + remain + ' ／ ' + L.steps : '第 ' + level + ' 關　要走 ' + L.steps + ' 步';
+                T.setHead('第 ' + level + ' 關');
+                T.setInfo(state === 'play' ? '剩餘步數 ' + remain + '／' + L.steps : '要走 ' + L.steps + ' 步');
+                T.steps.set(remain, L.steps);           /* 步數倒數橫條：每一步一格（橘白相間），走一步從右邊少一格，走回上一格（撤銷）會加回來 */
             }
 
             /* 開始一關 */
@@ -534,7 +536,7 @@
                 build();
                 drawTrail();
                 state = 'demo'; setButtons(false); paintHead(); meta();
-                banner.textContent = '記住小人走過的路線與陷阱的位置';
+                T.setTip('記住小人走過的路線與陷阱的位置'); T.time.clear();
                 /* 主控台印出這關的實際資料（地圖大小、陷阱數、岔路數、步數、終點、示範路線） */
                 try { console.info('[照著走] 第 ' + level + ' 關：' + L.rows + '×' + L.cols + '、陷阱 ' + L.trapList.length + ' 個、岔路 ' + L.decoys.length + ' 條、要走 ' + L.steps + ' 步；終點 (列' + L.target.r + ',欄' + L.target.c + ')；示範 ' + L.path.map(function (m) { return MOVE_NAME[m]; }).join('→')); } catch (e) { }  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
                 /* 示範階段顯示旗子 */
@@ -564,8 +566,10 @@
                 my.after(t + COUNT_N * COUNT_MS + DEMO_STEP_MS, function () {
                     if (id !== lvId) return;
                     state = 'play'; setButtons(true); paintHead();
-                    banner.textContent = '換你走！拖曳小人或按按鈕';
+                    T.setTip('換你走！拖曳小人或按按鈕');
                     Sfx.play('go');
+                    /* 時間限制（V1.58.0）：玩家開始走才倒數（kit.countdown：時間橫條由左向右增長）；時間到還沒走到旗子就失敗 */
+                    cd = kit.countdown(my, T.time, TIME_S * 1000, function () { if (id === lvId) timeUp(); });
                 });
             }
 
@@ -579,12 +583,19 @@
                 my.after(DEMO_STEP_MS * 0.8 + 150, go);
             }
 
+            /* 時間到：不管手指有沒有按著，這一關失敗 */
+            function timeUp() {
+                if (state !== 'play') return;
+                dragging = false; dragId = null;
+                finish(false, 'time');
+            }
+
             /* 玩家按了方向鈕 m */
             function press(m) {
                 if (state !== 'play' || dragging) return;
                 var nr = pos.r + MOVES[m][0], nc = pos.c + MOVES[m][1];
                 /* 走出地圖外：沒作用也不扣步數 */
-                if (nr < 0 || nr >= L.rows || nc < 0 || nc >= L.cols) { Sfx.play('click'); banner.textContent = '那邊是地圖外面'; return; }
+                if (nr < 0 || nr >= L.rows || nc < 0 || nc >= L.cols) { Sfx.play('click'); T.setTip('那邊是地圖外面'); return; }
                 var s = stepTrail(trail, remain, nr, nc);                          /* 走回上一格＝撤銷、否則往前一步（見 stepTrail） */
                 if (!s.kind) return;
                 trail = s.trail; remain = s.remain; pos = trail[trail.length - 1];
@@ -607,13 +618,15 @@
             function finish(ok, why, hits) {
                 if (state !== 'play' && state !== 'moving') return;
                 state = 'end'; setButtons(false);
+                if (cd) cd.stop();                      /* 一關結束：停掉倒數（時間橫條停在原地；時間到的話就是整條紅色） */
+                if (ok) T.time.clear();
                 flag.setAttribute('opacity', 1);
                 showTraps(true);                           /* 結束：陷阱的位置全部亮出來 */
                 paintHead();
                 if (ok) {
                     cleared = level;
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
-                    banner.textContent = '到了！過關！';
+                    T.setTip('到了！過關！');
                     Sfx.play('win');
                     level++;
                     meta();
@@ -622,13 +635,13 @@
                 }
                 Sfx.play('bad');
                 if (why === 'trap') (hits || []).forEach(function (k) { var tg = trapEls[k]; if (tg) tg.classList.add('followme-trap--hit'); });  /* 踩到的陷阱（拖曳時可能一路踩了好幾個）都亮紅框；classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-                banner.textContent = why === 'trap' ? '踩到陷阱了！' : '步數用完了，旗子在這裡';
+                T.setTip(why === 'trap' ? '踩到陷阱了！' : (why === 'time' ? '時間到了，旗子在這裡' : '步數用完了，旗子在這裡'));
                 my.after(1900, function () {
                     var back = kit.resumeFrom(level);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: cleared + ' 關', label: cleared >= 8 ? '記路高手！' : (cleared >= 4 ? '方向感不錯！' : '再試一次，會更穩！'),
-                        lines: ['第 ' + level + ' 關：' + (why === 'trap' ? '走進了陷阱格' : '步數用完沒到終點'), '要走 ' + L.steps + ' 步，陷阱 ' + L.trapList.length + ' 個'],
+                        lines: ['第 ' + level + ' 關：' + (why === 'trap' ? '走進了陷阱格' : (why === 'time' ? '時間到了還沒走到終點' : '步數用完沒到終點')), '要走 ' + L.steps + ' 步，陷阱 ' + L.trapList.length + ' 個'],
                         isNew: newRec, sfx: cleared >= 5 ? 'win' : 'fail', onAgain: function () { round(1); },
                         resume: { level: back, run: function () { round(back); } }
                     });
@@ -655,7 +668,7 @@
                 e.preventDefault();
                 dragging = true; dragId = e.pointerId; dragMoved = 0; grab = { x: p.x - cx, y: p.y - cy };
                 try { field.setPointerCapture(e.pointerId); } catch (err) { }      /* setPointerCapture：手指移出欄位外還是繼續收得到事件 */
-                banner.textContent = '放開手指才會判定';
+                T.setTip('放開手指才會判定');
             });
             /* 手指移動：小人一格一格追上手指（nextCell 一次只走一格，手指移很快就重複呼叫）。拖曳過程只畫路線、不判定對錯 */
             field.addEventListener('pointermove', function (e) {
@@ -678,7 +691,7 @@
                 dragging = false; dragId = null;
                 try { field.releasePointerCapture(e.pointerId); } catch (err) { }
                 var j = judgeTrail(trail, L.traps, L.target, L.steps);
-                if (j.result === 'continue') { banner.textContent = dragMoved ? '還沒到旗子，按住小人再拖' : '按住小人拖曳，或按按鈕'; return; }
+                if (j.result === 'continue') { T.setTip(dragMoved ? '還沒到旗子，按住小人再拖' : '按住小人拖曳，或按按鈕'); return; }
                 state = 'moving'; setButtons(false);
                 my.after(DRAG_MS + 80, function () { settle(j); });                 /* 等小人走到最後那一格的正中央再揭曉 */
             }
@@ -707,7 +720,7 @@
     var G = {
         id: ID,
         name: '照著走',
-        rule: '先看小人示範走到有旗子的地方，**要記住彎來彎去的路線和陷阱的位置**。3 秒倒數後，旗子和陷阱都消失，小人回到起點。用「左方、前進、後退、右方」按鈕走，或用手指拖著小人畫路線（放開手指才判定），步數要跟示範一樣。不要踩到陷阱，**步數用完要站在剛才的終點**！',
+        rule: '先看小人示範走到有旗子的地方，**要記住彎來彎去的路線和陷阱的位置**。3 秒倒數後，旗子和陷阱都消失，小人回到起點。用「左方、前進、後退、右方」按鈕走，或用手指拖著小人畫路線（放開手指才判定），步數要跟示範一樣。不要踩到陷阱，**步數用完要站在剛才的終點**！開始走之後限時 2 分半鐘。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
@@ -717,7 +730,7 @@
             bfs: bfs, applyMoves: applyMoves, canOpen: canOpen, growRoute: growRoute, planWays: planWays, routeFeatures: routeFeatures, bestRoute: bestRoute,
             serpentine: serpentine, addDecoys: addDecoys, fillTraps: fillTraps, buildLevel: buildLevel, makeLevel: makeLevel, cellKey: cellKey,
             stepTrail: stepTrail, judgeTrail: judgeTrail, nextCell: nextCell, DRAG_T: DRAG_T, COUNT_N: COUNT_N, COUNT_MS: COUNT_MS, COUNT_W: COUNT_W,
-            MOVES: MOVES, DIRS: DIRS, TRAP_KINDS: TRAP_KINDS, LEVEL_RAMP: LEVEL_RAMP, DECOY_LEN: DECOY_LEN, TRAP_MIN: TRAP_MIN, ROWS_END: ROWS_END, COLS_END: COLS_END
+            MOVES: MOVES, DIRS: DIRS, TRAP_KINDS: TRAP_KINDS, RAMP_LEVELS: RAMP_LEVELS, DECOY_LEN: DECOY_LEN, TRAP_MIN: TRAP_MIN, ROWS_END: ROWS_END, COLS_END: COLS_END
         }
     };
     /* 登記到遊戲清單 */

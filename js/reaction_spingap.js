@@ -113,6 +113,7 @@
     function mount(root, ctx) {
         carry = null;
         kit.run(root, ctx, {
+            noTimer: true,                              /* 自己控制節奏（圓環自己一直轉，砲彈撞到環就結束），沒有時間限制，所以不放時間橫條（V1.58.0；見 kit.run 的 o.noTimer） */
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 5,
             head: function (lv) { return '第 ' + lv + ' 發'; },
             numText: function (v) { return v + ' 顆'; },

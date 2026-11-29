@@ -13,7 +13,7 @@
        ① 寬限時間內：一般口令隨便你動；「不要」類口令，被點名的那面旗子只要動了（跟口令出現時的狀態不同）就錯。
        ② 寬限時間結束的那一刻：兩面旗的實際狀態都要等於 required，不然錯；全對就加一分。
        ③ 寬限時間結束到下一句口令出現之前：任何一面旗子動到不等於 required 就馬上錯（「隨時一致」）。
-   · 難度（隨已答對的句數 count 線性增加，到 RAMP_CMDS 句為止）：口令間隔 2200 → 950 毫秒（INTERVAL）、寬限時間是間隔的 62%（GRACE）、
+   · 難度（隨已答對的句數 count 線性增加，到 RAMP_LEVELS 句為止）：口令間隔 2200 → 950 毫秒（INTERVAL）、寬限時間是間隔的 62%（GRACE）、
      否定句的機率 12% → 40%（NEG_P）、「兩面旗一起」的機率從第 BOTH_FROM 句起 0 → 30%（BOTH_P）；同一面旗子連續出現的機率偏高（SAME_P）。
    · 結束時把那句口令和你的動作並排：左邊是「該有的旗子」、右邊是「你的旗子」，不一樣的標紅。
    · V1.38.0（玩家意見）：
@@ -22,7 +22,7 @@
        ③ 口令要常常讓手指動：一般口令有 CHANGE_P（90%）會讓旗子換狀態（現在放下就叫你舉、現在舉著就叫你放）；「兩面一起」也一定往會動的方向；
           「不要」類（不用動的）機率降低（12%→40% 改成 8%→28%）。所以大多數口令都要按住或放開，不會一直發呆。
    · V1.54.0（玩家意見：難度太低）：
-       ① 時間更短：口令間隔 2200 → 950 改成 1700 → 750 毫秒（INTERVAL）、寬限時間比例 62% → 60%（GRACE），30 句就到頂（RAMP_CMDS，原本 40）；
+       ① 時間更短：口令間隔 2200 → 950 改成 1700 → 750 毫秒（INTERVAL）、寬限時間比例 62% → 60%（GRACE），30 句就到頂（RAMP_LEVELS，原本 40）；
        ② 雙手一起動、分別動：「兩面旗一起」更早（第 5 句起）、機率更高（0 → 40%）；新增「對調」口令——一手放下、另一手同時舉起（例如「紅旗放下、白旗舉起來」），
           只在兩面旗一高一低的時候出（SWAP_FROM 第 4 句起、機率 0 → 40%，SWAP_P），兩隻手指要同時往相反方向動。
    ═══════════════════════════════════════════════════════════════════ */
@@ -38,7 +38,7 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var RAMP_CMDS = 30;                         /* 答對幾句之後難度到頂（V1.54.0：原本 40，玩家說太簡單） */
+    var RAMP_LEVELS = 30;                         /* 答對幾句之後難度到頂（V1.54.0：原本 40，玩家說太簡單） */
     var INTERVAL = [1700, 750];                 /* 兩句口令之間的間隔（毫秒）：0 句 → 到頂（V1.54.0：原本 2200 → 950） */
     var GRACE = 0.66;                            /* 寬限時間 ＝ 間隔 × 這個比例（原本 0.62） */
     var NEG_P = [0.08, 0.28];                   /* 否定句（不要舉／不要放下，旗子不用動）的機率：0 句 → 到頂（原本 12% → 40%，V1.38.0 降低：玩家說大部分口令不用動手指） */
@@ -52,12 +52,12 @@
     var NAMES = { L: '紅旗', R: '白旗' };               /* 旗子的名稱：L＝左邊的紅旗、R＝右邊的白旗 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_CMDS)); }
+    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_LEVELS)); }
     function intervalFor(n) { return Math.round(INTERVAL[0] + (INTERVAL[1] - INTERVAL[0]) * prog(n)); }  /* Math.round：四捨五入成整數 */
     function graceFor(n) { return Math.round(intervalFor(n) * GRACE); }
     function negPFor(n) { return NEG_P[0] + (NEG_P[1] - NEG_P[0]) * prog(n); }
-    function bothPFor(n) { return n < BOTH_FROM ? 0 : BOTH_P[0] + (BOTH_P[1] - BOTH_P[0]) * Math.min(1, (n - BOTH_FROM) / (RAMP_CMDS - BOTH_FROM)); }
-    function swapPFor(n) { return n < SWAP_FROM ? 0 : SWAP_P[0] + (SWAP_P[1] - SWAP_P[0]) * Math.min(1, (n - SWAP_FROM) / (RAMP_CMDS - SWAP_FROM)); }
+    function bothPFor(n) { return n < BOTH_FROM ? 0 : BOTH_P[0] + (BOTH_P[1] - BOTH_P[0]) * Math.min(1, (n - BOTH_FROM) / (RAMP_LEVELS - BOTH_FROM)); }
+    function swapPFor(n) { return n < SWAP_FROM ? 0 : SWAP_P[0] + (SWAP_P[1] - SWAP_P[0]) * Math.min(1, (n - SWAP_FROM) / (RAMP_LEVELS - SWAP_FROM)); }
     /* 一句口令：{ text, kind（'raise'｜'lower'｜'keep'｜'swap'）, flags（被點名的旗子 ['L']｜['R']｜['L','R']）, to（舉起來／放下之後的狀態 true｜false；keep 與 swap 時為 null）,
        set（只有 swap 有：{ L: 要的狀態, R: 要的狀態 }，兩面旗各自往相反方向動）}
        req 是目前「該有的狀態」{ L, R }；prev 是上一句口令（用來決定要不要連續同一面旗子）。 */
@@ -105,6 +105,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.run(root, ctx, {
+            noTimer: true,                              /* 自己控制節奏（口令自己一句一句出現，慢了就結束），沒有時間限制，所以不放時間橫條（V1.58.0；見 kit.run 的 o.noTimer） */
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 12, stageClass: 'flags-stage', resume: false,
             head: function () { return '舉旗子'; },
             info: function (S) { return '答對 ' + S.score + ' 句'; },
@@ -236,7 +237,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             intervalFor: intervalFor, graceFor: graceFor, negPFor: negPFor, bothPFor: bothPFor, swapPFor: swapPFor, nextCommand: nextCommand, applyCommand: applyCommand, consistent: consistent, wrongFlags: wrongFlags, describeState: describeState, rating: rating,
-            RAMP_CMDS: RAMP_CMDS, INTERVAL: INTERVAL, GRACE: GRACE, NEG_P: NEG_P, CHANGE_P: CHANGE_P, BOTH_FROM: BOTH_FROM, BOTH_P: BOTH_P, SWAP_FROM: SWAP_FROM, SWAP_P: SWAP_P, SAME_P: SAME_P, LEAD_MS: LEAD_MS, SOLVE_CAP: SOLVE_CAP, NAMES: NAMES, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, INTERVAL: INTERVAL, GRACE: GRACE, NEG_P: NEG_P, CHANGE_P: CHANGE_P, BOTH_FROM: BOTH_FROM, BOTH_P: BOTH_P, SWAP_FROM: SWAP_FROM, SWAP_P: SWAP_P, SAME_P: SAME_P, LEAD_MS: LEAD_MS, SOLVE_CAP: SOLVE_CAP, NAMES: NAMES, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

@@ -37,7 +37,7 @@
           · rand    20 張：8 碼完全隨機（讓整體看起來自然；不會中獎）
    【長得像的數字】0↔8↔6↔9、1↔7、2↔7、3↔8↔5、4↔9、5↔6。
 
-   難度：每張發票的限時從 TIME_START（10 秒）起，每一張少 TIME_STEP（0.25 秒），最短 TIME_MIN（3 秒）——
+   難度：每張發票的限時第 1 張是 ANS_S[0]（10 秒），線性縮短，第 RAMP_LEVELS 張起固定 ANS_S[1]（3 秒）——
    越後面時間越短（原本 100 張才從 10 秒線性縮到 4 秒，現在縮得快很多）；每一批的發票順序依難易度＋雜訊排序，
    前面比較容易、後面「差一個字」越來越多。
    ═══════════════════════════════════════════════════════════════════ */
@@ -58,8 +58,9 @@
     /* ═══ 可以自己調的參數 ═══ */
     /* 發票沒有張數上限：每一批 100 張（組成見檔頭），用完再補一批 */
     var BATCH = 100;
-    /* 每張的限時：第 1 張 10 秒，之後每一張少 0.25 秒，最短 3 秒（越後面時間越短；原本是 100 張才從 10 秒縮到 4 秒，每張只少 0.06 秒） */
-    var TIME_START = 10, TIME_STEP = 0.25, TIME_MIN = 3;
+    /* 每張的限時：越後面時間越短（原本是 100 張才從 10 秒縮到 4 秒，每張只少 0.06 秒） */
+    var RAMP_LEVELS = 30;                       /* 第幾張起難度到頂（之後維持最短的限時） */
+    var ANS_S = [10, 3];                        /* 每張限時（秒）：第 1 張 → 到頂 */
     var NEXT_OK_MS = 450, NEXT_BAD_MS = 1800; /* 答完多久換下一張／顯示結算（答錯停久一點讓人看正解） */
     /* 各獎項的發票張數（鍵是獎項，6＝六獎…）；每一批 100 張裡，二獎～六獎的張數（一獎、特別獎只有第一批各 1 張） */
     var WIN_COUNTS = { 6: 10, 5: 8, 4: 6, 3: 4, 2: 2, 1: 1 };        /* 各獎項發票張數 */
@@ -257,8 +258,8 @@
     function moreDeck(D, rand) {
         return buildItems(D.A, D.used, rand || Math.random, false);
     }
-    /* 第 i 張的限時：第 1 張 10 秒，每一張少 0.25 秒，最短 3 秒（越後面越短） */
-    function timeFor(i) { return Math.max(TIME_MIN, TIME_START - TIME_STEP * (Math.max(i, 1) - 1)); }
+    /* 第 i 張的限時：第 1 張 10 秒線性縮短到第 RAMP_LEVELS 張的 3 秒（越後面越短） */
+    function timeFor(i) { return kit.ramp(i, ANS_S[0], ANS_S[1], RAMP_LEVELS); }
 
     /* mount：遊戲進場點 */
     function mount(root, ctx) {
@@ -289,15 +290,11 @@
                 console.info('[對發票] 各獎項張數', cnt);
             } catch (e) { }
 
-            /* 建立畫面元素：資訊、發票卡片、時間條、九顆按鈕 */
-            var info = h('div', { 'class': 'invoice-info' });
+            /* 建立畫面元素：最上方的資訊區（「第 N 張」＋獎金＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、發票卡片、九顆按鈕 */
+            var T = kit.top(root, { tip: true });
             var card = h('div', { 'class': 'invoice-card' });
-            var bar = h('div', { 'class': 'ld-time' }, [h('div', { 'class': 'ld-time__fill' })]);
-            var fill = bar.firstChild;
             var btns = h('div', { 'class': 'invoice-btns' });
-            root.appendChild(info);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            root.appendChild(card);
-            root.appendChild(bar);
+            root.appendChild(card);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             root.appendChild(btns);
 
             /* 建立九顆按鈕：每顆顯示獎項名稱與對應的號碼。畫面由上而下依 BTN_ORDER（沒中獎在最上面），
@@ -317,7 +314,7 @@
 
             function meta() { ctx.setMeta(kit.meta(['答對 ' + right, fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             /* 上方資訊：第幾張、累計獎金 */
-            function paintInfo() { info.textContent = '第 ' + (idx + 1) + ' 張　獎金 ' + fmtMoney(money); }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+            function paintInfo() { T.setHead('第 ' + (idx + 1) + ' 張'); T.setInfo('獎金 ' + fmtMoney(money)); T.setTip(''); }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
 
             /* 出下一張（這一批用完就補一批新的） */
             function next() {
@@ -334,19 +331,15 @@
                 it.num.split('').forEach(function (ch) { row.appendChild(h('span', { 'class': 'invoice-d', text: ch })); });
                 card.appendChild(row);
                 meta();
-                fill.style.width = '100%';
-                cur.loop = my.loop(function (now) {     /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (state !== 'ask') return false;
-                    fill.style.width = (100 * Math.max(0, 1 - (now - cur.t0) / cur.limit)).toFixed(1) + '%';
-                });
-                cur.timer = my.after(cur.limit, function () { if (state === 'ask') answer(-1, performance.now()); });
+                /* kit.countdown：時間橫條由左向右增長；時間到：answer(-1) */
+                cur.cd = kit.countdown(my, T.time, cur.limit, function () { if (state === 'ask') answer(-1, performance.now()); });
             }
 
             /* 作答：標示對錯，把相同的末碼標綠，讓玩家看到「到底對上幾碼」；答對換下一張、答錯（或超時）就結束 */
             function answer(i, t) {
                 if (state !== 'ask') return;
                 state = 'fb';
-                my.cancel(cur.timer); cur.loop.stop();
+                cur.cd.stop();
                 var it = cur.it, ok = i === it.btn;
                 byBtn[it.btn].n++;
                 if (ok) { right++; money += BTNS[it.btn].amount; byBtn[it.btn].ok++; rts.push(t - cur.t0); }
@@ -358,16 +351,16 @@
                 for (var k = 0; k < m; k++) digits[7 - k].classList.add(it.btn >= 6 ? 'invoice-d--sp' : 'invoice-d--m');
                 idx++;
                 meta();
-                fill.style.width = '0%';
+                if (i >= 0) T.time.clear();             /* 選了：橫條清空；時間到：停在整條紅色 */
                 if (ok) {
                     Sfx.play('ok');                     /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
-                    info.textContent = '第 ' + idx + ' 張　獎金 ' + fmtMoney(money);
+                    T.setHead('第 ' + idx + ' 張'); T.setInfo('獎金 ' + fmtMoney(money));
                     my.after(NEXT_OK_MS, next);
                     return;
                 }
                 /* 答錯或超時：一次就結束，停一下讓玩家看到正確答案，再結算 */
                 Sfx.play('bad');
-                info.textContent = (i < 0 ? '時間到！' : '答錯了…') + '這張是「' + BTNS[it.btn].name + '」';
+                T.setTip((i < 0 ? '時間到！' : '答錯了…') + '這張是「' + BTNS[it.btn].name + '」');
                 my.after(NEXT_BAD_MS, function () { finish(it, i); });
             }
 
@@ -417,7 +410,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { makeDeck: makeDeck, moreDeck: moreDeck, buildItems: buildItems, fmtMoney: fmtMoney, BTN_ORDER: BTN_ORDER, TIME_START: TIME_START, TIME_STEP: TIME_STEP, TIME_MIN: TIME_MIN, BATCH: BATCH, classify: classify, suffixMatch: suffixMatch, makeAnnounce: makeAnnounce, tailOverlap: tailOverlap, hamming: hamming, timeFor: timeFor, BTNS: BTNS, SIM: SIM, DECOY_COUNTS: DECOY_COUNTS, ANNOUNCE_MIN_DIFF: ANNOUNCE_MIN_DIFF }
+        test: { makeDeck: makeDeck, moreDeck: moreDeck, buildItems: buildItems, fmtMoney: fmtMoney, BTN_ORDER: BTN_ORDER, ANS_S: ANS_S, RAMP_LEVELS: RAMP_LEVELS, BATCH: BATCH, classify: classify, suffixMatch: suffixMatch, makeAnnounce: makeAnnounce, tailOverlap: tailOverlap, hamming: hamming, timeFor: timeFor, BTNS: BTNS, SIM: SIM, DECOY_COUNTS: DECOY_COUNTS, ANNOUNCE_MIN_DIFF: ANNOUNCE_MIN_DIFF }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

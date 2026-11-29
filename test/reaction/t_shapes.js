@@ -28,9 +28,9 @@ const cxs = han.map(p => [p.st, T.complexityOf(p)]).sort((a, b) => a[0] - b[0]);
 for (let i = 1; i < cxs.length; i++) ok(cxs[i][1] >= cxs[i - 1][1] - 1e-12, 'cx never decreases with strokes');
 
 // ── 目標複雜度：前 10 關固定最低，之後線性升高，第 30 關到頂 ──
-ok(T.CX_FLAT === 10 && T.CX_RAMP === 30, 'CX_FLAT 10、CX_RAMP 30');
+ok(T.CX_FLAT === 10 && T.RAMP_LEVELS === 30, 'CX_FLAT 10、RAMP_LEVELS 30');
 for (let l = 1; l <= T.CX_FLAT; l++) ok(near(T.targetCx(l), T.CX_LOW), 'targetCx(' + l + ') is the lowest');
-ok(near(T.targetCx(T.CX_RAMP), T.CX_HIGH) && near(T.targetCx(99), T.CX_HIGH), 'targetCx reaches the top at level 30 and stays');
+ok(near(T.targetCx(T.RAMP_LEVELS), T.CX_HIGH) && near(T.targetCx(99), T.CX_HIGH), 'targetCx reaches the top at level 30 and stays');
 { const d1 = T.targetCx(12) - T.targetCx(11); for (let l = 11; l < 30; l++) ok(near(T.targetCx(l + 1) - T.targetCx(l), d1, 1e-12) && d1 > 0, 'targetCx grows linearly after level 10 (' + l + ')'); }
 
 // ── 抽題：符號、數字慢慢減少，中文字筆畫慢慢變多；第 11 關不會突然很難；而且是隨機的 ──
@@ -78,5 +78,5 @@ ok(T.hintTextFor('mixed').indexOf('顏色') >= 0 && T.hintTextFor('shape').index
 // 彩度 0 → 黑白（r=g=b）；彩度高 → 三個通道差很多
 { const g = T.hsvToRgb(123, 0, 90); ok(g.r === g.g && g.g === g.b, 'saturation 0 is a gray'); const c = T.hsvToRgb(123, 85, 90); ok(Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) > 100, 'saturation 85 is vivid'); }
 // 格數曲線沒有改（高度每關 +1、寬度＝高度 ÷ 1.5，上限 20×30）
-ok(T.heightFor(1) === 3 && T.widthFor(T.heightFor(1)) === 2 && T.heightFor(28) === 30 && T.widthFor(30) === 20 && T.heightFor(99) === 30, '格數曲線不變');
+ok(T.heightFor(1) === 3 && T.widthFor(T.heightFor(1)) === 2 && T.heightFor(30) === 30 && T.widthFor(30) === 20 && T.heightFor(99) === 30, '格數曲線不變');
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

@@ -244,7 +244,7 @@ for (const waste of [0, 0.5, 1]) {
 { const src = fs.readFileSync(path.resolve(__dirname, '../../js/reaction_paint.js'), 'utf8');
   ok(!/\bDIP_MAX\b/.test(src.replace(/[ \t]*\/\*[\s\S]*?\*\//g, '')), '程式裡沒有舊的 DIP_MAX（改成 DIP_START／DIP_END 與每關的 dipMax）');
   ok(/var dipMax = dipMaxFor\(n\);/.test(src) && /finish\(n, false, left, dipMax\)/.test(src) && /function finish\(n, allClear, left, dipMax\)/.test(src), '每一關算自己的 dipMax；失敗結算用那一關的上限');
-  ok(/info\.textContent = '沾了 ' \+ dips \+ '／' \+ dipMax \+ ' 次/.test(src), '畫面上顯示「沾了 x／這一關的上限 次」');
+  ok(/T\.steps\.set\(Math\.max\(0, dipMax - dips\), dipMax\)/.test(src) && /kit\.top\(root, \{ steps: true \}\)/.test(src), '畫面最上方的步數倒數橫條顯示「沾油漆的次數」（共 dipMax 格，沾一次從右邊少一格；V1.58.0 取代原本的「沾了 x／上限 次」文字）');
   ok(/var emojiNeed = rasterEmojiNeed\(scribbles, SQ\);\s*[^\n]*\s*var mask = scribbleMask\(scribbles, SQ, emojiNeed\);/.test(src), '先讀出 emoji 要蓋的格子，再做遮罩');
   ok(/if \(sc\.kind === 'emoji'\) \{ drawEmoji\(g, sc\); return; \}/.test(src) && /function drawEmoji\(g, sc\)[\s\S]{0,300}g\.fillText\(sc\.emoji, sc\.cx, sc\.cy\)/.test(src), '畫面與遮罩用同一個 drawEmoji（同樣的字級、位置）');
   ok(/getImageData\(0, 0, n, n\)/.test(src) && /return cnt >= 0\.25 \* big && cnt <= 0\.9 \* n \* n \? need : null;/.test(src) && /catch \(e\) \{ return null; \}/.test(src), '讀點陣失敗或點陣不合理就回傳 null（改用方框）');

@@ -12,7 +12,7 @@
      大小的 3 種家族——凡是跟畫面上 5 個圖案吻合的規則，推出來的下一個必須只有一種，才收這一題（否則重抽）。
    · 選項：4 個，3 個干擾項各自「只改正解的一個屬性」；4 個選項的「看起來的樣子」（visualKey，
      旋轉要考慮形狀的對稱，例如圓形轉再多度也一樣）必須兩兩不同。
-   · 難度（第 1 → LEVEL_RAMP 題線性）：會變的屬性數 1 → 3、循環長度 K 2 → 3、每題限時 15 → 8 秒。
+   · 難度（第 1 → RAMP_LEVELS 題線性）：會變的屬性數 1 → 3、循環長度 K 2 → 3、每題限時 15 → 8 秒。
    · V1.40.0（玩家回饋：下方答案框的圖案很難判斷是大還是小）：下方四個答案按鈕改成跟上方題目格（.seq-cell）一樣的「正方形、同底色（--c-card-alt）」，
        圖案占滿整個框、外框（box-shadow）不佔內部空間，所以「圖案／框」的比例跟題目格完全一致，只是整體放大（見 css/games/reaction_seq.css 的 .seq-opts／.seq-opt）。
    · V1.25（玩家意見）：
@@ -40,8 +40,8 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    /* 難度從第 1 題線性變到第 LEVEL_RAMP 題：會變的屬性數、循環長度、限時 */
-    var LEVEL_RAMP = 30;
+    /* 難度從第 1 題線性變到第 RAMP_LEVELS 題：會變的屬性數、循環長度、限時 */
+    var RAMP_LEVELS = 30;
     var ATTR_START = 1, ATTR_END = 3;               /* 同時會變的屬性數：第 1 題 1 種 → 到頂 3 種 */
     var K_START = 2, K_END = 3;                     /* 循環長度：第 1 題 2 → 到頂 3 */
     var TIME_START = 15, TIME_END = 8;              /* 每題限時（秒）：第 1 題 15 秒 → 到頂 8 秒 */
@@ -71,13 +71,13 @@
     /* 純函式（也給 Node 測試用） */
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 這一題有幾個屬性會變 */
-    function nAttrFor(level) { return Math.round(kit.ramp(level, ATTR_START, ATTR_END, LEVEL_RAMP)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function nAttrFor(level) { return Math.round(kit.ramp(level, ATTR_START, ATTR_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 循環的長度 K */
-    function kFor(level) { return Math.round(kit.ramp(level, K_START, K_END, LEVEL_RAMP)); }  /* Math.round：四捨五入成整數 */
+    function kFor(level) { return Math.round(kit.ramp(level, K_START, K_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     /* 這一題顯示幾個圖案 */
-    function shownFor(level) { return Math.round(kit.ramp(level, SHOWN[0], SHOWN[1], LEVEL_RAMP)); }
+    function shownFor(level) { return Math.round(kit.ramp(level, SHOWN[0], SHOWN[1], RAMP_LEVELS)); }
     /* 這一題限時 */
-    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, LEVEL_RAMP); }
+    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }
     /* 取餘數，確保結果是正數（JS 的 % 對負數會得到負數，所以多加一次） */
     function mod(a, m) { return ((a % m) + m) % m; }
 
@@ -220,7 +220,7 @@
         }
         return out;
     }
-    function numShownFor(level) { return Math.round(kit.ramp(level, NUM_SHOWN[0], NUM_SHOWN[1], LEVEL_RAMP)); }
+    function numShownFor(level) { return Math.round(kit.ramp(level, NUM_SHOWN[0], NUM_SHOWN[1], RAMP_LEVELS)); }
     /* 這一題可用的數字規則（依題號解鎖） */
     function numTypesFor(level) {
         if (level < 6) return ['arith', 'affine0'];
@@ -351,15 +351,13 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* q 目前第幾題；correctN 答對數；S 這題；state 目前階段；token 流水號 */
-            var q = (startAt || 1) - 1, correctN = q, S = null, state = 'idle', token = 0, newRec = false, t0 = 0;
-            /* 建立畫面元素：標題、時間條、上方圖案列、問題、四個選項、說明 */
-            var head = h('div', { 'class': 'seq-head', text: ' ' });
-            var tb = kit.timebar();
+            var q = (startAt || 1) - 1, correctN = q, S = null, state = 'idle', token = 0, newRec = false, t0 = 0, cd = null;     /* cd：這一題的倒數（kit.countdown 的回傳物件） */
+            /* 建立畫面元素：最上方的資訊區（「第 N 題」＋時間倒數橫條＋說明文字「下一個是哪一個？」，V1.58.0 統一，見 kit.top）、上方圖案列、四個選項、說明 */
+            var T = kit.top(root, { tip: '下一個是哪一個？' });
             var row = h('div', { 'class': 'seq-row' });
-            var ask = h('div', { 'class': 'seq-ask', text: '下一個是哪一個？' });
             var opts = h('div', { 'class': 'seq-opts' });
             var note = h('div', { 'class': 'seq-note', text: ' ' });
-            [head, tb.el, row, ask, opts, note].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+            [row, opts, note].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             function meta() { ctx.setMeta(kit.meta(['答對 ' + correctN])); }
 
             /* 出下一題 */
@@ -370,14 +368,14 @@
                 S = makeQuestion(q);
                 var id = ++token, limit = timeFor(q);
                 state = 'play';
-                head.textContent = '第 ' + q + ' 題';     /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setHead('第 ' + q + ' 題');
                 note.textContent = ' ';
                 row.innerHTML = ''; opts.innerHTML = '';
                 /* 上排顯示前 5 個圖案和一個「？」 */
                 var isNum = S.kind === 'num';
                 S.shown.forEach(function (it) { row.appendChild(isNum ? h('div', { 'class': 'seq-cell seq-cell--num', text: String(it).replace('-', '−') }) : h('div', { 'class': 'seq-cell' }, [shapeSvg(it)])); });
                 row.appendChild(h('div', { 'class': 'seq-cell seq-cell--q', text: '？' }));
-                ask.textContent = isNum ? '數字有規律，下一個是多少？' : '下一個是哪一個？';
+                T.setTip(isNum ? '數字有規律，下一個是多少？' : '下一個是哪一個？');
                 /* 四個選項按鈕 */
                 S.options.forEach(function (it, k) {
                     var b = isNum ? h('button', { 'class': 'btn seq-opt seq-opt--num', text: String(it).replace('-', '−') }) : h('button', { 'class': 'btn seq-opt' }, [shapeSvg(it)]);
@@ -388,14 +386,8 @@
                 t0 = performance.now();                 /* performance.now()：高精度的時間（毫秒），計時用 */
                 /* 主控台印出這題的規律與答案位置 */
                 try { console.info('[猜下一個] 第 ' + q + ' 題（' + S.kind + '）：' + (S.kind === 'num' ? S.shown.join(',') + ' → ' + S.answer : '會變 ' + S.rules.vary.join('、') + '（K=' + S.rules.K + '）') + '；' + explainAny(S).join('；') + '；答案是第 ' + (S.correct + 1) + ' 個；限時 ' + limit.toFixed(1) + ' 秒'); } catch (e) { }
-                tb.set(1);
-                /* 倒數 */
-                my.loop(function (now) {                /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (id !== token || state !== 'play') return false;
-                    tb.set(1 - (now - t0) / (limit * 1000));
-                });
-                /* 時間到：settle(-1) 代表沒選 */
-                my.after(limit * 1000, function () { if (id === token && state === 'play') settle(-1); });
+                /* 倒數（kit.countdown：時間橫條由左向右增長）；時間到：settle(-1) 代表沒選 */
+                cd = kit.countdown(my, T.time, limit * 1000, function () { if (id === token && state === 'play') settle(-1); });
             }
 
             function choose(k) { if (state === 'play') settle(k); }
@@ -403,7 +395,8 @@
             /* 結算這題：把「？」換成正解，標出對錯 */
             function settle(k) {
                 state = 'reveal'; token++;
-                tb.set(0);
+                if (cd) cd.stop();
+                if (k >= 0) T.time.clear();             /* 選了：橫條清空；時間到：停在整條紅色 */
                 var okAns = k === S.correct;
                 /* 把「？」換成正解 */
                 var qcell = row.lastChild; qcell.className = 'seq-cell' + (S.kind === 'num' ? ' seq-cell--num' : ''); qcell.textContent = '';
@@ -462,7 +455,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { shownFor: shownFor, numShownFor: numShownFor, nextNumbers: nextNumbers, numTypesFor: numTypesFor, numRule: numRule, numOptions: numOptions, makeNumSequence: makeNumSequence, makeQuestion: makeQuestion, explainAny: explainAny, NUM_FROM: NUM_FROM, NUM_P: NUM_P, NUM_CAP: NUM_CAP, SCALE_MIN: SCALE_MIN, SCALE_STEP: SCALE_STEP, SIZE_GAP: SIZE_GAP, nAttrFor: nAttrFor, kFor: kFor, timeFor: timeFor, nextCycle: nextCycle, nextRotation: nextRotation, nextSize: nextSize, consistentNext: consistentNext, isUnique: isUnique, visualKey: visualKey, makeSequence: makeSequence, itemAt: itemAt, makeOptions: makeOptions, explain: explain, rating: rating, LEVEL_RAMP: LEVEL_RAMP, SHOWN: SHOWN, SIZE_MAX: SIZE_MAX, SHAPES_ASYM: SHAPES_ASYM, SHAPES_SYM: SHAPES_SYM }
+        test: { shownFor: shownFor, numShownFor: numShownFor, nextNumbers: nextNumbers, numTypesFor: numTypesFor, numRule: numRule, numOptions: numOptions, makeNumSequence: makeNumSequence, makeQuestion: makeQuestion, explainAny: explainAny, NUM_FROM: NUM_FROM, NUM_P: NUM_P, NUM_CAP: NUM_CAP, SCALE_MIN: SCALE_MIN, SCALE_STEP: SCALE_STEP, SIZE_GAP: SIZE_GAP, nAttrFor: nAttrFor, kFor: kFor, timeFor: timeFor, nextCycle: nextCycle, nextRotation: nextRotation, nextSize: nextSize, consistentNext: consistentNext, isUnique: isUnique, visualKey: visualKey, makeSequence: makeSequence, itemAt: itemAt, makeOptions: makeOptions, explain: explain, rating: rating, RAMP_LEVELS: RAMP_LEVELS, SHOWN: SHOWN, SIZE_MAX: SIZE_MAX, SHAPES_ASYM: SHAPES_ASYM, SHAPES_SYM: SHAPES_SYM }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

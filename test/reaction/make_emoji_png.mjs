@@ -46,6 +46,7 @@ fp.ANIMALS.forEach(add);
 const cp = c => String.fromCodePoint(c[0]);
 game('reaction_seenit.js').test.ITEMS.forEach(c => add(cp(c)));
 game('reaction_basket.js').test.ITEMS.forEach(c => add(cp(c)));
+game('reaction_candy.js').test.ITEMS.forEach(c => add(c.ch));
 globalThis.Reaction.kit.PERSON_EMOJI.forEach(add);
 console.log('要拍的 emoji：' + list.length + ' 個');
 

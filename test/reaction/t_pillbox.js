@@ -8,9 +8,9 @@ const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
 
 // 難度曲線
 ok(T.slotCount(1) === 2 && T.slotCount(5) === 2 && T.slotCount(6) === 3 && T.slotCount(10) === 3 && T.slotCount(11) === 4 && T.slotCount(40) === 4, 'slots unlock 2/3/4 at levels 1/6/11');
-ok(T.kindCount(1) === 2 && T.kindCount(T.LEVEL_RAMP) === 4 && T.maxCnt(1) === 1 && T.maxCnt(T.LEVEL_RAMP) === 3, 'kinds 2->4, maxCnt 1->3');
+ok(T.kindCount(1) === 2 && T.kindCount(T.RAMP_LEVELS) === 4 && T.maxCnt(1) === 1 && T.maxCnt(T.RAMP_LEVELS) === 3, 'kinds 2->4, maxCnt 1->3');
 // 看單子的時間＝基本秒數 ＋ 每顆藥丸的秒數 × 單子總顆數；每顆的秒數 1.4 → 0.6 線性；第 1 關 3 顆＝5 秒（原本 10 秒的一半）
-ok(near(T.perPill(1), 1.4) && near(T.perPill(T.LEVEL_RAMP), 0.6) && near(T.perPill(8), 1.0, 1e-9) && T.perPill(99) === T.perPill(T.LEVEL_RAMP), 'seconds per pill 1.4 -> 0.6 linear');
+ok(near(T.perPill(1), 1.4) && near(T.perPill(T.RAMP_LEVELS), 0.6) && near(T.perPill(8), 1.0, 1e-9) && T.perPill(99) === T.perPill(T.RAMP_LEVELS), 'seconds per pill 1.4 -> 0.6 linear');
 ok(near(T.showSec(1, [[1, 1], [1, 0]]), 5.0), 'level 1 (3 pills) is looked at for 5 seconds, half of the old 10');
 ok(T.showSec(1, [[1, 0], [1, 1]]) < 5.5 && T.showSec(1, [[1, 0], [1, 1]]) < 10 / 1.8, 'level 1 look time is about half of the old one');
 ok(T.showSec(3, [[2, 1], [2, 2]]) > T.showSec(3, [[1, 1], [1, 0]]), 'more pills -> more time to look');
@@ -28,7 +28,7 @@ for (let lv = 1; lv <= 40; lv++) {
   ok(sh.S * sh.K * sh.M >= sh.T * T.HEADROOM - 1e-9 || (sh.K === 4 && sh.M === 3), 'capacity >= 1.5 x total (lv' + lv + ': ' + sh.S + 'x' + sh.K + 'x' + sh.M + ' vs ' + sh.T + ')');
 }
 ok(T.slotCount(1) === 2 && T.shapeFor(1).K >= 2, 'level 1 shape');
-ok(T.extraMax(1) === 1 && T.extraMax(T.LEVEL_RAMP) === 3 && T.decoyKinds(1) === 1 && T.decoyKinds(T.LEVEL_RAMP) === 4 && T.extraMax(99) === 3 && T.decoyKinds(99) === 4, 'extras 1 -> 3, decoy kinds 1 -> 4');
+ok(T.extraMax(1) === 1 && T.extraMax(T.RAMP_LEVELS) === 3 && T.decoyKinds(1) === 1 && T.decoyKinds(T.RAMP_LEVELS) === 4 && T.extraMax(99) === 3 && T.decoyKinds(99) === 4, 'extras 1 -> 3, decoy kinds 1 -> 4');
 ok(T.fillSec([[1, 1], [2, 0]]) > T.fillSec([[1, 0], [1, 0]]) && T.fillSec([[0, 0]]) === T.fillSec([[0]]), 'fill time grows with the number of pills needed');
 
 let nearPairOk = 0, total = 0;

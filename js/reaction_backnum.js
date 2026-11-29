@@ -30,8 +30,9 @@
     /* 第 1 關要記幾個數字 */
     var SEQ_START = 3;            /* 第 1 關要記幾個 */
     var SEQ_EVERY = 2;            /* 每過幾關，要記的數字才多 1 個（2＝每兩關多一個） */
-    var RAMP = 15;                /* 亮燈速度走完的關卡 */
+    var RAMP_LEVELS = 15;                       /* 第幾關起難度到頂（亮燈速度走完；要記的數字之後還會繼續變多，見 SEQ_EVERY） */
     var LIT_START = 0.7, LIT_END = 0.45;    /* 每格亮多久（秒） */
+    var TIME_BASE_S = 15, TIME_PER_S = 3;     /* 輸入階段的時間限制（秒，V1.58.0，給得很寬裕）＝ TIME_BASE_S ＋ TIME_PER_S × 要按幾個數字：時間到就結束 */
     var GAP_S = 0.25;             /* 兩格之間的空檔（秒） */
     var SPLASH_MS = 2400;         /* 開場大字提醒停多久 */
     var CLEAR_MS = 900;                             /* 這一關結束後，畫面清空多久才開始下一關（毫秒） */
@@ -43,7 +44,7 @@
        所以第 1、2 關都是 3 個（floor(0/2)＝0、floor(1/2)＝0），第 3、4 關是 4 個（floor(2/2)＝1、floor(3/2)＝1）… */
     function seqLen(level) { return SEQ_START + Math.floor((level - 1) / SEQ_EVERY); }  /* Math.floor：無條件捨去成整數 */
     /* 每一格亮多久：kit.ramp 是線性難度，隨關卡從 0.7 秒平均縮短到 0.45 秒 */
-    function litSec(level) { return kit.ramp(level, LIT_START, LIT_END, RAMP); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function litSec(level) { return kit.ramp(level, LIT_START, LIT_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 產生亮燈順序（1～9 的數字）。長度 ≤ 9 時用洗牌取前 L 個（不重複）；超過 9 就逐個隨機挑，但相鄰不能相同 */
     /* 亮燈順序：每格 1～9，相鄰不同；長度 ≤ 9 時盡量不重複（用洗牌取前 L 個） */
     function makeSeq(L, rand) {
@@ -79,8 +80,9 @@
             /* level 關卡；cleared 已過幾關；seq 亮燈順序；want 要按的順序（倒過來）；idx 目前按到第幾個；runId 每次播放 +1，讓舊的排程知道自己過期 */
             var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', seq = [], want = [], idx = 0, runId = 0;
             /* 建立畫面元素：標題、橫幅提示、九宮格、開場大字 */
-            var head = h('div', { 'class': 'backnum-head' });
-            var banner = h('div', { 'class': 'backnum-banner' });
+            /* 最上方的資訊區（「第 N 關」＋要記幾個數字＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top） */
+            var T = kit.top(root, { tip: true });
+            var cd = null;                              /* cd：輸入階段的倒數（kit.countdown 的回傳物件） */
             var grid = h('div', { 'class': 'backnum-grid' });
             var splash = h('div', { 'class': 'backnum-splash' }, [h('div', { 'class': 'backnum-splash__big', text: '倒著順序' }), h('div', { 'class': 'backnum-splash__big', text: '按數字！' }), h('div', { 'class': 'backnum-splash__small', text: '例如亮 1、2、3，就要按 3、2、1' })]);
             /* cells：以數字當索引存放九顆按鈕（cells[1]…cells[9]） */
@@ -96,17 +98,17 @@
                 })(n);
             }
             /* 把元素依序放進畫面 */
-            [head, banner, grid].forEach(function (x) { root.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
+            [grid].forEach(function (x) { root.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
             root.appendChild(splash);
 
             /* 更新標題列右側的小字 */
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             /* 更新標題文字：顯示第幾關、要記幾個（按錯一次就結束，所以不用顯示「還能錯幾次」） */
             function paintHead() {
-                head.textContent = '第 ' + level + ' 關・' + seqLen(level) + ' 個數字';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setHead('第 ' + level + ' 關'); T.setInfo(seqLen(level) + ' 個數字');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             }
             /* 設定橫幅的文字與樣式（cls 是顏色變化版） */
-            function setBanner(text, cls) { banner.textContent = text; banner.className = 'backnum-banner' + (cls ? ' backnum-banner--' + cls : ''); }
+            function setBanner(text, cls) { T.setTip(text); T.tip.className = 'rx-tip' + (cls ? ' backnum-banner--' + cls : ''); }
 
             /* 讓某格閃一下 class（發亮、答對或答錯的顏色），ms 毫秒後移除 */
             function flash(n, cls, ms) {
@@ -138,6 +140,8 @@
                     if (Reaction.kit.once('backnum.hint')) Reaction.kit.hintOn(root, cells[seq[seq.length - 1]], { mode: 'tap', text: '請倒著點擊，先點這一格' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
                     setBanner('換你了：倒著按！', 'go');
                     Sfx.play('go');
+                    /* 時間限制（V1.58.0）：輸入階段開始倒數（kit.countdown：時間橫條由左向右增長）；時間到就結束 */
+                    cd = kit.countdown(my, T.time, (TIME_BASE_S + TIME_PER_S * want.length) * 1000, function () { if (id === runId && state === 'input') timeUp(); });
                 });
             }
 
@@ -163,7 +167,7 @@
                     idx++;
                     /* 全部按完＝過關 */
                     if (idx >= want.length) {
-                        state = 'clear';
+                        state = 'clear'; if (cd) cd.stop(); T.time.clear();
                         cleared = level;
                         if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                         meta();
@@ -175,7 +179,7 @@
                     return;
                 }
                 /* 按錯：一次就結束（沒有機會次數），先讓錯的那格紅一下，再顯示結算 */
-                state = 'wrong';
+                state = 'wrong'; if (cd) cd.stop();     /* 時間橫條停在原地 */
                 flash(n, 'backnum-cell--bad', 700);
                 Sfx.play('bad');
                 setBanner('按錯了！', 'bad');
@@ -192,6 +196,23 @@
                 });
             }
 
+            /* 時間到還沒按完：一次就結束（跟按錯一樣），再顯示結算 */
+            function timeUp() {
+                state = 'wrong';
+                Sfx.play('bad');
+                setBanner('時間到了！', 'bad');
+                my.after(900, function () {
+                    var back = kit.resumeFrom(level);
+                    kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
+                        score: cleared,
+                        num: cleared + ' 關', label: cleared >= 8 ? '記憶力驚人！' : (cleared >= 4 ? '很不錯！' : '再試一次，會更準！'),
+                        lines: ['第 ' + level + ' 關要按：' + want.join('、'), '時間到了，只按對了 ' + idx + ' 個'],
+                        isNew: newRec, sfx: cleared >= 5 ? 'win' : 'fail', onAgain: function () { round(1); },
+                        resume: { level: back, run: function () { round(back); } }
+                    });
+                });
+            }
+
             /* G.debug：測試用後門 */
             G.debug = {
                 state: function () { return { level: level, state: state, seq: seq.slice(), want: want.slice(), idx: idx, cleared: cleared }; },
@@ -202,7 +223,7 @@
             /* 開場流程：大字提醒 → 開始第 1 關 */
             /* 開場：大字提醒 → 開始第 1 關 */
             setBanner('');
-            head.textContent = '準備…';
+            T.setHead('準備…');
             Sfx.play('go');
             /* SPLASH_MS 後隱藏開場大字並開始第一關 */
             my.after(SPLASH_MS, function () { splash.hidden = true; startLevel(); });
@@ -217,7 +238,7 @@
     var G = {
         id: ID,
         name: '倒背數字',
-        rule: '九宮格會依序亮起幾個數字，請**「倒著順序」把它們按回去**，例如亮 1、2、3 就按 3、2、1。每過兩關多一個數字、亮得越來越快，**按錯一次就結束**，看你能闖到第幾關！',
+        rule: '九宮格會依序亮起幾個數字，請**「倒著順序」把它們按回去**，例如亮 1、2、3 就按 3、2、1。每過兩關多一個數字、亮得越來越快，**按錯一次或時間到就結束**，看你能闖到第幾關！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

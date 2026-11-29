@@ -4,7 +4,7 @@
    圓形蛋糕要平分給幾個人。蛋糕上已經有切線了，用手指「拖曳」每一條切線的位置，讓每一塊都一樣大；
    調好按「切下去」。關卡挑戰：一關比一關分給更多人。
    ───────────────────────────────────────────────────────────────────
-   · 第 1 關分 3 個人，每關 +1 人（最多 N_MAX 人）。蛋糕上有 n 條切線：橘色那一條是固定的（第一刀），
+   · 第 1 關分 3 個人，人數線性變多，第 RAMP_LEVELS 關起分 12 人（參數 PEOPLE）。蛋糕上有 n 條切線：橘色那一條是固定的（第一刀），
      其他 n−1 條是藍色的，起點是「平均分好的位置」加上一個隨機偏移（偏移最多是一塊角度的 JITTER 倍），
      而且一定不會一開始就已經過關。
    · 拖曳：手指按在蛋糕上，抓住「角度最接近手指」的那條藍線，之後這條線就一直指向手指的方向（繞著圓心轉），
@@ -32,8 +32,8 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    /* 第 1 關分給 3 個人，每關 +1，最多 12 個人 */
-    var N_START = 3, N_MAX = 12;                /* 第 1 關分幾個人、最多分幾個人 */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（之後維持最難）*/
+    var PEOPLE = [3, 12];                       /* 分給幾個人（四捨五入成整數）：第 1 關 → 到頂 */
     /* 過關標準：最大塊與最小塊的面積差 ≤ 平均面積 × 15% */
     var PASS_RATIO = 0.15;                      /* 最大塊 − 最小塊 ≤ 平均面積 × 這個比例 才過關 */
     var JITTER = 0.4;                           /* 起始偏移：最多是一塊角度的幾倍 */
@@ -43,13 +43,14 @@
     var DEAD_PX = 28;                           /* 離圓心太近的點不理 */
     /* 蛋糕半徑、畫布大小（SVG 的 viewBox 是 460×460）與圓心 C */
     var R_CAKE = 190, VB = 460, C = VB / 2;
+    var TIME_S = 90;                                /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就用藍線目前的位置「切下去」 */
     var NEXT_MS = 3000;                             /* 答完一題後停多久才出下一題（毫秒，3000 毫秒＝3 秒） */
 
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 關'; }
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 這一關分給幾個人 */
-    function nFor(level) { return Math.min(N_MAX, N_START + level - 1); }
+    function nFor(level) { return Math.round(kit.ramp(level, PEOPLE[0], PEOPLE[1], RAMP_LEVELS)); }
     /* 輔助刻度的透明度：第 1 關 100%，到第 AID_FADE_LEVELS 關變成 0（線性） */
     function aidOpacity(level) { return kit.clamp(1 - (level - 1) / (AID_FADE_LEVELS - 1), 0, 1); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
     /* 把任何角度整理到 0～360 之間 */
@@ -122,16 +123,16 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* level 關卡；cleared 已過幾關；lives 機會；state 目前階段（play 調整中/reveal 已揭曉） */
-            var level = startAt || 1, cleared = level - 1, lives = LIVES, newRec = false, state = 'idle';
+            var level = startAt || 1, cleared = level - 1, lives = LIVES, newRec = false, state = 'idle', cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
             /* st 這關的起始資料；first 固定的第一刀角度；lines 其他藍線的角度；drag 正被拖曳的是第幾條（−1＝沒有）；lineEls／handleEls 對應的 SVG 元素 */
             var st = null, first = 0, lines = [], drag = -1, lineEls = [], handleEls = [];
-            /* 先放不斷行空白佔住一行高，之後量畫面才準 */
-            var head = h('div', { 'class': 'cake-head', text: ' ' });
-            var banner = h('div', { 'class': 'cake-banner', text: ' ' });
+            /* 最上方的資訊區（「第 N 關」＋分給幾個人＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）；一開始就排好（含兩行說明文字的高度），之後量畫面才準 */
+            var T = kit.top(root, { tip: ' ', tipLines: 2 });
+            T.tip.classList.add('cake-banner');         /* 結算時的算式（4 位小數）很長，分成兩行：.cake-banner 讓字串裡的換行符號真的換行 */
             var field = h('div', { 'class': 'cake-field' });
             var cutBtn = h('button', { 'class': 'btn btn--go btn--sm cake-cut', text: '切下去' });
             var acts = h('div', { 'class': 'cake-acts' }, [cutBtn]);
-            [head, banner, field, acts].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+            [field, acts].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             function meta() { ctx.setMeta(kit.meta(['已過 ' + cleared + ' 關', '機會 ' + lives])); }
             /* SVG 蛋糕畫布：圖層由下到上依序是蛋糕、輔助點、刀線、切開後的扇形 */
             var svg = kit.svg('svg', { 'class': 'cake-svg', viewBox: '0 0 ' + VB + ' ' + VB }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
@@ -178,11 +179,13 @@
                 first = st.first; lines = st.lines.slice(); drag = -1; state = 'play';  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
                 gOut.innerHTML = ''; gCake.style.display = ''; gCuts.style.display = '';
                 gAid.setAttribute('opacity', aidOpacity(level).toFixed(2));
-                head.textContent = '第 ' + level + ' 關　分給 ' + st.n + ' 個人';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setHead('第 ' + level + ' 關'); T.setInfo('分給 ' + st.n + ' 個人');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                 /* 主控台印出這關的人數、第一刀角度、過關標準與起始差距，方便驗證 */
-                banner.textContent = '拖曳藍線，差 ≤ ' + tolerancePct(st.n).toFixed(4) + '% 就過關';
+                T.setTip('拖曳藍線，差 ≤ ' + tolerancePct(st.n).toFixed(4) + '% 就過關');
                 acts.style.visibility = 'visible'; cutBtn.disabled = false;
                 buildLines(); meta();
+                /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到就用藍線目前的位置「切下去」 */
+                cd = kit.countdown(my, T.time, TIME_S * 1000, function () { submit(); });
                 try { console.info('[分蛋糕] 第 ' + level + ' 關：' + st.n + ' 個人、第一刀 ' + first.toFixed(1) + '°；標準 ' + (PASS_RATIO * 100).toFixed(0) + '%＝每塊差距最多 ' + tolerancePct(st.n).toFixed(2) + '% 的蛋糕（' + (360 * PASS_RATIO / st.n).toFixed(2) + '°）；起始差距 ' + (spreadRatio(sliceAngles([first].concat(lines))) * 100).toFixed(0) + '% 平均塊；輔助刻度透明度 ' + aidOpacity(level).toFixed(2)); } catch (e) { }
             }
 
@@ -229,6 +232,7 @@
             function submit() {
                 if (state !== 'play') return;
                 state = 'reveal'; drag = -1; dragPid = null;
+                if (cd) cd.stop();                      /* 切下去了：停掉倒數（時間橫條停在原地；時間到的話就是整條紅色） */
                 acts.style.visibility = 'hidden';
                 /* all：所有刀線（含第一刀）排序後的角度 */
                 var all = [first].concat(lines).map(norm360).sort(function (a, b) { return a - b; });
@@ -263,19 +267,19 @@
                 }
                 /* 顯示最大、最小與標準 */
                 /* 4 位小數的算式很長，分成兩行（.cake-banner 用 white-space: pre-line 讓字串裡的換行符號真的換行） */
-                banner.textContent = '最大 ' + (mx / 3.6).toFixed(4) + '％ − 最小 ' + (mn / 3.6).toFixed(4) + '％\n＝ ' + diffPct.toFixed(4) + '％（標準 ≤ ' + tolerancePct(n).toFixed(4) + '％）';
+                T.setTip('最大 ' + (mx / 3.6).toFixed(4) + '％ − 最小 ' + (mn / 3.6).toFixed(4) + '％\n＝ ' + diffPct.toFixed(4) + '％（標準 ≤ ' + tolerancePct(n).toFixed(4) + '％）');
                 /* 過關 */
                 if (ok) {
                     cleared = level;
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
-                    head.textContent = '第 ' + level + ' 關　過關！';
+                    T.setInfo('過關！'); T.time.clear();
                     Sfx.play('win'); level++; meta();
                     my.after(NEXT_MS, startLevel);
                     return;
                 }
                 /* 沒過關：扣一次機會；還有機會就同一關換新的起始位置 */
                 lives--; meta();
-                head.textContent = '第 ' + level + ' 關　差太多了';
+                T.setInfo('差太多了');
                 Sfx.play('bad');
                 if (lives > 0) { my.after(NEXT_MS, startLevel); return; }
                 /* 沒有機會了 → 結算；kit.resumeFrom 可以從前 5 關繼續 */
@@ -313,12 +317,12 @@
     var G = {
         id: ID,
         name: '分蛋糕',
-        rule: '蛋糕要平分給幾個人。蛋糕上有切線，橘色那條固定不動，用手指拖曳藍色的線，**讓每一塊都一樣大**，調好按「切下去」。**最大塊和最小塊的差距要小於平均一塊的 15%** 才過關，一關比一關分給更多人！',
+        rule: '蛋糕要平分給幾個人。蛋糕上有切線，橘色那條固定不動，用手指拖曳藍色的線，**讓每一塊都一樣大**，調好按「切下去」。**最大塊和最小塊的差距要小於平均一塊的 15%** 才過關，越後面分給越多人（第 30 關分 12 人）！每一關限時 1 分半鐘，時間到就用藍線目前的位置切下去。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { nFor: nFor, aidOpacity: aidOpacity, norm360: norm360, angleOf: angleOf, sliceAngles: sliceAngles, spreadRatio: spreadRatio, passes: passes, tolerancePct: tolerancePct, nearestIndex: nearestIndex, makeStart: makeStart, rating: rating, N_START: N_START, N_MAX: N_MAX, PASS_RATIO: PASS_RATIO, JITTER: JITTER, PICK_MAX_DEG: PICK_MAX_DEG }
+        test: { nFor: nFor, aidOpacity: aidOpacity, norm360: norm360, angleOf: angleOf, sliceAngles: sliceAngles, spreadRatio: spreadRatio, passes: passes, tolerancePct: tolerancePct, nearestIndex: nearestIndex, makeStart: makeStart, rating: rating, PEOPLE: PEOPLE, RAMP_LEVELS: RAMP_LEVELS, PASS_RATIO: PASS_RATIO, JITTER: JITTER, PICK_MAX_DEG: PICK_MAX_DEG }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

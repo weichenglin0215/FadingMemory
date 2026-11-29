@@ -11,7 +11,7 @@
    · 流程：標記 MARK_S 秒（目標頭上有星星，星星在最上層不會被別的小雞遮住）→ 移動 T 秒 → 停下 →
      **只有星星小雞可以點**（其他小雞沒有點擊功能）：點到一隻星星小雞就亮綠色；點到沒有星星的地方（包含別的小雞、空地）
      就失敗；星星小雞全部點到就過關。
-   · 難度（第 1 → LEVEL_RAMP 關線性）：目標數 K_START → K_END、小雞總數 TOTAL_START → TOTAL_END、速度、移動秒數。
+   · 難度（第 1 → RAMP_LEVELS 關線性）：目標數 K_START → K_END、小雞總數 TOTAL_START → TOTAL_END、速度、移動秒數。
    · 小雞頭上的星星是水藍色，出現（記憶階段、揭曉漏掉的星星小雞）的時候會快速閃爍，引起玩家注意（css/games/reaction_chicks.css 的 .chicks-star）。
    · 點錯就結束（沒有「機會」次數），成績＝通過關數（越多越好）；失敗後可從「失敗關卡 − 5」繼續。
    ═══════════════════════════════════════════════════════════════════ */
@@ -30,7 +30,8 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    var LEVEL_RAMP = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var TIME_S = 45;                                /* 小雞停下來之後，點出星星小雞的時間限制（秒，V1.58.0，給得很寬裕）：時間到就失敗 */
+    var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     /* 目標數、小雞總數、速度、移動秒數都隨關卡線性增加 */
     var K_START = 1, K_END = 8;                 /* 目標數 */
     var TOTAL_START = 12, TOTAL_END = 24;       /* 小雞總數 */
@@ -53,13 +54,13 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 這一關的目標數 */
-    function kFor(level) { return Math.round(kit.ramp(level, K_START, K_END, LEVEL_RAMP)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function kFor(level) { return Math.round(kit.ramp(level, K_START, K_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這一關的小雞總數 */
-    function totalFor(level) { return Math.round(kit.ramp(level, TOTAL_START, TOTAL_END, LEVEL_RAMP)); }  /* Math.round：四捨五入成整數 */
+    function totalFor(level) { return Math.round(kit.ramp(level, TOTAL_START, TOTAL_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     /* 小雞速度 */
-    function speedFor(level) { return kit.ramp(level, SPEED_START, SPEED_END, LEVEL_RAMP); }
+    function speedFor(level) { return kit.ramp(level, SPEED_START, SPEED_END, RAMP_LEVELS); }
     /* 移動時間 */
-    function moveFor(level) { return kit.ramp(level, MOVE_START, MOVE_END, LEVEL_RAMP); }
+    function moveFor(level) { return kit.ramp(level, MOVE_START, MOVE_END, RAMP_LEVELS); }
     /* 兩點之間的距離（勾股定理） */
     function dist2(a, b) { return Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])); }  /* Math.sqrt：開根號（算兩點距離時常用：勾股定理） */
     /* 小雞 c 在時間 t（秒）的位置：simulate 算好的取樣點之間做線性插值；t ≥ c.T 就停在最後一點 */
@@ -215,13 +216,11 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* S 這關的資料；els 每隻小雞對應的 HTML 元素；found 已找到的目標編號 */
-            var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0, S = null, els = [], found = [];
-            /* 先放不斷行空白佔住一行高，之後再量院子大小才準 */
-            /* 先放不斷行空白佔住一行高：startLevel 一開頭就量院子大小，文字晚一點才填的話，量到的會比最後的大 */
-            var head = h('div', { 'class': 'chicks-head', text: ' ' });
-            var banner = h('div', { 'class': 'chicks-banner', text: ' ' });
+            var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0, S = null, els = [], found = [], cd = null;     /* cd：這一關「點出星星小雞」的倒數（kit.countdown 的回傳物件） */
+            /* 最上方的資訊區（「第 N 關」＋找幾隻＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）：一開始就排好（含說明文字那一行的高度）——startLevel 一開頭就量院子大小，文字晚一點才填的話，量到的會比最後的大 */
+            var T = kit.top(root, { tip: ' ' });
             var field = h('div', { 'class': 'chicks-field' });
-            [head, banner, field].forEach(function (n) { root.appendChild(n); });  /* forEach：對陣列的每個元素各做一次 */
+            [field].forEach(function (n) { root.appendChild(n); });  /* forEach：對陣列的每個元素各做一次 */
 
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             /* 把第 i 隻小雞放到時間 t 的位置：用 CSS transform: translate 移動（比改 left/top 順暢） */
@@ -252,8 +251,8 @@
                 });
                 /* 標記階段：顯示 MARK_S 秒，讓玩家記住哪幾隻有星星 */
                 state = 'mark';
-                head.textContent = '第 ' + level + ' 關　找出 ' + S.targets.length + ' 隻';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                banner.textContent = '記住頭上有星星的小雞！';
+                T.setHead('第 ' + level + ' 關'); T.setInfo('找出 ' + S.targets.length + ' 隻');
+                T.setTip('記住頭上有星星的小雞！'); T.time.clear();
                 meta();
                 try { console.info('[找回小雞] 第 ' + level + ' 關：共 ' + S.chicks.length + ' 隻、目標 ' + S.targets.length + ' 隻（編號 ' + S.targets.map(function (k) { return k + 1; }).join('、') + '）、速度 ' + speedFor(level).toFixed(0) + ' px/秒、移動 ' + S.tMove.toFixed(2) + ' 秒，折線平均 ' + (S.chicks.reduce(function (a, c) { return a + c.len; }, 0) / S.chicks.length).toFixed(0) + ' px，停止時最近距離 ' + minDist(S.chicks, S.tMove).toFixed(1) + ' px'); } catch (e) { }  /* reduce：把陣列的元素一個一個累積成一個值（例如加總） */
                 Sfx.play('go');                         /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -262,7 +261,7 @@
                     if (id !== lvId) return;
                     state = 'move';
                     els.forEach(function (el) { el.querySelector('.chicks-star').hidden = true; });  /* querySelector：用 CSS 選擇器在網頁裡找元素 */
-                    banner.textContent = '小雞亂跑中…盯緊！';
+                    T.setTip('小雞亂跑中…盯緊！');
                     var t0 = performance.now();         /* performance.now()：高精度的時間（毫秒），計時用 */
                     /* my.loop：每個畫面更新一次，把每隻小雞放到目前時間的位置 */
                     my.loop(function (now) {            /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
@@ -278,8 +277,10 @@
                         /* 只有星星小雞可以點（加上 chicks-chick--live），其他小雞的 pointer-events 關掉（chicks-chick--dead），點下去等於點到空地 */
                         /* 只有星星小雞有點擊功能：其他小雞的 pointer-events 關掉，點下去等於點到空地 */
                         els.forEach(function (el, k) { el.classList.add(S.targets.indexOf(k) >= 0 ? 'chicks-chick--live' : 'chicks-chick--dead'); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-                        banner.textContent = '點出剛才有星星的 ' + S.targets.length + ' 隻（點錯就失敗）';
+                        T.setTip('點出剛才有星星的 ' + S.targets.length + ' 隻（點錯就失敗）');
                         Sfx.play('pop');
+                        /* 時間限制（V1.58.0）：小雞停下來、可以點了才開始倒數（kit.countdown：時間橫條由左向右增長）；時間到就失敗 */
+                        cd = kit.countdown(my, T.time, TIME_S * 1000, function () { if (id === lvId && state === 'pick') fail(null, true); });
                     });
                 });
             }
@@ -302,31 +303,31 @@
                 els[idx].classList.add('chicks-chick--ok');
                 els[idx].querySelector('.chicks-star').hidden = false;
                 Sfx.play('click');
-                banner.textContent = '找到 ' + found.length + '／' + S.targets.length;
+                T.setTip('找到 ' + found.length + '／' + S.targets.length);
                 if (found.length === S.targets.length) win();
             }
 
             /* 全部找到 → 過關 */
             function win() {
-                state = 'reveal';
+                state = 'reveal'; if (cd) cd.stop(); T.time.clear();
                 cleared = level;
                 if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
-                banner.textContent = '全部找回來了！';
+                T.setTip('全部找回來了！');
                 Sfx.play('win');
                 level++; meta();
                 my.after(NEXT_MS, startLevel);
             }
 
             /* 點錯 → 失敗（一次就結束）：把沒找到的星星小雞亮出來，稍後顯示結算 */
-            function fail(idx) {
-                state = 'reveal';
+            function fail(idx, timeout) {
+                state = 'reveal'; if (cd) cd.stop();    /* 時間橫條停在原地（時間到的話就是整條紅色） */
                 /* 沒找到的星星小雞亮出來（橘色），剛才點到的地方標紅 */
                 S.targets.forEach(function (t) {
                     if (found.indexOf(t) < 0) { els[t].querySelector('.chicks-star').hidden = false; els[t].classList.add('chicks-chick--miss'); }
                 });
                 if (idx != null && els[idx]) els[idx].classList.add('chicks-chick--wrong');
                 var missed = S.targets.length - found.length;
-                banner.textContent = '沒點到星星小雞！還有 ' + missed + ' 隻沒找到';
+                T.setTip((timeout === true ? '時間到了！' : '沒點到星星小雞！') + '還有 ' + missed + ' 隻沒找到');
                 Sfx.play('bad'); meta();
                 /* 結算；kit.resumeFrom 可以從前 5 關繼續 */
                 var failLevel = level, back = kit.resumeFrom(failLevel);
@@ -362,12 +363,12 @@
     var G = {
         id: ID,
         name: '找回小雞',
-        rule: '**先記住頭上有閃爍藍色星星的小雞**。星星消失後，小雞會到處亂跑，碰到彼此會彈開。等牠們停下來，**直接點剛才有星星的那幾隻**：只有星星小雞點得到，點到別的地方就失敗了！越後面小雞越多、跑得越快！',
+        rule: '**先記住頭上有閃爍藍色星星的小雞**。星星消失後，小雞會到處亂跑，碰到彼此會彈開。等牠們停下來，**直接點剛才有星星的那幾隻**：只有星星小雞點得到，點到別的地方就失敗了！小雞停下來後限時 45 秒。越後面小雞越多、跑得越快！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { startSpots: startSpots, hexSpots: hexSpots, simulate: simulate, judgeTap: judgeTap, kFor: kFor, totalFor: totalFor, speedFor: speedFor, moveFor: moveFor, posAt: posAt, minDist: minDist, makeLevel: makeLevel, MIN_START_DIST: MIN_START_DIST, HIT_D: HIT_D, CHICK: CHICK, MARGIN: MARGIN, LEVEL_RAMP: LEVEL_RAMP }
+        test: { startSpots: startSpots, hexSpots: hexSpots, simulate: simulate, judgeTap: judgeTap, kFor: kFor, totalFor: totalFor, speedFor: speedFor, moveFor: moveFor, posAt: posAt, minDist: minDist, makeLevel: makeLevel, MIN_START_DIST: MIN_START_DIST, HIT_D: HIT_D, CHICK: CHICK, MARGIN: MARGIN, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

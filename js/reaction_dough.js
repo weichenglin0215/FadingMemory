@@ -30,6 +30,7 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
+    var TIME_S = 120;                           /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就用麵皮目前的樣子判定 */
     var ROUND_MIN = [80, 95];                   /* 圓度及格線（%）：第 1 關 → 到頂（使用者企劃 80% → 95%） */
     var SIZE_MAX = [15, 3];                     /* 大小差上限（%）：第 1 關 → 到頂（使用者企劃 15% → 3%） */
     var RATIO0 = [1.15, 1.6];                   /* 麵糰一開始的長短軸比：第 1 關 → 到頂 */
@@ -164,7 +165,7 @@
         /* 結果：把麵皮、樣品圓、「最接近的圓」並排；圓度和大小差各自有沒有達到 */
         function finish(overshoot) {
             if (phase !== 'roll' || api.over) return;
-            phase = 'end'; down = null; pin.style.display = 'none'; btn.btns[0].classList.add('dough-btn--off');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            phase = 'end'; api.stopTimer(); down = null; pin.style.display = 'none'; btn.btns[0].classList.add('dough-btn--off');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             var j = judge(pts, level, q.sampleR), rr = radii(recenter(pts));
             cut.setAttribute('r', rr.mean.toFixed(1));
             var why = whyText(j, level);
@@ -186,13 +187,15 @@
             paint(); finish(false);
         };
         api.wrong = function () { if (phase === 'roll') done(); };
+        /* 時間限制（V1.58.0）：時間橫條跑完就用麵皮目前的樣子判定（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；判定時 finish 會先停掉倒數） */
+        api.timer(TIME_S * 1000, function () { done(); });
     }
 
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
         id: ID,
         name: '擀水餃皮',
-        rule: '一小團麵糰。**手指往某個方向拖，擀麵棍就往那個方向擀，麵皮就往那個方向變長**。要把麵皮擀成圓的、和樣品（虛線圓）一樣大，做好按「好了」。圓度和大小差都要達到及格線才過關（圓度 80% → 95%、大小差 15% → 3%）。**一直往同一個方向擀會變成橢圓**，要**轉著方向擀**（往麵皮比較短的方向擀）；**擀過頭、變太大了就回不去**。越後面，麵糰一開始越不圓。',
+        rule: '一小團麵糰。**手指往某個方向拖，擀麵棍就往那個方向擀，麵皮就往那個方向變長**。要把麵皮擀成圓的、和樣品（虛線圓）一樣大，做好按「好了」。圓度和大小差都要達到及格線才過關（圓度 80% → 95%、大小差 15% → 3%）。**一直往同一個方向擀會變成橢圓**，要**轉著方向擀**（往麵皮比較短的方向擀）；**擀過頭、變太大了就回不去**。越後面，麵糰一開始越不圓。每一關限時 2 分鐘，時間到就用麵皮目前的樣子判定。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

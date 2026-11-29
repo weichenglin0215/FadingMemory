@@ -44,6 +44,7 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
+    var TIME_S = 60;                            /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒畫完整的一筆就失敗 */
     var THRESH = [60, 90];                      /* 及格線（相似度 %）：第 1 關 → 到頂（使用者企劃原本是 70% → 93%，目前程式裡是 60% → 90%） */
     var TILT_DEG = [2, 180];                     /* 臉歪的角度上限（度）：第 1 關 → 到頂（但要到第 TILT_FROM 關才開始歪） */
     var TILT_FROM = 2;                          /* 第幾關起臉會歪 */
@@ -367,7 +368,7 @@
         /* 判定：手指放開才算；把鏡射後的左眉（淡紅色）疊在你畫的上面，寫出相似度 */
         function judge(stroke) {
             if (phase !== 'draw' || api.over) return;
-            phase = 'end'; mine.setAttribute('points', pts2d(stroke));
+            phase = 'end'; api.stopTimer(); mine.setAttribute('points', pts2d(stroke));
             var sim = similarity(stroke, q.target, q.L), ok = sim >= q.thresh, why = whyText(sim, q.thresh);
             /* 評審動畫（V1.38.0 玩家意見）：① 整張臉先轉正（歪的角度變 0）→ ② 停一下 → ③ 紅色的正確眉毛（左眉鏡射過去的）淡入 → ④ 才顯示相似度與結算。
                臉本來就正的（前面的關卡）就不用轉，直接停一下再出紅眉。 */
@@ -389,13 +390,24 @@
         /* 驗證用：畫出標準答案（加一點抖動）送出（solve）；畫一條橫線送出（wrong）；可重複呼叫 */
         api.solve = function () { if (phase !== 'draw') return; var r = api.rand, st = q.target.map(function (p) { return { x: p.x + (r() - 0.5) * 2 * SOLVE_JITTER, y: p.y + (r() - 0.5) * 2 * SOLVE_JITTER }; }); judge(st); };
         api.wrong = function () { if (phase !== 'draw') return; var st = []; for (var i = 0; i < 20; i++) st.push({ x: q.F.x + 30 + i * 6, y: q.F.y + 120 }); judge(st); };
+        /* 時間限制（V1.58.0）：時間橫條跑完（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；畫完一筆放開手指時 judge 會先停掉倒數）：
+           手上有一筆夠長的線就拿它判定；還沒畫（或太短）就失敗 */
+        api.timer(TIME_S * 1000, function () {
+            if (phase !== 'draw' || api.over) return;
+            down = null;
+            if (pts.length >= MIN_PTS && pathLength(pts) >= MIN_LEN_FRAC * q.L) { judge(pts); return; }
+            phase = 'end'; mine.setAttribute('points', '');
+            tip.textContent = '時間到了';
+            kit.flash(stage, false, api.my);
+            api.fail({ lines: ['這一關時間到了，還沒畫出' + noun] });
+        });
     }
 
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
         id: ID,
         name: '畫眉毛',
-        rule: '一張臉，**左邊的眉毛（或鬍子）已經畫好了**。**在右邊畫出另一條，要和左邊的「鏡射對稱」**——眉峰、眉尾都要左右反過來。放手後，左邊的會翻過去疊在右邊，算出相似度，**要達到及格線才過關**。臉有時會歪、不在正中間，**對稱軸是臉的中軸**（看鼻子和嘴巴）。放手後臉先轉正，再出現紅色的正確線條。越後面形狀越奇怪，第 2 關起還有創意鬍子！',
+        rule: '一張臉，**左邊的眉毛（或鬍子）已經畫好了**。**在右邊畫出另一條，要和左邊的「鏡射對稱」**——眉峰、眉尾都要左右反過來。放手後，左邊的會翻過去疊在右邊，算出相似度，**要達到及格線才過關**。臉有時會歪、不在正中間，**對稱軸是臉的中軸**（看鼻子和嘴巴）。放手後臉先轉正，再出現紅色的正確線條。越後面形狀越奇怪，第 2 關起還有創意鬍子！每一關限時 1 分鐘。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

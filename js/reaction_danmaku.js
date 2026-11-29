@@ -8,7 +8,7 @@
      難度隨「已經點到幾個（hits）」增加（所有難度函式的輸入都是 hits）。
    · 每飄出一個字，有 TARGET_P（25%）的機率是目標字；而且**連續不會超過 MAX_GAP 個都不是目標**（不會太久都沒有目標）。其餘是目標字的形近字（SimilarChars 同一群）。
    · 形近字的字群隨 hits 更換：每點到 SEGMENT 個就換一個目標字（筆劃範圍越來越多：3～8 → 14～24），換的時候清掉畫面、停一下告訴你新的目標字。
-   · 難度（隨 hits 線性，到 RAMP_HITS 個為止）：每秒出現的字 2 → 6 個（RATE）、飄過的速度 140 → 330 px／秒（SPEED）、目標字的大小 76 → 44 px（TARGET_PX）。
+   · 難度（隨 hits 線性，到 RAMP_LEVELS 個為止）：每秒出現的字 2 → 6 個（RATE）、飄過的速度 140 → 330 px／秒（SPEED）、目標字的大小 76 → 44 px（TARGET_PX）。
      干擾字的大小在 40～88 px 隨機，有的會重疊。
    · 點擊判定：點在離某個字中心最近、而且在它大小範圍內的那個字（重疊時取最近的）；點到的不是目標字就結束；點到空白處不算。
    · 結束時畫面暫停，畫面上所有目標字圈綠色，點錯的字圈紅色。
@@ -25,7 +25,7 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var RAMP_HITS = 40;                         /* 點到幾個之後難度到頂 */
+    var RAMP_LEVELS = 40;                         /* 點到幾個之後難度到頂 */
     var RATE = [2, 6];                          /* 每秒出現幾個字：0 個 → 到頂 */
     var SPEED = [140, 330];                     /* 字飄過畫面的速度（px／秒）：0 個 → 到頂（每個字再乘 0.75～1.25 的隨機倍率） */
     var TARGET_PX = [76, 44];                   /* 目標字的大小（px）：0 個 → 到頂 */
@@ -39,7 +39,7 @@
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function prog(hits) { return Math.min(1, Math.max(0, hits / RAMP_HITS)); }
+    function prog(hits) { return Math.min(1, Math.max(0, hits / RAMP_LEVELS)); }
     function lerp(pair, p) { return pair[0] + (pair[1] - pair[0]) * p; }
     function rateFor(hits) { return lerp(RATE, prog(hits)); }
     function speedFor(hits) { return lerp(SPEED, prog(hits)); }
@@ -81,6 +81,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.run(root, ctx, {
+            noTimer: true,                              /* 自己控制節奏（彈幕自己飄過去，目標字飄走就結束），沒有時間限制，所以不放時間橫條（V1.58.0；見 kit.run 的 o.noTimer） */
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 12, stageClass: 'danmaku-stage', resume: false,
             head: function () { return '彈幕找字'; },
             info: function (S) { return '點到 ' + S.score + ' 個'; },
@@ -185,7 +186,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             rateFor: rateFor, speedFor: speedFor, targetPx: targetPx, strokeRange: strokeRange, segmentOf: segmentOf, nextIsTarget: nextIsTarget, pickTarget: pickTarget, makeItem: makeItem, hitItem: hitItem, rating: rating,
-            RAMP_HITS: RAMP_HITS, RATE: RATE, SPEED: SPEED, TARGET_PX: TARGET_PX, DECOY_PX: DECOY_PX, TARGET_P: TARGET_P, MAX_GAP: MAX_GAP, SEGMENT: SEGMENT, STROKES_LO: STROKES_LO, STROKES_HI: STROKES_HI, MIN_GROUP: MIN_GROUP, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, RATE: RATE, SPEED: SPEED, TARGET_PX: TARGET_PX, DECOY_PX: DECOY_PX, TARGET_P: TARGET_P, MAX_GAP: MAX_GAP, SEGMENT: SEGMENT, STROKES_LO: STROKES_LO, STROKES_HI: STROKES_HI, MIN_GROUP: MIN_GROUP, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

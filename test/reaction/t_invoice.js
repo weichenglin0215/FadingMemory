@@ -47,9 +47,9 @@ ok(lastDigitSame / lastDigitN > 0.55, 'the last digit alone rules out few invoic
 ok(T.suffixMatch('12345678', '99945678') === 5, 'suffix 5'); ok(T.suffixMatch('12345678', '12345679') === 0, 'suffix 0');
 ok(T.classify('88888863', { F: '71524863', S1: '09375126', S2: '48260917' }) === 0, '六獎'); ok(T.classify('71524863', { F: '71524863', S1: '09375126', S2: '48260917' }) === 5, '一獎');
 ok(T.tailOverlap('00000123', '99999321') === 3 && T.tailOverlap('00000124', '99999321') === 2 && T.tailOverlap('00000999', '99999321') === 0, 'tailOverlap counts shared digits as a multiset');
-// 時間：第 1 張 10 秒，每一張少 0.25 秒，最短 3 秒（原本 100 張才從 10 秒縮到 4 秒，現在縮得快很多、而且越後面越短）
-ok(T.TIME_START === 10 && T.TIME_STEP === 0.25 && T.TIME_MIN === 3, 'time constants');
-ok(Math.abs(T.timeFor(1) - 10) < 1e-9 && Math.abs(T.timeFor(2) - 9.75) < 1e-9 && Math.abs(T.timeFor(21) - 5) < 1e-9 && Math.abs(T.timeFor(29) - 3) < 1e-9 && T.timeFor(30) === 3 && T.timeFor(500) === 3, 'time 10 → 3 seconds, 0.25 s less per invoice');
+// 時間：第 1 張 10 秒線性縮短到第 RAMP_LEVELS（30）張的 3 秒（原本 100 張才從 10 秒縮到 4 秒，現在縮得快很多、而且越後面越短）
+ok(T.ANS_S[0] === 10 && T.ANS_S[1] === 3 && T.RAMP_LEVELS === 30, 'time constants');
+ok(Math.abs(T.timeFor(1) - 10) < 1e-9 && Math.abs((T.timeFor(1) - T.timeFor(2)) - 7 / 29) < 1e-9 && Math.abs(T.timeFor(30) - 3) < 1e-9 && T.timeFor(500) === 3, 'time 10 → 3 seconds, linear over 30 invoices');
 for (let i = 2; i <= 60; i++) ok(T.timeFor(i) <= T.timeFor(i - 1) + 1e-12 && T.timeFor(i) >= 3, 'time never grows, never below 3 s');
 ok(T.timeFor(100) > 2.9 && (T.timeFor(1) - T.timeFor(2)) > 0.06 * 3, 'the limit shrinks much faster than the old 0.06 s per invoice');
 // 沒有張數上限：第一批 100 張用完會再補，開獎號碼不變、號碼不重複、不再含特別獎／一獎那三張

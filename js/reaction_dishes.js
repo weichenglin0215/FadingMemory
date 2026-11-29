@@ -8,7 +8,7 @@
      分辨方法：**污漬是軟軟的、形狀不規則的一塊一塊；花紋是清楚的規則圖案（花瓣、點、短弧），沿著盤緣排整齊**。
    · 刷的方式（scrub）：手指在畫面上移動，每移動一小段（長度 len），在手指半徑 BRUSH_R 之內的每一塊污漬，剩餘的「髒度」v（1 → 0）就減少 len ÷ need
      （need＝刷掉這塊污漬需要的移動距離，px）。所以來回刷、畫圈刷都可以，刷得越快越有效率。所有污漬的 v ≤ CLEAN_EPS 就算洗乾淨。
-   · 難度（線性，依「已經洗了幾個盤子」，到 RAMP_PLATES 個到頂）：污漬數 2 → 6 塊、每塊的大小 52 → 26 px、每塊要刷的距離 300 → 900 px、
+   · 難度（線性，依「已經洗了幾個盤子」，到 RAMP_LEVELS 個到頂）：污漬數 2 → 6 塊、每塊的大小 52 → 26 px、每塊要刷的距離 300 → 900 px、
      污漬的濃度（看得清楚的程度）1 → 0.5、花紋數 3 → 10 個、花紋和污漬的顏色相似度 0 → 3（藍 → 灰藍 → 灰褐 → 咖啡色）。
    · 揭曉（時間到）：目前的盤子放大，沒洗掉的污漬用紅圈圈起來，寫出「洗了 N 個盤子」。
    ═══════════════════════════════════════════════════════════════════ */
@@ -24,7 +24,7 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var RAMP_PLATES = 24;                       /* 洗了幾個盤子之後難度到頂 */
+    var RAMP_LEVELS = 24;                       /* 洗了幾個盤子之後難度到頂 */
     var SPOTS = [2, 6];                         /* 污漬塊數：第 0 個盤子 → 到頂（四捨五入） */
     var SPOT_R = [52, 26];                      /* 每塊污漬的半徑（px，盤子畫在 300×300 的座標裡）：第 0 個 → 到頂 */
     var NEED = [300, 900];                      /* 刷掉一塊污漬要在上面移動多遠（px，盤子座標的單位）：第 0 個 → 到頂 */
@@ -42,7 +42,7 @@
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_PLATES)); }
+    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_LEVELS)); }
     function lerp(pair, n) { return pair[0] + (pair[1] - pair[0]) * prog(n); }
     function spotsFor(n) { return Math.round(lerp(SPOTS, n)); }  /* Math.round：四捨五入成整數 */
     function spotRFor(n) { return Math.round(lerp(SPOT_R, n) * 10) / 10; }
@@ -142,7 +142,7 @@
         var count = 0, plate = null, view = null, phase = 'play', last = null, bubbles = 0;
         api.info = { get count() { return count; }, get plate() { return plate; }, get phase() { return phase; } };
         S.score = 0; api.setInfo('洗了 0 個');
-        console.log('[洗盤子] 開始：限時 ' + TIME_S + ' 秒；第 0 個盤子 ' + spotsFor(0) + ' 塊污漬 → 到頂 ' + spotsFor(RAMP_PLATES) + ' 塊');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[洗盤子] 開始：限時 ' + TIME_S + ' 秒；第 0 個盤子 ' + spotsFor(0) + ' 塊污漬 → 到頂 ' + spotsFor(RAMP_LEVELS) + ' 塊');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'dishes-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -219,7 +219,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             spotsFor: spotsFor, spotRFor: spotRFor, needFor: needFor, visFor: visFor, patsFor: patsFor, simFor: simFor, makePlate: makePlate, scrub: scrub, isClean: isClean, remaining: remaining, totalNeed: totalNeed, rating: rating,
-            RAMP_PLATES: RAMP_PLATES, SPOTS: SPOTS, SPOT_R: SPOT_R, NEED: NEED, VIS: VIS, PATS: PATS, SIM_MAX: SIM_MAX, TIME_S: TIME_S, BRUSH_R: BRUSH_R, CLEAN_EPS: CLEAN_EPS, PLATE_R: PLATE_R, EDGE_PAD: EDGE_PAD, MIN_GAP: MIN_GAP, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, SPOTS: SPOTS, SPOT_R: SPOT_R, NEED: NEED, VIS: VIS, PATS: PATS, SIM_MAX: SIM_MAX, TIME_S: TIME_S, BRUSH_R: BRUSH_R, CLEAN_EPS: CLEAN_EPS, PLATE_R: PLATE_R, EDGE_PAD: EDGE_PAD, MIN_GAP: MIN_GAP, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

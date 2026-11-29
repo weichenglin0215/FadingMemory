@@ -3,15 +3,22 @@
    樣式：css/games/reaction_takuzu.css（class 一律以「takuzu-」開頭）
    ───────────────────────────────────────────────────────────────────
    · 玩法：每一格塗黑或白。**同色不能連續三格（橫的、直的都一樣）；每一排、每一列黑白一樣多。**題目給的格子不能改。
-     下面選「黑／白／清除」，再點格子。沒有時間限制。
+     下面選「黑／白／清除」，再點格子。每題限時（4×4 90 秒、6×6 240 秒、8×8 600 秒，很寬裕），時間到還沒解開就失敗結算。
    · 規則比較難懂，所以：**放下去違反規則的那一刻，會彈出這一步的規則說明（附圖：把這一排／列畫出來，違規的格子圈紅）**，
      這一步不算數、可以馬上重放。放錯但沒有「當場違規」的（例如放了錯的顏色，之後才發現卡死），不會被打斷，可以用「清除」改。
    · 沒有失敗：全部填滿而且符合規則（答案唯一）就過關，換下一題；按左上角「返回」結束，成績＝解開幾題。
-   · 難度：4×4（第 1～4 關）→ 6×6（第 5～14 關）→ 8×8（第 15 關起）。提示數 4×4：8→6、6×6：18→13、8×8：32→22（各階段內線性）。
-     實測只用這兩條規則時，6×6 最少約 9～12 個提示、8×8 約 16～21 個才唯一，所以終點留約 1.3 倍的緩衝。
-   · 出題：先隨機造一個合法的滿盤，再一格一格挖；每挖一格都要「只靠三個推理（連兩個→兩側必反色、夾住→中間必反色、某色用完→剩下全是另一色）」
-     解得完才真的挖（＝不用猜、答案唯一）。
-   · 提示（每題 HINTS 次）：標出「現在可以確定」的一格，不說顏色、不說理由。
+   · 難度：4×4（第 1～4 關）→ 6×6（第 5～14 關）→ 8×8（第 15 關起），第 RAMP_LEVELS（30）關起難度到頂。
+   · 「基本三招」＝連兩個同色 → 兩側必反色；同色夾一個空格 → 中間必反色；某色用到一半 → 這一排剩下全是另一色。
+     「整排推理」＝把這一排（列）所有合法的排法（不連三、黑白各半）列出來，跟盤面對得上的每一種排法都同色的格子就能確定。
+   · 第 1～EASY_UNTIL（5）關是入門題：只靠基本三招就解得完（提示數 4×4：8→6、第 5 關 6×6：18 個）。
+   · V1.59 玩家意見（太簡單：看到兩個相連、夾一格就知道答案）：第 6 關起改出困難題——
+       ① 開局「基本三招一步都動不了」：題目裡沒有兩個同色相連、沒有同色夾一個空格、也沒有哪一排某色已經用完；
+       ② 解題途中至少要靠整排推理好幾次（HARD：6×6 從 1 次到 3 次、8×8 從 3 次到 6 次；hardFor）；
+       ③ 整盤仍然只靠「基本三招＋整排推理」就解得完（不用猜、答案唯一）。
+     做法（makeHard）：先造一個合法滿盤，從空盤一格一格「加」提示（加了會讓基本三招有得下的就不加），加到解得開，再把多餘的提示拿掉。
+     這樣試一次的成功率只有百分之幾，但一次不到 1 毫秒，多試幾百次就有，再挑「整排推理次數」最接近目標的那一題。
+   · 提示（只有前 HINT_LEVELS＝3 關有，每關 HINTS 次）：**直接把一格正確的黑或白放到棋盤上**（挑現在推得出來的那一格）；
+     如果你之前放錯的格子跟它衝突（會變成違規的盤面），那些錯的格子會一併清掉。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
     /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
@@ -25,30 +32,46 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（之後維持最難） */
     var STAGES = [                              /* 盤面大小的階段：n＝邊長、to＝這個階段的最後一關（最後一個階段一路到底） */
         { n: 4, to: 4 }, { n: 6, to: 14 }, { n: 8, to: 9999 }
     ];
-    var RAMP_LEN = { 4: 4, 6: 10, 8: 16 };      /* 每個階段內，提示數走幾關到頂 */
-    var GIVENS = { 4: [8, 6], 6: [18, 13], 8: [32, 22] };      /* 提示數：階段的第 1 關 → 到頂 */
-    var SLACK = 3;                              /* 提示數離目標不超過這麼多就收題，否則多試幾次、用最接近的 */
+    var EASY_UNTIL = 5;                         /* 第幾關（含）以前是入門題（只靠基本三招就解得完）；之後出困難題 */
+    var GIVENS = { 4: [8, 6], 6: [18, 18] };    /* 入門題的提示數（已經填好的格子）：這個盤面大小在入門關卡裡的第 1 關 → 最後一關 */
+    var SLACK = 3;                              /* 入門題：提示數離目標不超過這麼多就收題，否則多試幾次、用最接近的 */
+    var HARD = { 6: [1, 3], 8: [3, 6] };        /* 困難題「至少要靠幾次整排推理」：6×6 從第 6 關 → 第 14 關；8×8 從第 15 關 → 第 RAMP_LEVELS 關 */
+    var HARD_OVER = 2;                          /* 整排推理次數落在「目標～目標＋HARD_OVER」就收題（太多次會難過頭） */
+    var HARD_ENOUGH = 700, HARD_TRIES = 6000;   /* 試超過 HARD_ENOUGH 次而且手上已經有題目，就用最接近的那一題；最多試 HARD_TRIES 次 */
     var HINTS = 3;                              /* 每一題可以用幾次提示（0＝關掉提示鈕） */
+    var HINT_LEVELS = 3;                        /* 只有前幾關有提示按鈕（V1.59 玩家指定：前三關） */
+    var TIME_S = { 4: 90, 6: 240, 8: 600 };     /* 每一題的時間限制（秒，依盤面邊長，給得很寬裕）：時間到還沒解開就失敗 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var PASS_DELAY_MS = 1300;                   /* 解開之後停多久才換下一題 */
     var CELL_MAX = 92;                          /* 每格邊長最大值（px，4×4 不要大到不像棋盤） */
     var BLACK = 1, WHITE = 2;                       /* BLACK：黑色格子代號 1；WHITE：白色格子代號 2（0 表示還沒填） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    /* 這一關屬於哪個階段：回傳 { n 盤面邊長, idx 在這個階段裡是第幾關, len 這個階段的提示數要走幾關才到頂 } */
+    /* 這一關屬於哪個階段：回傳 { n 盤面邊長, from 階段第一關, to 階段最後一關, idx 在這個階段裡是第幾關 } */
     function stageOf(level) {
         level = Math.max(1, level);
         var from = 1;
         for (var i = 0; i < STAGES.length; i++) {
-            if (level <= STAGES[i].to || i === STAGES.length - 1) return { n: STAGES[i].n, idx: level - from + 1, len: RAMP_LEN[STAGES[i].n] };
+            if (level <= STAGES[i].to || i === STAGES.length - 1) return { n: STAGES[i].n, from: from, to: STAGES[i].to, idx: level - from + 1 };
             from = STAGES[i].to + 1;
         }
     }
-    /* 這一關要留幾個提示數（已經填好的格子）：從階段第 1 關的數字線性變到階段到頂的數字（越少越難） */
-    function givensFor(level) { var s = stageOf(level), r = GIVENS[s.n]; return Math.round(kit.ramp(s.idx, r[0], r[1], s.len)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function isHard(level) { return level > EASY_UNTIL; }
+    /* 入門題要留幾個提示數：這個盤面大小在入門關卡裡的第 1 關 → 最後一關線性變少 */
+    function givensFor(level) {
+        var s = stageOf(level), r = GIVENS[s.n], len = Math.min(s.to, EASY_UNTIL) - s.from + 1;
+        return Math.round(kit.ramp(s.idx, r[0], r[1], len));  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    }
+    /* 困難題至少要靠幾次整排推理：每個盤面大小從它的第一個困難關線性增加到階段最後一關（最後一個階段是第 RAMP_LEVELS 關）。入門題回傳 0 */
+    function hardFor(level) {
+        if (!isHard(level)) return 0;
+        var s = stageOf(level), r = HARD[s.n], first = Math.max(s.from, EASY_UNTIL + 1), last = Math.min(s.to, RAMP_LEVELS);
+        return Math.round(kit.ramp(level - first + 1, r[0], r[1], last - first + 1));
+    }
     /* 顏色代號換成文字：1＝黑、其他＝白（說明文字用） */
     function nameOf(c) { return c === BLACK ? '黑' : '白'; }
 
@@ -147,11 +170,150 @@
         }
         return g;
     }
-    /* 出一題：{ n, solution, givens, count, want }。挖空時每挖一格都用 propagate 確認還解得完（＝唯一、免猜） */
-    /* 出一題：先造完整盤面，再一格一格挖洞，每挖一格就用 propagate 確認「還解得完」（答案唯一、免猜），挖到提示數接近 want 為止 */
+    /* ═══ 整排推理（困難題用）═══ */
+    var lineCache = {};
+    /* 邊長 n 的一排所有合法排法（不連三、黑白各半）。n 最大 8，只有幾十種，算一次就記起來 */
+    function lineSolutions(n) {
+        if (lineCache[n]) return lineCache[n];
+        var out = [];
+        for (var m = 0; m < (1 << n); m++) {            /* 用 n 個 bit 列舉所有黑白組合：第 k 個 bit 是 1 就是黑 */
+            var a = [], blacks = 0, ok = true;
+            for (var k = 0; k < n; k++) { var v = (m >> k) & 1 ? BLACK : WHITE; a.push(v); if (v === BLACK) blacks++; if (k >= 2 && a[k - 1] === v && a[k - 2] === v) ok = false; }
+            if (ok && blacks === n / 2) out.push(a);
+        }
+        return (lineCache[n] = out);
+    }
+    /* 所有的排與列（格子編號清單），依邊長快取 */
+    var unitCache = {};
+    function unitsOf(n) {
+        if (unitCache[n]) return unitCache[n];
+        var out = [];
+        for (var r = 0; r < n; r++) { var rr = [], cc = []; for (var c = 0; c < n; c++) { rr.push(r * n + c); cc.push(c * n + r); } out.push(rr, cc); }
+        return (unitCache[n] = out);
+    }
+    /* 對一排做整排推理：跟盤面對得上的所有排法裡，每一種都同色的空格。回傳 [[格子, 顏色], …] */
+    function lineForced(grid, n, ids) {
+        var cand = lineSolutions(n).filter(function (a) { for (var k = 0; k < n; k++) if (grid[ids[k]] && grid[ids[k]] !== a[k]) return false; return true; });
+        var out = [];
+        if (!cand.length) return out;
+        for (var k = 0; k < n; k++) {
+            if (grid[ids[k]]) continue;
+            var same = true;
+            for (var j = 1; j < cand.length && same; j++) if (cand[j][k] !== cand[0][k]) same = false;
+            if (same) out.push([ids[k], cand[0][k]]);
+        }
+        return out;
+    }
+    /* 完整推理器：先用基本三招推到底；推不動才做一次整排推理（挑能確定最多格的那一排），再回到基本三招。
+       回傳 { grid, order（依序推出的格子）, solved, dead, hard（用了幾次整排推理） } */
+    function solveFull(start, n) {
+        var g = start.slice(), order = [], hard = 0;
+        for (var guard = 0; guard < 200; guard++) {
+            var r = propagate(g, n);
+            g = r.grid; order = order.concat(r.order);
+            if (r.dead) return { grid: g, order: order, solved: false, dead: true, hard: hard };
+            if (r.solved) return { grid: g, order: order, solved: true, dead: false, hard: hard };
+            var best = null, units = unitsOf(n);
+            for (var u = 0; u < units.length; u++) { var f = lineForced(g, n, units[u]); if (f.length && (!best || f.length > best.length)) best = f; }
+            if (!best) break;
+            best.forEach(function (p) { g[p[0]] = p[1]; order.push(p[0]); });
+            hard++;
+        }
+        return { grid: g, order: order, solved: false, dead: false, hard: hard };
+    }
+    /* ── 出題時用的快速版「解得開嗎」──
+       把一排的盤面記成兩個整數：哪幾格是黑（bm）、哪幾格是白（wm），第 k 個 bit 代表第 k 格。同一種 (bm, wm) 能多推出哪些格子只算一次、記起來查表。
+       「整排推理」本來就包含基本三招，所以只用它一直推到推不動，能不能解完的結果跟 solveFull 一樣，只是快很多倍（出一題要檢查幾千幾萬次）。 */
+    var maskCache = {}, tableCache = {};
+    function lineAdd(n, bm, wm) {                       /* 回傳 [多推出的黑 bit, 多推出的白 bit] */
+        var table = tableCache[n] || (tableCache[n] = {}), key = bm | (wm << 8);
+        if (table[key]) return table[key];
+        var masks = maskCache[n] || (maskCache[n] = lineSolutions(n).map(function (a) { return a.reduce(function (m, v, k) { return v === BLACK ? m | (1 << k) : m; }, 0); }));
+        var full = (1 << n) - 1, all = full, any = 0, hit = false;
+        for (var i = 0; i < masks.length; i++) { var m = masks[i]; if ((m & bm) === bm && (m & wm) === 0) { all &= m; any |= m; hit = true; } }
+        return (table[key] = hit ? [all & ~bm, full & ~any & ~wm] : [0, 0]);
+    }
+    function fastSolvable(grid, n) {
+        var B1 = [], W1 = [], r, c, k;                  /* 索引 0～n−1 是橫排、n～2n−1 是直列 */
+        for (k = 0; k < 2 * n; k++) { B1[k] = 0; W1[k] = 0; }
+        function put(rr, cc, black) { var A = black ? B1 : W1; A[rr] |= 1 << cc; A[n + cc] |= 1 << rr; }
+        for (r = 0; r < n; r++) for (c = 0; c < n; c++) if (grid[r * n + c]) put(r, c, grid[r * n + c] === BLACK);
+        for (var changed = true; changed;) {
+            changed = false;
+            for (k = 0; k < 2 * n; k++) {
+                var add = lineAdd(n, B1[k], W1[k]);
+                if (!add[0] && !add[1]) continue;
+                for (var j = 0; j < n; j++) {
+                    var bit = 1 << j;
+                    if ((add[0] | add[1]) & bit) put(k < n ? k : j, k < n ? j : k - n, (add[0] & bit) !== 0);
+                }
+                changed = true;
+            }
+        }
+        for (r = 0; r < n; r++) if ((B1[r] | W1[r]) !== (1 << n) - 1) return false;
+        return true;
+    }
+    /* 一眼就看得出答案的圖形：兩個同色相連（兩側必反色）、同色夾一個空格（中間必反色） */
+    function hasPattern(grid, n) {
+        return unitsOf(n).some(function (ids) {
+            for (var k = 0; k + 1 < n; k++) if (grid[ids[k]] && grid[ids[k]] === grid[ids[k + 1]]) return true;
+            for (var j = 0; j + 2 < n; j++) if (grid[ids[j]] && grid[ids[j]] === grid[ids[j + 2]] && !grid[ids[j + 1]]) return true;
+            return false;
+        });
+    }
+    /* 開局是不是「基本三招直接有得下」（困難題不允許）：有上面那兩種圖形，或有某一排某色已經用完 */
+    function easyOpening(grid, n) {
+        if (hasPattern(grid, n)) return true;
+        return unitsOf(n).some(function (ids) {
+            var cnt = [0, 0, 0];
+            ids.forEach(function (i) { cnt[grid[i]]++; });
+            return cnt[0] > 0 && (cnt[BLACK] >= n / 2 || cnt[WHITE] >= n / 2);
+        });
+    }
+    /* 試出一次困難題（成功率只有百分之幾，失敗回傳 null）：從空盤一格一格加提示，加到解得開，再拿掉多餘的 */
+    function makeHard(n, rand) {
+        var sol = randomSolution(n, rand), g = new Array(n * n).fill(0), done = false;
+        var idx = Array.apply(null, Array(n * n)).map(function (_, i) { return i; });
+        for (var pass = 0; pass < 3 && !done; pass++) {
+            var order = kit.shuffle(idx, rand);
+            for (var k = 0; k < order.length && !done; k++) {
+                var i = order[k];
+                if (g[i]) continue;
+                g[i] = sol[i];
+                if (easyOpening(g, n)) { g[i] = 0; continue; }   /* 加了會讓開局有一眼看得出來的地方：不加 */
+                if (fastSolvable(g, n)) done = true;
+            }
+        }
+        if (!done) return null;
+        kit.shuffle(idx, rand).forEach(function (i) {       /* 把拿掉也沒差的提示拿掉（拿掉中間那一格可能讓兩邊變成「同色夾空格」，也要擋） */
+            if (!g[i]) return;
+            var save = g[i]; g[i] = 0;
+            if (easyOpening(g, n) || !fastSolvable(g, n)) g[i] = save;
+        });
+        return { n: n, solution: sol, givens: g, count: g.filter(function (v) { return v; }).length, hard: solveFull(g, n).hard };
+    }
+
+    /* 出一題：入門題回傳 { n, solution, givens, count, want, hard: 0 }；困難題 want／hard 是「整排推理次數」的目標與實際值 */
     function makePuzzle(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var st = stageOf(level), n = st.n, want = givensFor(level), best = null;
+        var n = stageOf(level).n;
+        if (!isHard(level)) return makeEasy(level, rand);
+        var need = hardFor(level), best = null, bestScore = 1e9;
+        for (var t = 0; t < HARD_TRIES; t++) {
+            var p = makeHard(n, rand);
+            if (p) {
+                p.want = need;
+                if (p.hard >= need && p.hard <= need + HARD_OVER) return p;
+                var score = p.hard > need ? p.hard - need : (need - p.hard) * 3;   /* 太簡單比太難扣分重 */
+                if (score < bestScore) { best = p; bestScore = score; }
+            }
+            if (best && t >= HARD_ENOUGH) break;
+        }
+        return best || makeEasy(level, rand);           /* 保底（實測不會發生）：出一題入門題 */
+    }
+    /* 入門題：先造完整盤面，再一格一格挖洞，每挖一格就用 propagate 確認「還解得完」（答案唯一、免猜），挖到提示數接近目標為止 */
+    function makeEasy(level, rand) {
+        var st = stageOf(level), n = st.n, want = GIVENS[n] ? givensFor(level) : Math.round(n * n / 2), best = null;
         for (var tr = 0; tr < 25; tr++) {
             var sol = randomSolution(n, rand), givens = sol.slice(), count = n * n;
             var order = kit.shuffle(Array.apply(null, Array(n * n)).map(function (_, i) { return i; }), rand);  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
@@ -160,21 +322,34 @@
                 givens[c] = 0;
                 if (propagate(givens, n).solved) count--; else givens[c] = save;
             }
-            var pz = { n: n, solution: sol, givens: givens, count: count, want: want };
+            var pz = { n: n, solution: sol, givens: givens, count: count, want: want, hard: 0 };
             if (count <= want + SLACK) return pz;       /* 提示數離目標不超過 SLACK 就收題；否則多試幾次，最後用最接近的 */
             if (!best || count < best.count) best = pz;
         }
         return best;
     }
-    /* 提示：玩家填的格子裡「跟答案一樣」的才算數，再往下推理，回傳第一個「現在可以確定、玩家還沒填對」的格子；沒有就回傳第一個沒填對的格子 */
-    /* 提示：把玩家填對的格子當已知，再往下推理，回傳「現在能確定、玩家還沒填對」的第一格；推不出來就給第一個沒填對的 */
+    /* 提示要放哪一格：把玩家填對的格子當已知，再往下推理，回傳「現在能確定、玩家還沒填對」的第一格；推不出來就給第一個沒填對的 */
     function hintCell(pz, player) {
         var base = pz.givens.slice(), i, n = pz.n;
         for (i = 0; i < base.length; i++) if (!base[i] && player[i] === pz.solution[i]) base[i] = player[i];
-        var r = propagate(base, n);
+        var r = solveFull(base, n);
         for (i = 0; i < r.order.length; i++) if (player[r.order[i]] !== pz.solution[r.order[i]]) return r.order[i];
         for (i = 0; i < base.length; i++) if (player[i] !== pz.solution[i]) return i;
         return -1;
+    }
+    /* 提示放上正確顏色之後，如果盤面出現違規（一定是玩家之前放錯的格子造成的），把違規那幾排裡放錯的格子清掉。
+       直接改 grid，回傳清掉幾格 */
+    function clearWrong(pz, grid) {
+        var n = pz.n, removed = 0;
+        for (var guard = 0; guard < n * n; guard++) {
+            var vs = findViolations(grid, n);
+            if (!vs.length) break;
+            var ids = unitsOf(n)[vs[0].index * 2 + (vs[0].dir === 'row' ? 0 : 1)];
+            var before = removed;
+            ids.forEach(function (i) { if (grid[i] && !pz.givens[i] && grid[i] !== pz.solution[i]) { grid[i] = 0; removed++; } });
+            if (removed === before) break;
+        }
+        return removed;
     }
     /* 結算畫面的評語（依解開題數） */
     function rating(n) {
@@ -203,7 +378,8 @@
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
         var pz = makePuzzle(level, api.rand), n = pz.n;
         api.info = pz;                                  /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        console.log('[黑白不連三] 第 ' + level + ' 關：' + n + '×' + n + '，提示 ' + pz.count + ' 個（想要 ' + pz.want + '）');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[黑白不連三] 第 ' + level + ' 關：' + n + '×' + n + '，提示 ' + pz.count + ' 個，' + (isHard(level) ? '要靠整排推理 ' + pz.hard + ' 次（目標 ' + pz.want + '）' : '入門題'));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        var TIP = isHard(level) ? '看整排，找一定同色的格' : '選顏色，再點格子';   /* 盤面下方平常顯示的說明（最多 12 個字，再長會換行、被按鈕蓋住） */
         var W = stage.clientWidth || 472;
         var cell = Math.min(CELL_MAX, Math.floor(W * 0.96 / n));
         var grid = pz.givens.slice(), tool = BLACK, hintsLeft = HINTS, hint = -1, solved = false, popup = null;  /* grid：目前盤面（先抄一份題目）；tool：目前選的畫筆（黑／白／清除）；hintsLeft：剩幾次提示；hint：提示標出的格子；solved：已解開；popup：違規說明彈窗 */
@@ -219,7 +395,7 @@
             (function (idx) { kit.onTap(c, function () { tap(idx); }); })(i);  /* 用立即執行函式把當下的 i 存成 idx，每一格點下去才知道自己是哪一格 */
             board.appendChild(c); cells.push(c); discs.push(d);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         }
-        var tip = h('div', { 'class': 'takuzu-tip', text: '選顏色，再點格子' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
+        var tip = h('div', { 'class': 'takuzu-tip', text: TIP });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
         var palette = h('div', { 'class': 'takuzu-tools' });
         var btnB = h('button', { 'class': 'btn btn--line takuzu-tool takuzu-tool--black', type: 'button', html: '<i class="takuzu-swatch takuzu-swatch--black"></i>黑' });
         var btnW = h('button', { 'class': 'btn btn--line takuzu-tool takuzu-tool--white', type: 'button', html: '<i class="takuzu-swatch takuzu-swatch--white"></i>白' });
@@ -233,7 +409,7 @@
         var btnReset = h('button', { 'class': 'btn btn--line takuzu-tool', type: 'button', text: '重來' });  /* 「重來」按鈕 */
         kit.onTap(btnHint, useHint);
         kit.onTap(btnReset, reset);
-        if (HINTS > 0 && kit.hintsAllowed(level)) acts.appendChild(btnHint);  /* 提示次數 HINTS 設成 0，或已經過了前 kit.HINT_LEVELS（4）關，就連提示按鈕都不放（V1.47.0；見 reaction_kit.js 的 kit.hintsAllowed） */
+        if (HINTS > 0 && level <= HINT_LEVELS && kit.hintsAllowed(level)) acts.appendChild(btnHint);  /* 這款只有前 HINT_LEVELS（3）關放提示按鈕（V1.59 玩家指定；全站上限是 kit.hintsAllowed 的前 4 關） */
         acts.appendChild(btnReset);
         wrap.appendChild(board); wrap.appendChild(tip); wrap.appendChild(palette); wrap.appendChild(acts);
         stage.appendChild(wrap);                        /* 把整個遊戲區放進舞台（放進去，畫面上才看得到） */
@@ -264,7 +440,7 @@
             var v = violationAt(grid, n, i, tool);
             if (v) { explain(i, v); return; }
             grid[i] = tool;
-            tip.textContent = '選顏色，再點格子';
+            tip.textContent = TIP;
             paint();
             if (isComplete(grid, n)) win();
         }
@@ -275,18 +451,24 @@
             kit.flash(stage, true, api.my);             /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             api.pass({ delay: PASS_DELAY_MS });         /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
         }
-        /* 提示：請 hintCell 找出「現在可以確定」的格子並閃動標示（每題 HINTS 次） */
+        /* 提示：hintCell 找出「現在推得出來」的一格，直接把正確的顏色放上去（黃色閃動標示是哪一格）；
+           之前放錯、跟它衝突的格子一併清掉（每題 HINTS 次） */
         function useHint() {
-            if (solved || hintsLeft <= 0) return;
+            if (solved || popup || hintsLeft <= 0) return;
             var c = hintCell(pz, grid);
             if (c < 0) return;
             hintsLeft--; btnHint.textContent = '提示 ' + hintsLeft; btnHint.disabled = hintsLeft <= 0;
-            hint = c; tip.textContent = '黃色閃動的那一格，現在可以確定了'; paint();
+            grid[c] = pz.solution[c];
+            var removed = clearWrong(pz, grid);
+            hint = c; Sfx.play('tick');
+            tip.textContent = removed ? '放上「' + nameOf(pz.solution[c]) + '」，清掉' + removed + '格錯的' : '幫你放了一格「' + nameOf(pz.solution[c]) + '」';
+            paint();
+            if (isComplete(grid, n)) win();
         }
         /* 重來：回到題目的樣子 */
         function reset() {
             if (solved || popup) return;
-            grid = pz.givens.slice(); hint = -1; tip.textContent = '選顏色，再點格子'; paint();
+            grid = pz.givens.slice(); hint = -1; tip.textContent = TIP; paint();
         }
 
         /* 違規說明彈窗：把違規的那一排／列畫出來（紅圈＝違規的格子），再附一張規則示意圖 */
@@ -309,7 +491,7 @@
             popup = Dlg.open({
                 host: stage, title: title,
                 children: [svg, h('div', { 'class': 'takuzu-explain', text: body }), h('div', { 'class': 'takuzu-explain takuzu-explain--tip', text: tipText })],
-                buttons: [{ text: '知道了', kind: 'primary', onClick: function () { popup = null; tip.textContent = '這一步沒有放下去，換個位置或顏色再試'; } }],
+                buttons: [{ text: '知道了', kind: 'primary', onClick: function () { popup = null; tip.textContent = '沒有放下去，換一格試試'; } }],
                 onClose: function () { popup = null; }
             });
         }
@@ -325,6 +507,15 @@
             return null;
         };
         api.explainOpen = function () { return !!popup; };
+        api.useHint = useHint;                          /* 測試用：按一次提示 */
+        api.grid = function () { return grid.slice(); };  /* 測試用：目前盤面 */
+        /* 時間限制（V1.58.0）：時間橫條跑完還沒解開就失敗（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；解開時 api.pass 會自己停掉倒數） */
+        api.timer(TIME_S[n] * 1000, function () {
+            if (solved) return;
+            tip.textContent = '時間到了';
+            kit.flash(stage, false, api.my);
+            api.fail({ lines: ['這一題時間到了，還沒解開'] });
+        });
         paint();
     }
 
@@ -366,14 +557,15 @@
     var G = {
         id: ID,
         name: '黑白不連三',
-        rule: '每一格塗黑或白，要符合兩條規則：**①同色不能連續三格（橫的、直的都一樣）；②每一排、每一列，黑和白一樣多。**題目已經給的格子不能改。下面先選「黑」「白」或「清除」，再點格子。沒有時間限制；如果你放的那一步違反規則，會彈出圖解告訴你是哪一條、哪幾格，那一步不會放下去，可以馬上重放。全部填對就換下一題，想結束就按左上角「返回」，成績是解開幾題。',
+        rule: '每一格塗黑或白，要符合兩條規則：**①同色不能連續三格（橫的、直的都一樣）；②每一排、每一列，黑和白一樣多。**題目已經給的格子不能改。下面先選「黑」「白」或「清除」，再點格子。每一題限時（很寬裕），**時間到還沒解開就結束**；如果你放的那一步違反規則，會彈出圖解告訴你是哪一條、哪幾格，那一步不會放下去，可以馬上重放。第 6 關起，開局**看不到「兩個同色相連」或「同色夾一格」**，要看整排還剩幾黑幾白、有哪些排法，找出怎麼排都同色的格子。前 3 關有提示（每關 3 次），會直接幫你放上一格正確的顏色。全部填對就換下一題，想提早結束就按左上角「返回」，成績是解開幾題。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             stageOf: stageOf, givensFor: givensFor, violationAt: violationAt, findViolations: findViolations, isComplete: isComplete,
             propagate: propagate, randomSolution: randomSolution, makePuzzle: makePuzzle, hintCell: hintCell, rating: rating,
-            STAGES: STAGES, RAMP_LEN: RAMP_LEN, GIVENS: GIVENS, SLACK: SLACK, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL, BLACK: BLACK, WHITE: WHITE
+            STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, EASY_UNTIL: EASY_UNTIL, GIVENS: GIVENS, SLACK: SLACK, HARD: HARD, HARD_OVER: HARD_OVER, HINTS: HINTS, HINT_LEVELS: HINT_LEVELS, TIME_S: TIME_S, MAX_LEVEL: MAX_LEVEL, BLACK: BLACK, WHITE: WHITE,
+            isHard: isHard, hardFor: hardFor, lineSolutions: lineSolutions, lineForced: lineForced, solveFull: solveFull, hasPattern: hasPattern, easyOpening: easyOpening, makeHard: makeHard, makeEasy: makeEasy, clearWrong: clearWrong, fastSolvable: fastSolvable
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

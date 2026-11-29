@@ -38,10 +38,12 @@
     /* ═══ 可以自己調的參數 ═══ */
     /* 日期範圍限制在 2025～2029 年（節氣公式在這個範圍內已驗證） */
     var YEAR_MIN = 2025, YEAR_MAX = 2029;
-    var LEVEL_RAMP = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     var DMAX_START = 6, DMAX_END = 60;          /* 目標最遠離起點幾天（張） */
     var TAP_START = 0.60, TAP_END = 0.32;       /* 每撕一張允許的秒數 */
     var SLACK_START = 8, SLACK_END = 4;         /* 額外給的秒數 */
+    var NO_REPEAT = 4;                          /* 新的一關，題目（上面那行字）不能跟最近幾關一樣（V1.59 玩家意見：連續兩關出現相同的題目） */
+    var MIX_FROM = 21;                          /* 第幾關起是「混合題型」；混合階段也盡量不連續兩關出同一種題型 */
     var NEXT_MS = 1100;                             /* 答完一題後停多久才出下一題（毫秒，1100 毫秒＝1.1 秒） */
     var TEAR_MS = 600;                          /* 被撕掉的那一張往下滑落的時間（毫秒）；要跟 css/games/reaction_tearcal.css 的 .tearcal-page--torn 動畫秒數一樣 */
 
@@ -205,11 +207,11 @@
     /* 出題 */
     /* ═══ 出題 ═══ */
     /* 這一關目標最遠離起點幾天（張），隨關卡線性變大 */
-    function dMax(level) { return Math.round(kit.ramp(level, DMAX_START, DMAX_END, LEVEL_RAMP)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function dMax(level) { return Math.round(kit.ramp(level, DMAX_START, DMAX_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 每撕一張日曆允許的秒數（越來越短） */
-    function tapSec(level) { return kit.ramp(level, TAP_START, TAP_END, LEVEL_RAMP); }
+    function tapSec(level) { return kit.ramp(level, TAP_START, TAP_END, RAMP_LEVELS); }
     /* 額外多給的秒數 */
-    function slack(level) { return kit.ramp(level, SLACK_START, SLACK_END, LEVEL_RAMP); }
+    function slack(level) { return kit.ramp(level, SLACK_START, SLACK_END, RAMP_LEVELS); }
     /* 這關的總時限＝張數×每張秒數＋額外秒數，保證人一定撕得完 */
     function timeFor(level, d) { return d * tapSec(level) + slack(level); }
     /* 依關卡決定題型：1–3 同月日期、4–6 跨月日期、7–9 星期、10–12 陽曆節日、13–16 農曆節日、17–20 節氣、之後混合 */
@@ -284,6 +286,25 @@
         return { type: type, start: start, target: target, d: d, prompt: prompt, limit: timeFor(level, d) };
     }
 
+    /* 出下一關：跟 makeLevel 一樣，但避開最近出過的題目。recent＝最近幾關的 [{ prompt 題目文字, type 題型 }]（最後一個是上一關）。
+       重抽最多 80 次：① 最理想＝題目不在 recent 裡，而且混合階段跟上一關不同題型；
+       ② 退一步＝題目不在 recent 裡；③ 再退一步＝至少跟上一關的題目不一樣 */
+    function nextLevel(level, rand, recent) {
+        rand = rand || Math.random;
+        recent = recent || [];
+        var last = recent.length ? recent[recent.length - 1] : null;
+        var seen = recent.map(function (r) { return r.prompt; });
+        var fresh = null, notLast = null, lv = null;
+        for (var i = 0; i < 80; i++) {
+            lv = makeLevel(level, rand);
+            if (seen.indexOf(lv.prompt) < 0) {
+                if (!(level >= MIX_FROM && last && lv.type === last.type)) return lv;
+                if (!fresh) fresh = lv;
+            } else if (!notLast && (!last || lv.prompt !== last.prompt)) notLast = lv;
+        }
+        return fresh || notLast || lv;
+    }
+
     /* 畫面 */
     /* ═══ 畫面 ═══ */
     /* 把某一天的資料畫到日曆頁：年月、日期大字、星期、農曆、節日標籤 */
@@ -305,6 +326,7 @@
     /* mount：遊戲進場點 */
     function mount(root, ctx) {
         var R = null;
+        var recent = [];                            /* 最近出過的題目（放在這裡，失敗後重玩、從前幾關繼續也記得） */
 
         /* startAt：從第幾關開始（失敗後可從前 5 關繼續）*/
         /* round：開一局 */
@@ -317,18 +339,16 @@
             /* level 關卡；cleared 已過幾關；state 目前狀態；lvId 關卡流水號 */
             var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0;
             /* L 這關的資料；cur 目前日曆頁是哪一天；torn 已撕幾張 */
-            var L = null, cur = 0, torn = 0;
+            var L = null, cur = 0, torn = 0, cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
 
             /* 建立畫面元素 */
-            var head = h('div', { 'class': 'tearcal-head' });
-            var prompt = h('div', { 'class': 'tearcal-prompt' });
-            var tb = kit.timebar();
+            var T = kit.top(root, { tip: true });       /* 最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字「撕到幾月幾日」，V1.58.0 統一，見 kit.top） */
             var stack = h('div', { 'class': 'tearcal-stack' });
             var page = h('div', { 'class': 'tearcal-page' });
             var hint = h('div', { 'class': 'tearcal-hint', text: '點日曆撕下一張（不能回頭）' });
             stack.appendChild(page);
             var ok = h('button', { 'class': 'btn btn--go tearcal-ok', text: '就是這天' });
-            [head, prompt, tb.el, stack, hint, ok].forEach(function (n) { root.appendChild(n); });
+            [stack, hint, ok].forEach(function (n) { root.appendChild(n); });
 
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
@@ -336,23 +356,22 @@
             function startLevel() {
                 if (my.dead) return;
                 var id = ++lvId;
-                /* 產生這關的題目 */
-                L = makeLevel(level);
+                /* 產生這關的題目（避開最近 NO_REPEAT 關出過的） */
+                L = nextLevel(level, null, recent);
+                recent.push({ prompt: L.prompt, type: L.type });
+                if (recent.length > NO_REPEAT) recent.shift();
                 cur = L.start; torn = 0; state = 'play';
                 renderPage(page, dayInfo(cur));
-                head.textContent = '第 ' + level + ' 關'; /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                prompt.textContent = L.prompt;
+                T.setHead('第 ' + level + ' 關');
+                T.setTip(L.prompt);
                 hint.textContent = '點日曆撕下一張（不能回頭），到了按「就是這天」';
                 page.classList.remove('tearcal-page--ok', 'tearcal-page--bad');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 meta();
                 var ti = dayInfo(L.target);
                 /* 主控台印出這關的實際資料（起點、目標、農曆、節日、張數、時限），方便驗證 */
                 try { console.info('[撕日曆] 第 ' + level + ' 關（' + L.type + '）' + L.prompt + '：從 ' + dayInfo(L.start).y + '/' + dayInfo(L.start).m + '/' + dayInfo(L.start).d + ' 撕到 ' + ti.y + '/' + ti.m + '/' + ti.d + ' ' + ti.wdName + '（農曆 ' + ti.lunarText + (ti.solarFest ? '・' + ti.solarFest : '') + (ti.lunarFest ? '・' + ti.lunarFest : '') + (ti.term ? '・' + ti.term : '') + '），要撕 ' + L.d + ' 張，限時 ' + L.limit.toFixed(1) + ' 秒'); } catch (e) { }
-                var t0 = performance.now(), lim = L.limit * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
-                /* 倒數時間條 */
-                my.loop(function (now) { if (id !== lvId || state !== 'play') return false; tb.set(1 - (now - t0) / lim); });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                /* 時間到：先看撕到的日期對不對，對就過關，不對才失敗 */
-                my.after(lim, function () { if (id === lvId && state === 'play') { if (cur === L.target) pass(true); else fail('時間到了'); } });      /* 時間到：先看撕到的日期對不對，對就過關 */
+                /* kit.countdown：時間橫條由左向右增長；時間到：先看撕到的日期對不對，對就過關，不對才失敗 */
+                cd = kit.countdown(my, T.time, L.limit * 1000, function () { if (id === lvId && state === 'play') { if (cur === L.target) pass(true); else fail('時間到了'); } });
             }
 
             /* 撕一張：點日曆就會呼叫 */
@@ -383,7 +402,8 @@
             /* pass：過關（timeout 為 true 表示是時間到時剛好撕對） */
             function pass(timeout) {
                 state = 'judged';
-                tb.set(0);
+                if (cd) cd.stop();
+                if (!timeout) T.time.clear();           /* 按「就是這天」＝橫條清空；時間到＝停在整條紅色 */
                 cleared = level;
                 if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                 page.classList.add('tearcal-page--ok');
@@ -397,7 +417,7 @@
             function fail(why) {
                 if (state !== 'play') return;
                 state = 'judged';
-                tb.set(0);
+                if (cd) cd.stop();                      /* 失敗：時間橫條停在原地（時間到的話就是整條紅色） */
                 page.classList.add('tearcal-page--bad');
                 Sfx.play('bad');
                 var ti = dayInfo(L.target);
@@ -447,8 +467,8 @@
         /* test 匯出很多純函式，給 Node 自動測試（test/reaction/t_tearcal.js）使用 */
         test: {
             dnum: dnum, ymd: ymd, weekday: weekday, daysIn: daysIn, lunarOf: lunarOf, lunarSupported: lunarSupported, lunarText: lunarText, termsOfYear: termsOfYear, termOf: termOf,
-            dayInfo: dayInfo, getIndex: getIndex, nthTermAfter: nthTermAfter, nthSunday: nthSunday, makeLevel: makeLevel, levelType: levelType, dMax: dMax, tapSec: tapSec, slack: slack, timeFor: timeFor,
-            N_MIN: N_MIN, N_MAX: N_MAX, YEAR_MIN: YEAR_MIN, YEAR_MAX: YEAR_MAX, TERMS: TERMS, LEVEL_RAMP: LEVEL_RAMP
+            dayInfo: dayInfo, getIndex: getIndex, nthTermAfter: nthTermAfter, nthSunday: nthSunday, makeLevel: makeLevel, nextLevel: nextLevel, NO_REPEAT: NO_REPEAT, MIX_FROM: MIX_FROM, levelType: levelType, dMax: dMax, tapSec: tapSec, slack: slack, timeFor: timeFor,
+            N_MIN: N_MIN, N_MAX: N_MAX, YEAR_MIN: YEAR_MIN, YEAR_MAX: YEAR_MAX, TERMS: TERMS, RAMP_LEVELS: RAMP_LEVELS
         }
     };
     /* 登記到遊戲清單 */

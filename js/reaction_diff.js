@@ -7,12 +7,12 @@
    · 每一關：10 個圖形（形狀、顏色、位置都是新的），上下兩格擺一模一樣，再挑 5 個「對應的圖形」
      動手腳：差異種類 大小／顏色／位置 隨機（保證三種都至少出現一次）；動手腳的那一邊（上或下）也隨機，
      所以不能只盯著其中一格。
-   · 差異大小全部隨關卡線性縮小（第 1 關 → 第 LEVEL_RAMP 關）：
+   · 差異大小全部隨關卡線性縮小（第 1 關 → 第 RAMP_LEVELS 關）：
         大小：半徑差 SIZE_START(45%) → SIZE_END(5%)
         顏色：色相差 HUE_START(75°) → HUE_END(18°)（V1.34 玩家意見「顏色差異太小」：原本 40° → 5°，最後幾關的 5° 色相差肉眼幾乎看不出來；放大成 75° → 18°，大小與位置的差異不變）
         位置：位移   POS_START(38px) → POS_END(3px)
-   · 不限時間。點到沒有差異的圖形：每一關第一次點錯不算，第 MISTAKES_MAX 次（第二次）點錯就結束。
-     畫面上只顯示本關已經花了多久（不影響成績）。成績＝通過幾關。結束時會把沒找到的差異圈出來。
+   · 每一關限時 TIME_S 秒（V1.58.0，很寬裕）。點到沒有差異的圖形：每一關第一次點錯不算，第 MISTAKES_MAX 次（第二次）點錯就結束。
+     畫面最上方的時間橫條顯示剩餘時間。成績＝通過幾關。結束時會把沒找到的差異圈出來。
    · 失敗之後可以從「失敗關卡 − 5」繼續。
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -30,11 +30,12 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    /* 差異量隨關卡線性縮小到第 LEVEL_RAMP 關 */
-    var LEVEL_RAMP = 30;
+    /* 差異量隨關卡線性縮小到第 RAMP_LEVELS 關 */
+    var RAMP_LEVELS = 30;
+    var TIME_S = 150;                           /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒找齊 5 個就結束 */
     /* 大小差異比例、色相差異度數、位置位移 px：三種差異各自的起始值與終點值 */
     var SIZE_START = 0.3, SIZE_END = 0.05;
-    var HUE_START = 75, HUE_END = 18;           /* 色相差異（度）：第 1 關 → 第 LEVEL_RAMP 關（V1.34：原本 40 → 5，太小，放大成 75 → 18；圖形的飽和度與亮度固定，所以差 18° 以上才一眼看得出來） */
+    var HUE_START = 75, HUE_END = 18;           /* 色相差異（度）：第 1 關 → 第 RAMP_LEVELS 關（V1.34：原本 40 → 5，太小，放大成 75 → 18；圖形的飽和度與亮度固定，所以差 18° 以上才一眼看得出來） */
     var POS_START = 30, POS_END = 5;                /* 「位置不同」那種差異的位移量（px）：第 1 關 30 → 到頂 5（位移越小越難看出） */
     /* 同一關點錯幾次就結束（第 2 次點錯結束，第一次不扣） */
     var MISTAKES_MAX = 2;                      /* 同一關點到第幾個沒有差異的圖形就結束 */
@@ -53,9 +54,9 @@
     /* 這一關三種差異各自的量（線性隨關卡變小） */
     function amounts(level) {
         return {
-            size: kit.ramp(level, SIZE_START, SIZE_END, LEVEL_RAMP),  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-            hue: kit.ramp(level, HUE_START, HUE_END, LEVEL_RAMP),
-            pos: kit.ramp(level, POS_START, POS_END, LEVEL_RAMP)
+            size: kit.ramp(level, SIZE_START, SIZE_END, RAMP_LEVELS),  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+            hue: kit.ramp(level, HUE_START, HUE_END, RAMP_LEVELS),
+            pos: kit.ramp(level, POS_START, POS_END, RAMP_LEVELS)
         };
     }
 
@@ -151,15 +152,15 @@
             /* levelNo 目前關卡；cleared 已過幾關；newRec 有沒有破紀錄 */
             var levelNo = start || 1, cleared = levelNo - 1, newRec = false;
 
-            /* 先放不斷行空白佔住高度，之後量上下格大小才準 */
-            /* 先放不斷行空白佔住高度：startLevel 一開頭就量上下格的大小，文字晚填會讓量到的比最後的大 */
-            var head = h('div', { 'class': 'diff-head' }, [h('span', { 'class': 'diff-head__main', text: '\u00a0' }), h('span', { 'class': 'diff-head__sub', text: '\u00a0' })]);
-            /* 建立畫面元素：標題、上格、下格、「點錯了」提示 */
+            /* 最上方的資訊區（「第 N 關」＋找到幾個＋時間倒數橫條＋說明文字「還能點錯幾次」，V1.58.0 統一，見 kit.top）：
+               一開始就排好整個資訊區（含那一行說明文字的高度）——startLevel 一開頭就量上下格的大小，文字晚填會讓量到的比最後的大 */
+            var T = kit.top(root, { tip: '\u00a0' });
+            var cd = null;                              /* cd：這一關的倒數（kit.countdown 的回傳物件） */
+            /* 建立畫面元素：上格、下格、「點錯了」提示 */
             var top = h('div', { 'class': 'diff-panel' });
             var bot = h('div', { 'class': 'diff-panel' });
             var flash = h('div', { 'class': 'diff-penalty', text: '點錯了' });
-            root.appendChild(head);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            root.appendChild(top);
+            root.appendChild(top);                      /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             root.appendChild(bot);
             root.appendChild(flash);
 
@@ -168,12 +169,12 @@
 
             /* 更新標題列右側的小字 */
             function meta() { ctx.setMeta(kit.meta(['第 ' + levelNo + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
-            /* 更新標題文字（找到幾個、還能點錯幾次、花了幾秒） */
+            /* 更新資訊區的文字（找到幾個、還能點錯幾次） */
             function paintHead() {
                 var left = MISTAKES_MAX - 1 - mistakes;
-                head.innerHTML = '';
-                head.appendChild(h('span', { 'class': 'diff-head__main', text: '第 ' + levelNo + ' 關　找到 ' + found + ' / ' + N_DIFF }));
-                head.appendChild(h('span', { 'class': 'diff-head__sub' + (left <= 0 ? ' diff-head__sub--warn' : ''), text: (left > 0 ? '還能點錯 ' + left + ' 次' : '再點錯就結束了') + '　本關 ' + Math.floor((performance.now() - t0) / 1000) + ' 秒' }));  /* performance.now()：高精度的時間（毫秒），計時用 */
+                T.setHead('第 ' + levelNo + ' 關'); T.setInfo('找到 ' + found + ' / ' + N_DIFF);
+                T.setTip(left > 0 ? '還能點錯 ' + left + ' 次' : '再點錯就結束了');
+                T.tip.classList.toggle('diff-tip--warn', left <= 0);       /* 只剩最後一次機會：說明文字變警示色 */
             }
 
             /* 畫其中一格（上或下）：每個圖形畫成 SVG 形狀，外加一個看不見但可點的「熱區」圓和標記圈 */
@@ -217,10 +218,8 @@
                     console.info('[哪裡怪怪的] 第 ' + levelNo + ' 關 差異量：大小 ±' + (L.amt.size * 100).toFixed(1) + '%、色相 ±' + L.amt.hue.toFixed(1) + '°、位置 ' + L.amt.pos.toFixed(1) + 'px；' +
                         L.diffs.map(function (d) { return '圖' + (d.i + 1) + ':' + ({ size: '大小', hue: '顏色', pos: '位置' })[d.kind] + '(' + (d.panel === 'top' ? '上' : '下') + '格改)'; }).join('、'));
                 } catch (e) { }
-                /* 每 0.5 秒更新一次「本關已花幾秒」（只是顯示，用 setTimeout，不靠 rAF） */
-                /* 每 0.5 秒更新一次「本關已花幾秒」（只是顯示，用 setTimeout，不靠 rAF）*/
-                var lv = levelNo;
-                (function tick() { my.after(500, function () { if (state === 'play' && lv === levelNo) { paintHead(); tick(); } }); })();
+                /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到還沒找齊就結束 */
+                cd = kit.countdown(my, T.time, TIME_S * 1000, function () { if (state === 'play') gameOver(true); });
             }
 
             /* 玩家點了某個圖形 */
@@ -251,24 +250,25 @@
                 state = 'clear';
                 cleared = levelNo;
                 if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
+                if (cd) cd.stop(); T.time.clear();
                 Sfx.play('win');
                 levelNo++;
                 my.after(NEXT_MS, startLevel);
             }
 
             /* 結束：把沒找到的差異圈出來 */
-            function gameOver() {
+            function gameOver(timeout) {
                 if (state !== 'play') return;
                 state = 'over';
+                if (cd) cd.stop();                      /* 時間橫條停在原地（時間到的話就是整條紅色） */
                 L.diffs.forEach(function (d) { if (!foundSet[d.i]) ringBoth(d.i, 'diff-ring--miss'); });
-                head.innerHTML = '';
-                head.appendChild(h('span', { 'class': 'diff-head__main', text: '第二次點錯了！' }));
-                head.appendChild(h('span', { 'class': 'diff-head__sub', text: '黃圈是沒找到的' }));
+                T.setTip((timeout === true ? '時間到了！' : '第二次點錯了！') + '黃圈是沒找到的');
+                T.tip.classList.remove('diff-tip--warn');
                 var failLevel = levelNo, back = kit.resumeFrom(failLevel), secs = Math.round((performance.now() - t0) / 1000);  /* Math.round：四捨五入成整數 */
                 my.after(2200, function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
-                        num: cleared + ' 關', label: '點錯兩次了',
+                        num: cleared + ' 關', label: timeout === true ? '時間到了' : '點錯兩次了',
                         lines: ['第 ' + failLevel + ' 關找到 ' + found + ' / ' + N_DIFF + '，花了 ' + secs + ' 秒'],
                         isNew: newRec, sfx: cleared >= 5 ? 'win' : 'fail',
                         onAgain: function () { round(1); },
@@ -283,7 +283,7 @@
                 state: function () { return { levelNo: levelNo, found: found, state: state, cleared: cleared }; },
                 tapIdx: function (i, panel) { var g = svgs[panel || 'top'].querySelector('g[data-i="' + i + '"]'); tap(i, panel || 'top', g); },
                 solve: function () { L.diffs.forEach(function (d) { if (!foundSet[d.i]) G.debug.tapIdx(d.i, d.panel === 'top' ? 'bot' : 'top'); }); },
-                timeUp: gameOver,
+                timeUp: function () { gameOver(true); },
                 mistakes: function () { return mistakes; }
             };
             /* 開場等 400 毫秒再開始第一關 */
@@ -299,12 +299,12 @@
     var G = {
         id: ID,
         name: '哪裡怪怪的',
-        rule: '畫面分成上下兩格，各有 10 個一樣的圖形，其中 5 個的大小、顏色或位置不一樣。上格、下格的圖形都可以點，**找齊 5 個就進下一關**，而且差異會越來越小。不限時間，慢慢找！但是每一關第一次點到沒有差異的圖形不要緊，**第二次點錯就結束了**。',
+        rule: '畫面分成上下兩格，各有 10 個一樣的圖形，其中 5 個的大小、顏色或位置不一樣。上格、下格的圖形都可以點，**找齊 5 個就進下一關**，而且差異會越來越小。每一關限時 2 分半鐘，慢慢找！但是每一關第一次點到沒有差異的圖形不要緊，**第二次點錯或時間到就結束了**。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { amounts: amounts, HUE_START: HUE_START, HUE_END: HUE_END, SIZE_START: SIZE_START, SIZE_END: SIZE_END, POS_START: POS_START, POS_END: POS_END, MISTAKES_MAX: MISTAKES_MAX, makeLevel: makeLevel, itemIn: itemIn, polyPoints: polyPoints, N_DIFF: N_DIFF, N_SHAPES: N_SHAPES, KINDS: KINDS, LEVEL_RAMP: LEVEL_RAMP }
+        test: { amounts: amounts, HUE_START: HUE_START, HUE_END: HUE_END, SIZE_START: SIZE_START, SIZE_END: SIZE_END, POS_START: POS_START, POS_END: POS_END, MISTAKES_MAX: MISTAKES_MAX, makeLevel: makeLevel, itemIn: itemIn, polyPoints: polyPoints, N_DIFF: N_DIFF, N_SHAPES: N_SHAPES, KINDS: KINDS, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

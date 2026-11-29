@@ -10,7 +10,7 @@
    · 時間（第 L 關 ＝ 目前連贏數 ＋ 1）：
         你的出拳時限固定 WINDOW_MS（1.0 秒，依玩家意見由 0.5 秒改成 1.0 秒），從「0」出現開始算；電腦出拳的延遲 ＝ 1.0 秒 － 緩衝，
         緩衝（電腦出拳後到你的時限結束，剩多久可以看）從 BUFFER_START（1.0 秒）隨關卡線性減到
-        BUFFER_END（0.03 秒），第 BUFFER_RAMP 關起維持最低。也就是電腦的延遲從 0 秒慢慢變成 0.97 秒。
+        BUFFER_END（0.03 秒），第 RAMP_LEVELS 關起維持最低。也就是電腦的延遲從 0 秒慢慢變成 0.97 秒。
         電腦圖形與你的圖形中間是倒數橫條，顯示你剩多少時間。
    · 犯規：0 出現之前就按 ＝ 搶拳犯規，直接輸；1.0 秒內沒按 ＝ 慢出，輸。
    · 平手不算數，同一關重來（延遲不變）。輸了就結束，成績＝連贏幾關。
@@ -36,7 +36,8 @@
     /* 0 出現之後，要在 1000 毫秒（1.0 秒）內出拳——原本是 500 毫秒，玩家覺得太趕，改成 1.0 秒 */
     var WINDOW_MS = 1000;          /* 0 出現之後，要在幾毫秒內出拳 */
     /* 緩衝：電腦出拳後，你還剩多少秒可以看，從 1.0 秒（＝整個時限，電腦一數到 0 就出拳）線性減到 0.03 秒（電腦出得越來越晚） */
-    var BUFFER_START = 1.0, BUFFER_END = 0.03, BUFFER_RAMP = 20;      /* 電腦出拳後，你還剩多少秒可以出（秒）*/
+    var RAMP_LEVELS = 20;                       /* 第幾關起難度到頂（之後維持最難） */
+    var BUFFER_START = 1.0, BUFFER_END = 0.03;        /* 電腦出拳後，你還剩多少秒可以出（秒）：第 1 關 → 到頂 */
     var REVEAL_MS = 1700;          /* 公布結果後多久進下一回合 */
     /* 三種拳：剪刀、石頭、布 */
     var KINDS = ['scissors', 'rock', 'paper'];
@@ -65,7 +66,7 @@
     }
     /* 第 level 關：緩衝與電腦延遲（延遲＝限時 1.0 秒 − 緩衝） */
     /* 第 level 關：電腦出拳後，你還剩幾秒；以及電腦在 0 之後多久才出拳 */
-    function bufferFor(level) { return kit.ramp(level, BUFFER_START, BUFFER_END, BUFFER_RAMP); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function bufferFor(level) { return kit.ramp(level, BUFFER_START, BUFFER_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     function delayFor(level) { return WINDOW_MS / 1000 - bufferFor(level); }
     /* 連贏 n 關的機率文字（每關贏的機率 1/2 → 0.5 的 n 次方） */
     function chanceText(n) {
@@ -113,17 +114,15 @@
             /* wins 連贏數；rounds 總回合；ties 平手次數；state 目前階段（count 倒數中/open 可出拳/reveal 揭曉/over 結束）；comp 電腦的拳 */
             var wins = (start || 1) - 1, newRec = false, rounds = 0, ties = 0, state = 'idle', comp = null, lastWhy = '', lastDelay = 0;
 
-            /* 畫面：電腦（上）／ 中間的數字與倒數橫條 ／ 你（下）／ 三顆按鈕 */
-            /* 畫面：電腦（上）／ 中間的數字與倒數橫條 ／ 你（下）／ 三顆按鈕 */
+            /* 畫面：最上方的資訊區（「第 N 關」＋出拳時限的倒數橫條，V1.58.0 統一，見 kit.top）／ 電腦（上）／ 中間的數字 ／ 你（下）／ 三顆按鈕 */
+            var T = kit.top(root);
             var compWho = h('div', { 'class': 'rps-who', text: '電腦' });
             var compBody = h('div', { 'class': 'rps-body' });
             var meBody = h('div', { 'class': 'rps-body' });
             var halfC = h('div', { 'class': 'rps-half rps-half--comp' }, [compWho, compBody]);
             var halfP = h('div', { 'class': 'rps-half rps-half--me' }, [meBody, h('div', { 'class': 'rps-who', text: '你' })]);
             var big = h('div', { 'class': 'rps-big', text: '' });
-            var bar = h('div', { 'class': 'ld-time' }, [h('div', { 'class': 'ld-time__fill' })]);
-            var fill = bar.firstChild;
-            var mid = h('div', { 'class': 'rps-mid' }, [big, bar]);
+            var mid = h('div', { 'class': 'rps-mid' }, [big]);
             var top = h('div', { 'class': 'rps-top' }, [halfC, mid, halfP]);
             var btns = h('div', { 'class': 'rps-btns' });
             root.appendChild(top);                      /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -163,9 +162,10 @@
                 state = 'count';
                 rounds++;
                 meta();
-                fill.style.width = '100%';
+                T.time.clear();                         /* 倒數 3、2、1 的時候，時間橫條只有底色；0 出現才開始跑出拳時限 */
                 [].forEach.call(btns.children, function (b) { b.classList.remove('rps-btn--pick'); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-                compWho.textContent = '電腦　第 ' + level + ' 關';
+                T.setHead('第 ' + level + ' 關');
+                compWho.textContent = '電腦';
                 setComp(null); setMe(null, '');
                 /* 主控台印出電腦這回合的拳與延遲，方便驗證 */
                 try { console.info('[猜拳必贏] 第 ' + level + ' 關（第 ' + rounds + ' 回合）電腦已決定出：' + NAMES[comp] + '；0 之後電腦延遲 ' + delay.toFixed(3) + ' 秒才出（你看得到的緩衝 ' + bufferFor(level).toFixed(3) + ' 秒）'); } catch (e) { }
@@ -180,18 +180,12 @@
                 state = 'open';
                 setMid('0');
                 Sfx.play('go');
-                var t0 = performance.now();             /* performance.now()：高精度的時間（毫秒），計時用 */
-                var lp = my.loop(function (now) {       /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (state !== 'open') return false;
-                    fill.style.width = (100 * Math.max(0, 1 - (now - t0) / WINDOW_MS)).toFixed(1) + '%';
-                });
-                R.winLoop = lp;
+                /* 出拳時限的倒數：kit.countdown 讓時間橫條由左向右增長；1.0 秒到了玩家還沒出拳 → 慢出，輸 */
+                R.winCd = kit.countdown(my, T.time, WINDOW_MS, function () { if (state === 'open') press(null, performance.now()); });
                 /* 電腦在 0 之後 delay 秒出拳（第 1 關是 0 秒，也就是同一刻）*/
                 /* 第 1 關延遲接近 0 秒，電腦同一刻出拳 */
                 if (delay <= 0.0005) { setComp(comp); Sfx.play('pop'); }
                 else R.compTimer = my.after(delay * 1000, function () { if (state === 'open') { setComp(comp); Sfx.play('pop'); } });
-                /* 1.0 秒到了玩家還沒出拳 → 慢出，輸 */
-                R.winTimer = my.after(WINDOW_MS, function () { if (state === 'open') { lp.stop(); press(null, performance.now()); } });
             }
 
             /* 玩家按了某個拳（kind 為 null 代表超時沒按） */
@@ -199,13 +193,13 @@
                 if (state === 'count') {
                     /* 0 出現之前就按：搶拳犯規 */
                     /* 0 出現之前就按：搶拳犯規 */
-                    if (kind) { state = 'reveal'; fill.style.width = '0%'; btnEls[kind].classList.add('rps-btn--pick'); reveal(kind, 'early'); }
+                    if (kind) { state = 'reveal'; T.time.clear(); btnEls[kind].classList.add('rps-btn--pick'); reveal(kind, 'early'); }
                     return;
                 }
                 if (state !== 'open') return;
                 state = 'reveal';
-                my.cancel(R.winTimer); my.cancel(R.compTimer); if (R.winLoop) R.winLoop.stop();
-                fill.style.width = '0%';
+                if (R.winCd) R.winCd.stop(); my.cancel(R.compTimer);
+                if (kind) T.time.clear();               /* 出拳了：橫條清空；慢出（超過時限）：停在整條紅色 */
                 if (kind) btnEls[kind].classList.add('rps-btn--pick');
                 reveal(kind, kind ? null : 'late');
             }
@@ -279,7 +273,7 @@
         /* dev 是開發用設定 */
         dev: { reveal: null },          /* 開發驗證用：延長公布結果的停留時間 */
         /* test 匯出純函式給 Node 自動測試 */
-        test: { judge: judge, randomKind: randomKind, chanceText: chanceText, bufferFor: bufferFor, delayFor: delayFor, KINDS: KINDS, WINDOW_MS: WINDOW_MS, BUFFER_RAMP: BUFFER_RAMP }
+        test: { judge: judge, randomKind: randomKind, chanceText: chanceText, bufferFor: bufferFor, delayFor: delayFor, KINDS: KINDS, WINDOW_MS: WINDOW_MS, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

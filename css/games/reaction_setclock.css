@@ -4,15 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 撥時鐘：把時鐘的指針撥到題目要求的時間。 */
-/* ═══ 撥時鐘（.sc-）═══ */
-.setclock-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
 /* 上方的數位時間（例如 2:19），tabular-nums = 等寬數字 */
 .setclock-digital {
     text-align: center;                                 /* 文字置中 */

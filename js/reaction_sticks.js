@@ -52,8 +52,8 @@
     var STICK_W = 46;           /* 棍子畫出來的寬度 */
     var HIT_W = 68;             /* 命中範圍的寬度（比畫出來的大，手指好點） */
     var HIT_PAD = 24;           /* 命中範圍上下各放寬多少 px */
-    var G_START = 2200, G_END = 4400;   /* 重力加速度（px/秒²），第 1 → RAMP 關線性 */
-    var RAMP = 15;
+    var G_START = 2200, G_END = 4400;   /* 重力加速度（px/秒²），第 1 → RAMP_LEVELS 關線性 */
+    var RAMP_LEVELS = 15;                       /* 第幾關起難度到頂（重力不再變大；棍子還會繼續變短，到 LEN_MIN 為止） */
     var REACT_MIN_S = 0.10;     /* 鬆手後不到這麼久就點＝搶按 */
     var FIRST_MIN = 0.9, FIRST_MAX = 2.0;   /* 第一根鬆手時間（秒） */
     var GAP_MIN = 0.5, GAP_MAX = 1.4;       /* 相鄰兩根鬆手的間隔（秒） */
@@ -68,7 +68,7 @@
        Math.max 確保不會短於 LEN_MIN */
     function stickLen(level, FH) { return Math.max(LEN_MIN, FH * LEN_FRAC * Math.pow(SHRINK, level - 1)); }
     /* 重力：kit.ramp 是「線性」難度（從 G_START 平均增加到 G_END），不是越來越快的指數增加 */
-    function gravity(level) { return kit.ramp(level, G_START, G_END, RAMP); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function gravity(level) { return kit.ramp(level, G_START, G_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 鬆手後 tSec 秒，棍子頂端往下掉了多少 px */
     /* 自由落體公式 位移 = ½ × g × t²。這就是「棍子在時間 t 掉了多少」的唯一真理，
        畫面和判定都用同一個公式，所以不會因為手機畫面卡頓而判錯 */

@@ -4,15 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 掛畫：左右按鈕或拖曳，把歪掉的畫框轉成水平。 */
-/* ═══ 掛畫（.hangpic-）═══ */
-.hangpic-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
 /* 牆面區：花紋背景由 SVG 畫在裡面 */
 .hangpic-field {
     position: relative;                                 /* 維持原位置，同時讓裡面 absolute 的子元素以它為基準 */

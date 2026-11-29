@@ -15,8 +15,8 @@ ok(T.stepDelta(14) === -7 && T.stepDelta(15) === -13 && T.stepDelta(24) === -13 
 ok(T.valueAfter(27) - T.valueAfter(25) === 8 && T.valueAfter(31) - T.valueAfter(29) === 8, '加 17 減 9 輪流：每兩題淨增 8');
 
 // ── 限時（線性）──
-ok(T.timeMs(0) === 18000 && T.timeMs(T.RAMP_Q) === 7500 && T.timeMs(999) === 7500, '每題限時 18 → 7.5 秒（V1.38.0：原本 6 → 2.5 秒的 300%）');
-{ const d = []; for (let n = 1; n <= T.RAMP_Q; n++) { ok(T.timeMs(n) <= T.timeMs(n - 1), '單調 ' + n); d.push(T.timeMs(n - 1) - T.timeMs(n)); } ok(Math.max(...d) - Math.min(...d) <= 1, '限時線性縮短：每題 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
+ok(T.timeMs(0) === 18000 && T.timeMs(T.RAMP_LEVELS) === 7500 && T.timeMs(999) === 7500, '每題限時 18 → 7.5 秒（V1.38.0：原本 6 → 2.5 秒的 300%）');
+{ const d = []; for (let n = 1; n <= T.RAMP_LEVELS; n++) { ok(T.timeMs(n) <= T.timeMs(n - 1), '單調 ' + n); d.push(T.timeMs(n - 1) - T.timeMs(n)); } ok(Math.max(...d) - Math.min(...d) <= 1, '限時線性縮短：每題 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
 
 // ── 大字與預告 ──
 ok(T.deltaText(-7) === '−7' && T.deltaText(17) === '＋17' && T.deltaText(-13) === '−13' && T.deltaText(-9) === '−9', 'deltaText');

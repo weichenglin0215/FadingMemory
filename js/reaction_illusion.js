@@ -37,11 +37,11 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    /* 真實差距（相對比例）、錯覺陷阱比例、每題限時，都隨關卡線性變化到第 LEVEL_RAMP 關 */
-    var DELTA_START = 0.15, DELTA_END = 0.02;     /* 真實差距（相對比例）：第 1 關 → LEVEL_RAMP 關 */
+    /* 真實差距（相對比例）、錯覺陷阱比例、每題限時，都隨關卡線性變化到第 RAMP_LEVELS 關 */
+    var DELTA_START = 0.15, DELTA_END = 0.02;     /* 真實差距（相對比例）：第 1 關 → RAMP_LEVELS 關 */
     var TRAP_START = 0.2, TRAP_END = 0.8;         /* 錯覺陷阱的比例 */
     var TIME_START = 4.0, TIME_END = 2.5;         /* 每題限時（秒） */
-    var LEVEL_RAMP = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     var REVEAL_MS = 1500;       /* 答完後揭曉真相停多久 */
     /* 干擾用的動態條紋背景（共用元件 js/reaction_bgstripe.js，各欄位的意思見該檔開頭）：from 是從第幾關開始出現（想關掉改成 0，想晚一點出現就調大）；數字寫成 [起, 終] 會從第 from 關起漸漸變強 */
     var BG = { from: 3, type: 'circles', diff: [3, 6], width: 26, move: 'all', path: 'swing', speed: 14, hue: 50, sat: 100, light: 97 };  /* 第 6 題（連對 5 題）起出現：同心圓、亮度差 3% → 6%、全方向來回擺動、色調同場地的米白色 */
@@ -62,8 +62,8 @@
        回傳：{ kind, delta, help, big(較大／較亮那個選項的編號 0 或 1), q0, q1(兩個選項的真實數量), ... } */
     function makeQuestion(level, rand, avoidKind, forceKind) {
         rand = rand || Math.random;
-        var delta = kit.ramp(level, DELTA_START, DELTA_END, LEVEL_RAMP);  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-        var trap = kit.ramp(level, TRAP_START, TRAP_END, LEVEL_RAMP);
+        var delta = kit.ramp(level, DELTA_START, DELTA_END, RAMP_LEVELS);  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+        var trap = kit.ramp(level, TRAP_START, TRAP_END, RAMP_LEVELS);
         /* help＝true 表示「錯覺幫忙」（錯覺方向和真相一致）；false 是「錯覺陷阱」（錯覺方向與真相相反） */
         var help = rand() >= trap;
         /* 連續兩題不出同一種錯覺（avoidKind） */
@@ -96,7 +96,7 @@
             q.v = [0, 0];
             q.v[q.big] = base * (1 + delta); q.v[1 - q.big] = base;
         }
-        q.time = kit.ramp(level, TIME_START, TIME_END, LEVEL_RAMP);
+        q.time = kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS);
         return q;
     }
     /* 兩個選項真實數量相差幾 % */
@@ -361,14 +361,10 @@
             newRec = false;
             /* streak 連續答對題數；lastKind 上一題的種類 */
             var streak = 0, lastKind = null;
-            /* 時間條 */
-            var bar = h('div', { 'class': 'ld-time' }, [h('div', { 'class': 'ld-time__fill' })]);
-            var fill = bar.firstChild;
-            var hint = h('div', { 'class': 'illusion-q', text: '' });
+            /* 最上方的資訊區（「第 N 題」＋時間倒數橫條＋題目文字，V1.58.0 統一，見 kit.top）；揭曉真相的文字最多兩行 */
+            var T = kit.top(root, { tip: true, tipLines: 2 });
             var field = h('div', { 'class': 'illusion-field' });
-            root.appendChild(hint);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            root.appendChild(field);
-            root.appendChild(bar);
+            root.appendChild(field);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             var FW = field.clientWidth, FH = field.clientHeight;
 
             function meta() { ctx.setMeta(kit.meta(['連對 ' + streak, fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
@@ -387,23 +383,17 @@
                 var svg = kit.svg('svg', { 'class': 'illusion-svg', viewBox: '0 0 ' + FW + ' ' + FH, preserveAspectRatio: 'none' }, field);
                 var d = DRAW[q.kind](svg, FW, FH, q);
                 var gGuides = kit.svg('g', {}, svg);
-                hint.textContent = QTEXT[q.kind];       /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setHead('第 ' + level + ' 題'); T.setTip(QTEXT[q.kind]);
                 var answered = false;
-                var t0 = performance.now(), limit = q.time * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
-                /* my.loop：每個畫面更新一次，更新倒數條 */
-                var loop = my.loop(function (now) {     /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (answered) return false;
-                    fill.style.width = (100 * Math.max(0, 1 - (now - t0) / limit)).toFixed(1) + '%';
-                });
-                /* 時間到：answer(-1) */
-                var timer = my.after(limit, function () { if (!answered) answer(-1); });
+                /* kit.countdown：時間橫條由左向右增長；時間到：answer(-1) */
+                var cd = kit.countdown(my, T.time, q.time * 1000, function () { if (!answered) answer(-1); });
 
                 /* 作答：標示對錯、畫輔助線、揭曉真相；答對繼續，答錯結算 */
                 function answer(idx) {
                     if (answered) return;
                     answered = true;
-                    my.cancel(timer); loop.stop();
-                    fill.style.width = '0%';
+                    cd.stop();
+                    if (idx !== -1) T.time.clear();     /* 選了：橫條清空；時間到：停在整條紅色 */
                     var ok = idx === q.big;
                     d.hits.forEach(function (el, i) {
                         if (i === q.big) el.classList.add('illusion-hit--ok');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
@@ -416,7 +406,7 @@
                     var truth = (idx === -1 ? '時間到！' : (ok ? '答對了！' : '答錯了…')) + ' 其實是「' + NAMES[q.kind][q.big] + '」比較' + what +
                         (GRAY[q.kind] ? '（灰階 ' + q.v[q.big] + ' 對 ' + q.v[1 - q.big] + '）' : '（多了 ' + pct.toFixed(4) + '%）') +
                         (q.help ? '' : '　（錯覺陷阱）');
-                    hint.textContent = truth;
+                    T.setTip(truth);
                     if (ok) {
                         streak++;
                         Sfx.play('ok');                 /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */

@@ -29,13 +29,12 @@
    · 換階段後，棋盤上「已經存在」的舊方塊全部算「已處理」：點到不算錯、也不算
      成功，直接忽略（舊方塊裡可能剛好有新加入的目標色，玩家看到順手點下去，
      不該為了還沒開始算的方塊失敗）。下一次換到那一格時才重新開始計算。
-   · 七彩顏色固定 7 個（紅橙黃綠藍靛紫），能當「要點的顏色」的只有前面有圓形
-     符號（🔴🟠🟡🟢🔵🟣）的 6 個——靛色沒有對應的符號，永遠只是干擾用的顏色，
-     跟藍色、紫色放在一起很容易看錯，這就是「陷阱」。
-   · 干擾字：不是目標色的方塊，有一定機率在上面壓一個大大的粗體字（寬度約方塊的
-     80%），字的內容是「目前要點的某個顏色的名字」（例如只要點紅色時永遠是「紅」，
-     紅＋綠時會是「紅」或「綠」），字的顏色從「目前要點的顏色＋白＋黑」裡隨機挑。
-     目標色方塊上不會有字（乾乾淨淨的色塊才是真的目標）。
+   · 顏色固定 6 個（紅橙黃綠藍紫），都能當「要點的顏色」。「藍」的方塊是**水藍色**（V1.59 玩家意見：原本的藍色跟紫色太像）。
+     提示列與新規則彈窗用跟方塊**完全同色**的小圓點標示要點的顏色（不用 🔵 這類 emoji，它的藍跟方塊的水藍不一樣）。
+   · **底色才是答案，方塊上的字只是干擾**（V1.59 玩家意見新增第二種干擾字）。字的大小約方塊的 64%（LETTER_FRAC，讓底色看得清楚）：
+       ① 不是目標色的方塊，有 DECOY_PROB 的機率壓一個「目前要點的某個顏色的名字」（例如藍底紅字「紅」——**不能點**）；
+       ② 目標色的方塊，有 TARGET_TEXT_PROB 的機率壓一個「**不是自己底色**的顏色名字」（例如紅底白字「綠」——**要點**）。
+     字的顏色從「白＋黑＋目前要點的顏色」裡隨機挑，但不會跟底色一樣（不然看不見）。
    · 判定：
      - 目標色的最新方塊，在下一個方塊出現前被點到＝成功（方塊維持原本的顏色
        不變；已經點過的方塊再點一次不算錯，直接忽略，免得手快連點兩下就失敗）。
@@ -79,16 +78,19 @@
   var COUNTDOWN_STEP_MS = 1000;   /* 倒數每個數字停留多久 */
   var TARGET_PROB = 0.3;          /* 每個新方塊是目標色的機率 */
   var DECOY_PROB = 0.25;          /* 非目標色的方塊上，出現干擾字的機率（原本 0.7，再降成它的 1/3 ≈ 0.23） */
+  var TARGET_TEXT_PROB = 0.35;    /* 目標色的方塊上，出現「寫錯顏色名稱」干擾字的機率（紅底寫「綠」也要點） */
+  var LETTER_FRAC = 0.64;         /* 干擾字的字級＝方塊邊長的幾倍（V1.59：原本 0.8，縮成它的 80%，讓玩家看清楚底色） */
+  var COUNT_FRAC = 0.8;           /* 倒數大數字的字級＝方塊邊長的幾倍（在黑底上，不用讓位給底色） */
   var RULE_ARM_MS = 1000;         /* 新規則彈窗跳出後，「知道了」按鈕要等多久才按得下去（防止誤觸） */
 
   /* 六個顏色的資料：id、名稱、提示用符號 emoji、CSS 顏色碼 */
-  /* 六個固定的鮮豔顏色。emoji 是提示文字用的圓形符號（靛色沒有，所以不能當目標）。 */
+  /* 六個固定的鮮豔顏色。css 是方塊的底色，提示列的小圓點也用它。emoji 只留給舊資料辨識用（有 emoji 的才能當目標）。 */
   var COLORS = [
     { id: 'red', name: '紅', emoji: '🔴', css: 'hsla(0, 100%, 56%, 1.00)' },
     { id: 'orange', name: '橙', emoji: '🟠', css: 'hsla(32, 100%, 50%, 1.00)' },
     { id: 'yellow', name: '黃', emoji: '🟡', css: 'hsla(60, 100%, 50%, 1.00)' },
     { id: 'green', name: '綠', emoji: '🟢', css: 'hsla(133, 82%, 43%, 1.00)' },
-    { id: 'blue', name: '藍', emoji: '🔵', css: 'hsla(220, 100%, 56%, 1.00)' },
+    { id: 'blue', name: '藍', emoji: '🔵', css: 'hsla(195, 100%, 62%, 1.00)' },   /* 水藍色（V1.59：原本色相 220，跟紫色太像） */
     { id: 'purple', name: '紫', emoji: '🟣', css: 'hsla(280, 100%, 57%, 1.00)' }
   ];
   /* RED：一開始只要點紅色 */
@@ -106,9 +108,27 @@
   function intervalAt(steps) { return Math.max(MIN_INTERVAL_MS, START_INTERVAL_MS - steps * INTERVAL_STEP_MS); }
   /* 從陣列隨機挑一個 */
   function pickAny(arr) { return arr[Math.floor(Math.random() * arr.length)]; }  /* Math.floor：無條件捨去成整數 */
-  /* 提示文字：「請點擊 🔴紅 … 方塊」 */
-  function hintTextFor(targets) {
-    return '請點擊' + targets.map(function (c) { return c.emoji + c.name; }).join('') + '方塊，超時就失敗。';  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
+  /* 決定下一個方塊長什麼樣（純函式，t_rainbow.js 測試）：targets＝目前要點的顏色；rand＝亂數函式。
+     回傳 { isTarget 是不是要點的, color 底色, letter：null 或 { text 字, ink 字的顏色 } } */
+  function decideTile(targets, rand) {
+    rand = rand || Math.random;
+    function pick(arr) { return arr[Math.floor(rand() * arr.length)]; }
+    var isTarget = rand() < TARGET_PROB;
+    var color = isTarget ? pick(targets) : pick(COLORS.filter(function (c) { return targets.indexOf(c) < 0; }));
+    var text = null;
+    if (isTarget) {
+      /* 要點的方塊：偶爾寫上「別的顏色」的名字（底色才是答案） */
+      if (rand() < TARGET_TEXT_PROB) text = pick(COLORS.filter(function (c) { return c !== color; })).name;
+    } else if (rand() < DECOY_PROB) {
+      /* 不能點的方塊：偶爾寫上「要點的顏色」的名字來騙人 */
+      text = pick(targets).name;
+    }
+    var letter = null;
+    if (text) {
+      var inks = ['#FFFFFF', '#000000'].concat(targets.filter(function (c) { return c !== color; }).map(function (c) { return c.css; }));  /* 字不能跟底色同色 */
+      letter = { text: text, ink: pick(inks) };
+    }
+    return { isTarget: isTarget, color: color, letter: letter };
   }
 
   /* mount：遊戲進場點 */
@@ -154,7 +174,20 @@
       }
       updateMeta();
 
-      var hint = h('div', { 'class': 'rainbow-top', text: hintTextFor(targets) });
+      /* 一排「小圓點＋顏色名」：圓點跟方塊的底色完全一樣 */
+      function chips(list) {
+        return list.map(function (c) {
+          var dot = h('i', { 'class': 'rainbow-dot' }); dot.style.background = c.css;
+          return h('span', { 'class': 'rainbow-chip' }, [dot, h('span', { text: c.name })]);
+        });
+      }
+      /* 提示列：「請點擊底色是 ●紅 … 的方塊」 */
+      function paintHint() {
+        hint.innerHTML = '';
+        [h('span', { text: '請點擊底色是' })].concat(chips(targets), [h('span', { text: '的方塊，超時就失敗。' })]).forEach(function (n) { hint.appendChild(n); });
+      }
+      var hint = h('div', { 'class': 'rainbow-top' });
+      paintHint();
       var wrap = h('div', { 'class': 'rainbow-wrap' });  /* wrap：整個遊戲畫面的外框容器；下面建好的各個區塊（盤面、按鈕…）都放進它，最後再整個放進舞台 */
       var board = h('div', { 'class': 'rainbow-board' });  /* board：盤面（所有格子都放在裡面） */
       wrap.appendChild(board);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -205,22 +238,21 @@
         cur = (cur + 1) % 4;
         var idx = ORDER[cur], el = cells[idx];
 
-        /* 依機率決定這個方塊是不是目標色 */
-        var isTarget = Math.random() < TARGET_PROB;
-        var nonTargets = COLORS.filter(function (c) { return targets.indexOf(c) < 0; });  /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */
-        var color = isTarget ? pickAny(targets) : pickAny(nonTargets);
+        /* 依機率決定這個方塊的底色、是不是要點的、上面有沒有干擾字（見 decideTile） */
+        var tile = decideTile(targets);
+        var isTarget = tile.isTarget, color = tile.color;
         el.style.background = color.css;
         el.innerHTML = '';
         el.classList.remove('rainbow-cell--hit');
         handled[idx] = false;
         if (isTarget) {
           pending = { idx: idx };
-          if (hintWanted) hintObj = Reaction.kit.hintOn(root, el, { mode: 'tap', text: '請點擊' + color.name + '色的方塊' });
-        } else if (Math.random() < DECOY_PROB) {
-          var inkPool = targets.map(function (c) { return c.css; }).concat(['#FFFFFF', '#000000']);
-          var letter = h('span', { 'class': 'rainbow-letter', text: pickAny(targets).name });
-          letter.style.fontSize = Math.round(cellPx * 0.8) + 'px';  /* Math.round：四捨五入成整數 */
-          letter.style.color = pickAny(inkPool);
+          if (hintWanted) hintObj = Reaction.kit.hintOn(root, el, { mode: 'tap', text: '看底色：' + color.name + '底的要點' });
+        }
+        if (tile.letter) {
+          var letter = h('span', { 'class': 'rainbow-letter', text: tile.letter.text });
+          letter.style.fontSize = Math.round(cellPx * LETTER_FRAC) + 'px';  /* Math.round：四捨五入成整數 */
+          letter.style.color = tile.letter.ink;
           el.appendChild(letter);
         }
         el.classList.add('rainbow-cell--new');
@@ -240,7 +272,7 @@
         el.innerHTML = '';
         if (n <= 0) { done(); return; }
         var num = h('span', { 'class': 'rainbow-letter', text: String(n) });
-        num.style.fontSize = Math.round(cellPx * 0.8) + 'px';
+        num.style.fontSize = Math.round(cellPx * COUNT_FRAC) + 'px';
         num.style.color = '#FFFFFF';
         el.appendChild(num);
         timer = setTimeout(function () { countdownAt(el, n - 1, done); }, COUNTDOWN_STEP_MS);
@@ -284,8 +316,8 @@
           host: root, cls: 'dlg--result',
           title: '新規則！',
           children: [
-            h('div', { 'class': 'rainbow-rule-text', text: '除了原本的顏色，現在' + extra.emoji + extra.name + '色的方塊也要點！其他顏色一律不能點，來不及點或點錯，都算失敗。' }),
-            h('div', { 'class': 'rainbow-rule-targets', text: targets.map(function (c) { return c.emoji + c.name; }).join('　') })
+            h('div', { 'class': 'rainbow-rule-text', text: '除了原本的顏色，現在「' + extra.name + '」底色的方塊也要點！只看底色，上面的字是干擾。來不及點或點錯，都算失敗。' }),
+            h('div', { 'class': 'rainbow-rule-targets' }, chips(targets))
           ],
           buttons: [{ text: '知道了', kind: 'primary', keep: true, onClick: function () { close(); } }]
         });
@@ -302,7 +334,7 @@
         function close() {
           if (state !== 'paused' || myGen !== gen || okBtn.disabled) return;
           overlay.remove();
-          hint.textContent = hintTextFor(targets);  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+          paintHint();
           handled = [true, true, true, true];
           stageHits = 0;
           state = 'play';
@@ -344,11 +376,11 @@
   Reaction.register({
     id: ID,
     name: '七彩陷阱',
-    rule: '畫面上有 2×2 四個方塊，會照順時針的順序，一個接一個換上七彩顏色（最新的那個有白邊），而且換得越來越快。**一開始只要點「紅色」方塊**：紅色一出現，**就要在下一個方塊出現之前馬上點下去**！來不及，或是點到別的方塊，都算失敗。小心，其他顏色的方塊上面可能**壓著「紅」字來騙你**。每成功點擊幾個之後，遊戲會暫停並增加新的顏色也要點，看你能撐多久！**第一個要點的方塊多給 50% 時間**。',
+    rule: '畫面上有 2×2 四個方塊，會照順時針的順序，一個接一個換上七彩顏色（最新的那個有白邊），而且換得越來越快。**一開始只要點「紅色」方塊**：紅色一出現，**就要在下一個方塊出現之前馬上點下去**！來不及，或是點到別的方塊，都算失敗。**只看方塊的底色，上面的字是干擾**：紅底寫著「綠」要點，藍底寫著紅色的「紅」不能點。每成功點擊幾個之後，遊戲會暫停並增加新的顏色也要點，看你能撐多久！**第一個要點的方塊多給 50% 時間**。',
     mount: mount,
     /* 世界排行榜的成績規格 */
     score: SCORE,
     /* test 匯出純函式給 Node 自動測試 */
-    test: { intervalAt: intervalAt, START_INTERVAL_MS: START_INTERVAL_MS, MIN_INTERVAL_MS: MIN_INTERVAL_MS, INTERVAL_STEP_MS: INTERVAL_STEP_MS, FIRST_TARGET_MULT: FIRST_TARGET_MULT }
+    test: { intervalAt: intervalAt, decideTile: decideTile, COLORS: COLORS, TARGET_PROB: TARGET_PROB, DECOY_PROB: DECOY_PROB, TARGET_TEXT_PROB: TARGET_TEXT_PROB, LETTER_FRAC: LETTER_FRAC, START_INTERVAL_MS: START_INTERVAL_MS, MIN_INTERVAL_MS: MIN_INTERVAL_MS, INTERVAL_STEP_MS: INTERVAL_STEP_MS, FIRST_TARGET_MULT: FIRST_TARGET_MULT }
   });
 })();

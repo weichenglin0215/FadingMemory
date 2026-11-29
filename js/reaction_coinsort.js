@@ -10,7 +10,7 @@
    · ★ 關於 5 元的方向：使用者的字是「銅色的 5 圓（要往左邊揮，掉落正下方的收集筒）」。兩種銅色硬幣如果都往左滑，
      就不可能分別掉進「左下」和「正下方」兩個不同的筒，所以我把 5 元解讀成「往下滑」（筒子就在正下方）。
      如果使用者其實要的是別的方向，只要改 DIR_OF 這一個表（以及筒子的位置 TUBE_X）就好。
-   · 難度（線性，依「已經分對幾枚」，到 RAMP_COINS 枚到頂；V1.51 依玩家意見「推進太慢」從 40 枚改成 25 枚、掉得更快）：
+   · 難度（線性，依「已經分對幾枚」，到 RAMP_LEVELS 枚到頂；V1.51 依玩家意見「推進太慢」從 40 枚改成 25 枚、掉得更快）：
        ① 掉落時間 FALL_S：2.6 秒 → 0.9 秒（硬幣從上面掉到筒子口的時間，越短越要快）；
        ② 背面朝上的機率 BACK_P：0 → 0.7（背面看不到數字，只能靠「顏色」和「大小」判斷）；
        ③ 5 元和 50 元的大小比 RATIO5：0.62 → 0.8（越來越接近，小硬幣只比大硬幣小 20%）；
@@ -38,7 +38,7 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var RAMP_COINS = 30;                        /* 分對幾枚之後難度到頂（V1.51：40 → 25，玩家說推進太慢） */
+    var RAMP_LEVELS = 30;                        /* 分對幾枚之後難度到頂（V1.51：40 → 25，玩家說推進太慢） */
     var FALL_S = [2.0, 0.33];                    /* 硬幣從出現到掉到筒子口的時間（秒）：第 0 枚 → 到頂（V1.51：3.4→1.0 改成 2.6→0.9） */
     var BACK_P = [0, 0.66];                      /* 背面朝上（看不到數字）的機率：第 0 枚 → 到頂 */
     var RATIO5 = [0.66, 0.66];                   /* 5 元硬幣的直徑 ÷ 50 元（也是 10 元）的直徑：第 0 枚 → 到頂 */
@@ -74,7 +74,7 @@
     var DIR_ARROW = { left: '←', down: '↓', right: '→' };  /* 方向對應的箭頭符號 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_COINS)); }
+    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_LEVELS)); }
     function lerp(pair, n) { return pair[0] + (pair[1] - pair[0]) * prog(n); }
     function fallMsFor(n) { return Math.round(lerp(FALL_S, n) * 1000); }  /* Math.round：四捨五入成整數 */
     function backPFor(n) { return Math.round(lerp(BACK_P, n) * 1000) / 1000; }
@@ -95,8 +95,8 @@
         return { type: kit.pick(pool, rand), back: rand() < backPFor(n) };  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
     }
     /* ── V1.51：一次掉好幾枚、左右位置 ── */
-    /* 從第 from 枚走到到頂（RAMP_COINS）的線性值 */
-    function lerpFrom(pair, n, from) { var p = Math.min(1, Math.max(0, (n - from) / Math.max(1, RAMP_COINS - from))); return pair[0] + (pair[1] - pair[0]) * p; }
+    /* 從第 from 枚走到到頂（RAMP_LEVELS）的線性值 */
+    function lerpFrom(pair, n, from) { var p = Math.min(1, Math.max(0, (n - from) / Math.max(1, RAMP_LEVELS - from))); return pair[0] + (pair[1] - pair[0]) * p; }
     function groupPFor(n) { return n < GROUP_FROM ? 0 : Math.round(lerpFrom(GROUP_P, n, GROUP_FROM) * 1000) / 1000; }
     function trioPFor(n) { return Math.round(lerp(TRIO_P, n) * 1000) / 1000; }
     /* 同一組上下相鄰兩枚的高低差範圍（單位＝大硬幣直徑）：[最小, 最大] */
@@ -173,6 +173,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.run(root, ctx, {
+            noTimer: true,                              /* 自己控制節奏（硬幣自己掉下來，來不及滑進筒子就結束），沒有時間限制，所以不放時間橫條（V1.58.0；見 kit.run 的 o.noTimer） */
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 20, stageClass: 'coinsort-stage', resume: false,
             head: function () { return '零錢入筒'; },
             info: function (S) { return '已收 ' + S.score + ' 枚'; },
@@ -209,7 +210,7 @@
         var counts = { c50: 0, c5: 0, c10: 0 };
         api.info = { get count() { return count; }, get coin() { return lowest(); }, get coins() { return coins.slice(); }, get over() { return over; } };
         S.score = 0; api.setInfo('已收 0 枚');
-        console.log('[零錢入筒] 開始：掉落時間 ' + fallMsFor(0) + ' → ' + fallMsFor(RAMP_COINS) + ' 毫秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[零錢入筒] 開始：掉落時間 ' + fallMsFor(0) + ' → ' + fallMsFor(RAMP_LEVELS) + ' 毫秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'coinsort-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -347,7 +348,7 @@
         test: {
             prog: prog, fallMsFor: fallMsFor, backPFor: backPFor, ratio5For: ratio5For, diameterOf: diameterOf, classifySwipe: classifySwipe, nextCoin: nextCoin, isRight: isRight, whyText: whyText, rating: rating,
             groupPFor: groupPFor, trioPFor: trioPFor, gapRangeFor: gapRangeFor, edgePFor: edgePFor, xRangeFor: xRangeFor, spawnX: spawnX, overlaps: overlaps, planSpawn: planSpawn,
-            RAMP_COINS: RAMP_COINS, FALL_S: FALL_S, BACK_P: BACK_P, RATIO5: RATIO5, SWIPE_MIN: SWIPE_MIN, HORIZ_K: HORIZ_K, COIN_D: COIN_D, MAX_SAME: MAX_SAME, SOLVE_CAP: SOLVE_CAP, TYPES: TYPES, COIN: COIN, DIR_OF: DIR_OF, TUBE_X: TUBE_X,
+            RAMP_LEVELS: RAMP_LEVELS, FALL_S: FALL_S, BACK_P: BACK_P, RATIO5: RATIO5, SWIPE_MIN: SWIPE_MIN, HORIZ_K: HORIZ_K, COIN_D: COIN_D, MAX_SAME: MAX_SAME, SOLVE_CAP: SOLVE_CAP, TYPES: TYPES, COIN: COIN, DIR_OF: DIR_OF, TUBE_X: TUBE_X,
             GROUP_FROM: GROUP_FROM, GROUP_P: GROUP_P, TRIO_P: TRIO_P, GAP_D: GAP_D, GAP_EDGE: GAP_EDGE, GROUP_SLOW: GROUP_SLOW, XSPAN: XSPAN, EDGE_P: EDGE_P, EDGE_BAND: EDGE_BAND, EDGE_TRICK: EDGE_TRICK
         }
     };

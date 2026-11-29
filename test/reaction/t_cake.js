@@ -3,9 +3,9 @@ const G = game('reaction_cake.js'); const T = G.test;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 20) console.log('FAIL', m); } };
 const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
 
-// 關卡：第 1 關 3 人，每關 +1，最多 N_MAX；輔助刻度 100% → 0%
-const ns = []; for (let l = 1; l <= 12; l++) ns.push(T.nFor(l));
-ok(ns[0] === 3 && ns[1] === 4 && ns[2] === 5 && ns[T.N_MAX - 3] === T.N_MAX && ns[11] === T.N_MAX && ns.every((v, i) => !i || v >= ns[i - 1]), 'people per level ' + ns.join());
+// 關卡：人數從第 1 關的 PEOPLE[0] 線性增加到第 RAMP_LEVELS 關的 PEOPLE[1]（四捨五入）；輔助刻度 100% → 0%
+const ns = []; for (let l = 1; l <= T.RAMP_LEVELS + 5; l++) ns.push(T.nFor(l));
+ok(ns[0] === T.PEOPLE[0] && ns[T.RAMP_LEVELS - 1] === T.PEOPLE[1] && ns[ns.length - 1] === T.PEOPLE[1] && ns.every((v, i) => Number.isInteger(v) && (!i || (v >= ns[i - 1] && v - ns[i - 1] <= 1))), 'people per level ' + ns.join());
 ok(near(T.aidOpacity(1), 1) && near(T.aidOpacity(4), 0) && near(T.aidOpacity(9), 0) && T.aidOpacity(2) > T.aidOpacity(3), 'aid fades out');
 // 角度：12 點鐘為 0°，順時針
 ok(near(T.angleOf(0, -10), 0) && near(T.angleOf(10, 0), 90) && near(T.angleOf(0, 10), 180) && near(T.angleOf(-10, 0), 270) && near(T.angleOf(10, -10), 45), 'angleOf');

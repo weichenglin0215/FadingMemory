@@ -38,10 +38,12 @@
         eleven17: { N: 11, K: 3, T: 17, text: '三張牌加起來剛好 17（牌有 1～11）', short: '三張加起來＝17（牌 1～11）' }
     };
     var START_EACH = 1;                         /* 開局你和電腦各拿幾張（V1.43.1：各一張） */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（最後一個階段的最後一關） */
     var STAGES = [                              /* to＝這個階段的最後一關；v＝玩法；g＝第一步好走法張數的範圍 [最少, 最多]；gTo＝階段最後一關的上限（有就逐關降） */
         { to: 5, v: 'luoshu', g: [3, 9] }, { to: 12, v: 'luoshu', g: [2, 3] }, { to: 20, v: 'luoshu', g: [1, 2] },
-        { to: 25, v: 'four20', g: [1, 9] }, { to: 30, v: 'eleven17', g: [1, 9], gTo: 2 }
+        { to: 25, v: 'four20', g: [1, 9] }, { to: RAMP_LEVELS, v: 'eleven17', g: [1, 9], gTo: 2 }
     ];
+    var TIME_S = 150;                               /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒贏就失敗（和局重新出題時會重新計時） */
     var COMPUTER_THINK_MS = 800;                    /* 輪到電腦時「思考」多久才拿牌（毫秒） */
     var COMPUTER_SHOW_MS = 600;                     /* 電腦選好牌之後，標出那張牌停多久才算拿走（毫秒） */
     var PASS_DELAY_MS = 1500;                       /* 答對（過關）後停多久才換下一關（毫秒，1500 毫秒＝1.5 秒） */
@@ -388,6 +390,16 @@
             auto = true; sel = bad.length ? bad[0] : good[0]; take();
         };
         api.state = function () { return { A: A, B: B, busy: busy, over: over, mistake: !!mistake }; };
+        /* 時間限制（V1.58.0）：時間橫條跑完還沒贏就失敗（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；贏了 api.pass 會自己停掉倒數） */
+        api.timer(TIME_S * 1000, function () {
+            if (over) return;
+            over = true; busy = true; btns.style.display = 'none'; logBox.style.display = 'none';
+            paint();
+            turn.textContent = '時間到了';
+            turn.classList.add('fifteen-turn--end');
+            kit.flash(stage, false, api.my);
+            api.fail({ lines: ['這一關時間到了，還沒贏'] });
+        });
         turn.textContent = yourTurnText();
         paint();
     }
@@ -395,11 +407,11 @@
     var G = {
         id: ID,
         name: '搶十五',
-        rule: '桌上有 1～9 九張牌，**你和電腦一開始各已經拿了一張**，接著**兩個人輪流各拿一張，你先拿**。**誰先讓自己手上的三張牌加起來剛好 15，誰就贏**，例如你手上有 2 和 4，再拿 9：2＋4＋9＝15，你贏了！點一張牌，再按「拿這張」。電腦會擋你，也會搶著湊；畫面會一步一步寫出誰拿了什麼、合計多少，一直玩到有人湊成才結束；電腦先湊成就失敗，牌拿完了沒有人湊成是和局，**不算失敗，同一關重新出題**。每一關你都有必勝的走法，找找看！後面幾關規則會變（四張加起來 20、牌多到 11），結束後會告訴你一個小祕密。',
+        rule: '桌上有 1～9 九張牌，**你和電腦一開始各已經拿了一張**，接著**兩個人輪流各拿一張，你先拿**。**誰先讓自己手上的三張牌加起來剛好 15，誰就贏**，例如你手上有 2 和 4，再拿 9：2＋4＋9＝15，你贏了！點一張牌，再按「拿這張」。電腦會擋你，也會搶著湊；畫面會一步一步寫出誰拿了什麼、合計多少，一直玩到有人湊成才結束；電腦先湊成就失敗，牌拿完了沒有人湊成是和局，**不算失敗，同一關重新出題**。每一關限時 2 分半鐘，時間到還沒贏就結束。每一關你都有必勝的走法，找找看！後面幾關規則會變（四張加起來 20、牌多到 11），結束後會告訴你一個小祕密。',
         mount: mount,
         score: SCORE,
         test: {
-            VARIANTS: VARIANTS, STAGES: STAGES, prep: prep, hasWin: hasWin, val: val, positionsOf: positionsOf, startsOf: startsOf, START_EACH: START_EACH, specOf: specOf, makePuzzle: makePuzzle,
+            VARIANTS: VARIANTS, STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, prep: prep, hasWin: hasWin, val: val, positionsOf: positionsOf, startsOf: startsOf, START_EACH: START_EACH, specOf: specOf, makePuzzle: makePuzzle,
             afterPlayer: afterPlayer, computerPick: computerPick, computerMove: computerMove, goodMoves: goodMoves, maskToCards: maskToCards, rating: rating, LUOSHU: LUOSHU, MAX_LEVEL: MAX_LEVEL
         }
     };

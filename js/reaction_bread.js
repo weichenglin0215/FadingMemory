@@ -4,8 +4,8 @@
    把一塊麵包垂直切成左右兩半，掉到左右兩個電子秤上，兩邊的重量差距要在標準以內才能過關。
    後面的關卡麵包會變成梯形、不等邊三角形，中間切不一定剛好一半。
    ───────────────────────────────────────────────────────────────────
-   · 過關標準：兩邊重量差距 = |左 − 右| ÷ 較重的那一邊。第 1 關 10.00%，之後每關少 1.00%，
-     第 10 關起固定 1.00%（thrFor）。
+   · 過關標準：兩邊重量差距 = |左 − 右| ÷ 較重的那一邊。第 1 關 10.00%，之後線性收緊，
+     第 RAMP_LEVELS 關起固定 1.00%（thrFor）。
    · 麵包的形狀（均勻密度，重量＝面積）：
         第 1 關     橫向長方形
         第 2~7 關   梯形（橫向長方形，其中一邊的高度比另一邊矮，矮邊/高邊比 0.95 → 0.45，每關少 0.1，
@@ -40,8 +40,8 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    /* 過關標準（兩邊重量差距 %）：第 1 關 10%，每關少 1%，最少 1% */
-    var THR_START = 10, THR_STEP = 1, THR_MIN = 1;      /* 差距標準（%）：10、9、8 … 1 */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（之後維持最難）*/
+    var THR = [10, 1];                          /* 過關標準（兩邊重量差距 %）：第 1 關 → 到頂 */
     /* 麵包的寬 360、最高的高度 140（SVG 單位） */
     var W = 360, HB = 140;                              /* 麵包的寬、最高的高度（SVG 單位） */
     var G_MIN = 250, G_MAX = 480;                       /* 總重量範圍（公克） */
@@ -52,11 +52,12 @@
     var NUDGE = 0.5;                                    /* ◀ ▶ 每次移動多少 px */
     /* 手指速度快到 1px/ms 以上時，刀的移動量不打折（gain=1）；慢的時候最多打到 0.2 折，方便微調 */
     var GAIN_MIN = 0.2, GAIN_MAX = 1, SPEED_FULL = 1.0; /* 手指速度（px/ms）到 SPEED_FULL 以上時 gain＝1 */
+    var TIME_S = 60;                                /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就在刀子目前的位置切下去 */
     var FALL_MS = 650;                              /* 麵包掉下去的動畫時間（毫秒） */
     var NEXT_MS = 2000;                             /* 答完一題後停多久才出下一題（毫秒，2000 毫秒＝2 秒） */
 
     /* 這一關的過關標準 */
-    function thrFor(level) { return Math.max(THR_MIN, THR_START - (level - 1) * THR_STEP); }
+    function thrFor(level) { return kit.ramp(level, THR[0], THR[1], RAMP_LEVELS); }
     /* 最佳紀錄文字 */
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 關'; }
 
@@ -141,17 +142,16 @@
             var my = R;
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
             /* level 目前關卡；cleared 已過幾關 */
-            var level = start || 1, cleared = level - 1, newRec = false;
+            var level = start || 1, cleared = level - 1, newRec = false, cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
 
-            /* 建立畫面元素：資訊、麵包區、控制列（◀ 切下去 ▶） */
-            var info = h('div', { 'class': 'bread-info' });
+            /* 建立畫面元素：最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、麵包區、控制列（◀ 切下去 ▶） */
+            var T = kit.top(root, { tip: true });
             var zone = h('div', { 'class': 'bread-zone' });
             var ctrl = h('div', { 'class': 'bread-ctrl' });
             var btnL = h('button', { 'class': 'btn btn--line bread-nudge', text: '◀' });
             var btnCut = h('button', { 'class': 'btn btn--primary bread-cut', text: '切下去' });
             var btnR = h('button', { 'class': 'btn btn--line bread-nudge', text: '▶' });
             ctrl.appendChild(btnL); ctrl.appendChild(btnCut); ctrl.appendChild(btnR);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            root.appendChild(info);
             root.appendChild(zone);
             root.appendChild(ctrl);
 
@@ -188,7 +188,7 @@
             var gKnife = null, pieces = [];
 
             function setInfo() {
-                info.textContent = '第 ' + level + ' 關　兩邊重量差距要在 ' + thrFor(level).toFixed(4) + '% 以內';
+                T.setHead('第 ' + level + ' 關'); T.setTip('兩邊重量差距要在 ' + thrFor(level).toFixed(4) + '% 以內');
                 ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))]));  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             }
 
@@ -211,6 +211,8 @@
                 state = 'aim';
                 btnCut.disabled = false;
                 setInfo();
+                /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到就在刀子目前的位置切下去 */
+                cd = kit.countdown(my, T.time, TIME_S * 1000, function () { cut(); });
                 /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，從刀子現在的位置往「剛好對半的位置」重複移動（第一關的正確答案） */
                 if (Reaction.kit.once('bread.hint')) {  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
                     var sr = svg.getBoundingClientRect(), pxPerUnit = Math.min(sr.width / SW, sr.height / SH) / ((root.getBoundingClientRect().width / root.clientWidth) || 1);  /* getBoundingClientRect：取得元素在螢幕上的位置與大小（算點擊位置、版面用） */
@@ -285,7 +287,7 @@
             /* 切下去：算出左右兩塊，播放掉到秤上的動畫，再顯示重量 */
             function cut() {
                 if (state !== 'aim') return;
-                state = 'cut';
+                state = 'cut'; if (cd) cd.stop();       /* 切下去了：停掉倒數（時間橫條停在原地；時間到的話就是整條紅色） */
                 /* 「切下去」按鈕立刻變成不能按（灰的），一直到算完重量、進入下一關（drawBread）才恢復；
                    避免過關後手指又不小心按到下一塊麵包的「切下去」（V1.25 玩家意見） */
                 btnCut.disabled = true;
@@ -351,16 +353,16 @@
                     cleared = level;
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                     ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))]));
-                    info.textContent = '差距 ' + wc.diff.toFixed(4) + '%（標準 ' + thr.toFixed(4) + '%）過關！';
-                    info.classList.add('bread-info--ok');
+                    T.setTip('差距 ' + wc.diff.toFixed(4) + '%（標準 ' + thr.toFixed(4) + '%）過關！');
+                    T.tip.classList.add('bread-info--ok'); T.time.clear();
                     Sfx.play('win');
-                    my.after(G.dev.next || NEXT_MS, function () { info.classList.remove('bread-info--ok'); level++; drawBread(); });
+                    my.after(G.dev.next || NEXT_MS, function () { T.tip.classList.remove('bread-info--ok'); level++; drawBread(); });
                 } else {
-                    info.textContent = '差距 ' + wc.diff.toFixed(4) + '%，超過標準 ' + thr.toFixed(4) + '%';
-                    info.classList.add('bread-info--bad');
+                    T.setTip('差距 ' + wc.diff.toFixed(4) + '%，超過標準 ' + thr.toFixed(4) + '%');
+                    T.tip.classList.add('bread-info--bad');
                     var back = kit.resumeFrom(level);
                     my.after(1600, function () {
-                        info.classList.remove('bread-info--bad');
+                        T.tip.classList.remove('bread-info--bad');
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                             num: cleared + ' 關', label: '差太多了',
@@ -401,14 +403,14 @@
     var G = {
         id: ID,
         name: '秤麵包重量',
-        rule: '把麵包切成左右兩半，兩半會掉到左右兩個電子秤上秤重。拖曳手指決定刀的位置（慢慢移動可以微調，也可以按 ◀ ▶），按「切下去」就切。**兩邊重量差距要在標準以內才能過關**：第 1 關 10%，每關少 1%，第 2 關開始麵包會變成斜邊的梯形，越來越斜，後面還有三角形，**不能再切正中間**！',
+        rule: '把麵包切成左右兩半，兩半會掉到左右兩個電子秤上秤重。拖曳手指決定刀的位置（慢慢移動可以微調，也可以按 ◀ ▶），按「切下去」就切。**兩邊重量差距要在標準以內才能過關**：第 1 關 10%，之後慢慢收緊（第 30 關起 1%），第 2 關開始麵包會變成斜邊的梯形，越來越斜，後面還有三角形，**不能再切正中間**！每一關限時 1 分鐘，時間到就在刀子目前的位置切下去。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* dev 是開發用設定 */
         dev: { next: null },          /* 開發驗證用：延長過關畫面停留時間，正式遊戲不會設定 */
         /* test 匯出純函式給 Node 自動測試 */
-        test: { TRAP_START: TRAP_START, TRAP_STEP: TRAP_STEP, thrFor: thrFor, makeBread: makeBread, polyArea: polyArea, clipV: clipV, areaLeft: areaLeft, balanceX: balanceX, weighCut: weighCut, W: W, HB: HB }
+        test: { TRAP_START: TRAP_START, TRAP_STEP: TRAP_STEP, thrFor: thrFor, THR: THR, RAMP_LEVELS: RAMP_LEVELS, makeBread: makeBread, polyArea: polyArea, clipV: clipV, areaLeft: areaLeft, balanceX: balanceX, weighCut: weighCut, W: W, HB: HB }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

@@ -24,7 +24,7 @@ T.ENTRIES.forEach(e => { const sim = T.visiblePart(e), dif = T.hiddenPart(e); e.
 ok(sameN === tot && diffN === 0, 'every distractor shares the similar part and none shares the different part');
 
 // ── 難度：時間、選項（玩家手調過，測試跟著參數走）──
-ok(near(T.timeFor(1), T.TIME_START) && near(T.timeFor(T.LEVEL_RAMP), T.TIME_END) && near(T.timeFor(99), T.TIME_END), 'time ' + T.TIME_START + ' -> ' + T.TIME_END);
+ok(near(T.timeFor(1), T.TIME_START) && near(T.timeFor(T.RAMP_LEVELS), T.TIME_END) && near(T.timeFor(99), T.TIME_END), 'time ' + T.TIME_START + ' -> ' + T.TIME_END);
 ok(T.optCount(1) === Math.round(T.OPT_START) && T.optCount(T.OPT_RAMP) === Math.round(T.OPT_END) && T.optCount(99) === Math.round(T.OPT_END), 'options ' + T.OPT_START + ' -> ' + T.OPT_END);
 { const d = Math.sign(T.OPT_END - T.OPT_START); let prev = T.optCount(1); for (let lv = 2; lv <= 30; lv++) { const n = T.optCount(lv); ok((n - prev) * d >= 0 && n >= 4 && n <= 6, 'option count monotone & within 4..6: lv' + lv + ' = ' + n); prev = n; } }
 // 額外干擾字：每一題都找得到、都符合規則
@@ -53,13 +53,13 @@ ok(T.shapesFor(1).length >= 1 && T.shapesFor(1).every(s => T.SHAPE_FROM[s] <= 1)
 for (let q = 2; q <= 40; q++) ok(T.shapesFor(q).length >= T.shapesFor(q - 1).length, '形狀只增不減 ' + q);
 ok(SHAPES.every(s => T.shapesFor(60).indexOf(s) >= 0), '後面六種都會出現');
 // ── 難度曲線：空隙越來越小、轉速加快到最難的速度、五彩繽紛機率增加、emoji 格數增加 ──
-ok(near(T.openFor(1), T.OPEN[0]) && near(T.openFor(T.LEVEL_RAMP), T.OPEN[1]) && near(T.openFor(99), T.OPEN[1]) && T.OPEN[0] <= 0.5 && T.OPEN[1] > 0 && T.OPEN[1] < T.OPEN[0], '遮片空隙 ' + T.OPEN + '（越小越難）');
-ok(near(T.speedFor(1), T.SPEED[0]) && near(T.speedFor(T.LEVEL_RAMP), T.SPEED[1]) && near(T.speedFor(99), T.SPEED[1]), '轉速 ' + T.SPEED + ' 度／秒');
+ok(near(T.openFor(1), T.OPEN[0]) && near(T.openFor(T.RAMP_LEVELS), T.OPEN[1]) && near(T.openFor(99), T.OPEN[1]) && T.OPEN[0] <= 0.5 && T.OPEN[1] > 0 && T.OPEN[1] < T.OPEN[0], '遮片空隙 ' + T.OPEN + '（越小越難）');
+ok(near(T.speedFor(1), T.SPEED[0]) && near(T.speedFor(T.RAMP_LEVELS), T.SPEED[1]) && near(T.speedFor(99), T.SPEED[1]), '轉速 ' + T.SPEED + ' 度／秒');
 ok(T.SPEED[0] < T.SPEED[1] && T.SPEED[1] <= 360 && T.SPEED[1] >= 60, '轉速要適中：從慢加快到最難的速度（到頂 ' + T.SPEED[1] + ' 度／秒，不超過每秒一圈）；太慢或太快都比較好認');
-ok(near(T.colorPFor(1), T.COLOR_P[0]) && near(T.colorPFor(T.LEVEL_RAMP), T.COLOR_P[1]) && T.COLOR_P[1] > T.COLOR_P[0], '五彩繽紛的機率 ' + T.COLOR_P);
-ok(T.emojiNFor(1) === T.EMOJI_N[0] && T.emojiNFor(T.LEVEL_RAMP) === T.EMOJI_N[1] && T.emojiNFor(99) === T.EMOJI_N[1] && T.EMOJI_N[0] === 2 && T.EMOJI_N[1] === 7, 'emoji 方陣每邊 2 → 7 個（4 宮格 → 49 宮格）');
+ok(near(T.colorPFor(1), T.COLOR_P[0]) && near(T.colorPFor(T.RAMP_LEVELS), T.COLOR_P[1]) && T.COLOR_P[1] > T.COLOR_P[0], '五彩繽紛的機率 ' + T.COLOR_P);
+ok(T.emojiNFor(1) === T.EMOJI_N[0] && T.emojiNFor(T.RAMP_LEVELS) === T.EMOJI_N[1] && T.emojiNFor(99) === T.EMOJI_N[1] && T.EMOJI_N[0] === 2 && T.EMOJI_N[1] === 7, 'emoji 方陣每邊 2 → 7 個（4 宮格 → 49 宮格）');
 for (let q = 2; q <= 50; q++) ok(T.openFor(q) <= T.openFor(q - 1) + 1e-12 && T.speedFor(q) >= T.speedFor(q - 1) - 1e-12 && T.colorPFor(q) >= T.colorPFor(q - 1) - 1e-12 && T.emojiNFor(q) >= T.emojiNFor(q - 1), '難度單調 ' + q);
-{ const ns = new Set(); for (let q = 1; q <= T.LEVEL_RAMP; q++) ns.add(T.emojiNFor(q)); ok([2, 3, 4, 5, 6, 7].every(n => ns.has(n)), 'emoji 方陣 4、9、16、25、36、49 宮格都會出現：' + [...ns]); }
+{ const ns = new Set(); for (let q = 1; q <= T.RAMP_LEVELS; q++) ns.add(T.emojiNFor(q)); ok([2, 3, 4, 5, 6, 7].every(n => ns.has(n)), 'emoji 方陣 4、9、16、25、36、49 宮格都會出現：' + [...ns]); }
 // ── 每一題的遮片 ──
 for (let i = 0; i < 1500; i++) {
   const q = 1 + (i % 45), m = T.makeMask(q, rnd);
@@ -69,7 +69,7 @@ for (let i = 0; i < 1500; i++) {
   if (m.shape === 'emoji') { ok(!m.colorful && m.n === T.emojiNFor(q) && m.cells.length === m.n * m.n && m.cells.every(c => T.EMOJI_CATS[m.cat].indexOf(c) >= 0), 'emoji 方陣 ' + m.n + '×' + m.n + '，圖案都是「' + m.cat + '」這一類'); }
   else if (m.shape !== 'pizza') { ok(m.pitch >= T.PITCH[m.shape][0] - 1e-12 && m.pitch <= T.PITCH[m.shape][1] + 1e-12, m.shape + ' 紋路間距在範圍內'); }
 }
-{ let c1 = 0, cT = 0, N = 3000; for (let i = 0; i < N; i++) { if (T.makeMask(1, rnd).colorful) c1++; const m = T.makeMask(T.LEVEL_RAMP + 20, rnd); if (m.shape !== 'emoji' && m.colorful) cT++; } ok(c1 / N < 0.05, '第 1 題幾乎都是白色遮片（' + (c1 / N * 100).toFixed(1) + '%）'); const nonEmojiShare = 1 - 1 / T.shapesFor(60).length; ok(Math.abs(cT / N / nonEmojiShare - T.COLOR_P[1]) < 0.06, '到頂的非 emoji 遮片有 ' + (cT / N / nonEmojiShare * 100).toFixed(0) + '% 是五彩繽紛（參數 ' + T.COLOR_P[1] * 100 + '%）'); }
+{ let c1 = 0, cT = 0, N = 3000; for (let i = 0; i < N; i++) { if (T.makeMask(1, rnd).colorful) c1++; const m = T.makeMask(T.RAMP_LEVELS + 20, rnd); if (m.shape !== 'emoji' && m.colorful) cT++; } ok(c1 / N < 0.05, '第 1 題幾乎都是白色遮片（' + (c1 / N * 100).toFixed(1) + '%）'); const nonEmojiShare = 1 - 1 / T.shapesFor(60).length; ok(Math.abs(cT / N / nonEmojiShare - T.COLOR_P[1]) < 0.06, '到頂的非 emoji 遮片有 ' + (cT / N / nonEmojiShare * 100).toFixed(0) + '% 是五彩繽紛（參數 ' + T.COLOR_P[1] * 100 + '%）'); }
 { let cw = 0, ccw = 0; for (let i = 0; i < 1000; i++) { if (T.makeMask(10, rnd).dir > 0) cw++; else ccw++; } ok(cw > 400 && ccw > 400, '順時針、逆時針各一半（' + cw + '／' + ccw + '）'); }
 ok(near(T.maskAngle({ theta0: 1, dir: 1, speed: 90 }, 2), 1 + Math.PI) && near(T.maskAngle({ theta0: 1, dir: -1, speed: 90 }, 2), 1 - Math.PI), '轉的角度＝起始角度 ± 轉速 × 時間');
 // ── 遮片真的露出「空隙」那麼多（pure 幾何 coverAt；畫圖的程式用同一組幾何）──
@@ -83,7 +83,7 @@ for (const shape of ['stripes', 'checker', 'wave', 'spiral', 'pizza']) for (cons
 // 同一種遮片：越後面（空隙越小）露出越少
 for (const shape of ['stripes', 'checker', 'wave', 'spiral', 'pizza']) {
   const at = q => { const m = T.makeMask(60, rnd); m.shape = shape; m.open = T.openFor(q); m.pitch = (T.PITCH[shape] || [0.12])[0]; if (shape === 'wave') { m.amp = m.pitch * 0.8; m.lambda = 0.4; m.phase = 0; } return T.visibleFraction(m, U, 80); };
-  ok(at(1) > at(15) && at(15) > at(T.LEVEL_RAMP), shape + '：露出的比例 ' + (at(1) * 100).toFixed(0) + '% → ' + (at(15) * 100).toFixed(0) + '% → ' + (at(T.LEVEL_RAMP) * 100).toFixed(0) + '%（越後面越少）');
+  ok(at(1) > at(15) && at(15) > at(T.RAMP_LEVELS), shape + '：露出的比例 ' + (at(1) * 100).toFixed(0) + '% → ' + (at(15) * 100).toFixed(0) + '% → ' + (at(T.RAMP_LEVELS) * 100).toFixed(0) + '%（越後面越少）');
 }
 // 白色遮片轉到哪裡，字的中心附近都被遮片的「周期」蓋住一部分（不是整個空的）：每種形狀的露出都不是 0 或 100%
 for (const shape of SHAPES) { const m = T.makeMask(40, rnd); m.shape = shape; m.open = 0.3; m.pitch = (T.PITCH[shape] || [0.12])[0]; if (shape === 'emoji') { m.n = 3; m.cells = new Array(9).fill('🍎'); } if (shape === 'wave') { m.amp = 0.08; m.lambda = 0.4; m.phase = 0; } const f = T.visibleFraction(m, U, 60); ok(f > 0.05 && f < 0.95, shape + '：露出 ' + (f * 100).toFixed(0) + '%（不是全擋也不是全露）'); }
@@ -102,7 +102,7 @@ for (const shape of SHAPES) for (const colorful of [false, true]) {
 }
 // ── V1.57.0 玩家意見：比薩改成多個切口、平均分擔空隙（轉速慢時，只有一個窄切口慢慢掃，看不清全貌）──
 ok(Array.isArray(T.PIZZA_CUTS) && T.PIZZA_CUTS.length === 2 && T.PIZZA_CUTS.every(x => x >= 2), '比薩切口數 PIZZA_CUTS 是 [第 1 題, 到頂]，至少 2 個：' + T.PIZZA_CUTS);
-ok(T.pizzaCutsFor(1) === Math.max(2, Math.round(T.PIZZA_CUTS[0])) && T.pizzaCutsFor(T.LEVEL_RAMP) === Math.max(2, Math.round(T.PIZZA_CUTS[1])) && T.pizzaCutsFor(99) === T.pizzaCutsFor(T.LEVEL_RAMP) && T.pizzaCutsFor(1) >= 2, '切口數：第 1 題 ' + T.pizzaCutsFor(1) + '、到頂 ' + T.pizzaCutsFor(T.LEVEL_RAMP) + '（至少 2 個）');
+ok(T.pizzaCutsFor(1) === Math.max(2, Math.round(T.PIZZA_CUTS[0])) && T.pizzaCutsFor(T.RAMP_LEVELS) === Math.max(2, Math.round(T.PIZZA_CUTS[1])) && T.pizzaCutsFor(99) === T.pizzaCutsFor(T.RAMP_LEVELS) && T.pizzaCutsFor(1) >= 2, '切口數：第 1 題 ' + T.pizzaCutsFor(1) + '、到頂 ' + T.pizzaCutsFor(T.RAMP_LEVELS) + '（至少 2 個）');
 { const sg = Math.sign(T.PIZZA_CUTS[1] - T.PIZZA_CUTS[0]); for (let q = 2; q <= 60; q++) ok((T.pizzaCutsFor(q) - T.pizzaCutsFor(q - 1)) * sg >= 0, '切口數隨題號單調 ' + q); }
 { let seen = 0; for (let i = 0; i < 3000 && seen < 200; i++) { const q = 1 + (i % 40), m = T.makeMask(q, rnd); if (m.shape === 'pizza') { seen++; ok(m.cuts === T.pizzaCutsFor(q) && m.cuts >= 2, '第 ' + q + ' 題的比薩有 ' + m.cuts + ' 個切口'); } else ok(m.cuts === undefined, '只有比薩有切口'); } ok(seen >= 100, '出過很多比薩（' + seen + '）'); }
 for (const n of [2, 3, 4, 6, 8]) for (const open of [0.5, 0.3, 0.15, 0.05]) {
@@ -136,14 +136,14 @@ ok(T.CHAR_W > 0.5 && T.CHAR_W <= 1, '題目字的大小是畫面寬度的 CHAR_W
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_halfchar.js'), cssNc = rd('../../css/games/reaction_halfchar.css').replace(/\/\*[\s\S]*?\*\//g, '').split(/\s+/).join(' '), code = src.replace(/\/\*[\s\S]*?\*\//g, '');
   ok(/U = Math\.floor\(Math\.min\(CHAR_W \* charBox\.offsetWidth, side\)\)/.test(src), '字的大小 ＝ 畫面寬度 × CHAR_W（放不進畫布才縮小）');
   ok(!/CHAR_FRAC/.test(code) && !/halfchar-prompt/.test(code), '舊的 CHAR_FRAC（字占畫布的幾成）與單獨一行的題目提示都拿掉了（把高度讓給題目字）');
-  ok(/root\.classList\.add\('halfchar-screen'\)/.test(src) && /root\.classList\.remove\('halfchar-screen'\)/.test(src) && /\.screen\.halfchar-screen \{[^}]*gap: 6px[^}]*padding-top: 4px/.test(cssNc), '標題與字框的空隙縮小（halfchar-screen）、離開時拿掉');
+  ok(/root\.classList\.add\('halfchar-screen'\)/.test(src) && /root\.classList\.remove\('halfchar-screen'\)/.test(src) && /\.screen\.halfchar-screen \{[^}]*--screen-gap: 6px[^}]*padding-bottom: 6px/.test(cssNc), '字框與選項的空隙縮小（halfchar-screen，用 --screen-gap 變數；上方資訊區的間距統一，見 kit.top）、離開時拿掉');
   ok(/\.halfchar-opt \{[^}]*height: (\d+)px/.test(cssNc) && Number(/\.halfchar-opt \{[^}]*height: (\d+)px/.exec(cssNc)[1]) <= 100, '選項按鈕不超過 100 px 高（讓出高度給題目字）'); }
 
 // ── 程式裡的接線 ──
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_halfchar.js'), css = rd('../../css/games/reaction_halfchar.css').replace(/\/\*[\s\S]*?\*\//g, '').split(/\s+/).join(' ');
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '');
   ok(/EP\.whenReady\(root, function \(\) \{ if \(!my\.dead\) begin\(my, startAt\); \}\)/.test(src), 'emoji 圖片載好才開始（限時遊戲要公平）');
-  ok(/drawMask\(g2, M, U, maskAngle\(M, tSec\), pal, drawEmoji\)/.test(src) && /my\.loop\(function \(now\)/.test(src), '每個畫面更新把遮片轉一點');
+  ok(/drawMask\(g2, M, U, maskAngle\(M, tSec\), pal, drawEmoji\)/.test(src) && /kit\.countdown\(my, T\.time, lim, function \(\) \{ if \(id === qid && state === 'ask'\) judge\(-1\); \},\s*function \(left\)/.test(src), '每個畫面更新把遮片轉一點（kit.countdown 的 onTick）');
   ok(!/clipPath/.test(code) && !/clip-path/.test(code), '不再用 CSS clip-path 遮字');
   ok(/draw\(0, false\);/.test(src), '揭曉時拿掉遮片、整個字亮出來');
   ok(/\.halfchar-canvas \{[^}]*display: block/.test(css) && !/\.halfchar-char/.test(css), 'css 有畫布、沒有舊的大字');

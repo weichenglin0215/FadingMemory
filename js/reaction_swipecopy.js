@@ -111,6 +111,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.run(root, ctx, {
+            noTimer: true,                              /* 自己控制節奏（箭頭自己一個一個出現又消失，來不及滑就結束），沒有時間限制，所以不放時間橫條（V1.58.0；見 kit.run 的 o.noTimer） */
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 5, stageClass: 'swipecopy-stage',
             numText: function (v) { return v + ' 關'; },
             rating: rating,

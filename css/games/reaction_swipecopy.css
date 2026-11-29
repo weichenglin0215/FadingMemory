@@ -7,20 +7,15 @@
 /* ═══ 反著滑（.swipecopy-）═══ */
 
 /* 整個遊戲畫面（.screen 是各遊戲共用的容器，JS 在 setup 加上 swipecopy-screen、離開時拿掉；V1.57.0）：
-   標題列（第 N 關）、時間條、遊戲區之間的空隙從 12px 縮成 2px、上方留白 14px → 4px、下方 14px → 6px，省下的高度全部留給九宮格下面的說明文字 */
+   遊戲區跟其他東西的空隙縮成 2px、下方 14px → 6px，省下的高度全部留給九宮格下面的說明文字（上方的資訊區間距是全部遊戲統一的，見 css/theme.css 的 --rx-top-gap） */
 .screen.swipecopy-screen {
-    gap: 2px;                                           /* 子元素之間的空隙：2px */
-    padding-top: 4px;                                   /* 上方內縮：4px */
+    --screen-gap: 2px;                                  /* 子元素之間的空隙：2px（用變數改，資訊區才算得出跟下面遊戲區的距離） */
     padding-bottom: 6px;                                /* 下方內縮：6px */
     touch-action: none;                                 /* 整個遊戲畫面都關掉瀏覽器內建的觸控手勢（捲動、縮放）：手指在畫面任何地方滑，都由程式處理 */
     user-select: none;                                  /* 文字不能被選取（避免拖曳時誤選） */
     -webkit-user-select: none;                          /* 文字不能被選取（避免拖曳時誤選） */
 }
 
-/* 標題列（第 N 關）：行高縮到剛好包住文字，不要多撐出上下空白 */
-.screen.swipecopy-screen .rx-head {
-    line-height: 1.1;                                   /* 行高：1.1（文字每一行佔的高度） */
-}
 .swipecopy-stage {
     touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢（捲動、縮放），改由程式處理拖曳 */
     user-select: none;                                  /* 文字不能被選取（避免拖曳時誤選） */

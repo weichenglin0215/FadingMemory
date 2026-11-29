@@ -12,7 +12,7 @@
    · 起始時間 ＝ 目標時間 ± (15～45 分鐘 ＋ 0～hmax 小時)：前幾關只差不到一小時（轉一圈以內），
      後面差好幾個小時（要轉好幾圈，時針也要對）。
    · 判定：按「好了」，目標與目前的環狀差（mod 720 分鐘）≤ TOL（1 分鐘）才算對。
-   · 難度（第 1 → LEVEL_RAMP 關線性）：基本限時 TIME_START → TIME_END 秒、起始時間可差的整點數 0 → HOUR_OFFSET_END；
+   · 難度（第 1 → RAMP_LEVELS 關線性）：基本限時 TIME_START → TIME_END 秒、起始時間可差的整點數 0 → HOUR_OFFSET_END；
      V1.43.0 玩家意見「時間限制太短，尤其是前面關卡必須延長」：基本限時從 5→2 秒延長成 12→4 秒（使用者之後手調成 12→20 秒，現在以 TIME_START／TIME_END 為準），而且**要轉幾圈就多給幾圈的時間**
      （每要轉分針一整圈＝60 分鐘，多給 TURN_SEC 秒），所以差好幾個小時的題目不會再來不及轉；
      第 HIDE_NUM_FROM 關起隱藏 1～12 的數字、第 HIDE_TICK_FROM 關起連刻度也隱藏。
@@ -33,8 +33,8 @@
 
     /* 難度與判定的設定都集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    /* 難度從第 1 關線性變到第 LEVEL_RAMP 關，之後維持最難 */
-    var LEVEL_RAMP = 30;
+    /* 難度從第 1 關線性變到第 RAMP_LEVELS 關，之後維持最難 */
+    var RAMP_LEVELS = 30;
     var TIME_START = 12, TIME_END = 20;       /* 每關基本限時（秒）：第 1 關 12 秒 → 到頂 20 秒（另外依要轉的距離再加 TURN_SEC） */
     var TURN_SEC = 2;                        /* 要轉的距離每多分針一整圈（60 分鐘），限時再多幾秒 */
     var HOUR_OFFSET_START = 1, HOUR_OFFSET_END = 6;    /* 起始時間最多可以差幾個整點 */
@@ -64,9 +64,9 @@
         return (hh === 0 ? 12 : hh) + ':' + (mm < 10 ? '0' : '') + mm;
     }
     /* 這一關的限時（秒） */
-    function timeLimit(level) { return kit.ramp(level, TIME_START, TIME_END, LEVEL_RAMP); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function timeLimit(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這一關起始時間最多可以和目標差幾個整點 */
-    function hourOffsetMax(level) { return Math.round(kit.ramp(level, HOUR_OFFSET_START, HOUR_OFFSET_END, LEVEL_RAMP)); }  /* Math.round：四捨五入成整數 */
+    function hourOffsetMax(level) { return Math.round(kit.ramp(level, HOUR_OFFSET_START, HOUR_OFFSET_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     /* 產生一關：隨機挑目標時間 target，再算出起始時間 start（和目標差 15～55 分鐘加若干小時，往前或往後各一半機率） */
     function makeLevel(level, rand) {
         rand = rand || Math.random;
@@ -103,15 +103,14 @@
             /* level 關卡；cleared 已過幾關；state 目前狀態；lvId 關卡流水號（讓舊計時器知道自己過期） */
             var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0;
             /* cur 玩家目前撥到的時間（分鐘）；L 這一關的資料 */
-            var cur = 0, L = null;
+            var cur = 0, L = null, cd = null;           /* cd：這一關的倒數（kit.countdown 的回傳物件） */
 
-            /* 建立畫面元素：標題、數位時鐘、鐘面區、時間條、「好了」按鈕 */
-            var head = h('div', { 'class': 'setclock-head' });
+            /* 建立畫面元素：最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、數位時鐘、鐘面區、「好了」按鈕 */
+            var top = kit.top(root, { tip: true });
             var digital = h('div', { 'class': 'setclock-digital' });
             var dial = h('div', { 'class': 'setclock-dial' });
-            var tb = kit.timebar();
             var done = h('button', { 'class': 'btn btn--go setclock-done', text: '好了' });
-            [head, digital, dial, tb.el, done].forEach(function (n) { root.appendChild(n); });  /* forEach：對陣列的每個元素各做一次 */
+            [digital, dial, done].forEach(function (n) { root.appendChild(n); });  /* forEach：對陣列的每個元素各做一次 */
 
             /* 鐘面：用 SVG（向量圖）畫，放大縮小都不會糊。kit.svg(標籤, 屬性, 父元素) 建立 SVG 元素 */
             /* ─── 鐘面（SVG）─── */
@@ -157,7 +156,7 @@
                 cur = L.start;
                 state = 'play';
                 digital.textContent = fmt12(L.target);
-                head.textContent = '第 ' + level + ' 關　請把時鐘撥到這個時間';
+                top.setHead('第 ' + level + ' 關'); top.setTip('請把時鐘撥到這個時間');
                 /* display = 'none' 隱藏；'' 恢復預設（高階關卡會隱藏數字與刻度，只能靠指針判讀） */
                 gNums.style.display = L.hideNum ? 'none' : '';
                 gTicks.style.display = L.hideTick ? 'none' : '';
@@ -176,18 +175,16 @@
                 /* 主控台印出這關實際數值（目標、起始、要轉幾分鐘、限時…），方便除錯與驗證 */
                 try { console.info('[撥時鐘] 第 ' + level + ' 關 目標 ' + fmt12(L.target) + '（' + L.target + ' 分）起始 ' + fmt12(L.start) + '，要轉 ' + circDiff(L.target, L.start).toFixed(1) + ' 分鐘；限時 ' + L.limit.toFixed(1) + ' 秒；隱藏數字 ' + L.hideNum + '、隱藏刻度 ' + L.hideTick); } catch (e) { }
                 /* 倒數：記錄開始時間 t0 與限時 lim（毫秒） */
-                var t0 = performance.now(), lim = L.limit * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
-                /* my.loop：每個畫面更新一次，更新時間條；回傳 false 停止 */
-                my.loop(function (now) { if (id !== lvId || state !== 'play') return false; tb.set(1 - (now - t0) / lim); });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                /* 時間到：先判斷撥得對不對，對就過關（第二個參數 true 表示是因為超時而結算），不對才失敗 */
-                my.after(lim, function () { if (id === lvId && state === 'play') finishLevel(isRight(cur, L.target), true); });      /* 時間到：先看撥得對不對，對就過關 */
+                /* kit.countdown：時間橫條由左向右增長；時間到：先判斷撥得對不對，對就過關（第二個參數 true 表示是因為超時而結算），不對才失敗 */
+                cd = kit.countdown(my, top.time, L.limit * 1000, function () { if (id === lvId && state === 'play') finishLevel(isRight(cur, L.target), true); });
             }
 
             /* 結算一關：ok＝撥對了，timeout＝是不是因為時間到 */
             function finishLevel(ok, timeout) {
                 if (state !== 'play') return;
                 state = 'judged';
-                tb.set(0);
+                if (cd) cd.stop();
+                if (!timeout) top.time.clear();             /* 時間到＝橫條停在整條紅色；撥好了按「好了」＝清空 */
                 /* diff：目前和目標的差距（分鐘，真實的）；dispDiff＝畫面上顯示的差距（4 位小數、第 3／4 位不為 0，只產生一次）。
                    撥對的那一關（ok）顯示的差距不能超過容許誤差 TOL，不然會變成「撥對了、卻顯示差得比容許的還多」 */
                 var diff = circDiff(cur, L.target);
@@ -200,7 +197,7 @@
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                     dial.classList.add('setclock-dial--ok');
                     Sfx.play('win');                    /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
-                    head.textContent = (timeout ? '時間到，剛好撥對了！' : '準確！') + '差 ' + dispDiff.toFixed(4) + ' 分鐘以內';
+                    top.setTip((timeout ? '時間到，剛好撥對了！' : '準確！') + '差 ' + dispDiff.toFixed(4) + ' 分鐘以內');
                     level++;
                     my.after(NEXT_MS, startLevel);
                     return;
@@ -213,7 +210,7 @@
                 ghostH.setAttribute('transform', 'rotate(' + hourAngle(L.target).toFixed(2) + ' ' + CX + ' ' + CY + ')');
                 ghostM.setAttribute('transform', 'rotate(' + minuteAngle(L.target).toFixed(2) + ' ' + CX + ' ' + CY + ')');
                 ghost.setAttribute('opacity', 1);
-                head.textContent = (timeout ? '時間到！' : '差了 ' + dispDiff.toFixed(4) + ' 分鐘') + '　綠色虛線是正確的位置';
+                top.setTip((timeout ? '時間到！' : '差了 ' + dispDiff.toFixed(4) + ' 分鐘') + '　綠色虛線是正確的位置');
                 meta();
                 /* 顯示結算畫面 */
                 my.after(1800, function () {
@@ -307,7 +304,7 @@
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
-        test: { norm: norm, circDiff: circDiff, minuteAngle: minuteAngle, hourAngle: hourAngle, fmt12: fmt12, timeLimit: timeLimit, hourOffsetMax: hourOffsetMax, makeLevel: makeLevel, TIME_START: TIME_START, TIME_END: TIME_END, TURN_SEC: TURN_SEC, isRight: isRight, pointerAngle: pointerAngle, angDelta: angDelta, TOL: TOL, LEVEL_RAMP: LEVEL_RAMP }
+        test: { norm: norm, circDiff: circDiff, minuteAngle: minuteAngle, hourAngle: hourAngle, fmt12: fmt12, timeLimit: timeLimit, hourOffsetMax: hourOffsetMax, makeLevel: makeLevel, TIME_START: TIME_START, TIME_END: TIME_END, TURN_SEC: TURN_SEC, isRight: isRight, pointerAngle: pointerAngle, angDelta: angDelta, TOL: TOL, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

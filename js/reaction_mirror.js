@@ -10,7 +10,7 @@
      通道半寬 hw 64 → 30px；通道用「折線粗描邊」畫成，判定用「球心到折線的距離 ≤ hw − 球半徑」，
      所以畫的跟判的是同一個形狀。最窄時手指的容許誤差約 (hw − 球半徑) ÷ gain ＝ 11px，這是刻意的極限難度。
    · 碰到牆（球出了通道）就結束（沒有「碰牆次數」的機會）。到終點圈圈就過關。
-   · 成績＝通過關數（越多越好）。不限時。
+   · 成績＝通過關數（越多越好）。每一關限時 TIME_S 秒（V1.58.0，很寬裕），時間到就結束。
    ═══════════════════════════════════════════════════════════════════ */
 
 /* （檔案結構說明見 js/reaction_sticks.js 開頭的「新手導讀」） */
@@ -27,7 +27,7 @@
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    var LEVEL_RAMP = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     /* 通道半寬（隨關卡變窄）、彎的數量、手指動 1px 球動幾 px（增益） */
     var HW_START = 64, HW_END = 30;            /* 通道半寬（px） */
     var BENDS_START = 1, BENDS_END = 5;        /* 彎的數量 */
@@ -39,17 +39,18 @@
     var MAX_TURN_DEG = 100;
     var MARGIN_Y = 46, MARGIN_X = 6;                /* MARGIN_Y：通道離上下邊緣的留白（px）；MARGIN_X：離左右邊緣的留白（px） */
     var GOAL_R = 28;                                /* 終點圓圈的半徑（px），球進到圓圈裡就過關 */
+    var TIME_S = 60;                                /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒走到終點就結束 */
     var NEXT_MS = 1000;                             /* 答完一題後停多久才出下一題（毫秒，1000 毫秒＝1 秒） */
 
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 關'; }
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 通道半寬：線性變窄 */
-    function hwFor(level) { return kit.ramp(level, HW_START, HW_END, LEVEL_RAMP); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function hwFor(level) { return kit.ramp(level, HW_START, HW_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 彎的數量：線性增加，Math.round 四捨五入 */
-    function bendsFor(level) { return Math.round(kit.ramp(level, BENDS_START, BENDS_END, LEVEL_RAMP)); }  /* Math.round：四捨五入成整數 */
+    function bendsFor(level) { return Math.round(kit.ramp(level, BENDS_START, BENDS_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     /* 增益：線性增加 */
-    function gainFor(level) { return kit.ramp(level, GAIN_START, GAIN_END, LEVEL_RAMP); }
+    function gainFor(level) { return kit.ramp(level, GAIN_START, GAIN_END, RAMP_LEVELS); }
     /* 這一關上下是否也顛倒 */
     function flipBoth(level) { return level >= FLIP_BOTH_FROM; }
     /* 把手指移動量換成球的移動量：x 取負（左右顛倒），y 看關卡（高關卡也取負） */
@@ -122,14 +123,13 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* level 關卡；cleared 已過幾關；state 目前狀態；lvId 關卡流水號 */
-            var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0;
+            var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0, cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
             /* pts 通道中心線的點；ball 球的位置；hw 通道半寬；FW／FH 場地大小 */
             var pts = null, ball = { x: 0, y: 0 }, hw = 60, FW = 0, FH = 0;
             /* 建立畫面元素 */
-            var head = h('div', { 'class': 'mirror-head' });
+            var T = kit.top(root, { tip: true });       /* 最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top） */
             var field = h('div', { 'class': 'mirror-field' });
-            var hint = h('div', { 'class': 'mirror-hint' });
-            [head, field, hint].forEach(function (n) { root.appendChild(n); });  /* forEach：對陣列的每個元素各做一次 */
+            [field].forEach(function (n) { root.appendChild(n); });  /* forEach：對陣列的每個元素各做一次 */
             var svg = null, ballEl = null, goalEl = null, ghost = null;
 
             /* 更新標題列右側的小字 */
@@ -168,16 +168,20 @@
                 pts = makeCenterline(level, FW, FH);
                 build();
                 state = 'play';
-                head.textContent = '第 ' + level + ' 關';
-                hint.textContent = flipBoth(level) ? '現在連上下也是反的！' : '手指往右，球往左';
+                T.setHead('第 ' + level + ' 關');
+                T.setTip(flipBoth(level) ? '現在連上下也是反的！' : '手指往右，球往左');
                 meta();
+                /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到還沒走到終點就結束 */
+                var id = lvId;
+                cd = kit.countdown(my, T.time, TIME_S * 1000, function () { if (id === lvId && state === 'play') bump(true); });
                 /* 主控台印出這關的實際數值（半寬、彎數、增益、手指容許誤差），方便驗證難度 */
                 try { console.info('[左右顛倒] 第 ' + level + ' 關：通道半寬 ' + hw.toFixed(1) + 'px、彎 ' + bendsFor(level) + ' 個、增益 ' + gainFor(level).toFixed(2) + '、上下' + (flipBoth(level) ? '也反' : '正常') + '、手指容許誤差約 ±' + ((hw - BALL_R) / gainFor(level)).toFixed(1) + 'px'); } catch (e) { }
             }
 
             /* 碰牆：一次就結束（球出了通道的那一下通道會閃紅，稍後顯示結算） */
-            function bump() {
-                state = 'bump';
+            function bump(timeout) {
+                state = 'bump'; if (cd) cd.stop();       /* 時間橫條停在原地（時間到的話就是整條紅色） */
+                if (timeout === true) T.setTip('時間到了');
                 Sfx.play('bad');                        /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 svg.classList.add('mirror-svg--bump');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 meta();
@@ -186,14 +190,14 @@
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: cleared + ' 關', label: cleared >= 8 ? '腦袋轉得真快！' : (cleared >= 4 ? '適應得不錯！' : '再試一次，會更順！'),
-                        lines: ['第 ' + level + ' 關碰到牆了'], isNew: newRec, sfx: cleared >= 5 ? 'win' : 'fail', onAgain: function () { round(1); },
+                        lines: ['第 ' + level + (timeout === true ? ' 關時間到了，還沒走到終點' : ' 關碰到牆了')], isNew: newRec, sfx: cleared >= 5 ? 'win' : 'fail', onAgain: function () { round(1); },
                         resume: { level: back, run: function () { round(back); } }
                     });
                 });
             }
             /* 到達終點：過關 */
             function win() {
-                state = 'clear';
+                state = 'clear'; if (cd) cd.stop(); T.time.clear();
                 cleared = level;
                 if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                 goalEl.classList.add('mirror-goal--ok');
@@ -291,12 +295,12 @@
     var G = {
         id: ID,
         name: '左右顛倒',
-        rule: '**手指往右，球卻往左**（左右是反的）。拖動手指，帶小球沿著通道走到終點，不要碰到牆。**碰到牆就結束**，越後面通道越窄、控制越反！',
+        rule: '**手指往右，球卻往左**（左右是反的）。拖動手指，帶小球沿著通道走到終點，不要碰到牆。**碰到牆就結束**，越後面通道越窄、控制越反！每一關限時 1 分鐘。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { hwFor: hwFor, bendsFor: bendsFor, gainFor: gainFor, flipBoth: flipBoth, mapDelta: mapDelta, distSeg: distSeg, distToPolyline: distToPolyline, turnDeg: turnDeg, makeCenterline: makeCenterline, inCorridor: inCorridor, BALL_R: BALL_R, MAX_TURN_DEG: MAX_TURN_DEG, LEVEL_RAMP: LEVEL_RAMP }
+        test: { hwFor: hwFor, bendsFor: bendsFor, gainFor: gainFor, flipBoth: flipBoth, mapDelta: mapDelta, distSeg: distSeg, distToPolyline: distToPolyline, turnDeg: turnDeg, makeCenterline: makeCenterline, inCorridor: inCorridor, BALL_R: BALL_R, MAX_TURN_DEG: MAX_TURN_DEG, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

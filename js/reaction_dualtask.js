@@ -47,13 +47,15 @@
     var DURATION_SEC = 30;                    /* 舊版（單回合）一回合幾秒；關卡制用 durationFor(level) */
     /* ── V1.25 關卡制 ── */
     var MAX_LEVEL = 90;                       /* 最後一關（過了就全破） */
-    var DUR = [12, 40, 15];                   /* 一關的總秒數：第 1 關 → 第 DUR[2] 關（之後維持） */
-    var DIFF_BASE = [0, 1.6, 15];             /* 每一關起始的難度值 d：第 1 關 0（≒舊版剛開始）→ 第 15 關 1.6（比舊版第 15 秒更難） */
+    var RAMP_LEVELS = 15;                     /* 第幾關起難度到頂（下面的 [第 1 關, 到頂] 都走到這一關；只有閃燈間隔另外用 IV_RAMP_LEVELS） */
+    var DUR = [12, 40];                       /* 一關的總秒數：第 1 關 → 到頂（之後維持） */
+    var DIFF_BASE = [0, 1.6];                 /* 每一關起始的難度值 d：第 1 關 0（≒舊版剛開始）→ 到頂 1.6（比舊版第 15 秒更難） */
     var LEVEL_DRIFT = 0.3;                    /* 一關之內，難度值再往上加最多這麼多（從頭到尾） */
-    var IV = [1.5, 0.85, 20];                 /* 閃燈間隔（熄滅與空檔）的倍率：第 1 關 150%（比舊版長）→ 第 20 關 85%（略短） */
-    var BURST_CAP = [1, 7, 15];               /* 一串最多連續幾次：第 1 關 1 次 → 第 15 關 7 次 */
-    var RED_MAX = [5, 44, 15], RED_MIN = [3, 30, 15];       /* 紅燈次數的上限／下限：第 1 關 3～5 次 → 第 15 關 30～44 次 */
-    var GREEN_MAX = [8, 40, 15], GREEN_MIN = [4, 26, 15];   /* 綠燈次數的上限／下限 */
+    var IV = [1.5, 0.85];                     /* 閃燈間隔（熄滅與空檔）的倍率：第 1 關 150%（比舊版長）→ 第 IV_RAMP_LEVELS 關 85%（略短） */
+    var IV_RAMP_LEVELS = 20;                  /* 只控制閃燈間隔幾關到頂 */
+    var BURST_CAP = [1, 7];                   /* 一串最多連續幾次：第 1 關 1 次 → 到頂 7 次 */
+    var RED_MAX = [5, 44], RED_MIN = [3, 30];       /* 紅燈次數的上限／下限：第 1 關 3～5 次 → 到頂 30～44 次 */
+    var GREEN_MAX = [8, 40], GREEN_MIN = [4, 26];   /* 綠燈次數的上限／下限 */
     var PASS_RATE = 0.8;                      /* 過關要點中的綠燈比例（扣掉亂點後） */
     var TRIM_TRIES = 60;                      /* 一關的事件表不符合次數範圍時，最多重排幾次 */
     var RAMP_SEC = 15;                        /* 難度 d ＝ 秒數 ÷ RAMP_SEC：第 15 秒＝舊版第 3 回合的最難程度，之後繼續加難 */
@@ -97,10 +99,10 @@
     }
 
     /* ═══ 關卡制（V1.25） ═══ */
-    function lvParam(arr, level) { return kit.ramp(level, arr[0], arr[1], arr[2]); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function lvParam(arr, level, top) { return kit.ramp(level, arr[0], arr[1], top || RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     function durationFor(level) { return Math.round(lvParam(DUR, level)); }
     function baseDiff(level) { return lvParam(DIFF_BASE, level); }
-    function ivMult(level) { return lvParam(IV, level); }
+    function ivMult(level) { return lvParam(IV, level, IV_RAMP_LEVELS); }
     function burstCapFor(level) { return Math.max(1, Math.round(lvParam(BURST_CAP, level))); }
     function redMaxFor(level) { return Math.round(lvParam(RED_MAX, level)); }
     function redMinFor(level) { return Math.round(lvParam(RED_MIN, level)); }
@@ -227,9 +229,9 @@
                token 流水號（換關／重新開始時舊的計時器就失效）；dur 這一關的秒數 */
             var level = (startAt || 1) - 1, passedN = level, dur = DURATION_SEC, need = 0, ok = false;
             var state = 'idle', ev = null, t0 = 0, hit = [], hits = 0, strays = 0, missed = 0, token = 0, answered = null, newRec = false;
-            /* 建立畫面元素：標題、時間條、左邊紅燈區（只要數）、右邊綠燈區（點這裡）、回答區 */
-            var head = h('div', { 'class': 'dualtask-head', text: ' ' });
-            var tb = kit.timebar();
+            /* 建立畫面元素：最上方的資訊區（「第 N 關」＋剩幾秒＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、左邊紅燈區（只要數）、右邊綠燈區（點這裡）、回答區 */
+            var T = kit.top(root, { tip: true });
+            var cd = null;                              /* cd：這一關燈號階段的倒數（kit.countdown 的回傳物件） */
             var greenLamp = h('div', { 'class': 'dualtask-lamp dualtask-lamp--green' });
             var redLamp = h('div', { 'class': 'dualtask-lamp dualtask-lamp--red' });
             var gTxt = h('div', { 'class': 'dualtask-cap', text: '綠燈亮就點！' });
@@ -244,7 +246,7 @@
             var askQ = h('div', { 'class': 'dualtask-ask__q', text: '紅燈亮了幾次？' });
             var optsEl = h('div', { 'class': 'dualtask-opts' });
             ask.appendChild(askQ); ask.appendChild(optsEl);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            [head, tb.el, stage, ask].forEach(function (x) { root.appendChild(x); });
+            [stage, ask].forEach(function (x) { root.appendChild(x); });
             ask.style.visibility = 'hidden';
             function meta() { var best = Reaction.getBest(ID); ctx.setMeta(kit.meta(['已過 ' + passedN + ' 關', best != null ? '最佳 ' + best : ''])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             meta();
@@ -265,8 +267,8 @@
                 state = 'ready';
                 ask.style.visibility = 'hidden'; optsEl.innerHTML = '';
                 show(greenLamp, false); show(redLamp, false);
-                head.textContent = '第 ' + level + ' 關　準備…';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                gCnt.textContent = '命中 0'; tb.set(1);
+                T.setHead('第 ' + level + ' 關'); T.setInfo('準備…'); T.setTip('');
+                gCnt.textContent = '命中 0'; T.time.clear();
                 try { console.info('[一心二用] 第 ' + level + ' 關：' + dur + ' 秒、綠燈 ' + ev.green.length + ' 次（要點中 ' + need + ' 次）、紅燈 ' + ev.red.length + ' 次（紅燈時間：' + ev.red.map(function (t) { return t.toFixed(1); }).join(' ') + '）'); } catch (e) { }
                 /* READY_MS 準備時間後正式開始，記下開始時間 t0 */
                 my.after(READY_MS, function () {
@@ -286,15 +288,9 @@
                         my.after(Math.max(0, t * 1000 - (performance.now() - t0)), function () { if (id === token) show(redLamp, true); });
                         my.after(Math.max(0, (t + RED_LIT) * 1000 - (performance.now() - t0)), function () { if (id === token) show(redLamp, false); });
                     });
-                    /* my.loop：每個畫面更新一次，更新剩餘秒數與時間條 */
-                    my.loop(function (now) {            /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                        if (id !== token || state !== 'play') return false;
-                        var el = (now - t0) / 1000;
-                        tb.set(1 - el / dur);
-                        head.textContent = '第 ' + level + ' 關　剩 ' + Math.max(0, Math.ceil(dur - el)) + ' 秒';
-                    });
-                    /* 時間到 → 進入回答階段 */
-                    my.after(dur * 1000, function () { if (id === token) askCount(); });
+                    /* kit.countdown：時間橫條由左向右增長，每個畫面更新一次剩餘秒數（資訊區右上角）；時間到 → 進入回答階段 */
+                    cd = kit.countdown(my, T.time, dur * 1000, function () { if (id === token) askCount(); },
+                        function (left) { if (id === token && state === 'play') T.setInfo('剩 ' + Math.max(0, Math.ceil(left / 1000)) + ' 秒'); });
                 });
             }
 
@@ -302,8 +298,8 @@
             function askCount() {
                 state = 'ask'; token++;
                 show(greenLamp, false); show(redLamp, false);
-                tb.set(0);
-                head.textContent = '第 ' + level + ' 關　時間到';
+                if (cd) cd.stop();                      /* 燈號階段結束：時間橫條停在整條紅色 */
+                T.setInfo('時間到');
                 var truth = ev.red.length, opts = makeOptions(truth);
                 optsEl.innerHTML = '';
                 opts.forEach(function (v) {
@@ -332,7 +328,7 @@
                     if (Reaction.setBest(ID, passedN, function (a, b) { return a > b; })) newRec = true;
                 }
                 meta();
-                head.textContent = '綠燈命中 ' + hits + '／' + ev.green.length + '（要 ' + need + '）' + (strays ? '　亂點 ' + strays : '') + (ok ? '　過關！' : '　沒過關');
+                T.setTip('綠燈命中 ' + hits + '／' + ev.green.length + '（要 ' + need + '）' + (strays ? '　亂點 ' + strays : '') + (ok ? '　過關！' : '　沒過關'));
                 Sfx.play(ok ? 'win' : 'bad');
                 my.after(REVIEW_MS, function () { if (ok && level < MAX_LEVEL) startLevel(); else finish(); });
             }
@@ -404,7 +400,7 @@
             diffAt: diffAt, paramAt: paramAt, burstMaxAt: burstMaxAt, burstSize: burstSize, makeEvents: makeEvents, makeOptions: makeOptions, roundScore: roundScore, litIndex: litIndex, rating: rating,
             durationFor: durationFor, baseDiff: baseDiff, ivMult: ivMult, burstCapFor: burstCapFor, redMaxFor: redMaxFor, redMinFor: redMinFor, greenMaxFor: greenMaxFor, greenMinFor: greenMinFor, passNeedFor: passNeedFor, levelPassed: levelPassed,
             DURATION_SEC: DURATION_SEC, RAMP_SEC: RAMP_SEC, CROSS_GAP: CROSS_GAP, RED_LIT: RED_LIT, MIN_REST: MIN_REST, LEAD_S: LEAD_S, RED_LEAD_S: RED_LEAD_S, TAIL_S: TAIL_S, OPT_COUNT: OPT_COUNT, OPT_COLS: OPT_COLS,
-            LIT: LIT, GREEN_REST: GREEN_REST, RED_REST: RED_REST, BURST_MAX: BURST_MAX, MAX_LEVEL: MAX_LEVEL, DUR: DUR, IV: IV, PASS_RATE: PASS_RATE, LEVEL_DRIFT: LEVEL_DRIFT
+            LIT: LIT, GREEN_REST: GREEN_REST, RED_REST: RED_REST, BURST_MAX: BURST_MAX, MAX_LEVEL: MAX_LEVEL, DUR: DUR, IV: IV, RAMP_LEVELS: RAMP_LEVELS, IV_RAMP_LEVELS: IV_RAMP_LEVELS, PASS_RATE: PASS_RATE, LEVEL_DRIFT: LEVEL_DRIFT
         }
     };
     /* 登記到遊戲清單 */

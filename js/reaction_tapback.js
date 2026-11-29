@@ -6,7 +6,7 @@
    關卡制：點錯或來不及就結束，成績＝通過幾關。
    ───────────────────────────────────────────────────────────────────
    · 難度線性：要記的圓點數 3 個 → 8 個（每 LEN_EVERY 關多 1 個，到第 (8−3)×LEN_EVERY+1 關到頂）；
-     圓點到頂之後靠「亮得更快」繼續變難：每個圓點亮起的時間 FLASH_MS 800 → 350 毫秒（SPEED_LEVELS 關走到頂）。
+     圓點到頂之後靠「亮得更快」繼續變難：每個圓點亮起的時間 FLASH_MS 800 → 350 毫秒（RAMP_LEVELS 關走到頂）。
    · 出題（規範 Q1、Q15）：先決定「位置」——每個位置離邊緣至少 MARGIN、任兩個位置圓心至少相距 MIN_GAP（手指點得到、不會點到隔壁），
      再決定順序（隨機排列）；所以玩家一定辦得到。
    · 位置的小圓圈一開始就全部畫出來（淡淡的），玩家要記的是「順序」，不是要憑空記座標。
@@ -26,7 +26,7 @@
     /* ═══ 可以自己調的參數 ═══ */
     var LEN = [3, 8];                           /* 要記幾個圓點：第 1 關 → 最多 */
     var LEN_EVERY = 2;                          /* 每幾關多記 1 個 */
-    var SPEED_LEVELS = 30;                      /* 亮得更快的難度幾關之後到頂 */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（亮燈速度、空檔、作答時間倍率） */
     var FLASH_MS = [800, 350];                  /* 每個圓點亮起的時間（毫秒）：第 1 關 → 到頂 */
     var GAP_MS = [260, 120];                    /* 兩個圓點之間的空檔（毫秒）：第 1 關 → 到頂 */
     var ANS_BASE = 3000, ANS_PER = 1200;        /* 作答限時（毫秒）＝ (ANS_BASE ＋ ANS_PER × 圓點數) × 倍率 */
@@ -38,9 +38,9 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function lenFor(level) { return Math.min(LEN[1], LEN[0] + Math.floor((level - 1) / LEN_EVERY)); }  /* Math.floor：無條件捨去成整數 */
-    function flashMs(level) { return Math.round(kit.ramp(level, FLASH_MS[0], FLASH_MS[1], SPEED_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function gapMs(level) { return Math.round(kit.ramp(level, GAP_MS[0], GAP_MS[1], SPEED_LEVELS)); }  /* Math.round：四捨五入成整數 */
-    function ansMs(level) { return Math.round((ANS_BASE + ANS_PER * lenFor(level)) * kit.ramp(level, ANS_MUL[0], ANS_MUL[1], SPEED_LEVELS)); }
+    function flashMs(level) { return Math.round(kit.ramp(level, FLASH_MS[0], FLASH_MS[1], RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function gapMs(level) { return Math.round(kit.ramp(level, GAP_MS[0], GAP_MS[1], RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
+    function ansMs(level) { return Math.round((ANS_BASE + ANS_PER * lenFor(level)) * kit.ramp(level, ANS_MUL[0], ANS_MUL[1], RAMP_LEVELS)); }
     /* 出一關：{ pts:[{x,y}]（每個位置）, order（亮起的順序，pts 的索引）, back（要點的順序＝order 倒過來） } */
     function makeLevel(level, W, H, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
@@ -150,7 +150,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             lenFor: lenFor, flashMs: flashMs, gapMs: gapMs, ansMs: ansMs, makeLevel: makeLevel, rating: rating,
-            LEN: LEN, LEN_EVERY: LEN_EVERY, SPEED_LEVELS: SPEED_LEVELS, MARGIN: MARGIN, MIN_GAP: MIN_GAP, MAX_LEVEL: MAX_LEVEL
+            LEN: LEN, LEN_EVERY: LEN_EVERY, RAMP_LEVELS: RAMP_LEVELS, MARGIN: MARGIN, MIN_GAP: MIN_GAP, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

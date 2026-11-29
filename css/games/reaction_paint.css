@@ -6,15 +6,7 @@
 
 /* 刷油漆：按住畫筆在方塊內塗滿，不要塗出界。 */
 /* ═══ 刷油漆（.paint-）═══ */
-/* 上方資訊文字 */
-.paint-info {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: 700;                                   /* 字重（粗細）700（400 一般、700 粗體） */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
-/* 這一關的沾油漆次數快到上限了（剩 DIP_WARN 次以內）：字變成警示色 */
+/* 這一關的沾油漆次數快到上限了（剩 DIP_WARN 次以內）：資訊區右上角的字（.rx-head__info）變成警示色 */
 .paint-info--low {
     color: var(--c-bad);                                /* 文字顏色：主題變數 --c-bad */
 }

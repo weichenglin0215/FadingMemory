@@ -13,11 +13,11 @@ const F = T.FOUR_LEVELS, S = T.SIX_LEVELS, N6 = F + S, A6 = S > 0;
 ok(T.stageOf(1).g === T.GEO4 && T.stageOf(F).g === T.GEO4 && T.stageOf(N6 + 1).g === T.GEO9 && T.stageOf(90).g === T.GEO9, '第 1～' + F + ' 關 4×4、第 ' + (N6 + 1) + ' 關起 9×9');
 ok(S > 0, 'V1.47：6×6 階段至少有一關（SIX_LEVELS＝' + S + '）');
 if (A6) ok(T.stageOf(F + 1).g === T.GEO6 && T.stageOf(N6).g === T.GEO6, '第 ' + (F + 1) + '～' + N6 + ' 關 6×6');
-ok(T.stageOf(N6 + 1).idx === 1 && T.stageOf(N6 + T.RAMP9).idx === T.RAMP9, '9×9 階段的關卡編號從第 ' + (N6 + 1) + ' 關起算 1');
+ok(T.stageOf(N6 + 1).idx === 1 && T.stageOf(N6 + (T.RAMP_LEVELS - N6)).idx === (T.RAMP_LEVELS - N6), '9×9 階段的關卡編號從第 ' + (N6 + 1) + ' 關起算 1');
 if (A6) ok(T.stageOf(F + 1).idx === 1 && T.stageOf(N6).idx === S, '6×6 階段的關卡編號從 1 到 ' + S);
-ok(T.givensFor(1) === T.GIVENS4[0] && T.givensFor(F) === T.GIVENS4[1] && T.givensFor(N6 + 1) === T.GIVENS9[0] && T.givensFor(N6 + T.RAMP9) === T.GIVENS9[1] && T.givensFor(90) === T.GIVENS9[1], '提示數：4×4 ' + T.GIVENS4 + '、9×9 ' + T.GIVENS9);
+ok(T.givensFor(1) === T.GIVENS4[0] && T.givensFor(F) === T.GIVENS4[1] && T.givensFor(N6 + 1) === T.GIVENS9[0] && T.givensFor(N6 + (T.RAMP_LEVELS - N6)) === T.GIVENS9[1] && T.givensFor(90) === T.GIVENS9[1], '提示數：4×4 ' + T.GIVENS4 + '、9×9 ' + T.GIVENS9);
 if (A6) ok(T.givensFor(F + 1) === T.GIVENS6[0] && T.givensFor(N6) === T.GIVENS6[1], '提示數：6×6 ' + T.GIVENS6);
-ok(T.ansMs(1) === T.ANS4_S[0] * 1000 && T.ansMs(F) === T.ANS4_S[1] * 1000 && T.ansMs(N6 + 1) === T.ANS9_S[0] * 1000 && T.ansMs(N6 + T.RAMP9) === T.ANS9_S[1] * 1000, '限時：4×4 ' + T.ANS4_S + ' 秒、9×9 ' + T.ANS9_S + ' 秒');
+ok(T.ansMs(1) === T.ANS4_S[0] * 1000 && T.ansMs(F) === T.ANS4_S[1] * 1000 && T.ansMs(N6 + 1) === T.ANS9_S[0] * 1000 && T.ansMs(N6 + (T.RAMP_LEVELS - N6)) === T.ANS9_S[1] * 1000, '限時：4×4 ' + T.ANS4_S + ' 秒、9×9 ' + T.ANS9_S + ' 秒');
 if (A6) ok(T.ansMs(F + 1) === T.ANS6_S[0] * 1000 && T.ansMs(N6) === T.ANS6_S[1] * 1000, '限時：6×6 ' + T.ANS6_S + ' 秒');
 for (let l = 2; l <= 90; l++) {
   if (l === F + 1 || l === N6 + 1) continue;       // 換成 6×6、9×9 的那一關是新階段，從頭開始
@@ -85,8 +85,8 @@ ok(Object.keys(dist[9]).length >= 2, '9×9 推理輪數有變化：' + JSON.stri
 function avg(lv, f, n) { let s = 0; n = n || 300; for (let i = 0; i < n; i++) s += f(T.makePuzzle(lv, rnd)); return s / n; }
 ok(avg(1, q => q.count) > avg(F, q => q.count) + 3, '4×4：提示數隨關卡減少');
 if (A6) ok(avg(F + 1, q => q.count) > avg(N6, q => q.count) + 6, '6×6：提示數隨關卡減少');
-ok(avg(N6 + 1, q => q.count) > avg(N6 + T.RAMP9, q => q.count) + 15, '9×9：提示數隨關卡減少');
-ok(avg(N6 + T.RAMP9, q => q.steps >= 2 ? 1 : 0) > avg(N6 + 1, q => q.steps >= 2 ? 1 : 0) + 0.05, '9×9：需要多輪推理的比例隨關卡上升');
+ok(avg(N6 + 1, q => q.count) > avg(N6 + (T.RAMP_LEVELS - N6), q => q.count) + 15, '9×9：提示數隨關卡減少');
+ok(avg(N6 + (T.RAMP_LEVELS - N6), q => q.steps >= 2 ? 1 : 0) > avg(N6 + 1, q => q.steps >= 2 ? 1 : 0) + 0.05, '9×9：需要多輪推理的比例隨關卡上升');
 // 答案各個數字都會出現
 { const s4 = new Set(), s9 = new Set(); for (let i = 0; i < 400; i++) { s4.add(T.makePuzzle(3, rnd).answer); s9.add(T.makePuzzle(N6 + 3, rnd).answer); } ok(s4.size === 4 && s9.size === 9, '答案分布 4×4：' + s4.size + '、9×9：' + s9.size); }
 // 目標格在盤面各處都會出現

@@ -4,16 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 對發票：看獎號，判斷手上的發票有沒有中獎。 */
-/* ═══ 對發票（.invoice-）═══ */
-/* 上方資訊文字 */
-.invoice-info {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: 700;                                   /* 字重（粗細）700（400 一般、700 粗體） */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
 /* 發票卡片 */
 .invoice-card {
     flex: none;                                         /* 彈性縮放：none */

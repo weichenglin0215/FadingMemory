@@ -24,7 +24,7 @@
      → 完全相同才算過關。時間到了不會直接算輸：先判斷藥盒，已經放對就過關。
    · 看單子的時間＝基本 SHOW_BASE（0.8）秒＋每顆藥丸 perPill 秒：第 1 關每顆 1.4 秒（3 顆共 5 秒，是原本 10 秒的一半），
      之後每顆的時間線性縮到 0.6 秒（藥丸越多看得越久，但每顆越來越趕）。
-   · 難度（第 1 → LEVEL_RAMP 關線性或依關卡解鎖）：時段 2/3/4（第 1/6/11 關）、單子藥丸總顆數每關 +1、每顆的觀看時間 1.4 → 0.6 秒、
+   · 難度（第 1 → RAMP_LEVELS 關線性或依關卡解鎖）：時段 2/3/4（第 1/6/11 關）、單子藥丸總顆數每關 +1、每顆的觀看時間 1.4 → 0.6 秒、
      干擾藥丸種類 1 → 4。
    · 下方的藥盒：每個時段一格，所有格子排成一列、平分整個寬度（時段幾個就切幾等分），邊框是粗線（--pb-bd-w）。
    · 填錯一次就結束（沒有「機會」次數），成績＝通過關數（越多越好）；失敗後可從「失敗關卡 − 5」繼續。
@@ -49,12 +49,12 @@
 
     /* 難度與數量的設定都集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    var LEVEL_RAMP = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     /* 陣列 [1, 6, 11]：第 1 關起 2 個時段、第 6 關起 3 個、第 11 關起 4 個（slotCount 會用到） */
     var SLOT_AT = [1, 6, 11];               /* 第幾關起時段數變成 2、3、4 */
     var KINDS_START = 2, KINDS_END = 4;             /* 藥丸種類數：第 1 關 2 種 → 到頂 4 種 */
     var MAXCNT_START = 1, MAXCNT_END = 3;           /* 每個時段、每種藥丸最多幾顆：第 1 關 1 顆 → 到頂 3 顆 */
-    /* 看單子的時間＝SHOW_BASE ＋ 每顆藥丸的秒數 × 單子上的藥丸總顆數；每顆的秒數從第 1 關的 1.4 線性縮到 LEVEL_RAMP 關的 0.6
+    /* 看單子的時間＝SHOW_BASE ＋ 每顆藥丸的秒數 × 單子上的藥丸總顆數；每顆的秒數從第 1 關的 1.4 線性縮到 RAMP_LEVELS 關的 0.6
        （第 1 關 3 顆藥丸＝5 秒，是原本 10 秒的一半） */
     var SHOW_BASE = 0.8, PER_PILL_START = 1.4, PER_PILL_END = 0.6;
     /* 藥丸的大小：基本大小（px）× PILL_SCALE；放不下就縮小（fitPill）。V1.43.0：放大成 160% */
@@ -86,17 +86,17 @@
     /* 第 level 關有幾個時段：從 1 開始，每達到一個門檻就 +1 */
     function slotCount(level) { var n = 1; SLOT_AT.forEach(function (a, i) { if (level >= a) n = i + 2; }); return n; }  /* forEach：對陣列的每個元素各做一次 */
     /* 藥種數：kit.ramp 線性從 2 增加到 4，Math.round 四捨五入成整數 */
-    function kindCount(level) { return Math.round(kit.ramp(level, KINDS_START, KINDS_END, LEVEL_RAMP)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function kindCount(level) { return Math.round(kit.ramp(level, KINDS_START, KINDS_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 每格每種最多幾顆 */
-    function maxCnt(level) { return Math.round(kit.ramp(level, MAXCNT_START, MAXCNT_END, LEVEL_RAMP)); }  /* Math.round：四捨五入成整數 */
-    /* 每顆藥丸給的觀看秒數：第 1 關 1.4 秒，線性縮到第 LEVEL_RAMP 關的 0.6 秒 */
-    function perPill(level) { return kit.ramp(level, PER_PILL_START, PER_PILL_END, LEVEL_RAMP); }
+    function maxCnt(level) { return Math.round(kit.ramp(level, MAXCNT_START, MAXCNT_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
+    /* 每顆藥丸給的觀看秒數：第 1 關 1.4 秒，線性縮到第 RAMP_LEVELS 關的 0.6 秒 */
+    function perPill(level) { return kit.ramp(level, PER_PILL_START, PER_PILL_END, RAMP_LEVELS); }
     /* 看單子的秒數＝基本秒數 ＋ 每顆秒數 × 單子上的藥丸總顆數（單子越複雜看越久；第 1 關 3 顆＝5 秒） */
     function showSec(level, sheet) { return SHOW_BASE + perPill(level) * needTotal(sheet); }
     /* 故意多放的顆數上限 */
-    function extraMax(level) { return Math.round(kit.ramp(level, EXTRA_START, EXTRA_END, LEVEL_RAMP)); }
+    function extraMax(level) { return Math.round(kit.ramp(level, EXTRA_START, EXTRA_END, RAMP_LEVELS)); }
     /* 干擾藥丸的種類數 */
-    function decoyKinds(level) { return Math.round(kit.ramp(level, DECOY_START, DECOY_END, LEVEL_RAMP)); }
+    function decoyKinds(level) { return Math.round(kit.ramp(level, DECOY_START, DECOY_END, RAMP_LEVELS)); }
     /* 單子上總共要放幾顆：reduce 是「累加」——把每一列再累加成一個數字 */
     function needTotal(sheet) { return sheet.reduce(function (sum, row) { return sum + row.reduce(function (a, b) { return a + b; }, 0); }, 0); }  /* reduce：把陣列的元素一個一個累積成一個值（例如加總） */
     /* 填藥盒的限時＝基本秒數 + 每顆需要的藥丸再加一點時間 */
@@ -270,11 +270,12 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* level 關卡；cleared 已過幾關；state 目前階段（show 看單子/fill 填藥盒/judged 已判定）；lvId 關卡流水號 */
-            var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0;
+            var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0, cd = null;     /* cd：填藥盒階段的倒數（kit.countdown 的回傳物件） */
             /* Sh 這關的單子；prevSh 上一關的單子（這一關的單子一定要跟它不一樣）；pills 所有藥丸 [{id, kind 種類, where 位置}]，where=-1 在藥盤、0..3 在對應時段的格子；sel 目前選取的格子 */
             var Sh = null, prevSh = null, pills = [], sel = 0, nextId = 1;
 
-            /* 建立畫面元素：標題、上方面板（先放單子後放藥盤）、藥盒、時間條、按鈕列、拖曳圖層 */
+            /* 建立畫面元素：最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、上方面板（先放單子後放藥盤）、藥盒、按鈕列、拖曳圖層 */
+            var T = kit.top(root, { tip: true, tipLines: 2 });
             var headText = h('span', { 'class': 'pillbox-head__t' });
             /* 看單子的倒數圓環（V1.43.0）：藍色圓環一圈圈縮短，中間是黑色的剩餘秒數（3、2、1…）；填藥盒時隱藏 */
             var ringNum = kit.svg('text', { x: 30, y: 31, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'class': 'pillbox-ring__n' });
@@ -283,8 +284,9 @@
             ring.appendChild(kit.svg('circle', { cx: 30, cy: 30, r: RING_R, 'class': 'pillbox-ring__track' }));  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             ring.appendChild(ringArc); ring.appendChild(ringNum);
             ring.style.display = 'none';
-            var head = h('div', { 'class': 'pillbox-head' }, [ring, headText]);
-            /* 標題文字（head 裡還有圓環，所以只改文字那一段） */
+            /* 說明文字那一列（T.tip）裡放「圓環＋文字」：圓環只有看單子的時候才顯示，那一列的高度本來就留了兩行，圓環出現／消失版面不跳動 */
+            T.tip.classList.add('pillbox-head'); T.tip.appendChild(ring); T.tip.appendChild(headText);
+            /* 說明文字（那一列裡還有圓環，所以只改文字那一段） */
             function setHead(t) { headText.textContent = t; }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             function setRing(frac, secLeft) {
                 var C = 2 * Math.PI * RING_R;
@@ -294,12 +296,11 @@
             }
             var sheetEl = h('div', { 'class': 'pillbox-sheet' });
             var boxEl = h('div', { 'class': 'pillbox-box' });
-            var tb = kit.timebar();
             var clear = h('button', { 'class': 'btn btn--line btn--sm pillbox-clear', text: '清空這格' });
             var done = h('button', { 'class': 'btn btn--go btn--sm pillbox-done', text: '好了' });
             var acts = h('div', { 'class': 'pillbox-acts' }, [clear, done]);
             var layer = h('div', { 'class': 'pillbox-layer' });
-            [head, sheetEl, boxEl, tb.el, acts, layer].forEach(function (n) { root.appendChild(n); });
+            [sheetEl, boxEl, acts, layer].forEach(function (n) { root.appendChild(n); });
 
             /* 更新標題列右側的小字 */
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
@@ -465,12 +466,13 @@
                 /* 藥盒的欄數＝時段數：所有格子排成一列、平分整個寬度 */
                 boxEl.style.gridTemplateColumns = 'repeat(' + Sh.slots + ', minmax(0, 1fr))';
                 sel = 0; state = 'show';
+                T.setHead('第 ' + level + ' 關');
                 setHead('記住每個時段的藥丸');
                 meta();
                 /* 顯示單子，藥盒先變淡、按鈕先隱藏 */
                 drawSheet(); drawBox();
                 acts.style.visibility = 'hidden'; boxEl.classList.add('pillbox-box--dim');
-                tb.el.style.visibility = 'hidden'; ring.style.display = '';                 /* 看單子：不用底下的藍色倒數條，改用標題旁的圓環 */
+                T.time.clear(); T.time.el.style.visibility = 'hidden'; ring.style.display = '';                 /* 看單子：不用底下的藍色倒數條，改用標題旁的圓環 */
                 /* 主控台印出這關單子與藥盤的實際內容（除錯用） */
                 try { console.info('[分藥盒] 第 ' + level + ' 關 單子：' + Sh.sheet.map(function (r, s) { return SLOT_NAME[s] + '＝' + rowText(r); }).join('；') + '；藥盤共 ' + pills.length + ' 顆（需要 ' + needTotal(Sh.sheet) + ' 顆，其中干擾 ' + pills.filter(function (p) { return p.kind >= 4; }).length + ' 顆）；看 ' + showSec(level, Sh.sheet).toFixed(1) + ' 秒、填 ' + fillSec(Sh.sheet).toFixed(0) + ' 秒'); } catch (e) { }
                 var t0 = performance.now(), lim = showSec(level, Sh.sheet) * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
@@ -481,7 +483,7 @@
                 my.after(lim, function () {
                     if (id !== lvId || state !== 'show') return;
                     state = 'fill';
-                    ring.style.display = 'none'; tb.el.style.visibility = '';                    /* 填藥盒：隱藏圓環，照舊用底下的藍色倒數條 */
+                    ring.style.display = 'none'; T.time.el.style.visibility = '';                    /* 填藥盒：隱藏圓環，照舊用底下的藍色倒數條 */
                     drawTray(); drawBox();
                     /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，從藥盤裡「第一顆該放的藥丸」往「它要放進的藥盒格子」重複移動（第一關的正確放法） */
                     if (Reaction.kit.once('pillbox.hint')) (function () {  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
@@ -497,10 +499,8 @@
                     setHead('把正確的藥丸拖曳到格子裡');
                     acts.style.visibility = 'visible'; boxEl.classList.remove('pillbox-box--dim');
                     Sfx.play('go');
-                    var f0 = performance.now(), fl = fillSec(Sh.sheet) * 1000;
-                    my.loop(function (now) { if (id !== lvId || state !== 'fill') return false; tb.set(1 - (now - f0) / fl); });
-                    /* 填藥盒的時間到了：submit(true) 會先判斷藥盒，放對就過關 */
-                    my.after(fl, function () { if (id === lvId && state === 'fill') submit(true); });
+                    /* 填藥盒的倒數（kit.countdown：時間橫條由左向右增長）；時間到了：submit(true) 會先判斷藥盒，放對就過關 */
+                    cd = kit.countdown(my, T.time, fillSec(Sh.sheet) * 1000, function () { if (id === lvId && state === 'fill') submit(true); });
                 });
             }
 
@@ -508,7 +508,8 @@
             function submit(timeout) {
                 if (state !== 'fill') return;
                 state = 'judged';
-                tb.set(0);
+                if (cd) cd.stop();
+                if (!timeout) T.time.clear();           /* 按「好了」＝橫條清空；時間到＝停在整條紅色 */
                 /* boxCounts() 統計目前藥盒的內容 */
                 var box = boxCounts();
                 var ok = judge(Sh.sheet, box);     /* 時間到了也先判斷：已經放對就算過關（跟撥時間、撕日曆一致）*/
@@ -587,7 +588,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式，給 Node 自動測試（test/reaction/t_pillbox.js）用 */
-        test: { fitPill: fitPill, PILL_SCALE: PILL_SCALE, PILL_MIN: PILL_MIN, MAX_TRAY: MAX_TRAY, makeTray: makeTray, extraMax: extraMax, decoyKinds: decoyKinds, needTotal: needTotal, pad: pad, N_KINDS: N_KINDS, KIND_NAME: KIND_NAME, EXTRA_END: EXTRA_END, slotCount: slotCount, kindCount: kindCount, maxCnt: maxCnt, perPill: perPill, showSec: showSec, fillSec: fillSec, pillTarget: pillTarget, shapeFor: shapeFor, sheetKey: sheetKey, makeSheet: makeSheet, judge: judge, rowDiff: rowDiff, sameRow: sameRow, total: total, LEVEL_RAMP: LEVEL_RAMP, SHOW_BASE: SHOW_BASE, PILLS_START: PILLS_START, PILLS_STEP: PILLS_STEP, PILLS_MAX: PILLS_MAX, HEADROOM: HEADROOM }
+        test: { fitPill: fitPill, PILL_SCALE: PILL_SCALE, PILL_MIN: PILL_MIN, MAX_TRAY: MAX_TRAY, makeTray: makeTray, extraMax: extraMax, decoyKinds: decoyKinds, needTotal: needTotal, pad: pad, N_KINDS: N_KINDS, KIND_NAME: KIND_NAME, EXTRA_END: EXTRA_END, slotCount: slotCount, kindCount: kindCount, maxCnt: maxCnt, perPill: perPill, showSec: showSec, fillSec: fillSec, pillTarget: pillTarget, shapeFor: shapeFor, sheetKey: sheetKey, makeSheet: makeSheet, judge: judge, rowDiff: rowDiff, sameRow: sameRow, total: total, RAMP_LEVELS: RAMP_LEVELS, SHOW_BASE: SHOW_BASE, PILLS_START: PILLS_START, PILLS_STEP: PILLS_STEP, PILLS_MAX: PILLS_MAX, HEADROOM: HEADROOM }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

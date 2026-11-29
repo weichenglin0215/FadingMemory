@@ -4,35 +4,44 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 20) console.log('
 const SEED = seedOf(20261011), rnd = rng(SEED);
 const p1 = T.paramsFor(1), p20 = T.paramsFor(20), p10 = T.paramsFor(10.5);
 console.log(JSON.stringify(p1), JSON.stringify(p10), JSON.stringify(p20));
-// 糖果大小：原本半徑 42，依玩家意見縮小成 80%
-ok(Math.abs(T.R - 42 * 0.8) < 1e-9, 'candy size is 80% of the old 42 (R = ' + T.R + ')');
-// 糖果總數：第 1 題 6 顆，之後每題多 N_STEP 顆（比原本平緩），最多 N_END
-ok(T.N_START === 6 && p1.n === 6, 'level 1 has exactly 6 candies');
+// V1.59：EMOJI 圖案。清單裡的圖案都要在共用圖集裡、名稱與圖案不重複；同一題不會出現同一組（長得像）的兩種
+{
+  const emoji = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/emoji_png.js'), 'utf8');
+  ok(T.ITEMS.length >= 18 && new Set(T.ITEMS.map(x => x.ch)).size === T.ITEMS.length && new Set(T.ITEMS.map(x => x.name)).size === T.ITEMS.length, '圖案清單 ' + T.ITEMS.length + ' 種，不重複');
+  ok(T.ITEMS.every(x => emoji.indexOf("'" + x.ch + "'") >= 0), '每個圖案都在圖集裡：' + T.ITEMS.filter(x => emoji.indexOf("'" + x.ch + "'") < 0).map(x => x.ch).join(''));
+  ok(new Set(T.ITEMS.map(x => x.g)).size >= T.K_END, '不同的組至少有 K_END 組');
+  const seen = new Set(); let sameGroup = 0;
+  for (let i = 0; i < 3000; i++) { const ks = T.pickKinds(T.K_END, rnd); ok(ks.length === T.K_END, '抽到 K 種'); if (new Set(ks.map(k => T.ITEMS[k].g)).size !== ks.length) sameGroup++; ks.forEach(k => seen.add(k)); }
+  ok(sameGroup === 0, '同一題沒有兩種長得像的'); ok(seen.size === T.ITEMS.length, '每一種都抽得到（每題看起來不一樣）：' + seen.size);
+}
+// 圖案總數：第 1 題 N_START 個，之後每題多 N_STEP 個（比原本平緩），最多 N_END（使用者會調這幾個數字，測試跟著參數走）
+ok(p1.n === T.N_START, 'level 1 has exactly N_START = ' + T.N_START + ' items');
 for (let lv = 1; lv <= 40; lv++) {
-  const want = Math.min(T.N_END, 6 + T.N_STEP * (lv - 1));
+  const want = Math.min(T.N_END, T.N_START + T.N_STEP * (lv - 1));
   ok(T.paramsFor(lv).n === want && T.countFor(lv) === want, 'n at level ' + lv + ' = ' + T.paramsFor(lv).n + '（應為 ' + want + '）');
   if (lv > 1) ok(T.paramsFor(lv).n >= T.paramsFor(lv - 1).n, 'candy count never decreases');
 }
 ok(T.N_STEP >= 1 && T.N_STEP < 3.16, 'the curve is gentler than the old 10 → 70 over 20 levels (+3.16 per level)');
-// 間隔：第 1～3 題差 4，之後每 3 題少 1，第 10 題起差 1（之後都是 1）
-const gapExp = { 1: 4, 2: 4, 3: 4, 4: 3, 5: 3, 6: 3, 7: 2, 8: 2, 9: 2, 10: 1, 11: 1, 30: 1, 99: 1 };
-for (const l in gapExp) ok(T.gapFor(+l) === gapExp[l] && T.paramsFor(+l).gap === gapExp[l], 'gap at level ' + l + ' = ' + T.gapFor(+l));
+// 選項間隔：第 1 題差 GAP_START，之後每 GAP_EVERY 題少 1，最小 GAP_MIN（使用者會調這幾個數字，測試跟著參數走）
+for (const l of [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 30, 99]) { const want = Math.max(T.GAP_MIN, T.GAP_START - Math.floor((l - 1) / T.GAP_EVERY)); ok(T.gapFor(l) === want && T.paramsFor(l).gap === want, 'gap at level ' + l + ' = ' + T.gapFor(l)); }
 for (let lv = 2; lv <= 40; lv++) ok(T.gapFor(lv) <= T.gapFor(lv - 1), 'gap only gets smaller');
-ok(T.gapFor(9) > 1 && T.gapFor(10) === 1, 'the gap becomes 1 exactly at level 10');
+{ const at = 1 + (T.GAP_START - T.GAP_MIN) * T.GAP_EVERY; ok(T.gapFor(at) === T.GAP_MIN && (at === 1 || T.gapFor(at - 1) > T.GAP_MIN), 'the gap reaches GAP_MIN exactly at level ' + at); }
 // 其他參數仍然是線性、到頂後維持
-ok(T.paramsFor(100).k === p20.k && T.paramsFor(100).showMs === p20.showMs && T.paramsFor(100).lead === p20.lead, 'clamps after LEVEL_RAMP');
-ok(Math.abs(p10.showMs - (p1.showMs + p20.showMs) / 2) <= 1, 'show time midpoint is the mean (linear)');
-ok(p1.lead === 3 && p20.lead === 1, 'lead 3 → 1');
+const pTop = T.paramsFor(T.RAMP_LEVELS);
+ok(T.paramsFor(100).k === pTop.k && T.paramsFor(100).showMs === pTop.showMs && T.paramsFor(100).lead === pTop.lead, 'clamps after RAMP_LEVELS');
+ok(p1.k === T.K_START && pTop.k === T.K_END && p1.showMs === T.SHOW_START && pTop.showMs === T.SHOW_END, '種類與閃現時間：第 1 題 → 第 RAMP_LEVELS 題');
+ok(Math.abs(T.paramsFor(1 + (T.RAMP_LEVELS - 1) / 2).showMs - (T.SHOW_START + T.SHOW_END) / 2) <= 1, 'show time midpoint is the mean (linear)');
+ok(p1.lead === T.LEAD_START && pTop.lead === T.LEAD_END, 'lead ' + T.LEAD_START + ' → ' + T.LEAD_END);
 ok(T.OPTION_COUNT === 6, 'six answer buttons');
 for (let lv = 1; lv <= 40; lv++) for (let k = 0; k < 300; k++) {
   const q = T.makeQuestion(lv, rnd); const p = T.paramsFor(lv);
-  const total = q.colors.reduce((s, c) => s + q.counts[c], 0);
+  const total = q.kinds.reduce((s, c) => s + q.counts[c], 0);
   ok(total === p.n, 'total ' + total + ' vs ' + p.n);
-  ok(q.colors.length === p.k && new Set(q.colors).size === p.k, 'colors');
-  ok(q.counts[q.target] === q.answer && q.colors.indexOf(q.target) >= 0, 'answer');
-  ok(q.colors.every(c => q.counts[c] >= 1), 'each>=1');
-  // 要數的顏色是數量最多的，而且領先第二名至少 lead 顆（沒有並列）
-  const second = Math.max.apply(null, q.colors.filter(c => c !== q.target).map(c => q.counts[c]));
+  ok(q.kinds.length === p.k && new Set(q.kinds).size === p.k, 'kinds');
+  ok(q.counts[q.target] === q.answer && q.kinds.indexOf(q.target) >= 0, 'answer');
+  ok(q.kinds.every(c => q.counts[c] >= 1), 'each>=1');
+  // 要數的圖案是數量最多的，而且領先第二名至少 lead 個（沒有並列）
+  const second = Math.max.apply(null, q.kinds.filter(c => c !== q.target).map(c => q.counts[c]));
   ok(q.answer - second >= p.lead, 'target leads by at least ' + p.lead + ' (answer ' + q.answer + ' second ' + second + ' lv' + lv + ')');
   // 六個選項：由小到大、彼此不同、連續的一排數字（相鄰差 gap）、全部 ≥ 1、包含正確答案
   ok(q.options.length === 6 && new Set(q.options).size === 6 && q.options.indexOf(q.answer) >= 0, 'options ' + q.options + ' ans ' + q.answer);
@@ -54,7 +63,7 @@ for (let lv = 1; lv <= 40; lv++) for (let k = 0; k < 300; k++) {
   const ex = T.makeOptions(15, 1, rnd); ok(ex.options.join(' ') === [10, 11, 12, 13, 14, 15].map(v => v + ex.options[0] - 10).join(' '), 'a consecutive run: ' + ex.options);
 }
 // 擺放：最大顆數在（保守的）托盤內放得下；每顆都露出 ≥ MIN_VIS；位置在托盤內
-const W = 468, Hh = 400; let fails = 0, minVis = 1, meanVis = 0, runs = 0, oob = 0;
+const W = 468, Hh = 442; let fails = 0, minVis = 1, meanVis = 0, runs = 0, oob = 0;   /* 實際遊戲的糖果盤是 468×442 */
 for (let t = 0; t < 60; t++) {
   const n = T.N_END; const lay = T.scatter(n, W, Hh);
   if (!lay) { fails++; continue; }
@@ -62,7 +71,7 @@ for (let t = 0; t < 60; t++) {
   lay.forEach(c => { if (c.x < T.R || c.x > W - T.R || c.y < T.R || c.y > Hh - T.R) oob++; });
   ok(lay.length === n, 'candy count');
 }
-console.log('N=' + T.N_END + ' in 468x400: placed ' + runs + '/60, min visible ' + minVis.toFixed(2) + ', mean visible ' + (meanVis / runs).toFixed(2));
+console.log('N=' + T.N_END + ' in 468x442: placed ' + runs + '/60, min visible ' + minVis.toFixed(2) + ', mean visible ' + (meanVis / runs).toFixed(2));
 ok(fails === 0, 'every layout of the maximum count fits (' + fails + ' failed)');
 ok(minVis >= T.MIN_VIS - 1e-9, 'every candy shows at least ' + T.MIN_VIS * 100 + '% (min ' + minVis + ')');
 ok(oob === 0, 'candies stay inside the tray');
@@ -70,7 +79,7 @@ ok(oob === 0, 'candies stay inside the tray');
 const A = { x: 100, y: 100, rot: 0 };
 ok(T.visibleFractions([A])[0] === 1, 'a lone candy is fully visible');
 ok(T.visibleFractions([A, { x: 100, y: 100, rot: 0 }])[0] === 0, 'an identical candy on top hides it completely');
-const half = T.visibleFractions([A, { x: 100 + T.R * 0.8, y: 100, rot: 0 }])[0]; ok(half > 0.3 && half < 0.8, 'a partly covered candy: ' + half.toFixed(2));
+const half = T.visibleFractions([A, { x: 100 + T.R, y: 100, rot: 0 }])[0]; ok(half > 0.4 && half < 0.8, 'a partly covered item: ' + half.toFixed(2));
 ok(T.visibleFractions([A, { x: 100 + 6 * T.R, y: 100, rot: 0 }])[0] === 1, 'far away candy does not cover');
-ok(T.inCandy(100, 100, 100, 100, 0) && !T.inCandy(100 + 1.2 * T.R, 100, 100, 100, 0) && T.inCandy(100 + 0.9 * T.R, 100 + 0.2 * T.R, 100, 100, 0) && T.inCandy(100, 100 + 0.9 * T.R * 0.2, 100, 100, 90), 'inCandy shape');
+ok(T.inItem(100, 100, 100, 100) && !T.inItem(100 + 1.1 * T.R, 100, 100, 100) && T.inItem(100 + 0.9 * T.R, 100 + 0.2 * T.R, 100, 100), 'inItem shape');
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

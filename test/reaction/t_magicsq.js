@@ -19,7 +19,7 @@ for (let i = 0; i < 40; i++) { const s = T.search(4, new Array(16).fill(0), 1, r
 ok(T.sizeFor(1) === 3 && T.sizeFor(Math.min(8, T.LEVELS3)) === 3 && T.sizeFor(Math.min(8, T.LEVELS3) + 1) === 4 && T.sizeFor(60) === 4, '3×3 → 4×4');
 ok(T.givensFor(1) === T.GIVENS3[0] && T.givensFor(Math.min(8, T.LEVELS3)) === T.GIVENS3[1], '3×3 提示 ' + T.GIVENS3);
 const f4 = Math.min(8, T.LEVELS3) + 1;
-ok(T.givensFor(f4) === T.GIVENS4[0] && T.givensFor(f4 + T.RAMP4 - 1) === T.GIVENS4[1] && T.givensFor(200) === T.GIVENS4[1], '4×4 提示 ' + T.GIVENS4);
+ok(T.givensFor(f4) === T.GIVENS4[0] && T.givensFor(T.RAMP_LEVELS) === T.GIVENS4[1] && T.givensFor(200) === T.GIVENS4[1], '4×4 提示 ' + T.GIVENS4);
 for (let l = f4 + 1; l < 80; l++) ok(T.givensFor(l) <= T.givensFor(l - 1), '4×4 提示數不增加');
 // 出題：提示唯一；前 8 關 3×3 不重複
 {

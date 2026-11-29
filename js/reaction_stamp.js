@@ -125,6 +125,7 @@
         Reaction.migrateBest(ID, function () { return null; }, '.v125');
         Reaction.migrateBest(ID, function () { return null; }, '.v127');
         kit.single(root, ctx, {
+            timeSec: 90,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
             title: '把愛心的正中心對準紅框的正中心，再按「蓋章」',
             numText: function (v) { return v.toFixed(4) + ' 公釐'; },
@@ -245,7 +246,7 @@
     var G = {
         id: ID,
         name: '心在正中央',
-        rule: '公文紙上有一個紅框，但只看得到四個角標，紙還**歪得很厲害**。**拖曳愛心印章，讓愛心的正中心對準紅框的正中心**，對準後按「蓋章」。愛心每次的大小和虛線都不一樣，不用跟紅框一樣大。愛心的中心，是剛好框住愛心的長方形的正中央。**只有一次機會**，印下去會告訴你兩個中心差了幾公釐。',
+        rule: '公文紙上有一個紅框，但只看得到四個角標，紙還**歪得很厲害**。**拖曳愛心印章，讓愛心的正中心對準紅框的正中心**，對準後按「蓋章」。愛心每次的大小和虛線都不一樣，不用跟紅框一樣大。愛心的中心，是剛好框住愛心的長方形的正中央。**只有一次機會**，印下去會告訴你兩個中心差了幾公釐。限時 1 分半鐘，時間到就沒有成績。',
         mount: mount,
         score: SCORE,
         test: { corners: corners, centerErr: centerErr, heartShape: heartShape, makeStamp: makeStamp, startOf: startOf, toMm: toMm, makeRound: makeRound, insideStamp: insideStamp, zoomFor: zoomFor, rating: rating, FW: FW, FH: FH, PAPER: PAPER, PAPER_TILT: PAPER_TILT, PAPER_TILT_MIN: PAPER_TILT_MIN, MARK_LEG: MARK_LEG, FRAME_OFF: FRAME_OFF, HEART_W: HEART_W, INNER_K: INNER_K, GRAB: GRAB, COLORS: COLORS, WIDTHS: WIDTHS, DASHES: DASHES, GAPS: GAPS, HEART_N: HEART_N, STAMP_BOTTOM: STAMP_BOTTOM, PX_MM: PX_MM }

@@ -8,7 +8,7 @@
      一張臉＝ 7 個數字的向量 [臉型, 髮型, 眼睛, 眉毛, 鼻子, 嘴巴, 配件]。
    · 出題（makeSuspects）：目標臉＝隨機向量；每張干擾臉與目標「恰好有 d 個特徵不同」（d 從 4 線性降到 1），
      干擾臉彼此不同、也不等於目標，所以正解唯一（距離 0 的只有目標）。
-   · 難度（第 1 → LEVEL_RAMP 關線性）：d 4 → 1、選項數 4 → 8、看臉時間 4.0 → 1.5 秒、作答時限 15 → 8 秒。
+   · 難度（第 1 → RAMP_LEVELS 關線性）：d 4 → 1、選項數 4 → 8、看臉時間 4.0 → 1.5 秒、作答時限 15 → 8 秒。
    · 選錯或超時就結束（沒有「機會」次數），成績＝通過關數（越多越好）。
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -26,7 +26,7 @@
 
     /* 設定集中在這一區（上方檔頭寫的是原始設計值，實際數字以這裡為準，這裡的數字可以自由調整） */
     /* ═══ 可以自己調的參數 ═══ */
-    var LEVEL_RAMP = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
+    var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     /* D：干擾臉與目標臉「有幾個特徵不同」，越少越難分辨 */
     var D_START = 3, D_END = 1;               /* 干擾臉與目標差幾個特徵 */
     var OPTS_START = 4, OPTS_END = 8;         /* 選項（含目標）數量 */
@@ -48,13 +48,13 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 這一關干擾臉與目標差幾個特徵 */
-    function dFor(level) { return Math.round(kit.ramp(level, D_START, D_END, LEVEL_RAMP)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function dFor(level) { return Math.round(kit.ramp(level, D_START, D_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這一關有幾張臉可選 */
-    function optsFor(level) { return Math.round(kit.ramp(level, OPTS_START, OPTS_END, LEVEL_RAMP)); }  /* Math.round：四捨五入成整數 */
+    function optsFor(level) { return Math.round(kit.ramp(level, OPTS_START, OPTS_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     /* 看臉的秒數 */
-    function lookSec(level) { return kit.ramp(level, LOOK_START, LOOK_END, LEVEL_RAMP); }
+    function lookSec(level) { return kit.ramp(level, LOOK_START, LOOK_END, RAMP_LEVELS); }
     /* 選臉的作答時限 */
-    function pickSec(level) { return kit.ramp(level, PICK_START, PICK_END, LEVEL_RAMP); }
+    function pickSec(level) { return kit.ramp(level, PICK_START, PICK_END, RAMP_LEVELS); }
     /* 隨機產生一張臉：一張臉就是 7 個數字（每個特徵選哪一種） */
     function randFace(rand) { return SIZES.map(function (n) { return kit.randInt(0, n - 1, rand); }); }  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
     /* 漢明距離（Hamming distance）：兩張臉有幾個特徵不同 */
@@ -171,12 +171,12 @@
 
             /* level 關卡；cleared 已過幾關；state 目前階段（look 看臉/pick 選臉/reveal 揭曉）；S 這關的嫌疑人資料 */
             var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0, S = null;
-            var head = h('div', { 'class': 'witness-head' });
-            var banner = h('div', { 'class': 'witness-banner' });
+            var cd = null;                              /* cd：目前這一段的倒數（kit.countdown 的回傳物件） */
+            /* 最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）；抓錯時的說明文字會變兩行，但那時遊戲已經結束，版面跳一下沒關係 */
+            var T = kit.top(root, { tip: true });
             var stage = h('div', { 'class': 'witness-stage' });
-            var tb = kit.timebar();
             /* 把畫面元素放進去 */
-            [head, banner, stage, tb.el].forEach(function (n) { root.appendChild(n); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+            [stage].forEach(function (n) { root.appendChild(n); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
 
             /* 更新標題列右側的小字 */
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
@@ -188,8 +188,8 @@
                 /* 產生這關 */
                 S = makeSuspects(level);
                 state = 'look';
-                head.textContent = '第 ' + level + ' 關'; /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                banner.textContent = '記住這個嫌疑人的臉！';
+                T.setHead('第 ' + level + ' 關');
+                T.setTip('記住這個嫌疑人的臉！');
                 stage.className = 'witness-stage witness-stage--look';
                 stage.innerHTML = '';
                 stage.style.gridTemplateColumns = ''; stage.style.gridTemplateRows = '';
@@ -198,17 +198,14 @@
                 meta();
                 /* 主控台印出這關的目標特徵、干擾臉差異、正解位置（驗證用） */
                 try { console.info('[目擊證人] 第 ' + level + ' 關：目標 ' + S.target.map(function (v, i) { return VALUE_NAME[i][v]; }).join('／') + '；干擾臉各差 ' + S.d + ' 個特徵，共 ' + S.faces.length + ' 張，正解是第 ' + (S.answer + 1) + ' 張；看 ' + lookSec(level).toFixed(1) + ' 秒、選 ' + pickSec(level).toFixed(0) + ' 秒'); } catch (e) { }
-                var t0 = performance.now(), lim = lookSec(level) * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
-                /* 看臉的倒數時間條 */
-                my.loop(function (now) { if (id !== lvId || state !== 'look') return false; tb.set(1 - (now - t0) / lim); });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                /* 時間到：進入選臉階段 */
-                my.after(lim, function () { if (id === lvId && state === 'look') startPick(id); });
+                /* 看臉的倒數（kit.countdown：時間橫條由左向右增長）；時間到：進入選臉階段 */
+                cd = kit.countdown(my, T.time, lookSec(level) * 1000, function () { if (id === lvId && state === 'look') startPick(id); });
             }
 
             /* 選臉階段：把所有臉並排成格子，每張可點 */
             function startPick(id) {
                 state = 'pick';
-                banner.textContent = '剛才那個人是誰？';
+                T.setTip('剛才那個人是誰？');
                 stage.className = 'witness-stage witness-stage--pick';
                 stage.innerHTML = '';
                 /* 依臉的張數設定網格的欄數與列數（minmax(0, 1fr)：均分、可縮到 0） */
@@ -223,17 +220,16 @@
                     cell.addEventListener('pointerdown', function (e) { e.preventDefault(); pick(i); });  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
                     stage.appendChild(cell);
                 });
-                var t0 = performance.now(), lim = pickSec(level) * 1000;
-                my.loop(function (now) { if (id !== lvId || state !== 'pick') return false; tb.set(1 - (now - t0) / lim); });
-                /* 超過作答時限：pick(-1) 代表沒有選 */
-                my.after(lim, function () { if (id === lvId && state === 'pick') pick(-1); });
+                /* 作答的倒數；超過作答時限：pick(-1) 代表沒有選 */
+                cd = kit.countdown(my, T.time, pickSec(level) * 1000, function () { if (id === lvId && state === 'pick') pick(-1); });
             }
 
             /* 選了第 i 張（−1＝超時） */
             function pick(i) {
                 if (state !== 'pick') return;
                 state = 'reveal';
-                tb.set(0);
+                if (cd) cd.stop();
+                if (i >= 0) T.time.clear();             /* 選了：橫條清空；時間到：停在整條紅色 */
                 var cells = stage.children;
                 /* 不管對錯，先把正解標成綠色 */
                 cells[S.answer].classList.add('witness-cell--ok');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
@@ -244,7 +240,7 @@
                     cleared = level;
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                     Sfx.play('win');
-                    banner.textContent = '抓對了！';
+                    T.setTip('抓對了！');
                     level++; meta();
                     my.after(NEXT_MS - 400, startLevel);
                     return;
@@ -252,7 +248,7 @@
                 /* 答錯或超時：一次就結束，顯示你選的那張哪裡和目標不同 */
                 Sfx.play('bad');
                 var diffs = i >= 0 ? diffText(S.faces[i], S.target) : [];
-                banner.textContent = i < 0 ? '時間到！綠框才是嫌疑人' : '抓錯了！綠框才是嫌疑人' + (diffs.length ? '（你選的人' + diffs[0].replace(' → ', '，嫌疑人是') + '）' : '');
+                T.setTip(i < 0 ? '時間到！綠框才是嫌疑人' : '抓錯了！綠框才是嫌疑人' + (diffs.length ? '（你選的人' + diffs[0].replace(' → ', '，嫌疑人是') + '）' : ''));
                 meta();
                 /* 結算 */
                 my.after(2200, function () {
@@ -292,7 +288,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { dFor: dFor, optsFor: optsFor, lookSec: lookSec, pickSec: pickSec, randFace: randFace, hamming: hamming, variant: variant, makeSuspects: makeSuspects, diffText: diffText, gridFor: gridFor, SIZES: SIZES, LEVEL_RAMP: LEVEL_RAMP }
+        test: { dFor: dFor, optsFor: optsFor, lookSec: lookSec, pickSec: pickSec, randFace: randFace, hamming: hamming, variant: variant, makeSuspects: makeSuspects, diffText: diffText, gridFor: gridFor, SIZES: SIZES, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

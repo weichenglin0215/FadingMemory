@@ -59,7 +59,8 @@
     /* 一共幾關：方格長到 MAX_W × MAX_H 為止 */
     function maxLevel() { var L = 1; while (gridSize(L).h < MAX_H || gridSize(L).w < MAX_W) L++; return L; }
     var MAX_LEVEL = maxLevel();                         /* 最後一關（10×15，第 22 關） */
-    function prog(level) { return Math.min(1, Math.max(0, (level - 1) / (MAX_LEVEL - 1))); }
+    var RAMP_LEVELS = MAX_LEVEL;                        /* 第幾關起難度到頂：棋盤長到最大的那一關就是最後一關（第 22 關），所以跟著它 */
+    function prog(level) { return Math.min(1, Math.max(0, (level - 1) / (RAMP_LEVELS - 1))); }
     function lerp(pair, p) { return pair[0] + (pair[1] - pair[0]) * p; }
     /* 第 level 關有幾種要點的（correct）、幾種干擾的（wrong） */
     function kindsFor(level) {

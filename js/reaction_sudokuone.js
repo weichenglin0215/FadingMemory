@@ -16,7 +16,7 @@
      再把其他格子一個一個拿掉，每拿一格就用「推理器」deduce() 檢查：只靠邏輯（排除法＋橫排／直排／宮裡的「唯一能放的位置」）
      還能不能推出目標那一格？能才真的拿掉，不能就放回去。所以每一題「可以靠推理得到唯一答案」，不用靠猜。
    · 難度線性（每個階段各自從第 1 關走到頂）：盤面上留下的提示數字個數
-        4×4：11 → 5 個（GIVENS4，第 1 → 6 關）；9×9：34 → 12 個（GIVENS9，第 7 → 30 關，RAMP9＝24 關走到頂）；
+        4×4：11 → 5 個（GIVENS4，第 1 → 6 關）；9×9：34 → 12 個（GIVENS9，9×9 的第 1 關 → 第 RAMP_LEVELS 關走到頂）；
      越少越要多繞幾步推理；作答限時 4×4 20 → 14 秒、9×9 40 → 24 秒。
      盤面上會用淡黃色標出目標那一格所在的橫排、直排和宮，幫你看該看哪裡（不會揭露答案）。
    · 揭曉：整個盤面的解答都填出來（目標那一格用大字標出）。
@@ -44,11 +44,11 @@
     var SIX_LEVELS = 5;                        /* V1.47：4×4 之後有幾關是 6×6（3×2 的宮，數字 1～6），再之後才是 9×9。設 0＝沒有 6×6 這個階段 */
     var MEMO_UNTIL = 15;                        /* V1.47：到第幾關（含）為止，點沒有數字的格子可以做「記憶」（跳出 1～N 的選單，選一個數字，那格用灰色顯示）；更後面的關卡點了只會出現「此關卡不提供記憶功能」。設 0＝全部關卡都沒有記憶功能 */
     var MEMO_TIP_MS = 2000;                     /* 「此關卡不提供記憶功能」這行提示停多久（毫秒）才換回原本的說明 */
-    var RAMP9 = 30;                             /* 9×9 的難度走幾關到頂（第 7 關起算第 1 個 9×9 關卡） */
+    var RAMP_LEVELS = 40;                       /* 第幾關起難度到頂（4×4、6×6 之後的 9×9 走到這一關：提示最少、限時最長、推理最深） */
     var DEEP_P = [0, 0.9];                      /* 出「要先推出別格、再推目標」這種題目的機率：階段的第 1 關 → 到頂 */
     var GIVENS4 = [12, 6];                      /* 4×4：盤面上留下幾個提示數字（不含目標那格，共 15 格可留）：第 1 關 → 第 FOUR_LEVELS 關；留不下這麼少時，留到不能再拿為止 */
     var GIVENS6 = [24, 9];                     /* 6×6：盤面上留下幾個提示數字（不含目標那格，共 35 格可留）：階段第 1 關 → 第 SIX_LEVELS 關；留不下這麼少時，留到不能再拿為止 */
-    var GIVENS9 = [64, 12];                     /* 9×9：同上（共 80 格可留）：第 1 個 9×9 關卡 → 第 RAMP9 個 */
+    var GIVENS9 = [64, 12];                     /* 9×9：同上（共 80 格可留）：第 1 個 9×9 關卡 → 第 RAMP_LEVELS 關 */
     var ANS4_S = [30, 120];                    /* 作答限時（秒）：階段的第 1 關 → 到頂 */
     var ANS6_S = [60, 240];                     /* 6×6 作答限時（秒）：階段第 1 關 → 到頂（介於 4×4 與 9×9 之間） */
     var ANS9_S = [120, 600];
@@ -97,7 +97,7 @@
         level = Math.max(1, level);
         if (level <= FOUR_LEVELS) return { g: GEO4, idx: level, len: Math.max(2, FOUR_LEVELS), givens: GIVENS4, ans: ANS4_S };
         if (level <= FOUR_LEVELS + SIX_LEVELS) return { g: GEO6, idx: level - FOUR_LEVELS, len: Math.max(2, SIX_LEVELS), givens: GIVENS6, ans: ANS6_S };
-        return { g: GEO9, idx: level - FOUR_LEVELS - SIX_LEVELS, len: RAMP9, givens: GIVENS9, ans: ANS9_S };
+        return { g: GEO9, idx: level - FOUR_LEVELS - SIX_LEVELS, len: RAMP_LEVELS - FOUR_LEVELS - SIX_LEVELS, givens: GIVENS9, ans: ANS9_S };
     }
     /* 這一關有沒有「記憶」功能（點沒有數字的格子可以記數字）：第 MEMO_UNTIL 關（含）以前有 */
     function memoAllowed(level) { return level <= MEMO_UNTIL; }
@@ -337,7 +337,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             boardMetrics: boardMetrics, BOARD_FRAC: BOARD_FRAC, REVEAL_FAIL_MS: REVEAL_FAIL_MS, GEO4: GEO4, GEO6: GEO6, GEO9: GEO9, makeGeom: makeGeom, stageOf: stageOf, memoAllowed: memoAllowed, SIX_LEVELS: SIX_LEVELS, GIVENS6: GIVENS6, ANS6_S: ANS6_S, MEMO_UNTIL: MEMO_UNTIL, givensFor: givensFor, ansMs: ansMs, deepP: deepP, makeSolution: makeSolution, deduce: deduce, makePuzzle: makePuzzle, rating: rating,
-            FOUR_LEVELS: FOUR_LEVELS, RAMP9: RAMP9, GIVENS4: GIVENS4, GIVENS9: GIVENS9, ANS4_S: ANS4_S, ANS9_S: ANS9_S, MAX_LEVEL: MAX_LEVEL
+            FOUR_LEVELS: FOUR_LEVELS, RAMP_LEVELS: RAMP_LEVELS, GIVENS4: GIVENS4, GIVENS9: GIVENS9, ANS4_S: ANS4_S, ANS9_S: ANS9_S, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

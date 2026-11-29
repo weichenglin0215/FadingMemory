@@ -28,24 +28,25 @@
     'use strict';
 
     var ID = 'rocketland';                              /* 這款遊戲的代號：選單、成績、存檔、CSS class 前綴都用它 */
-    var SCORE = { better: 'max', decimals: 0, format: '{v} 關', label: '關卡', min: 1, max: 30 };  /* 成績規格：better（max＝越大越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
+    var SCORE = { better: 'max', decimals: 0, format: '{v} 關', label: '關卡', min: 1, max: 90 };  /* 成績規格：better（max＝越大越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數（寫成 [起, 終] 的：第 1 關 → 第 30 關線性變化）═══ */
-    var MAX_LEVEL = 30;                                 /* 最後一關 */
+    var RAMP_LEVELS = 30;                               /* 第幾關起難度到頂 */
+    var MAX_LEVEL = 90;                                 /* 最後一關 */
     var GRAVITY = 150;                                  /* 重力加速度（px／秒²） */
-    var A_MAX = [2.6, 1.33];                            /* 滿油門的往上加速度是重力的幾倍（越後面越重：只比重力大一點點） */
-    var SPOOL_UP = [0.12, 1.2];                         /* 按住時油門從 0 加到 1 要幾秒（越後面越慢） */
-    var SPOOL_DOWN = [0.2, 0.9];                        /* 放手後油門從 1 降到 0 要幾秒 */
-    var FUEL_S = [20, 60];                              /* 燃料：滿油門能噴幾秒 */
-    var SIDE_A = [190, 125];                            /* 手指按在最旁邊時，往左右推的加速度（px／秒²；越後面火箭越重、推得越慢） */
+    var A_MAX = [2.0, 1.66];                            /* 滿油門的往上加速度是重力的幾倍（越後面越重：只比重力大一點點） */
+    var SPOOL_UP = [0.25, 0.75];                         /* 按住時油門從 0 加到 1 要幾秒（越後面越慢） */
+    var SPOOL_DOWN = [0.2, 0.6];                        /* 放手後油門從 1 降到 0 要幾秒 */
+    var FUEL_S = [30, 120];                              /* 燃料：滿油門能噴幾秒 */
+    var SIDE_A = [256, 512];                            /* 手指按在最旁邊時，往左右推的加速度（px／秒²；越後面火箭越重、推得越慢） */
     var DRAG_X = 0.8;                                   /* 左右方向的空氣阻力（每秒減掉速度的幾倍；風吹久了速度會穩定在 風力 ÷ DRAG_X） */
-    var WIND = [8, 128];                                 /* 風的最大強度（px／秒²）：每關再乘 0.6～1 的隨機倍率 */
-    var GUST = 0.35, GUST_W = 1.3;                      /* 陣風：強度在 ±35% 之間變動，變動的快慢（弧度／秒） */
-    var WIND_LOW = 0.3, WIND_H = 220;                   /* 越靠近地面風越小：貼地只剩 30%，離地 WIND_H px 以上才是全部的風（右上角的風向旗顯示高空的風） */
+    var WIND = [64, 256];                                 /* 風的最大強度（px／秒²）：每關再乘 0.6～1 的隨機倍率 */
+    var GUST = 0.5, GUST_W = 1.3;                      /* 陣風：強度在 ±35% 之間變動，變動的快慢（弧度／秒） */
+    var WIND_LOW = 0.6, WIND_H = 220;                   /* 越靠近地面風越小：貼地只剩 30%，離地 WIND_H px 以上才是全部的風（右上角的風向旗顯示高空的風） */
     var V0 = [30, 60];                                  /* 一開始往下掉的速度（px／秒） */
-    var X_OFF = [10, 200];                              /* 火箭一開始離標靶中心的水平距離（px，隨機往左或右） */
-    var SAFE_VY = [150, 30];                            /* 落地時往下的速度不能超過這個（px／秒），太快就墜毀（第 1 關 → 第 30 關） */
+    var X_OFF = [60, 200];                              /* 火箭一開始離標靶中心的水平距離（px，隨機往左或右） */
+    var SAFE_VY = [60, 6];                            /* 落地時往下的速度不能超過這個（px／秒），太快就墜毀（第 1 關 → 第 30 關） */
     var TILT_OK = [10, 2];                              /* 著地時火箭傾斜不能超過幾度，太斜就傾倒爆炸（第 1 關 → 第 30 關） */
     var TOPPLE_S = 0.8;                                 /* 傾倒動畫幾秒（倒到地上才爆炸） */
     var SLACK = 3;                                      /* 「完全在標靶裡」的容許誤差（px）：第 30 關火箭跟標靶一樣寬，留一點點才辦得到 */
@@ -57,11 +58,11 @@
     var BASE_FRAC = [0.1, 0.25];                        /* 火箭下緣（連腳）的寬度＝畫面寬度的幾分之幾 */
     /* 5 種火箭（越後面越大越寬，有升級的感覺）：from＝從第幾關開始用、hk＝高度是下緣寬度的幾倍 */
     var ROCKETS = [
-        { name: '登月小艇', from: 1, hk: 0.95 },
-        { name: '探空火箭', from: 7, hk: 1.9 },
-        { name: '回收火箭', from: 13, hk: 2.6 },
-        { name: '三芯重型火箭', from: 19, hk: 2.6 },
-        { name: '超重型火箭', from: 25, hk: 2.9 }
+        { name: '登月小艇', from: 1, hk: 1.0 },
+        { name: '探空火箭', from: 5, hk: 1.5 },
+        { name: '回收火箭', from: 10, hk: 2.0 },
+        { name: '三芯重型火箭', from: 15, hk: 3.0 },
+        { name: '超重型火箭', from: 20, hk: 3.6 }
     ];
     /* 右側的速度條：高度＝遊戲區高度的幾分之幾、寬度（px）；藍區（往上）的長度＝SAFE_VY 的幾倍、整條往下的長度＝SAFE_VY 的幾倍 */
     var VBAR_FRAC = 0.5, VBAR_W = 16, VBAR_UP = 0.8, VBAR_DOWN = 2;
@@ -76,7 +77,7 @@
     };
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function prog(level) { return Math.min(1, Math.max(0, (level - 1) / (MAX_LEVEL - 1))); }
+    function prog(level) { return Math.min(1, Math.max(0, (level - 1) / (RAMP_LEVELS - 1))); }
     function lerp(pair, p) { return pair[0] + (pair[1] - pair[0]) * p; }
     /* 第 level 關用第幾種火箭（0～4） */
     function rocketType(level) { var k = 0; for (var i = 0; i < ROCKETS.length; i++) if (level >= ROCKETS[i].from) k = i; return k; }
@@ -182,6 +183,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run。 */
     function mount(root, ctx) {
         kit.run(root, ctx, {
+            noTimer: true,                              /* 自己控制節奏（火箭自己往下掉、燃料用完就墜毀（燃料就是時間限制）），沒有時間限制，所以不放時間橫條（V1.58.0；見 kit.run 的 o.noTimer） */
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 8, stageClass: 'rocketland-stage',
             numText: function (v) { return v + ' 關'; },
             rating: rating,

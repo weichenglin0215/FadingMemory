@@ -4,7 +4,7 @@
    ───────────────────────────────────────────────────────────────────
    · 玩法：標準數獨（每一橫排、每一直排、每個宮裡 1～N 各一次），另外盤面外圍有一圈數字：**那一排（那一列）裡，「1」和「N」中間夾著的數字加總**
      （1 和 N 誰先誰後都可以，位置也不固定）。例如 6×6 一排裡 1 在第 2 格、6 在第 5 格，夾心數字就是第 3、4 格相加。
-     夾心 0＝1 和 N 緊緊相鄰。點格、點下面的數字。沒有時間限制、填錯不會結束；全部填對就過關，換下一題；按左上角「返回」結束，成績＝解開幾題。
+     夾心 0＝1 和 N 緊緊相鄰。點格、點下面的數字。每題限時（4×4 150 秒、6×6 360 秒、9×9 900 秒，很寬裕）、填錯不會結束；全部填對就過關，換下一題；時間到還沒解開就結束，也可以按左上角「返回」提早結束，成績＝解開幾題。
    · 關卡：4×4（第 1～5 關，題目給 5 → 2 個數字）→ 6×6（第 6～16 關，給 14 → 6 個）→ 9×9（第 17 關起，給 30 → 16 個）。
      外圍的夾心數字一直都全部給（每排每列各一個）。
    · 出題：先造完整的數獨盤，算出每一排每一列的夾心數字，再一格一格拿掉提示；**每拿一格都用回溯法確認「加上夾心數字之後答案仍然唯一」**才真的拿。
@@ -25,10 +25,11 @@
     var kit = Reaction.kit, SE = window.SudokuEngine, lib = Reaction.sudokuLib;
 
     /* ═══ 可以自己調的參數 ═══ */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（9×9 的提示數到最少） */
     var STAGES = [                              /* 盤面大小的階段：boxR×boxC＝宮的形狀、to＝這個階段的最後一關、givens＝提示數：階段第 1 關 → 最後一關、len＝走幾關到頂 */
-        { n: 4, boxR: 2, boxC: 2, to: 5, givens: [5, 2], len: 5, frac: 0.8 },
-        { n: 6, boxR: 2, boxC: 3, to: 16, givens: [14, 6], len: 11, frac: 0.92 },
-        { n: 9, boxR: 3, boxC: 3, to: 9999, givens: [30, 16], len: 14, frac: 0.96 }
+        { n: 4, boxR: 2, boxC: 2, to: 5, givens: [5, 2], len: 5, frac: 0.8, timeSec: 150 },
+        { n: 6, boxR: 2, boxC: 3, to: 16, givens: [14, 6], len: 11, frac: 0.92, timeSec: 360 },
+        { n: 9, boxR: 3, boxC: 3, to: 9999, givens: [30, 16], len: RAMP_LEVELS - 16, frac: 0.96, timeSec: 900 }   /* len：第 17 關起算，走到第 RAMP_LEVELS 關 */
     ];
     var HINTS = 3;                                  /* 每一題可以用幾次提示（目前 3 次） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
@@ -161,7 +162,7 @@
         api.info = pz;                                  /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
         console.log('[夾心數獨] 第 ' + api.level + ' 題：' + g.N + '×' + g.N + '，提示 ' + pz.count + ' 個（想要 ' + pz.want + '）；外圍 ' + pz.clues.rows.join(',') + '／' + pz.clues.cols.join(','));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
         var ctl = lib.mountBoard(api, g, pz, {
-            frac: s.st.frac, maxLevel: 1, ring: { top: pz.clues.cols, left: pz.clues.rows },
+            frac: s.st.frac, maxLevel: 1, timeSec: s.st.timeSec, ring: { top: pz.clues.cols, left: pz.clues.rows },
             tip: '外圍數字＝1 和 ' + g.N + ' 中間夾的和',
             extraConflict: function (grid) { return badSandwichCells(g, grid, pz.clues); }
         });
@@ -175,12 +176,12 @@
     var G = {
         id: ID,
         name: '夾心數獨',
-        rule: '標準數獨：**每一橫排、每一直排、每個宮裡，1～N 各出現一次**。另外盤面外面有一圈數字：**那一排（那一列）裡，「1」和最大數「N」中間夾著的數字，加起來是多少**（1 和 N 誰先誰後都可以，位置不固定；0 表示 1 和 N 緊緊相鄰）。點一格，再點下面的數字；1 和 N 都放好的那一排，夾著的格子加總不對會標紅。沒有時間限制，填錯也不會結束；全部填對就換下一題，想結束就按左上角「返回」，成績是解開幾題。',
+        rule: '標準數獨：**每一橫排、每一直排、每個宮裡，1～N 各出現一次**。另外盤面外面有一圈數字：**那一排（那一列）裡，「1」和最大數「N」中間夾著的數字，加起來是多少**（1 和 N 誰先誰後都可以，位置不固定；0 表示 1 和 N 緊緊相鄰）。點一格，再點下面的數字；1 和 N 都放好的那一排，夾著的格子加總不對會標紅。每一題限時（4×4 是 2 分半鐘、6×6 是 6 分鐘、9×9 是 15 分鐘，很寬裕），**時間到還沒解開就結束**；填錯不會結束。全部填對就換下一題，想提早結束就按左上角「返回」，成績是解開幾題。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            STAGES: STAGES, stageOf: stageOf, givensFor: givensFor, sandwichOf: sandwichOf, cluesOf: cluesOf, lineFeasible: lineFeasible, countSolutions: countSolutions,
+            STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, stageOf: stageOf, givensFor: givensFor, sandwichOf: sandwichOf, cluesOf: cluesOf, lineFeasible: lineFeasible, countSolutions: countSolutions,
             makePuzzle: makePuzzle, badSandwichCells: badSandwichCells, rating: rating, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL, geoOf: geoOf
         }
     };

@@ -4,7 +4,8 @@
    樣式：css/sudoku_lib.css（class 一律以「sudokulib-」開頭）
    ───────────────────────────────────────────────────────────────────
    · 玩法（深思篇 421）：每一橫排、每一直排、每個宮裡，1～N 各出現一次。點一格、再點下面的數字。
-     沒有時間限制，也不會因為填錯而結束；全部填對就過關，換下一題。想結束就按左上角「返回」，成績＝解開幾題。
+     填錯不會結束；全部填對就過關，換下一題。每一題有時間限制（V1.58.0：時間給得很寬裕，各款在遊戲檔案裡用 timeSec 設定；
+     時間到這一題沒解開就結束），想提早結束就按左上角「返回」，成績＝解開幾題。
    · 重複的數字會變紅（跟一般數獨 App 一樣，只提示「重複」，不揭露答案）；填滿而且沒有重複才算解開。
    · 工具：筆記（在格子角落記候選數字）、清除、提示（每題 HINTS 次，只標出「現在可以確定」的那一格，不說數字、不說理由）、重來。
    · 提供兩個入口：
@@ -62,7 +63,8 @@
     /* ═══ 盤面＋數字鍵＋工具列 ═══
        api：kit.run 給 setup 的 api；g：SE.geom 的幾何；pz：{ givens, solution }；
        o.frac：盤面佔遊戲畫面寬度的比例；o.maxLevel：提示用的推理等級；o.ring：{ top: [每欄的線索], left: [每排的線索] }（夾心數獨）；
-       o.tip：盤面下方的說明文字；o.extraConflict(grid) → 額外標紅的格子（布林陣列，夾心數獨用）
+       o.tip：盤面下方的說明文字；o.extraConflict(grid) → 額外標紅的格子（布林陣列，夾心數獨用）；
+       o.timeSec：這一題的時間限制（秒；V1.58.0：每一款遊戲都要有時間限制，不然玩家卡住只能按「返回」）——時間橫條在畫面最上方，時間到還沒解開就失敗結算
        回傳控制器 { grid, paint(), fillSolution(), putWrong() }。解開時會自己呼叫 api.pass。 */
     /* 畫盤面並處理所有操作（點格子、填數字、筆記、提示、重來）。解開時會自己呼叫 api.pass 過關 */
     lib.mountBoard = function (api, g, pz, o) {
@@ -218,6 +220,14 @@
             api.pass({ delay: PASS_DELAY_MS });         /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
         }
         paint();
+        /* 時間限制（V1.58.0）：時間橫條跑完還沒解開就失敗（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；解開時 api.pass 會自己停掉倒數） */
+        if (o.timeSec > 0) api.timer(o.timeSec * 1000, function () {
+            if (solved) return;
+            sel = -1; hintCell = -1; paint();
+            tip.textContent = '時間到了';
+            kit.flash(stage, false, my);                /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
+            api.fail({ lines: ['這一題時間到了，還沒解開'] });
+        });
         /* 回傳給遊戲檔案的「遙控器」：測試與 debug 用（grid() 看盤面、fillSolution() 一鍵填答案、putWrong() 故意填錯一格…） */
         var ctl = {                                     /* ctl：給外面（遊戲檔案、測試）用的「遙控器」，裡面是可以呼叫的函式與查詢目前狀態的函式 */
             grid: function () { return grid; },
@@ -232,7 +242,8 @@
     };
 
     /* ═══ 一整個數獨變體 ═══
-       cfg：id、name、rule、boxR／boxC（宮的排數／欄數）、spec（SE.make 的出題條件）、frac（盤面佔寬）、ratingAt（評語門檻）*/
+       cfg：id、name、rule、boxR／boxC（宮的排數／欄數）、spec（SE.make 的出題條件）、frac（盤面佔寬）、ratingAt（評語門檻）、
+            timeSec（每一題的時間限制，秒；V1.58.0 新增，要寬裕）*/
     /* 一整個數獨變體：依設定 cfg 組出完整的遊戲物件（出題、畫面、結算、評語） */
     lib.game = function (cfg) {
         var g = SE.geom(cfg.boxR, cfg.boxC);            /* 先用引擎算好盤面幾何（幾排幾欄、哪些格同單位…） */
@@ -261,7 +272,7 @@
             var pz = makePuzzle(api.rand);
             api.info = pz;
             console.log('[' + cfg.name + '] 第 ' + api.level + ' 題：提示 ' + pz.count + ' 個，最高用到技巧等級 ' + pz.level);
-            var ctl = lib.mountBoard(api, g, pz, { frac: cfg.frac, maxLevel: cfg.spec.maxLevel });
+            var ctl = lib.mountBoard(api, g, pz, { frac: cfg.frac, maxLevel: cfg.spec.maxLevel, timeSec: cfg.timeSec });
             api.solve = function () { ctl.fillSolution(); };
             api.wrong = function () { ctl.putWrong(); };
             api.ctl = ctl;

@@ -6,14 +6,16 @@ const SEED = seedOf(20261102); const rnd = rng(SEED);
 const B = T.BLACK, W = T.WHITE;
 
 ok(G.id === 'takuzu' && [...G.name].length <= 5 && /\*\*/.test(G.rule) && G.score.better === 'max' && G.score.min === 1 && G.score.max === 90, '登記資料');
-// 難度曲線：玩家可能調過 STAGES／GIVENS／RAMP_LEN，測試跟著參數走
+// 難度曲線：盤面大小的階段；入門題的提示數；困難題的整排推理次數（測試跟著參數走）
 ok(T.stageOf(1).n === T.STAGES[0].n && T.stageOf(T.STAGES[0].to + 1).n === T.STAGES[1].n && T.stageOf(T.STAGES[1].to + 1).n === T.STAGES[2].n && T.stageOf(500).n === T.STAGES[2].n, '盤面大小的階段');
-T.STAGES.forEach((st, i) => {
-  const from = i === 0 ? 1 : T.STAGES[i - 1].to + 1, len = T.RAMP_LEN[st.n];
-  ok(T.givensFor(from) === T.GIVENS[st.n][0], st.n + '×' + st.n + '：階段第一關提示 ' + T.GIVENS[st.n][0]);
-  if (len > 1 && from + len - 1 <= st.to) ok(T.givensFor(from + len - 1) === T.GIVENS[st.n][1], st.n + '×' + st.n + '：走完提示 ' + T.GIVENS[st.n][1]);
-  for (let l = from + 1; l < Math.min(from + len + 3, st.to + 1); l++) ok(T.givensFor(l) <= T.givensFor(l - 1), st.n + '×' + st.n + '：提示數不增加');
-});
+ok(T.RAMP_LEVELS === 30 && T.EASY_UNTIL === 5 && !T.isHard(5) && T.isHard(6), '第 1～5 關入門、第 6 關起困難');
+ok(T.givensFor(1) === T.GIVENS[4][0] && T.givensFor(T.STAGES[0].to) === T.GIVENS[4][1] && T.givensFor(T.EASY_UNTIL) === T.GIVENS[6][0], '入門題提示數');
+ok(T.hardFor(5) === 0 && T.hardFor(6) === T.HARD[6][0] && T.hardFor(T.STAGES[1].to) === T.HARD[6][1] && T.hardFor(T.STAGES[1].to + 1) === T.HARD[8][0] && T.hardFor(T.RAMP_LEVELS) === T.HARD[8][1] && T.hardFor(90) === T.HARD[8][1], '整排推理次數：6×6 ' + T.HARD[6] + '、8×8 ' + T.HARD[8]);
+for (let l = 7; l <= 90; l++) if (T.stageOf(l).n === T.stageOf(l - 1).n) ok(T.hardFor(l) >= T.hardFor(l - 1), '整排推理次數不減少 ' + l);
+ok(T.lineSolutions(4).length === 6 && T.lineSolutions(6).length === 14 && T.lineSolutions(8).length === 34, '一排的合法排法數 ' + [4, 6, 8].map(n => T.lineSolutions(n).length));
+// 只有前 3 關有提示按鈕
+{ const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_takuzu.js'), 'utf8');
+  ok(T.HINT_LEVELS === 3 && T.HINTS === 3 && /level <= HINT_LEVELS && kit\.hintsAllowed\(level\)\) acts\.appendChild\(btnHint\)/.test(src), '提示按鈕只在前 3 關、每關 3 次'); }
 
 // 規則：連三、數量
 {
@@ -44,8 +46,8 @@ T.STAGES.forEach((st, i) => {
 // 完整盤：多組種子，所有大小
 [4, 6, 8].forEach(n => { for (let i = 0; i < 60; i++) { const s = T.randomSolution(n, rnd); ok(s.length === n * n && T.findViolations(s, n).length === 0 && s.every(v => v === B || v === W), n + '×' + n + ' 完整盤合法'); } });
 
-// 出題：推理解得完＝唯一；提示數貼近目標
-for (const lv of [1, 3, 4, 5, 9, 14, 15, 22, 30, 60]) for (let i = 0; i < 12; i++) {
+// 入門題：只靠基本三招解得完（唯一、不用猜），提示數貼近目標
+for (const lv of [1, 2, 3, 4, 5]) for (let i = 0; i < 12; i++) {
   const p = T.makePuzzle(lv, rnd), n = p.n;
   ok(p.givens.length === n * n && p.givens.every((v, k) => v === 0 || v === p.solution[k]), '第 ' + lv + ' 關：提示都跟答案一樣');
   const r = T.propagate(p.givens, n);
@@ -54,6 +56,35 @@ for (const lv of [1, 3, 4, 5, 9, 14, 15, 22, 30, 60]) for (let i = 0; i < 12; i+
   ok(cnt === p.count && cnt <= p.want + T.SLACK, '第 ' + lv + ' 關：提示 ' + cnt + ' 個，目標 ' + p.want);
   ok(n === T.stageOf(lv).n, '第 ' + lv + ' 關盤面大小');
 }
+// 困難題（第 6 關起）：開局沒有「兩個相連／夾一格」、基本三招一步都動不了、要靠整排推理、仍然唯一解不用猜
+const brute = (givens, n) => {                                   // 暴力找解（最多找 2 個）：跟推理器完全無關的第二種驗法
+  const g = givens.slice(); let found = 0;
+  (function rec(i) { if (found > 1) return; while (i < n * n && givens[i]) i++; if (i === n * n) { if (T.isComplete(g, n)) found++; return; }
+    for (const col of [B, W]) { if (!T.violationAt(g, n, i, col)) { g[i] = col; rec(i + 1); g[i] = 0; } } })(0);
+  return found;
+};
+const stats = [];
+for (const lv of [6, 7, 10, 14, 15, 18, 22, 26, 30, 60]) {
+  let inWindow = 0, sumHard = 0, sumGiven = 0, ms = 0, maxMs = 0; const N = 20;
+  for (let i = 0; i < N; i++) {
+    const t0 = Date.now(); const p = T.makePuzzle(lv, rnd); const dt = Date.now() - t0; ms += dt; maxMs = Math.max(maxMs, dt);
+    const n = p.n, want = T.hardFor(lv);
+    ok(n === T.stageOf(lv).n && p.givens.every((v, k) => v === 0 || v === p.solution[k]) && T.isComplete(p.solution, n), '第 ' + lv + ' 關：盤面與提示正確');
+    ok(!T.hasPattern(p.givens, n), '第 ' + lv + ' 關：題目裡沒有兩個同色相連、沒有同色夾一格');
+    ok(!T.easyOpening(p.givens, n) && T.propagate(p.givens, n).order.length === 0, '第 ' + lv + ' 關：開局基本三招一步都動不了');
+    const r = T.solveFull(p.givens, n);
+    ok(r.solved && r.grid.join() === p.solution.join() && r.hard === p.hard && r.hard >= 1, '第 ' + lv + ' 關：基本三招＋整排推理解得完、解出來就是答案、至少靠 1 次整排推理');
+    if (i < 6) ok(brute(p.givens, n) === 1, '第 ' + lv + ' 關：暴力搜尋確認只有一個解');
+    if (p.hard >= want && p.hard <= want + T.HARD_OVER) inWindow++;
+    sumHard += p.hard; sumGiven += p.count;
+  }
+  ok(inWindow >= N * 0.8, '第 ' + lv + ' 關：整排推理次數落在目標範圍 ' + inWindow + '/' + N);
+  stats.push('第' + lv + '關 ' + T.stageOf(lv).n + '×' + T.stageOf(lv).n + ' 目標' + T.hardFor(lv) + '次 實際平均' + (sumHard / N).toFixed(1) + '次、提示' + (sumGiven / N).toFixed(1) + '個、出題' + (ms / N).toFixed(0) + 'ms(最久' + maxMs + ')');
+}
+console.log(stats.join('\n'));
+// 出題用的快速版「解得開嗎」跟完整推理器的結論一樣
+{ let diff = 0, yes = 0; for (let i = 0; i < 3000; i++) { const n = [4, 6, 8][i % 3], sol = T.randomSolution(n, rnd), g = sol.map(v => rnd() < 0.45 ? v : 0); const a1 = T.fastSolvable(g, n), a2 = T.solveFull(g, n).solved; if (a1 !== a2) diff++; if (a2) yes++; }
+  ok(diff === 0 && yes > 100, '快速版與完整推理器一致（不一致 ' + diff + '，可解 ' + yes + '/3000）'); }
 // 推理器本身
 {
   const g = new Array(16).fill(0); g[0] = B; g[1] = B;
@@ -67,16 +98,23 @@ for (const lv of [1, 3, 4, 5, 9, 14, 15, 22, 30, 60]) for (let i = 0; i < 12; i+
   const dead = new Array(16).fill(0); dead[0] = B; dead[1] = B; dead[2] = B;
   ok(T.propagate(dead, 4).dead, '連三的盤面＝矛盾');
 }
-// 提示：標的是「沒填對」的格子，而且是推理推得出來的
+// 提示：挑的是「沒填對」的格子；放上正確顏色後清掉衝突的錯格，盤面不會留下違規
 for (let i = 0; i < 40; i++) {
-  const p = T.makePuzzle(5 + (i % 12), rnd), player = p.givens.slice();
+  const lv = 1 + (i % 25), p = T.makePuzzle(lv, rnd), player = p.givens.slice(), n = p.n;
   const c = T.hintCell(p, player);
-  ok(c >= 0 && p.givens[c] === 0, '提示標空格');
+  ok(c >= 0 && p.givens[c] === 0, '提示挑空格');
   const mine = p.givens.slice(); const e = p.givens.indexOf(0); mine[e] = 3 - p.solution[e];
   const c2 = T.hintCell(p, mine);
   ok(c2 >= 0 && mine[c2] !== p.solution[c2], '填錯的格子不算填對');
   ok(T.hintCell(p, p.solution.slice()) === -1, '全部填對＝沒有提示');
+  // 把所有空格亂填（一定一堆錯、一堆違規），放一格提示並清掉衝突
+  const messy = p.solution.map((v, k) => p.givens[k] ? v : (rnd() < 0.5 ? B : W));
+  const h = T.hintCell(p, messy); if (h < 0) continue;
+  messy[h] = p.solution[h]; const removed = T.clearWrong(p, messy);
+  ok(T.findViolations(messy, n).length === 0 && messy[h] === p.solution[h] && p.givens.every((v, k) => !v || messy[k] === v) && removed >= 0, '放提示後清掉衝突：沒有違規、提示格與題目格都保留');
 }
+// 一直按提示可以把整盤解完（每一步都是正確的顏色）
+for (const lv of [1, 6, 15]) { const p = T.makePuzzle(lv, rnd), g = p.givens.slice(); let steps = 0; while (steps < 100) { const c = T.hintCell(p, g); if (c < 0) break; g[c] = p.solution[c]; T.clearWrong(p, g); steps++; } ok(g.join() === p.solution.join() && T.isComplete(g, p.n), '第 ' + lv + ' 關：連按提示解得完'); }
 ok(T.rating(30) !== T.rating(1) && T.MAX_LEVEL === 90, '評語與上限');
 
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

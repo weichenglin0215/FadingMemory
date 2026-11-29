@@ -14,6 +14,7 @@
      終點（第二個點 b）縮成 1/3（DOT_R2 ＝ DOT_R ÷ 3）；命中半徑 HIT_R（40）不變，所以小點也一樣好點。
    · 揭曉（動畫）：先從你點的那一對的某個圓點，畫出一條直線到另一個端點，並顯示距離；
      如果你猜錯，再用同樣的動畫畫出「真正最遠的那一對」。
+     如果你猜對，再用「白色細虛線」畫出第二遠的那一對並顯示它的距離（數字會避開第一名的數字），讓你知道贏了多少。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
     /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
@@ -30,16 +31,18 @@
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂（對數用 PAIR_LEVELS） */
     var PAIR_LEVELS = 20;                       /* 對數幾關之後到頂 */
     var PAIRS = [2, 7];                         /* 有幾對圓點：第 1 關 → 到頂 */
-    var RATIO = [1.33, 1.01];                    /* 最遠 ÷ 第二遠：第 1 關 → 到頂 */
+    var RATIO = [1.1, 1.01];                    /* 最遠 ÷ 第二遠：第 1 關 → 到頂 */
     var ANS_S = [15, 60];                        /* 作答限時（秒）：第 1 關 → 到頂 */
-    var D1_MIN = 300, D1_MAX = 450;             /* 最遠那一對的距離範圍（像素） */
-    var D_MIN = 90;                             /* 任何一對的最短距離 */
-    var OTHER = [0.8, 0.98];                   /* 其他對的距離 ＝ 第二遠 × 這個範圍內的隨機數 */
+    var D1_MIN = 400, D1_MAX = 500;             /* 最遠那一對的距離範圍（像素） */
+    var D_MIN = 350;                             /* 任何一對的最短距離 */
+    var OTHER = [0.85, 0.98];                   /* 其他對的距離 ＝ 第二遠 × 這個範圍內的隨機數 */
     var MIN_GAP = 64;                           /* 任兩個圓點圓心至少相距多少 */
     var MARGIN = 30;                            /* 圓點離遊戲區邊緣至少多遠 */
     var DOT_R = 20;                             /* 起點（每一對的第一個點）畫出來的半徑 */
     var DOT_R2 = DOT_R / 2;                     /* 終點（每一對的第二個點）畫出來的半徑：起點的 1/3 */
     var HIT_R = 40;                             /* 命中半徑 */
+    var PASS_MS = 3600;                         /* 答對之後停多久才換下一關（毫秒）：要留時間讓人看清楚第一名與第二名的數字 */
+    var LABEL_H = 28;                           /* 距離數字的高度（px，排版避讓用） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     /* 八種顏色（色相，飽和度與亮度固定）：紅、橘、黃、綠、藍、紫、粉紅、青；彼此夠不一樣。
        顏色數一定要 ≥ 最多的對數 PAIRS[1]（V1.29 修正：PAIRS 調成 7 對時，原本只有 6 種顏色，最後幾關出題會當機） */
@@ -71,7 +74,7 @@
         var n = pairsFor(level), ratio = ratioFor(level);
         for (var tr = 0; tr < 300; tr++) {
             var d1 = kit.randFloat(D1_MIN, Math.min(D1_MAX, Math.sqrt(W * W + H * H) - 2 * MARGIN - 10), rand), d2 = d1 / ratio;  /* Math.sqrt：開根號（算兩點距離時常用：勾股定理） */
-            if (d2 < D_MIN * 1.3) continue;
+            if (d2 < D_MIN * 1.03) continue;            /* 第二遠要比最短距離再長一點點：其他對（最短就是 D_MIN）才一定比它短。這個門檻太高的話，前幾關會一直出同一題保底題目 */
             var ds = [d1, d2];
             for (var i = 2; i < n; i++) ds.push(Math.max(D_MIN, d2 * kit.randFloat(OTHER[0], OTHER[1], rand)));
             /* 先放最遠的，再依距離從長到短放（長的最難放，先放） */
@@ -94,6 +97,31 @@
         /* 保底：固定的 2 對 */
         var fb = [{ color: HUES[0].n, hue: HUES[0].h, a: { x: 60, y: 100 }, b: { x: 360, y: 100 }, d: 300 }, { color: HUES[4].n, hue: HUES[4].h, a: { x: 100, y: 300 }, b: { x: 100, y: 570 }, d: 270 }];
         return { W: W, H: H, pairs: fb, best: 0, ratio: 300 / 270 };
+    }
+    /* 第二遠的那一對是 pairs 的第幾個（扣掉最遠的那一對之後，距離最長的） */
+    function secondIndex(q) {
+        var si = -1;
+        q.pairs.forEach(function (p, i) { if (i !== q.best && (si < 0 || p.d > q.pairs[si].d)) si = i; });
+        return si;
+    }
+    /* 兩個方框重疊的面積（方框＝{ x, y 左上角, w, h }）；沒重疊就是 0 */
+    function overlapArea(a, b) {
+        var w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), hh = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+        return w > 0 && hh > 0 ? w * hh : 0;
+    }
+    /* 幫一個距離數字找位置：沿著自己那條線（from → to）試幾個點，線的上方、下方都試，挑第一個「不壓到 avoid 裡任何方框」的位置；
+       全部都會壓到就挑壓得最少的。數字寬 tw、高 LABEL_H，一定留在 W×H 的畫面裡。回傳 { x（文字中心）, y（文字基線）, box, cover } */
+    function placeLabel(from, to, tw, avoid, W, H) {
+        var ts = [0.5, 0.32, 0.68, 0.18, 0.82], dys = [-10, 28, -40, 58, -70, 88], best = null;
+        for (var j = 0; j < dys.length; j++) for (var i = 0; i < ts.length; i++) {
+            var x = kit.clamp(from.x + (to.x - from.x) * ts[i], tw / 2 + 4, W - tw / 2 - 4);
+            var y = kit.clamp(from.y + (to.y - from.y) * ts[i] + dys[j], LABEL_H, H - 8);
+            var box = { x: x - tw / 2, y: y - LABEL_H * 0.8, w: tw, h: LABEL_H };
+            var cover = avoid.reduce(function (s, a) { return s + overlapArea(box, a); }, 0);  /* reduce：把陣列一個一個加總起來 */
+            if (!best || cover < best.cover) best = { x: x, y: y, box: box, cover: cover };
+            if (cover === 0) return best;
+        }
+        return best;
     }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
@@ -146,16 +174,25 @@
             if (bd <= HIT_R) judge(dots[bi].pair, dots[bi].end);
         });
 
-        /* 畫一條從 from 慢慢長到 to 的線，結束時在中間寫距離；回傳 Promise */
+        var labelBoxes = [];                            /* 已經寫上去的距離數字各佔哪個方框（後寫的要避開） */
+        /* 畫一條從 from 慢慢長到 to 的線，結束時寫上距離；回傳 Promise。cls 是 'farpair-line--right'／'--wrong'／'--second'（第二名：白色細虛線） */
         function drawLine(pi, fromKey, cls) {
             var p = q.pairs[pi], from = p[fromKey], to = p[fromKey === 'a' ? 'b' : 'a'];
-            var ln = kit.svg('line', { x1: from.x, y1: from.y, x2: from.x, y2: from.y, 'class': 'farpair-line ' + cls }, gLine);
+            var second = cls === 'farpair-line--second';
+            var lines = [];
+            if (second) lines.push(kit.svg('line', { x1: from.x, y1: from.y, x2: from.x, y2: from.y, 'class': 'farpair-line farpair-line--edge' }, gLine));  /* 底下墊一條稍粗的深色虛線當邊：淺色底上白線才看得見 */
+            lines.push(kit.svg('line', { x1: from.x, y1: from.y, x2: from.x, y2: from.y, 'class': 'farpair-line ' + cls }, gLine));
             return api.my.tween(650, function (e) {     /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
-                ln.setAttribute('x2', from.x + (to.x - from.x) * e); ln.setAttribute('y2', from.y + (to.y - from.y) * e);  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
+                lines.forEach(function (ln) { ln.setAttribute('x2', from.x + (to.x - from.x) * e); ln.setAttribute('y2', from.y + (to.y - from.y) * e); });  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
             }, kit.easeOutCubic).then(function () {
-                var mx = (from.x + to.x) / 2, my = (from.y + to.y) / 2;
-                var tx = kit.svg('text', { x: mx, y: my - 10, 'text-anchor': 'middle', 'class': 'farpair-dist ' + cls }, gText);
-                tx.textContent = p.color + '：' + p.d.toFixed(4);  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                var tx = kit.svg('text', { x: 0, y: 0, 'text-anchor': 'middle', 'class': 'farpair-dist ' + cls }, gText);
+                tx.textContent = (second ? '第二 ' : '') + p.color + '：' + p.d.toFixed(4);  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                var tw = (tx.getComputedTextLength ? tx.getComputedTextLength() : 0) || tx.textContent.length * 20;  /* 量出文字實際寬度（px） */
+                var avoid = labelBoxes.slice();
+                if (second) q.pairs.forEach(function (o) { ['a', 'b'].forEach(function (k) { var r = dotR(k); avoid.push({ x: o[k].x - r, y: o[k].y - r, w: 2 * r, h: 2 * r }); }); });  /* 第二名的數字連圓點也盡量不要蓋到 */
+                var at = placeLabel(from, to, tw + 8, avoid, W, H);
+                tx.setAttribute('x', at.x); tx.setAttribute('y', at.y);
+                labelBoxes.push(at.box);
             });
         }
         /* 判定玩家的答案：答對就過關（api.pass），答錯或超時就失敗（api.fail） */
@@ -171,13 +208,18 @@
             }
             tip.textContent = ok ? '答對了！' : '再看一次';
             drawLine(pi, endKey, ok ? 'farpair-line--right' : 'farpair-line--wrong').then(function () {
-                if (ok) return;
+                if (ok) {                               /* 答對：再用白色細虛線量出第二遠的那一對，讓玩家知道贏了多少 */
+                    var si = secondIndex(q);
+                    if (si < 0) return;
+                    tip.textContent = '答對了！比第二名長 ' + (q.pairs[q.best].d - q.pairs[si].d).toFixed(4) + ' 像素';
+                    return drawLine(si, 'a', 'farpair-line--second');
+                }
                 return api.my.wait(500).then(function () {
                     tip.textContent = '真正最遠的是 ' + q.pairs[q.best].color + ' 那一對';
                     return drawLine(q.best, 'a', 'farpair-line--right');
                 });
             });
-            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 1900 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
+            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: PASS_MS }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             kit.flash(stage, false, api.my);
             api.fail({
                 delay: 3400, lines: [
@@ -195,11 +237,12 @@
     var G = {
         id: ID,
         name: '哪對離最遠',
-        rule: '畫面上有好幾對圓點，每一對是同一個顏色。判斷**哪一對的兩個點相距最遠**，**點該對的任何一個圓點**。揭曉時會用直線量給你看。點錯或來不及就結束，看你能過幾關。越後面，對數越多、距離差越小！',
+        rule: '畫面上有好幾對圓點，每一對是同一個顏色。判斷**哪一對的兩個點相距最遠**，**點該對的任何一個圓點**。揭曉時會用直線量給你看；答對時還會用白色虛線量出第二遠的那一對。點錯或來不及就結束，看你能過幾關。越後面，對數越多、距離差越小！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
+            secondIndex: secondIndex, placeLabel: placeLabel, overlapArea: overlapArea, LABEL_H: LABEL_H, PASS_MS: PASS_MS,
             dotR: dotR, DOT_R: DOT_R, DOT_R2: DOT_R2, HIT_R: HIT_R, pairsFor: pairsFor, ratioFor: ratioFor, ansMs: ansMs, placePair: placePair, makeLevel: makeLevel, rating: rating,
             RAMP_LEVELS: RAMP_LEVELS, PAIR_LEVELS: PAIR_LEVELS, PAIRS: PAIRS, RATIO: RATIO, ANS_S: ANS_S, MIN_GAP: MIN_GAP, MARGIN: MARGIN, D_MIN: D_MIN, MAX_LEVEL: MAX_LEVEL, HUES: HUES
         }

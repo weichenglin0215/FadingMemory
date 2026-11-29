@@ -30,6 +30,7 @@
     /* ═══ 可以自己調的參數 ═══ */
     /* 最後一關（過了就全破） */
     var LEVEL_MAX = 13;         /* 最後一關（過了就是全破） */
+    var RAMP_LEVELS = LEVEL_MAX;                /* 第幾關起難度到頂：這款只有 LEVEL_MAX 關，示範速度到最後一關才最快 */
     var BIG_FROM_LEVEL = 7;     /* 這一關起換 4×4 點陣 */
     /* 示範每段線的時間，隨關卡線性縮短 */
     var DEMO_STEP_START = 420, DEMO_STEP_END = 230;   /* 示範每一段線的時間（毫秒），線性縮短 */
@@ -131,14 +132,12 @@
             /* g 點陣邊長；len 圖案長度；target 答案（點的編號依序） */
             var g = gridFor(level), len = lenFor(level);
             var target = genPath(g, len) || genPath(g, 4);
-            /* 建立畫面元素：提示、時間條、點陣場地 */
-            var hint = h('div', { 'class': 'hint', text: '看好圖案怎麼連…' });
-            var barWrap = h('div', { 'class': 'ld-time' }, [h('div', { 'class': 'ld-time__fill' })]);
-            var fill = barWrap.firstChild;
+            /* 建立畫面元素：最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、點陣場地 */
+            var T = kit.top(root, { tip: '看好圖案怎麼連…' });
+            T.setHead('第 ' + level + ' 關');
+            var cd = null;                              /* cd：回想階段的倒數（kit.countdown 的回傳物件） */
             var field = h('div', { 'class': 'pattern-field' });
-            root.appendChild(hint);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            root.appendChild(field);
-            root.appendChild(barWrap);
+            root.appendChild(field);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             var FW = field.clientWidth, FH = field.clientHeight;
             /* SVG 畫布 */
             var svg = kit.svg('svg', { 'class': 'pattern-svg', viewBox: '0 0 ' + FW + ' ' + FH, preserveAspectRatio: 'none' }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
@@ -170,7 +169,7 @@
 
             /* 示範：用 Promise 的 .then() 把「每一段線」依序串起來，一段播完才播下一段 */
             /* ─── 示範 ─── */
-            var stepMs = kit.ramp(level, DEMO_STEP_START, DEMO_STEP_END, LEVEL_MAX);  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+            var stepMs = kit.ramp(level, DEMO_STEP_START, DEMO_STEP_END, RAMP_LEVELS);  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
             /* my.wait 回傳 Promise（等一下）；my.tween 用動畫逐步畫出一段線 */
             var demo = my.wait(PREP_MS).then(function () {
                 nodes[target[0]].classList.add('pattern-node--start');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
@@ -200,14 +199,10 @@
                 state = 'recall';
                 /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，從圖案的「起點」往「第二個點」重複移動（第一關的正確連法） */
                 if (Reaction.kit.once('pattern.hint')) Reaction.kit.hintOn(root, nodes[target[0]], { mode: 'drag', to: nodes[target[1]], text: '請依序拖過每個點' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
-                hint.textContent = '換你畫！手指拖過每個點';       /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setTip('換你畫！手指拖過每個點');
                 Sfx.play('go');
-                var limit = (RECALL_BASE + RECALL_PER * len) * 1000, t0 = performance.now();  /* performance.now()：高精度的時間（毫秒），計時用 */
-                my.loop(function (now) {                /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (state !== 'recall') return false;
-                    fill.style.width = (100 * Math.max(0, 1 - (now - t0) / limit)).toFixed(1) + '%';
-                });
-                my.after(limit, function () { if (state === 'recall') fail('時間到了'); });
+                /* 回想的倒數（kit.countdown：時間橫條由左向右增長）；時間到就失敗 */
+                cd = kit.countdown(my, T.time, (RECALL_BASE + RECALL_PER * len) * 1000, function () { if (state === 'recall') fail('時間到了'); });
             });
 
             /* 回想：玩家用手指畫 */
@@ -312,11 +307,11 @@
                 live.setAttribute('visibility', 'hidden');
                 Array.prototype.forEach.call(gLines.children, function (l) { l.setAttribute('class', 'pattern-seg pattern-seg--ok'); });
                 Sfx.play('win');
-                fill.style.width = '0%';
+                if (cd) cd.stop(); T.time.clear();
                 bestLen = Math.max(bestLen, len);
                 if (Reaction.setBest(ID, bestLen, function (v, b) { return v > b; })) newRec = true;
                 ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))]));
-                hint.textContent = '答對了！';
+                T.setTip('答對了！');
                 if (level >= LEVEL_MAX) {
                     my.after(900, function () {
                         kit.result(root, { score: bestLen, num: '最長 ' + bestLen + ' 點', label: '全部記住了，太厲害了！', sfx: 'perfect', isNew: newRec, onAgain: restart });  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
@@ -331,8 +326,8 @@
                 if (state === 'fail') return;
                 state = 'fail';
                 live.setAttribute('visibility', 'hidden');
-                fill.style.width = '0%';
-                hint.textContent = reason + '，正確的圖案是這樣：';
+                if (cd) cd.stop();                      /* 時間橫條停在原地（時間到的話就是整條紅色） */
+                T.setTip(reason + '，正確的圖案是這樣：');
                 /* 把我畫的線標橘色，再疊上正確答案（綠色虛線） */
                 Array.prototype.forEach.call(gLines.children, function (l) { l.setAttribute('class', 'pattern-seg pattern-seg--bad'); });
                 for (var k = 1; k < target.length; k++) seg(target[k - 1], target[k], 'pattern-seg--answer');
@@ -370,7 +365,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { gridFor: gridFor, lenFor: lenFor, between: between, validPath: validPath, genPath: genPath, LEVEL_MAX: LEVEL_MAX }
+        test: { gridFor: gridFor, lenFor: lenFor, between: between, validPath: validPath, genPath: genPath, LEVEL_MAX: LEVEL_MAX, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

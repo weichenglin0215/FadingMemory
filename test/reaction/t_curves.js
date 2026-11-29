@@ -4,8 +4,12 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 25) console.log('
 // 出題用固定種子的亂數（test/reaction/load.js 的 rng）：每次跑的繩子都一樣，下面那些「80 條繩子裡有幾條往上爬」的統計才不會偶爾因為運氣不好而失敗。
 // 想確認「換任何種子都過」：用環境變數 SEED 換種子連跑很多次（PowerShell：$env:SEED = 7; node test/reaction/t_curves.js；這支測試要跑約 30 秒）。
 const SEED = seedOf(20261007); const rnd = rng(SEED);
-ok(T.diffFor(1) === 30 && T.diffFor(2) === 27 && T.diffFor(10) === 3 && T.diffFor(11) === 3 && T.diffFor(50) === 3, 'diff schedule');
-ok(T.kBase(1) === 3 && T.kBase(12) === 7 && T.kBase(40) === 7 && T.kBase(6) > T.kBase(1) && T.altFor(1) > T.altFor(12), 'turn count and alternate-probability ramps');
+const TOP = T.RAMP_LEVELS;
+ok(TOP === 30 && T.diffFor(1) === T.DIFF[0] && Math.abs(T.diffFor(TOP) - T.DIFF[1]) < 1e-9 && T.diffFor(50) === T.diffFor(TOP), 'diff schedule');
+for (let l = 2; l <= 60; l++) ok(T.diffFor(l) <= T.diffFor(l - 1) && T.lenFor(l) >= T.lenFor(l - 1), '長度差越來越小、繩子越來越長 ' + l);
+ok(T.lenFor(1) === T.LEN[0] && Math.abs(T.lenFor(TOP) - T.LEN[1]) < 1e-9 && T.lenFor(90) === T.lenFor(TOP) && T.LEN[1] >= T.LEN[0] * 1.8, '短繩長度 ' + T.LEN + '：到頂至少是第 1 關的 1.8 倍');
+ok(T.styleFor(1) === 'gentle' && T.styleFor(8) === 'mid' && T.styleFor(TOP) === 'serp', '三種畫法接力');
+ok(T.kBase(1) === T.K[0] && T.kBase(TOP) === T.K[1] && T.kBase(60) === T.K[1] && T.altFor(1) > T.altFor(TOP), 'turn count and alternate-probability ramps');
 const H = 600, W = 468; let N = 0, nullCount = 0;
 const stats = {};
 for (let lv = 1; lv <= 30; lv++) {
@@ -47,7 +51,12 @@ ok(nullCount === 0, 'makeLevel never fails (' + nullCount + ')');
 // 門檻訂在平均值下方 4 個以上標準差，換任何種子都不會因為運氣失敗；
 // 以前 upward > 0.2、width > 105 只離平均 2.3～3 個標準差，大約每 25 次執行會有 1 次失敗。
 ok(stats[1].upward > 0.1 && stats[12].upward > 0.4 && stats[12].upward > stats[1].upward, 'ropes climb back up even at level 1, and more often later (' + stats[1].upward.toFixed(2) + ' → ' + stats[12].upward.toFixed(2) + ', seed ' + SEED + ')');
-ok(stats[12].trap > stats[1].trap, 'short-rope-has-more-turns trap grows (' + stats[1].trap.toFixed(3) + ' → ' + stats[12].trap.toFixed(3) + ', seed ' + SEED + ')');
+ok(stats[30].trap > stats[1].trap + 0.2, 'short-rope-has-more-turns trap grows (' + stats[1].trap.toFixed(3) + ' → ' + stats[30].trap.toFixed(3) + ', seed ' + SEED + ')');
+// 繩子越難越長：每一關短繩的實際長度跟目標差不多（V1.59 玩家意見）
+{ const avgLen = l => { let s = 0, n = 0, worst = 0; for (let k = 0; k < 20; k++) { const L = T.makeLevel(l, H, rnd, W); const len = Math.min(L.L.len, L.R.len); s += len; n++; worst = Math.max(worst, Math.abs(len / L.want - 1)); } return { avg: s / n, worst }; };
+  const a = [1, 10, 20, 30].map(avgLen);
+  ok(a[0].avg < a[1].avg && a[1].avg < a[2].avg && a[2].avg < a[3].avg && a[3].avg > a[0].avg * 1.8, '短繩平均長度越來越長：' + a.map(x => x.avg.toFixed(0)).join(' → '));
+  ok(a.every(x => x.worst < 0.12), '實際長度跟目標的誤差：' + a.map(x => (x.worst * 100).toFixed(1) + '%').join(' ')); }
 ok([1, 5, 12, 30].every(l => stats[l].width > 100), 'ropes use most of the width (big swings): ' + [1, 5, 12, 30].map(l => stats[l].width.toFixed(0)).join('/') + ' (seed ' + SEED + ')');
 // 蜿蜒畫法（kit.meander）：控制點每隔 CTRL_GAP 像素一個、上下左右都有變化、圓弧大小不一，而且（用真正畫出來的曲線檢查）不交疊
 { const dims = { halfW: 95, h: 528 }; let n = 0, made = 0, vSteps = [], uSpread = new Set(), climb = 0, loops = 0;
@@ -61,7 +70,7 @@ ok([1, 5, 12, 30].every(l => stats[l].width > 100), 'ropes use most of the width
   ok(made / n > 0.9, '做得出形狀的比例 ' + (made / n).toFixed(2));
   ok(vSteps.some(v => v < -0.002) && climb / made > 0.3, '上下也會變化、會往回繞（' + (100 * climb / made).toFixed(0) + '% 的形狀有往上走的一段），不只是左右移動');
   ok(uSpread.size >= 12, '左右位置有很多種：' + uSpread.size);
-  ok(T.altFor(1) === 0.8 && T.altFor(12) === 0.6 && T.altFor(40) === 0.6 && T.ARC_DEG[1] > 180 && T.ARC_RADIUS[0] < T.ARC_RADIUS[1] && T.CTRL_GAP > 0, '蜿蜒參數：左右交替機率 0.8 → 0.6、圓弧可以轉超過 180 度（繞圈）'); }
+  ok(T.altFor(1) === T.ALT[0] && T.altFor(T.RAMP_LEVELS) === T.ALT[1] && T.altFor(40) === T.ALT[1] && T.ARC_DEG[1] > 180 && T.ARC_RADIUS[0] < T.ARC_RADIUS[1] && T.CTRL_GAP > 0, '蜿蜒參數：左右交替機率 0.8 → 0.6、圓弧可以轉超過 180 度（繞圈）'); }
 // validRope：會交叉／貼太近的路徑要被擋下來
 { const mk = (pts) => { let s = 0; return pts.map((p, i) => { if (i) s += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); return { x: p[0], y: p[1], s }; }); };
   const line = (a, b, n) => { const out = []; for (let i = 0; i <= n; i++) out.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); return out; };
@@ -107,7 +116,7 @@ for (let k = 0; k < 400; k++) {
   ok(zoomed > 50 && still > 20, 'both cases happen: zoomed ' + zoomed + ', not zoomed ' + still);
   // 要不要放大：剩下的路很短才放大。差距大的前幾關（長度差 30%、27%、24%）大多不放大；差 3% 的關卡一定放大
   ok(T.needZoom(20) && T.needZoom(T.ZOOM_REST_MAX) && !T.needZoom(T.ZOOM_REST_MAX + 1) && !T.needZoom(250), 'zoom only when the remaining stretch is short');
-  for (const lv of [1, 2, 3, 4, 5, 6, 8, 10, 14, 25]) {
+  for (const lv of [1, 2, 3, 4, 5, 8, 14, 25, 30, 40]) {
     let zoomN = 0, runs = 40;
     for (let k = 0; k < runs; k++) {
       const L = T.makeLevel(lv, 560, rnd, 472), shortLen = Math.min(L.L.len, L.R.len), rest = Math.max(L.L.len, L.R.len) - shortLen;
@@ -115,7 +124,7 @@ for (let k = 0; k < 400; k++) {
     }
     // 標準是「剩下的路很短（≤ ZOOM_REST_MAX px）」才放大：差距大的前幾關幾乎不放大（路線偏短、剩下的路剛好很短的時候才會）
     if (lv <= 2) ok(zoomN <= runs * 0.35, 'level ' + lv + ' (big length difference): the camera rarely zooms (' + zoomN + '/' + runs + ')');
-    if (lv >= 10) ok(zoomN === runs, 'level ' + lv + ' (3% difference): the camera always zooms (' + zoomN + '/' + runs + ')');
+    if (lv >= T.RAMP_LEVELS) ok(zoomN === runs, 'level ' + lv + ' (' + T.DIFF[1] + '% difference): the camera always zooms (' + zoomN + '/' + runs + ')');
   }
   // restPoints：第一個點是球停住的位置（弧長 s0），後面是 s > s0 的所有點，最後一個是終點
   const pp = straight(0, 0, 100, 0, 10), rp = T.restPoints(pp, 35);

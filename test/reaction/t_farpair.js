@@ -36,7 +36,23 @@ ok(Object.keys(bestPos).length === T.PAIRS[1] && Math.min(...Object.values(bestP
 // 方向：橫、直、斜都會出現（避免靠錯覺取巧）
 let horiz = 0, vert = 0, diag = 0;
 for (let i = 0; i < 2000; i++) { const q = T.makeLevel(20, W, H, rnd); const p = q.pairs[q.best]; const a = Math.abs(Math.atan2(p.b.y - p.a.y, p.b.x - p.a.x)) * 180 / Math.PI; if (a < 20 || a > 160) horiz++; else if (a > 70 && a < 110) vert++; else diag++; }
-ok(horiz > 100 && vert > 100 && diag > 600, '方向分布 ' + horiz + '/' + vert + '/' + diag);
+ok(horiz > 40 && vert > 100 && diag > 600,   /* 距離調大（D_MIN 350）之後，橫的要比可用寬度 412px 短才放得下，所以比較少，但一定要出現 */ '方向分布 ' + horiz + '/' + vert + '/' + diag);
+// V1.59：答對時用白色虛線標第二名——第二名要挑對、兩個數字不能互相重疊、也不能超出畫面；出題不能掉到保底題目
+{
+  let fb = 0, overlap = 0, outside = 0, wrong2 = 0, n = 0;
+  for (const lv of [1, 2, 3, 5, 10, 20, 30, 60, 90]) for (let i = 0; i < 300; i++) {
+    const q = T.makeLevel(lv, 472, 576, rnd), si = T.secondIndex(q); n++;
+    if (q.pairs.length === 2 && q.pairs[0].d === 300 && q.pairs[1].d === 270) fb++;
+    const ds = q.pairs.map(p => p.d).sort((a, b) => b - a); if (si === q.best || q.pairs[si].d !== ds[1]) wrong2++;
+    const A = T.placeLabel(q.pairs[q.best].a, q.pairs[q.best].b, 190, [], 472, 576), B = T.placeLabel(q.pairs[si].a, q.pairs[si].b, 230, [A.box], 472, 576);
+    if (T.overlapArea(A.box, B.box) > 0) overlap++;
+    if ([A.box, B.box].some(b => b.x < 0 || b.x + b.w > 472 || b.y < 0 || b.y + b.h > 576)) outside++;
+  }
+  ok(fb === 0, '不會掉到固定的保底題目（' + fb + '/' + n + '）');
+  ok(wrong2 === 0, '第二名挑對');
+  ok(overlap === 0, '第二名的數字不會跟第一名重疊（' + overlap + '）');
+  ok(outside === 0, '兩個數字都在畫面裡（' + outside + '）');
+}
 ok(T.rating(2) !== T.rating(5) && T.rating(5) !== T.rating(10) && T.rating(10) !== T.rating(20) && T.rating(20) !== T.rating(30), '評語分級');
 // V1.29：一對圓點一大一小——起點維持原大小、終點縮成 1/3；命中半徑不變
 ok(T.DOT_R === 20 && T.DOT_R2 < T.DOT_R && T.DOT_R2 > 0 && T.dotR('a') === T.DOT_R && T.dotR('b') === T.DOT_R2, '起點 ' + T.DOT_R + '、終點 ' + T.DOT_R2.toFixed(2) + '（' + (T.DOT_R2 / T.DOT_R).toFixed(2) + ' 倍；使用者調過，測試跟著走）');

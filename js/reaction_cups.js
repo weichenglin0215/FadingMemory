@@ -36,6 +36,7 @@
     /* 杯子數：3 個起，每 3 關多一個，最多 7 個 */
     var CUPS_START = 3, CUPS_MAX = 12, CUPS_EVERY = 3;  /* 每 CUPS_EVERY 關多一個杯子，最多 CUPS_MAX（V1.34：圓環排列放得下更多，7 → 12，像鐘面） */
     /* 交換次數：5 次起，每關 +2，最多 60 */
+    var TIME_S = 30;                            /* 杯子停下來之後，點出球在哪個杯子的時間限制（秒，V1.58.0，給得很寬裕）：時間到就算猜錯 */
     var SWAPS_START = 5, SWAPS_STEP = 2, SWAPS_MAX = 60;
     /* 每次交換的時間（秒）：隨關卡線性縮短（越來越快） */
     var SWAP_SEC_START = 0.6, SWAP_SEC_END = 0.15, RAMP_LEVELS = 30;
@@ -180,11 +181,12 @@
 
             /* n 這關杯子數 */
             var n = cupsFor(level);
-            /* 建立畫面元素：提示、場地 */
-            var hint = h('div', { 'class': 'hint', text: '記住球在哪個杯子' });
+            /* 建立畫面元素：最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、場地 */
+            var T = kit.top(root, { tip: '記住球在哪個杯子' });
+            T.setHead('第 ' + level + ' 關');
+            var cd = null;                              /* cd：「球在哪個杯子」的倒數（kit.countdown 的回傳物件） */
             var field = h('div', { 'class': 'cups-field' });
-            root.appendChild(hint);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            root.appendChild(field);
+            root.appendChild(field);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             var FW = field.clientWidth, FH = field.clientHeight;
             /* SVG 畫布 */
             var svg = kit.svg('svg', { 'class': 'cups-svg', viewBox: '0 0 ' + FW + ' ' + FH, preserveAspectRatio: 'none' }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
@@ -277,7 +279,7 @@
                 .then(function () { return setLift(ballCup, 0, 300); })
                 .then(function () {
                     state = 'swap';
-                    hint.textContent = '盯緊…';           /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                    T.setTip('盯緊…');
                     var chain = my.wait(250), sec = swapSecFor(level);
                     plan.steps.forEach(function (step) {
                         chain = chain.then(function () { Sfx.play('whoosh'); return doStep(step, sec); }).then(function () { return my.wait(GAP_MS); });
@@ -288,8 +290,10 @@
                     state = 'pick';
                     /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在「現在有球的那個杯子」上（第一關的正確答案） */
                     if (Reaction.kit.once('cups.hint')) Reaction.kit.hintOn(root, cups[slotOf.indexOf(plan.finalBall)].g, { mode: 'tap', text: '請點擊有球的杯子' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
-                    hint.textContent = '球在哪個杯子？點一下！';
+                    T.setTip('球在哪個杯子？點一下！');
                     Sfx.play('go');
+                    /* 時間限制（V1.58.0）：杯子停下來、可以點了才開始倒數（kit.countdown：時間橫條由左向右增長）；時間到就算猜錯 */
+                    cd = kit.countdown(my, T.time, TIME_S * 1000, function () { pickSlot(-1); });
                 });
 
             /* 用「位置」選杯子：玩家看到的是位置，不是杯子編號 */
@@ -297,20 +301,22 @@
             function pickSlot(slot) {
                 if (state !== 'pick') return;
                 state = 'result';
+                if (cd) cd.stop();                      /* 選了：停掉倒數；時間到（slot＝−1）就讓時間橫條停在整條紅色 */
+                if (slot >= 0) T.time.clear();
                 var cupIdx = slotOf.indexOf(slot);
                 var correct = slot === plan.finalBall;
                 var right = slotOf.indexOf(plan.finalBall);
-                setLift(cupIdx, LIFT_PX + 10, 280);
+                if (cupIdx >= 0) setLift(cupIdx, LIFT_PX + 10, 280);
                 if (correct) {
                     Sfx.play('ok');
-                    hint.textContent = '答對了！';
+                    T.setTip('答對了！');
                     var passed = level;
                     Reaction.setBest(ID, passed, function (v, b) { return v > b; });
                     ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))]));
                     my.after(1100, function () { round(level + 1); });
                 } else {
                     Sfx.play('bad');
-                    hint.textContent = '猜錯了…球在這裡';
+                    T.setTip(slot < 0 ? '時間到了…球在這裡' : '猜錯了…球在這裡');
                     my.after(500, function () { setLift(right, LIFT_PX + 10, 280); });
                     my.after(1700, function () {
                         var passed = level - 1;
@@ -318,7 +324,7 @@
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: passed,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                             level: level,         /* 記下到過第幾關，下次進場從最佳關卡 − 4 開始（kit.noteLevel） */
-                            num: '通過 ' + passed + ' 關', label: '猜錯了，球在另一個杯子', sfx: passed >= 5 ? 'win' : 'fail',
+                            num: '通過 ' + passed + ' 關', label: slot < 0 ? '時間到了，球在另一個杯子' : '猜錯了，球在另一個杯子', sfx: passed >= 5 ? 'win' : 'fail',
                             lines: ['這一關有 ' + n + ' 個杯子、換了 ' + swapsFor(level) + ' 次'],
                             isNew: isNew, onAgain: function () { bestLevel = Reaction.getBest(ID); round(1); }
                         });
@@ -357,7 +363,7 @@
     var G = {
         id: ID,
         name: '球在哪杯',
-        rule: '球藏在其中一個杯子下面。杯子像時鐘一樣**圍成一圈**。先看清楚球在哪裡，杯子蓋回後會**穿過圓圈中間，成對換到對面的位置**（出發的時間還會稍微錯開），**眼睛盯緊**！**最後點出球在哪個杯子**。答對進下一關，杯子會變多（最多 12 個）、換得更多更快。',
+        rule: '球藏在其中一個杯子下面。杯子像時鐘一樣**圍成一圈**。先看清楚球在哪裡，杯子蓋回後會**穿過圓圈中間，成對換到對面的位置**（出發的時間還會稍微錯開），**眼睛盯緊**！**最後點出球在哪個杯子**。答對進下一關，杯子會變多（最多 12 個）、換得更多更快。杯子停下來後限時 30 秒。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

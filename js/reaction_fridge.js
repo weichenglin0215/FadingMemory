@@ -7,7 +7,7 @@
    · 物品資料表 FOODS 手工審校，**只放「未開封」且沒有爭議的物品**（開封後的醬油、蘋果、麵包這類不放）。
      每項 { name, zone, hue, icon, tricky, tip }：zone 是 'freeze'／'cool'／'pantry'；tricky＝反直覺。
    · 抽牌：不連續同一樣東西、同一區不連續超過 ZONE_RUN_MAX 張；反直覺的物品比例隨張數線性升高
-     （TRICKY_START → TRICKY_END，第 1 → RAMP_N 張）。
+     （TRICKY_START → TRICKY_END，第 1 → RAMP_LEVELS 張）。
    · 判定：點下面三顆按鈕（pointerdown），沒有滑動手勢。
    · 每張限時 3.0 → 1.2 秒（線性），答錯或超時就結束（沒有「機會」次數）。成績＝連續放對的張數。
    ═══════════════════════════════════════════════════════════════════ */
@@ -26,10 +26,10 @@
 
     /* 難度設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    /* 難度從第 1 張線性變到第 RAMP_N 張 */
-    var RAMP_N = 30;
-    var TIME_START = 3.0, TIME_END = 1.2;           /* 每一張的作答時間（秒）：第 1 張 3.0 秒 → 第 RAMP_N 張 1.2 秒（越後面越短） */
-    var TRICKY_START = 0.10, TRICKY_END = 0.50;     /* 「刁鑽題」（容易放錯區的物品）的機率：第 1 張 10% → 第 RAMP_N 張 50% */
+    /* 難度從第 1 張線性變到第 RAMP_LEVELS 張 */
+    var RAMP_LEVELS = 30;
+    var TIME_START = 3.0, TIME_END = 1.2;           /* 每一張的作答時間（秒）：第 1 張 3.0 秒 → 第 RAMP_LEVELS 張 1.2 秒（越後面越短） */
+    var TRICKY_START = 0.10, TRICKY_END = 0.50;     /* 「刁鑽題」（容易放錯區的物品）的機率：第 1 張 10% → 第 RAMP_LEVELS 張 50% */
     /* 同一個存放區域最多連續出現幾張（避免連續答同一個答案） */
     var ZONE_RUN_MAX = 3;
     var NEXT_MS = 650;                              /* 答完一題後停多久才出下一題（毫秒，650 毫秒＝0.65 秒） */
@@ -68,9 +68,9 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 第 n 張的限時（越來越短） */
-    function timeFor(n) { return kit.ramp(n, TIME_START, TIME_END, RAMP_N); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function timeFor(n) { return kit.ramp(n, TIME_START, TIME_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 第 n 張出「反直覺」食物的機率（越來越高） */
-    function trickyP(n) { return kit.ramp(n, TRICKY_START, TRICKY_END, RAMP_N); }
+    function trickyP(n) { return kit.ramp(n, TRICKY_START, TRICKY_END, RAMP_LEVELS); }
     /* 抽下一張牌：不能和上一張相同，同一區也不能連續太多張 */
     /* 第 n 張（從 1 起算）要出哪一樣；history＝之前出過的物品陣列 */
     function nextFood(n, history, rand) {
@@ -135,21 +135,20 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* n 目前第幾張；right 連續答對數；history 已出過的食物；cur 目前這張；cardId 每張 +1，讓舊計時器知道自己過期 */
-            var n = (startAt || 1) - 1, right = n, newRec = false, state = 'idle', history = [], cur = null, cardId = 0;
+            var n = (startAt || 1) - 1, right = n, newRec = false, state = 'idle', history = [], cur = null, cardId = 0, cd = null;     /* cd：這一張的倒數（kit.countdown 的回傳物件） */
 
             /* 建立畫面元素：三個答案區（冷藏室、冷凍庫、櫥櫃）、題目卡片、時間條、提示 */
-            var head = h('div', { 'class': 'fridge-head' });
+            /* 最上方的資訊區（「第 N 張」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）；放錯時說明文字會變兩行（「…要放冷凍庫（…）」），但那時遊戲已經結束，版面跳一下沒關係 */
+            var top = kit.top(root, { tip: true });
             var zCool = h('button', { 'class': 'fridge-zone fridge-zone--cool' }, [h('span', { 'class': 'fridge-zone__v', text: ZONES.cool })]);
             var zFreeze = h('button', { 'class': 'fridge-zone fridge-zone--freeze' }, [h('span', { 'class': 'fridge-zone__v', text: ZONES.freeze })]);
             var zPantry = h('button', { 'class': 'fridge-zone fridge-zone--pantry' }, [h('span', { 'class': 'fridge-zone__v', text: '櫥櫃' }), h('span', { 'class': 'fridge-zone__v fridge-zone__v--sm', text: '不用冰' })]);
             var arena = h('div', { 'class': 'fridge-arena' });
             var card = h('div', { 'class': 'fridge-card' });
-            var tb = kit.timebar();
-            var tip = h('div', { 'class': 'fridge-tip' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
             arena.appendChild(card);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             /* 排版：左邊一欄放冷藏室＋冷凍庫（上下），右邊放櫥櫃（版面細節在 css/games/reaction_fridge.css 的 .fridge-answers） */
             var answers = h('div', { 'class': 'fridge-answers' }, [h('div', { 'class': 'fridge-col' }, [zCool, zFreeze]), zPantry]);
-            [head, arena, tb.el, tip, answers].forEach(function (x) { root.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
+            [arena, answers].forEach(function (x) { root.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
             /* zEl：區域代號 → 按鈕元素，方便用代號操作 */
             var zEl = { freeze: zFreeze, cool: zCool, pantry: zPantry };
 
@@ -165,8 +164,8 @@
                 history.push(cur);
                 /* 主控台印出這張的實際資料（食物、答案、限時、反直覺機率），方便驗證 */
                 try { console.info('[冰箱歸位] 第 ' + n + ' 張：' + cur.name + ' → ' + ZONES[cur.zone] + (cur.tricky ? '（反直覺）' : '') + '；限時 ' + timeFor(n).toFixed(2) + ' 秒；反直覺機率 ' + trickyP(n).toFixed(2)); } catch (e) { }
-                head.textContent = '第 ' + n + ' 張';     /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                tip.textContent = '';
+                top.setHead('第 ' + n + ' 張');
+                top.setTip('');
                 card.innerHTML = '';
                 card.className = 'fridge-card';
                 /* 畫食物圖示和名稱 */
@@ -176,17 +175,16 @@
                 state = 'ask';
                 meta();
                 /* 倒數時間條 */
-                var t0 = performance.now(), lim = timeFor(n) * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
-                my.loop(function (now) { if (id !== cardId || state !== 'ask') return false; tb.set(1 - (now - t0) / lim); });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                /* 時間到：judge(null) 表示沒有作答 */
-                my.after(lim, function () { if (id === cardId && state === 'ask') judge(null); });
+                /* kit.countdown：時間橫條由左向右增長；時間到：judge(null) 表示沒有作答 */
+                cd = kit.countdown(my, top.time, timeFor(n) * 1000, function () { if (id === cardId && state === 'ask') judge(null); });
             }
 
             /* 判定：zone 是玩家選的區域（null＝超時） */
             function judge(zone) {
                 if (state !== 'ask') return;
                 state = 'reveal';
-                tb.set(0);
+                if (cd) cd.stop();
+                if (zone != null) top.time.clear();         /* 選了：橫條清空；時間到：停在整條紅色 */
                 /* 選的區域＝食物該放的區域就是答對 */
                 var ok = zone === cur.zone;
                 /* 先清掉上一張留下的綠／橘標記 */
@@ -207,7 +205,7 @@
                 if (zone) zEl[zone].classList.add('fridge-zone--bad');
                 card.classList.add('fridge-card--bad');
                 Sfx.play('bad');
-                tip.textContent = (zone == null ? '時間到！' : '放錯了…') + cur.name + '要放' + ZONES[cur.zone] + (cur.tip ? '（' + cur.tip + '）' : '');
+                top.setTip((zone == null ? '時間到！' : '放錯了…') + cur.name + '要放' + ZONES[cur.zone] + (cur.tip ? '（' + cur.tip + '）' : ''));
                 meta();
                 my.after(1800, function () {
                     /* kit.resumeFrom：失敗後可從前 5 張繼續 */
@@ -249,7 +247,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { FOODS: FOODS, ZONES: ZONES, timeFor: timeFor, trickyP: trickyP, nextFood: nextFood, zoneFromDelta: zoneFromDelta, ZONE_RUN_MAX: ZONE_RUN_MAX, RAMP_N: RAMP_N }
+        test: { FOODS: FOODS, ZONES: ZONES, timeFor: timeFor, trickyP: trickyP, nextFood: nextFood, zoneFromDelta: zoneFromDelta, ZONE_RUN_MAX: ZONE_RUN_MAX, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

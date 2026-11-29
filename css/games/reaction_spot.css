@@ -50,7 +50,8 @@
     background: #000;                                   /* 背景：#000 */
 }
 
-/* 黑底上的提示文字改亮灰色 */
-.spot--on-dark {
+/* 黑底上的資訊區文字（V1.58.0 統一的 .rx-top：「第 N 關」、說明文字）改亮灰色 */
+.spot-dark-bg .rx-head,
+.spot-dark-bg .rx-tip {
     color: hsl(0, 0%, 70%);                             /* 文字顏色：hsl(0, 0%, 70%) */
 }

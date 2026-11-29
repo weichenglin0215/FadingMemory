@@ -86,7 +86,7 @@ try {
   let spotDone = false;
   for (let attempt = 0; attempt < 8 && !spotDone; attempt++) {
     await open('spot', 21);
-    const head = await js('(document.querySelector(".hint") || {}).textContent');
+    const head = await js('(document.querySelector(".rx-head__lv") || {}).textContent');   // V1.58.0：大家來找碴的「第 N 關」改放在統一的資訊區（kit.top）
     ok(/第 17 關/.test(head), '大家來找碴：從第 17 關開始：' + head);
     // 「返回」：舊式遊戲用 Reaction.leaveScore（已完成到第幾關 ＝ 第 17 關 − 1 ＝ 16）——玩家一關都沒答就按返回，16 是優惠送的、不能被記成最佳
     const spotBack = await js('JSON.stringify({ score: Reaction.leaveScore && Reaction.leaveScore(), settle: Reaction.kit.settleOnLeave(document.body, Reaction.current) })').then(JSON.parse);

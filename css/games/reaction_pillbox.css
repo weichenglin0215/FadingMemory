@@ -6,16 +6,12 @@
 
 /* 分藥盒：看完藥單後，把正確的藥丸拖進下方藥盒的格子。 */
 /* ═══ 分藥盒（.pillbox-）═══ */
-/* 標題 */
+/* 說明文字那一列（資訊區的 .rx-tip，JS 另外加上這個 class）：圓環（看單子時才有）＋說明文字並排置中；字級、字重、顏色沿用 .rx-tip */
 .pillbox-head {
     display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
     align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中、直排時是左右置中） */
     justify-content: center;                            /* 子元素沿排列方向置中 */
     gap: 12px;                                          /* 子元素之間的空隙：12px */
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
 }
 
 /* 看單子的倒數圓環（V1.43.0）：灰色底圈＋藍色圓環（一圈圈縮短）＋中間黑色的剩餘秒數 */

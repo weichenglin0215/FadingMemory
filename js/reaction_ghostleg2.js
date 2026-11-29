@@ -643,6 +643,7 @@
     function mount(root, ctx) {
         kit.run(root, ctx, {
             id: ID, G: G, maxLevel: RAMP_LEVELS, goodAt: 5,
+            steps: true,                                /* 這一關只能拿掉 NEED 條橫線（拿滿才評審）：時間橫條下面多一條步數倒數橫條，剩幾條就剩幾格（V1.58.0，見 kit.stepbar） */
             numText: function (v) { return v + ' 關'; },
             rating: rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
@@ -670,6 +671,8 @@
 
         /* 點一下橫線＝拿掉它：原位留下淡淡的紅色虛線；在已經拿掉的橫線上再點一下＝放回去（V1.43.0）。拿滿 NEED 條（只有一次機會）才跑評審動畫 */
         var locked = false, removed = [];
+        function syncSteps() { api.steps(NEED, Math.max(0, NEED - removed.length)); }      /* 步數倒數橫條：還要拿掉幾條橫線（拿一條少一格，放回去加回一格） */
+        syncSteps();
         function progressText() { return NEED > 1 ? '已拿掉 ' + removed.length + '／' + NEED + ' 條（再點一下拿掉的橫線＝放回去）' : ''; }
         stage.addEventListener('pointerdown', function (e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
             if (api.over || locked) return;
@@ -679,8 +682,8 @@
             var el = board.rungEls[g.row + ',' + g.col], at0 = -1;
             removed.forEach(function (x, i) { if (x.row === g.row && x.col === g.col) at0 = i; });
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
-            if (at0 >= 0) { removed.splice(at0, 1); el.classList.remove('ghostleg2-gone'); msg.textContent = progressText(); return; }      /* 放回去 */
-            removed.push(g); el.classList.add('ghostleg2-gone');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            if (at0 >= 0) { removed.splice(at0, 1); el.classList.remove('ghostleg2-gone'); syncSteps(); msg.textContent = progressText(); return; }      /* 放回去 */
+            removed.push(g); syncSteps(); el.classList.add('ghostleg2-gone');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             if (removed.length < NEED) { msg.textContent = progressText(); return; }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             locked = true; api.stopTimer();
             msg.textContent = '';

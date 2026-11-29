@@ -10,7 +10,7 @@
      特價 sale ＝ orig × pct ÷ 100。早期的原價是整百（200～1000）；後來原價越來越大、越來越不整（1260、1780…）。
    · 折數池與按鈕（依連續答對題數 n）：一開始 5～9 折；n ≥ 5 加 2、3、4 折；n ≥ 10 加 75、85、95 折；n ≥ 20 加 65 折、1 折。
      按鈕一直都有 1～9 折（共 9 顆）；有 75／85／95／65 折出現之後，這幾顆也加進按鈕。
-   · 難度（線性，依連續答對題數 n）：每題限時 16 → 8 秒（到 RAMP_Q 題到頂；V1.38.0 玩家意見：時間不夠，延長成原本 8 → 4 秒的 2 倍）；原價的上限 1000 → 6000、不是整百的機率 0 → 0.8。
+   · 難度（線性，依連續答對題數 n）：每題限時 16 → 8 秒（到 RAMP_LEVELS 題到頂；V1.38.0 玩家意見：時間不夠，延長成原本 8 → 4 秒的 2 倍）；原價的上限 1000 → 6000、不是整百的機率 0 → 0.8。
    · 揭曉：寫出 560 ÷ 800 ＝ 0.7 ＝ 7 折；如果你選的是「互補」的折數（7 折選成 3 折），特別說明「3 折是付 30%，7 折才是付 70%」。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -25,7 +25,7 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var RAMP_Q = 40;                            /* 答對幾題之後難度到頂 */
+    var RAMP_LEVELS = 40;                            /* 答對幾題之後難度到頂 */
     var TIME_S = [16, 8];                       /* 每題限時（秒）：第 0 題 → 到頂（原本 8 → 4，V1.38.0 延長成 2 倍） */
     var MAX_ORIG = [1000, 6000];                /* 原價的上限：第 0 題 → 到頂 */
     var P_ODD = [0, 0.8];                       /* 原價不是整百的機率：第 0 題 → 到頂 */
@@ -37,7 +37,7 @@
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_Q)); }
+    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_LEVELS)); }
     function lerp(pair, n) { return pair[0] + (pair[1] - pair[0]) * prog(n); }
     function timeMs(n) { return Math.round(lerp(TIME_S, n) * 1000); }  /* Math.round：四捨五入成整數 */
     function maxOrigFor(n) { return Math.round(lerp(MAX_ORIG, n)); }
@@ -98,7 +98,7 @@
         var count = 0, q = null, phase = 'ask', grid = null, picked = null;
         api.info = { get count() { return count; }, get q() { return q; }, get phase() { return phase; } };
         S.score = 0; api.setInfo('答對 0 題');
-        console.log('[打了幾折] 開始：每題限時 ' + timeMs(0) + ' → ' + timeMs(RAMP_Q) + ' 毫秒；折數池 ' + poolFor(0).join(',') + ' → ' + poolFor(RAMP_Q).join(','));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[打了幾折] 開始：每題限時 ' + timeMs(0) + ' → ' + timeMs(RAMP_LEVELS) + ' 毫秒；折數池 ' + poolFor(0).join(',') + ' → ' + poolFor(RAMP_LEVELS).join(','));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'discount-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -156,7 +156,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             timeMs: timeMs, maxOrigFor: maxOrigFor, pOddFor: pOddFor, pctOf: pctOf, labelOf: labelOf, poolFor: poolFor, buttonsFor: buttonsFor, complementOf: complementOf, makeQuestion: makeQuestion, formula: formula, whyText: whyText, rating: rating,
-            RAMP_Q: RAMP_Q, TIME_S: TIME_S, MAX_ORIG: MAX_ORIG, P_ODD: P_ODD, MIN_ORIG: MIN_ORIG, POOL0: POOL0, STAGES: STAGES, BASE_BTN: BASE_BTN, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, MAX_ORIG: MAX_ORIG, P_ODD: P_ODD, MIN_ORIG: MIN_ORIG, POOL0: POOL0, STAGES: STAGES, BASE_BTN: BASE_BTN, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

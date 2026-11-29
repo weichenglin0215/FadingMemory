@@ -8,7 +8,7 @@
    · 一關只用一種寫法（不再混雜）：小數／分數／百分比隨機。前幾關的數字比較「整」（0.35、1/4、40%），
      越後面越「碎」（0.37、5/13、37%）。數字一律離 0 與 1 至少 0.05，也離「畫面中央的起點」至少 0.12，
      所以圓點一開始不會剛好就在答案附近。
-   · 容許誤差 TOL：第 1 關 ±0.10（10%）→ 第 TOL_RAMP 關 ±0.01（1%），線性。
+   · 容許誤差 TOL：第 1 關 ±0.10（10%）→ 第 RAMP_LEVELS 關 ±0.01（1%），線性。
    · 圓點跟著手指的橫向位置走（手指在數線下方的拖曳區，不會擋住圓點）；可以反覆拖、按「確定」才算。
    · 揭曉：正確位置畫一根綠色刻度並標出數字，你的圓點與它的距離用 4 位小數寫出來。
    ═══════════════════════════════════════════════════════════════════ */
@@ -25,9 +25,10 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var TOL = [0.10, 0.01];                     /* 容許誤差（數線全長 ＝ 1）：第 1 關 → 到頂 */
-    var TOL_RAMP = 15;                          /* 幾關之後容許誤差縮到最小 */
+    var RAMP_LEVELS = 15;                       /* 第幾關起難度到頂（容許誤差縮到最小） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var V_MIN = 0.05, V_MAX = 0.95;             /* 數字離 0 與 1 至少多遠 */
+    var TIME_S = 60;                            /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就用圓點目前的位置判定 */
     var START = 0.5;                            /* 圓點一開始的位置 */
     var START_GAP = 0.12;                       /* 答案離起點至少多遠 */
     var LINE_PAD = 36;                          /* 數線左右兩端離畫面邊緣 */
@@ -36,7 +37,7 @@
     var BG = { from: 6, type: 'vstripe', diff: [1, 6], width: [96, 24], move: 'x', speed: [8, 24] };  /* 第 6 關起出現：直條紋、亮度差 3% → 6%（20 關內漸強）、條寬 24px、左右捲動 18px／秒（直條紋會讓數線上的位置感變得模糊） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function tolAt(level) { return kit.ramp(level, TOL[0], TOL[1], TOL_RAMP); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function tolAt(level) { return kit.ramp(level, TOL[0], TOL[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     function gcd(a, b) { return b ? gcd(b, a % b) : a; }
     /* 這一關的題目：{ form, v（0～1 的真值）, text（畫面上的寫法）, tol } */
     function makeQuestion(level, rand) {
@@ -164,16 +165,18 @@
         /* 給測試／debug 用：api.solve 自動走出正解、api.wrong 故意走錯一步、api.state 回報目前狀態（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
         api.solve = function () { pos = q.v; paint(); submit(); };
         api.wrong = function () { pos = kit.clamp(q.v + (q.v > 0.5 ? -1 : 1) * Math.max(0.2, q.tol * 3), 0, 1); paint(); submit(); };
+        /* 時間限制（V1.58.0）：時間橫條跑完就用圓點目前的位置判定（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；按「確定」時 api.pass／api.fail 會自己停掉倒數） */
+        api.timer(TIME_S * 1000, function () { submit(); });
     }
 
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
         id: ID,
         name: '數線落點',
-        rule: '畫面上有一條數線，只標了 0 和 1。上方出現一個 0 到 1 之間的數（可能是小數、分數或百分比），在數線下方的拖曳區左右拖曳，**把圓點移到你覺得它該在的位置**，按「確定」。**誤差在容許範圍內才過關**，容許範圍一關比一關小，答錯就結束。',
+        rule: '畫面上有一條數線，只標了 0 和 1。上方出現一個 0 到 1 之間的數（可能是小數、分數或百分比），在數線下方的拖曳區左右拖曳，**把圓點移到你覺得它該在的位置**，按「確定」。**誤差在容許範圍內才過關**，容許範圍一關比一關小，答錯就結束。每一關限時 1 分鐘，時間到就用圓點目前的位置判定。',
         mount: mount,
         score: SCORE,
-        test: { tolAt: tolAt, makeQuestion: makeQuestion, judge: judge, gcd: gcd, TOL: TOL, TOL_RAMP: TOL_RAMP, V_MIN: V_MIN, V_MAX: V_MAX, START: START, START_GAP: START_GAP }
+        test: { tolAt: tolAt, makeQuestion: makeQuestion, judge: judge, gcd: gcd, TOL: TOL, RAMP_LEVELS: RAMP_LEVELS, V_MIN: V_MIN, V_MAX: V_MAX, START: START, START_GAP: START_GAP }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

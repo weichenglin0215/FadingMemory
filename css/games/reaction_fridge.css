@@ -4,15 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 冰箱歸位：食物出現在最上方大格子，要把它分到冷藏室／冷凍庫／櫥櫃三顆按鈕之一。 */
-/* ═══ 冰箱歸位（.fridge-）═══ */
-.fridge-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
 /* 三個「答案區」共用的外觀（冷藏室／冷凍庫／櫥櫃），border 寬度用變數 --bd-c 顏色 */
 .fridge-zone {
     display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
@@ -148,13 +139,4 @@
     line-height: 1.15;                                  /* 行高：1.15（文字每一行佔的高度） */
     color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
     text-align: center;                                 /* 文字置中 */
-}
-
-/* 底下的提示說明 */
-.fridge-tip {
-    min-height: 2.6em;                                  /* 最小高度：2.6em */
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
 }

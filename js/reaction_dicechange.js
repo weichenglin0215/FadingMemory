@@ -8,7 +8,7 @@
        ① 「請記住盤面」（顯示時間依骰子數）→ ② 「盤面蓋住了」（固定 3 秒）→ ③ 「請點擊點數被更換過的骰子」。
    · 骰子數：第 1 關 2 顆，之後每關多 1 顆，最多 16 顆（4×4）；被換掉點數的骰子數：1 顆 → 2 顆（第 6 關起）→ 3 顆（第 13 關起）→
      4 顆（第 25 關起）。被換掉的骰子點數只差 1（1↔2、5↔6…），位置完全沒變（規範：差一點點的誘餌）。
-   · 記憶顯示時間 ＝ (SHOW_BASE ＋ SHOW_PER × 骰子數) × 倍率（1.0 → 0.6，MUL_LEVELS 關走到頂）；
+   · 記憶顯示時間 ＝ (SHOW_BASE ＋ SHOW_PER × 骰子數) × 倍率（1.0 → 0.6，RAMP_LEVELS 關走到頂）；
      作答限時 ＝ (ANS_BASE ＋ ANS_PER × 骰子數) × 倍率（1.2 → 0.8）。每顆被換過的骰子都要點到，點到沒換過的骰子就失敗。
    · 揭曉：被換過點數的骰子用橘框標出，下方寫出「3 → 4」。
    · V1.29（玩家意見）：(1) 點到沒有換過的骰子（答錯）時，那一顆的外框改成紅色虛線；
@@ -30,10 +30,10 @@
     var CHANGED_STEPS = [[1, 1], [6, 2], [13, 3], [25, 4]];   /* [從第幾關起, 被換掉幾顆] */
     var COVER_MS = 3000;                        /* 蓋住的時間（毫秒，企劃指定 3 秒） */
     var SHOW_BASE = 2000, SHOW_PER = 500;       /* 記憶顯示時間（毫秒）＝ (SHOW_BASE ＋ SHOW_PER × 骰子數) × 倍率 */
-    var SHOW_MUL = [1.0, 0.6];                  /* 倍率：第 1 關 → MUL_LEVELS 關 */
+    var SHOW_MUL = [1.0, 0.6];                  /* 倍率：第 1 關 → RAMP_LEVELS 關 */
     var ANS_BASE = 4000, ANS_PER = 1000;         /* 作答限時（毫秒）＝ (ANS_BASE ＋ ANS_PER × 骰子數) × 倍率 */
     var ANS_MUL = [1.2, 0.8];                       /* 答題時間的倍率：第 1 關 1.2 倍 → 到頂 0.8 倍（越後面時間越短） */
-    var MUL_LEVELS = 30;                        /* 倍率幾關之後到頂 */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（記憶時間、作答時間的倍率走到最後一個值） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
@@ -43,8 +43,8 @@
         CHANGED_STEPS.forEach(function (s) { if (level >= s[0]) c = s[1]; });  /* forEach：對陣列的每個元素各做一次 */
         return Math.min(c, Math.floor(diceFor(level) / 2));  /* Math.floor：無條件捨去成整數 */
     }
-    function showMs(level) { return Math.round((SHOW_BASE + SHOW_PER * diceFor(level)) * kit.ramp(level, SHOW_MUL[0], SHOW_MUL[1], MUL_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function ansMs(level) { return Math.round((ANS_BASE + ANS_PER * diceFor(level)) * kit.ramp(level, ANS_MUL[0], ANS_MUL[1], MUL_LEVELS)); }  /* Math.round：四捨五入成整數 */
+    function showMs(level) { return Math.round((SHOW_BASE + SHOW_PER * diceFor(level)) * kit.ramp(level, SHOW_MUL[0], SHOW_MUL[1], RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function ansMs(level) { return Math.round((ANS_BASE + ANS_PER * diceFor(level)) * kit.ramp(level, ANS_MUL[0], ANS_MUL[1], RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     /* 骰子排成幾欄：2～3 顆排一列、4 顆 2×2、5～9 顆 3 欄、10 顆以上 4 欄 */
     function colsFor(n) { return n <= 3 ? n : (n === 4 ? 2 : (n <= 9 ? 3 : 4)); }
     /* 在 W×H 的區域排骰子：回傳每顆骰子的位置 { x, y }（左上角）與邊長 cell；最後一列不滿時置中 */
@@ -196,7 +196,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             diceFor: diceFor, changedFor: changedFor, showMs: showMs, ansMs: ansMs, colsFor: colsFor, layout: layout, makeLevel: makeLevel, dieSvg: dieSvg, isRedFace: isRedFace, pipRadius: pipRadius, PIP_R: PIP_R, PIP_R1: PIP_R1, rating: rating,
-            DICE_FIRST: DICE_FIRST, DICE_MAX: DICE_MAX, COVER_MS: COVER_MS, MUL_LEVELS: MUL_LEVELS, MAX_LEVEL: MAX_LEVEL, CHANGED_STEPS: CHANGED_STEPS
+            DICE_FIRST: DICE_FIRST, DICE_MAX: DICE_MAX, COVER_MS: COVER_MS, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, CHANGED_STEPS: CHANGED_STEPS
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

@@ -4,7 +4,7 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } }
 const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
 
 // 難度曲線（線性）
-ok(near(T.pSay(1), T.P_SAY_START) && near(T.pSay(T.RAMP_N), T.P_SAY_END) && near(T.limitFor(1), T.TIME_START) && near(T.limitFor(T.RAMP_N), T.TIME_END) && near(T.limitFor(99), T.TIME_END), 'ramps（跟著檔案裡的參數走）');
+ok(near(T.pSay(1), T.P_SAY_START) && near(T.pSay(T.RAMP_LEVELS), T.P_SAY_END) && near(T.limitFor(1), T.TIME_START) && near(T.limitFor(T.RAMP_LEVELS), T.TIME_END) && near(T.limitFor(99), T.TIME_END), 'ramps（跟著檔案裡的參數走）');
 ok(near(T.limitFor(16) - T.limitFor(15), T.limitFor(2) - T.limitFor(1), 1e-9), 'limit is linear');
 // 答案
 const c = (say, dir, opposite) => ({ say, dir, opposite });
@@ -62,7 +62,7 @@ ok(T.why(c(false, 'left', false), 'nosay').indexOf('沒有「老師說」') >= 0
   ok(T.isDouble(d(true, 'left', 'up')) && !T.isDouble(c(true, 'left', false)), 'isDouble');
   ok(T.why(d(true, 'left', 'up'), 'wrong', 'down') === '老師說點左邊跟上面，你點了下面' && T.why(d(true, 'left', 'up'), 'half', 'left').indexOf('兩個都點到') >= 0 && T.why(d(true, 'left', 'up'), 'late').indexOf('來不及') >= 0, '失敗說明（點錯方向／只點到一個／來不及）');
   ok(near(T.limitFor(20, true) - T.limitFor(20), T.DOUBLE_EXTRA_S) && near(T.limitFor(20, false), T.limitFor(20)), '兩個方向的題目限時多 ' + T.DOUBLE_EXTRA_S + ' 秒');
-  ok(T.pDouble(T.DOUBLE_FROM - 1) === 0 && near(T.pDouble(T.RAMP_N), T.P_DOUBLE_END) && T.pDouble(T.DOUBLE_FROM) >= T.P_DOUBLE_START - 1e-9, 'pDouble：解鎖點以前是 0，到第 RAMP_N 題是 P_DOUBLE_END');
+  ok(T.pDouble(T.DOUBLE_FROM - 1) === 0 && near(T.pDouble(T.RAMP_LEVELS), T.P_DOUBLE_END) && T.pDouble(T.DOUBLE_FROM) >= T.P_DOUBLE_START - 1e-9, 'pDouble：解鎖點以前是 0，到第 RAMP_LEVELS 題是 P_DOUBLE_END');
   // 連續的指令不會完全相同（包含兩個方向的互換）
   let rep = 0; for (let g = 0; g < 2000; g++) { const hist = []; for (let i = 1; i <= 40; i++) { const cmd = T.makeCommand(i, hist); if (hist.length && T.sameCmd(cmd, hist[hist.length - 1])) rep++; hist.push(cmd); } }
   ok(rep === 0, '兩個方向的題目也不會連續相同（' + rep + '）');

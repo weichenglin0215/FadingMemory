@@ -31,6 +31,7 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂（也是最後一關） */
+    var TIME_S = 150;                           /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就用目前的擺法判定（還有鑽石沒放上秤盤就失敗） */
     var GEM = '💎';                   /* 💎（V1.28 玩家意見：「石頭」改成「鑽石」，圖案改成 💎） */
     var GEM_K = 0.82;                           /* 💎 的字級 ＝ 直徑 × GEM_K（emoji 的圖案比字級略寬，這樣畫面看到的大小約等於直徑） */
     function gemPx(d) { return Math.round(d * GEM_K * 10) / 10; }  /* Math.round：四捨五入成整數 */
@@ -188,6 +189,18 @@
         }
         var hl = hanger(cx - HL), hr = hanger(cx + HL);
         [tip, tray, bal, info, okBtn].forEach(function (e) { stage.appendChild(e); });
+        /* 時間限制（V1.58.0）：時間橫條跑完就用目前的擺法判定；鑽石還沒全部放上秤盤的話直接失敗（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；按「確認」時 confirm 會先停掉倒數） */
+        api.timer(TIME_S * 1000, function () {
+            if (locked || api.over) return;
+            if (side.some(function (s) { return s === 'T'; })) {
+                locked = true; hideHint(); okBtn.style.display = 'none';
+                tip.textContent = '時間到了';
+                kit.flash(stage, false, api.my);
+                api.fail({ lines: ['這一關時間到了，鑽石還沒全部放上秤盤'] });
+                return;
+            }
+            confirm();
+        });
         var pans = { L: hl.pan, R: hr.pan, T: tray }, nums = { L: hl.num, R: hr.num };
         var rects = {                                                      /* 放開手指時，用這些範圍判斷放進哪一邊（天秤確認前是水平的；吊繩和重量數字也算秤盤的範圍） */
             L: { x: cx - HL - zw / 2, y: BEAM_Y, w: zw, h: STRING_H + PAN_H + NUM_H },
@@ -262,7 +275,7 @@
         }
         function confirm() {
             if (api.over || locked || side.some(function (s) { return s === 'T'; })) return;
-            locked = true; hideHint(); okBtn.style.display = 'none';
+            locked = true; api.stopTimer(); hideHint(); okBtn.style.display = 'none';
             Sfx.play('click');
             var s = sums(side), diff = Math.abs(s.l - s.r), lim = q.tol * q.total, good = diff <= lim;
             //我手動刪除了"克拉"字樣，避免介面超過寬度
@@ -302,7 +315,7 @@
     var G = {
         id: ID,
         name: '兩袋一樣重',
-        rule: '上方有幾顆鑽石，大小不同、但材質相同，**重量和面積成正比**。把鑽石拖到下方天秤的左右兩個秤盤上，也可以在兩個秤盤之間搬來搬去。全部放好後按「確認」，**兩邊重量差要在容許範圍內才過關**。按確認之前天秤不會傾斜、也不顯示重量，要靠眼睛比較面積。',
+        rule: '上方有幾顆鑽石，大小不同、但材質相同，**重量和面積成正比**。把鑽石拖到下方天秤的左右兩個秤盤上，也可以在兩個秤盤之間搬來搬去。全部放好後按「確認」，**兩邊重量差要在容許範圍內才過關**。按確認之前天秤不會傾斜、也不顯示重量，要靠眼睛比較面積。每一關限時 2 分半鐘，時間到就用目前的擺法判定。',
         mount: mount,
         score: SCORE,
         test: { WEIGHT_K: WEIGHT_K, RELAX: RELAX, GEM: GEM, gemPx: gemPx, weightOf: weightOf, diameterOf: diameterOf, tolAt: tolAt, countAt: countAt, diffOf: diffOf, bestPartition: bestPartition, greedyPartition: greedyPartition, altPartition: altPartition, tiltOf: tiltOf, settle: settle, hangShift: hangShift, TILT_PASS: TILT_PASS, TILT_FAIL: TILT_FAIL, TILT_FAIL_SPAN: TILT_FAIL_SPAN, TILT_MS: TILT_MS, fitArea: fitArea, makeLevel: makeLevel, rating: rating, RAMP_LEVELS: RAMP_LEVELS, N0: N0, TOL: TOL, D_MIN: D_MIN, D_MAX: D_MAX, RATIO_MIN: RATIO_MIN, FIT_AREA: FIT_AREA, HEUR_FROM: HEUR_FROM }

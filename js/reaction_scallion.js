@@ -104,20 +104,18 @@
 
             /* speeds 這局每段的速度；cutter 切刀；state 目前狀態（ready 等待開始/run 進行中/done 結束）；t0 開始時間；pile 畫面上的蔥花 */
             var speeds = makeSpeeds(), cutter = makeCutter(speeds), state = 'ready', t0 = 0, pile = [];
-            /* 建立畫面元素：標題、計數、時間條、砧板（蔥、刀子、提示） */
-            var head = h('div', { 'class': 'scallion-head' });
+            /* 建立畫面元素：最上方的資訊區（時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top；這款沒有關卡，所以不要「第 N 關」那一列）、計數、砧板（蔥、刀子、提示） */
+            var T = kit.top(root, { head: false, tip: '20 秒內切越多段越好' });
             var count = h('div', { 'class': 'scallion-count', text: '0' });
             var unit = h('div', { 'class': 'scallion-unit', text: '段' });
             var top = h('div', { 'class': 'scallion-top' }, [count, unit]);
-            var tb = kit.timebar();
             var board = h('div', { 'class': 'scallion-board' });  /* board：盤面（所有格子都放在裡面） */
             var bar = h('div', { 'class': 'scallion-bar' });
             var knife = h('div', { 'class': 'scallion-knife' }, [h('div', { 'class': 'scallion-knife__blade' }), h('div', { 'class': 'scallion-knife__grip' })]);
             var hint = h('div', { 'class': 'scallion-hint', text: '點一下開始！之後每點一下切一刀' });
             [bar, knife, hint].forEach(function (x) { board.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
-            [head, top, tb.el, board].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+            [top, board].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             ctx.setMeta(fmtBest(Reaction.getBest(ID))); /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
-            head.textContent = '20 秒內切越多段越好';           /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
 
             /* FW／FH 砧板的寬高；barY 蔥的垂直位置；KNIFE_X 刀子的水平位置（寬度的 66%＝右邊 1/3 處） */
             var FW = board.clientWidth, FH = board.clientHeight, barY = Math.round(FH * 0.30), KNIFE_X = Math.round(FW * KNIFE_FRAC);  /* Math.round：四捨五入成整數 */
@@ -136,7 +134,7 @@
                 if (state === 'run') {
                     var t = (now - t0) / 1000;
                     placeBar(cutter.head(t));
-                    tb.set(1 - t / DURATION);
+                    T.time.set(1 - t / DURATION);       /* 時間橫條由左向右增長（set 的數字是「剩餘比例」） */
                 }
             });
 
@@ -203,7 +201,7 @@
             function finish() {
                 if (state !== 'run') return;
                 state = 'done';
-                tb.set(0);
+                T.time.set(0);                          /* 時間到：整條紅色 */
                 var n = cutter.cuts();
                 var isNew = Reaction.setBest(ID, n, function (v, b) { return v > b; });
                 ctx.setMeta(fmtBest(Reaction.getBest(ID)));

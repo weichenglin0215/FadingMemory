@@ -38,8 +38,9 @@
     var ACUITY_MAX = 30.05;       /* 縮到這個視力（外徑 10px）全部答對就是滿分 */
     /* 每換一個方向，外徑 ×SHRINK（變小） */
     var SHRINK = 0.85;           /* 每換一次方向，外徑 ×0.88 */
+    var RAMP_LEVELS = 30;       /* 第幾個 E 起難度到頂（時限縮到最短；E 還會繼續變小，直到 ACUITY_MAX） */
     var TIME_START = 3.0;       /* 第一個 E 的時限（秒），之後線性縮短 */
-    var TIME_END = 2.0;         /* 最後一個 E 的時限 */
+    var TIME_END = 2.0;         /* 到頂之後的時限 */
     /* 手指移動這麼多 px 就判定方向（不用等放開） */
     var SWIPE_MIN_PX = 88;      /* 手指移動多少 px 就算滑了 */
     var GAP_AFTER_MS = 500;     /* 判定後多久出下一個 E */
@@ -64,7 +65,7 @@
     /* 一共會出幾個 E：視力從 ACUITY_START 乘 1/0.9 倍數成長，到 ACUITY_MAX 為止 */
     var N_MAX = Math.floor(Math.log(ACUITY_MAX / ACUITY_START) / Math.log(1 / SHRINK) + 1e-9) + 1;  /* Math.floor：無條件捨去成整數 */
     /* 第 n 個 E 的限時（線性縮短） */
-    function timeAt(n) { return kit.ramp(n, TIME_START, TIME_END, N_MAX); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function timeAt(n) { return kit.ramp(n, TIME_START, TIME_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 下一個方向：不能跟上一個相同 */
     /* 下一個方向：一定跟上一個不同 */
     function nextDir(prev, rand) {
@@ -124,20 +125,15 @@
             var cur = null;          /* 目前的 E：{dir, t0, limitMs, timer} */
             var start = null;        /* 目前這一筆手指的起點 */
 
-            var head = h('div', { 'class': 'landolt-head' });
-            var hint = h('div', { 'class': 'hint', text: '準備…' });
+            /* 最上方的資訊區（V1.58.0 統一，見 kit.top）：「第 N 個・視力」＋時間倒數橫條＋說明文字 */
+            var top = kit.top(root, { tip: '準備…' });
             var field = h('div', { 'class': 'landolt-field' });
-            var barWrap = h('div', { 'class': 'ld-time' }, [h('div', { 'class': 'ld-time__fill' })]);
-            var fill = barWrap.firstChild;
-            root.appendChild(head);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            root.appendChild(field);
-            root.appendChild(barWrap);
-            root.appendChild(hint);
+            root.appendChild(field);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
 
             /* 更新標題與右上角文字 */
             function updateHead() {
                 var nn = Math.max(1, n);
-                head.textContent = '第 ' + nn + ' 個・視力 ' + fmtV(acuityShown(nn));  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                top.setHead('第 ' + nn + ' 個・視力 ' + fmtV(acuityShown(nn)));  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                 ctx.setMeta(kit.meta([fmtBest(Reaction.getBest(ID))]));  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             }
 
@@ -162,7 +158,7 @@
                 /* 時限條：每影格更新寬度；超時判定用 setTimeout（不靠 rAF） */
                 cur.loop = my.loop(function (now) {     /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
                     if (cur == null || state !== 'ask') return false;
-                    fill.style.width = (100 * Math.max(0, 1 - (now - cur.t0) / cur.limitMs)).toFixed(1) + '%';
+                    top.time.set(1 - (now - cur.t0) / cur.limitMs);   /* 時間橫條由左向右增長（set 的數字是「剩餘比例」） */
                 });
                 cur.timer = my.after(limit, function () { if (state === 'ask') judge(null, performance.now()); });
             }
@@ -174,7 +170,7 @@
                 state = 'gap';
                 my.cancel(cur.timer);
                 if (cur.loop) cur.loop.stop();
-                fill.style.width = '0%';
+                if (chosen != null) top.time.clear(); else top.time.hold();   /* 答了：橫條清空；超時：停在整條紅色 */
                 var ok = chosen === cur.dir;
                 if (chosen != null) rts.push(t - cur.t0);
                 var e = field.querySelector('.landolt-e');  /* querySelector：用 CSS 選擇器在網頁裡找元素 */
@@ -240,8 +236,8 @@
 
             /* 開場停一下讓玩家就位 */
             /* 開場停一下讓玩家就位 */
-            head.textContent = '準備…';
-            my.after(700, function () { hint.textContent = '往 E 的開口（三隻腳）方向滑一下'; Sfx.play('go'); nextE(); });
+            top.setHead('準備…');
+            my.after(700, function () { top.setTip('往 E 的開口（三隻腳）方向滑一下'); Sfx.play('go'); nextE(); });
 
             /* G.debug：測試用後門 */
             G.debug = {
@@ -265,7 +261,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { sizeFor: sizeFor, sizeAt: sizeAt, acuityAt: acuityAt, timeAt: timeAt, nextDir: nextDir, dirFromDelta: dirFromDelta, N_MAX: N_MAX, DIRS: DIRS, SHRINK: SHRINK, ACUITY_MAX: ACUITY_MAX, TIME_START: TIME_START, TIME_END: TIME_END }
+        test: { sizeFor: sizeFor, sizeAt: sizeAt, acuityAt: acuityAt, timeAt: timeAt, nextDir: nextDir, dirFromDelta: dirFromDelta, N_MAX: N_MAX, RAMP_LEVELS: RAMP_LEVELS, DIRS: DIRS, SHRINK: SHRINK, ACUITY_MAX: ACUITY_MAX, TIME_START: TIME_START, TIME_END: TIME_END }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

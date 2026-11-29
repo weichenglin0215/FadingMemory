@@ -7,8 +7,8 @@ const SEED = seedOf(20261024); const rnd = rng(SEED);
 ok(T.lenFor(1) === 3 && T.lenFor(2) === 3 && T.lenFor(3) === 4 && T.lenFor(11) === 8 && T.lenFor(12) === 8 && T.lenFor(60) === 8, '長度 3 → 8');
 for (let l = 2; l <= 60; l++) ok(T.lenFor(l) >= T.lenFor(l - 1) && T.lenFor(l) - T.lenFor(l - 1) <= 1, '長度每次最多多 1：' + l);
 // 速度：到頂前線性
-ok(T.flashMs(1) === 800 && T.flashMs(T.SPEED_LEVELS) === 350 && T.flashMs(60) === 350, '亮起時間 800 → 350');
-ok(T.gapMs(1) === 260 && T.gapMs(T.SPEED_LEVELS) === 120, '空檔 260 → 120');
+ok(T.flashMs(1) === 800 && T.flashMs(T.RAMP_LEVELS) === 350 && T.flashMs(60) === 350, '亮起時間 800 → 350');
+ok(T.gapMs(1) === 260 && T.gapMs(T.RAMP_LEVELS) === 120, '空檔 260 → 120');
 for (let l = 2; l <= 60; l++) ok(T.flashMs(l) <= T.flashMs(l - 1) && T.ansMs(l) >= 5000 - 1 || T.ansMs(l) >= 4000, '單調／限時 ' + l);
 for (let l = 1; l <= 60; l++) ok(T.ansMs(l) >= 6000, '限時下限 ' + l + '：' + T.ansMs(l));
 // 整關驗證

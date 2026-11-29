@@ -5,15 +5,12 @@
    ═══════════════════════════════════════ */
 
 /* ═══ 跳棋跳最遠（.checkers-）═══ */
-/* 上方（第 X 關、限時橫條）靠緊一點、畫面四周的留白縮小，空間留給棋盤。只對跳棋生效：「#screen 裡面有 .checkers-stage」時才套用（:has 選擇器） */
+/* 畫面左右與下方的留白縮小，空間留給棋盤（上方的資訊區間距是全部遊戲統一的，見 css/theme.css 的 --rx-top-gap）。只對跳棋生效：「#screen 裡面有 .checkers-stage」時才套用（:has 選擇器） */
 .screen:has(> .checkers-stage) {
-    gap: var(--sp-1);                                   /* 子元素之間的空隙：4px（原本是 --sp-3＝12px） */
-    padding: var(--sp-1) var(--sp-2) var(--sp-1);       /* 畫面內縮：上 4px、左右 8px、下 4px（原本四邊 14px） */
-}
-
-/* 「第 X 關」那一行：行高縮小 */
-.screen:has(> .checkers-stage) .rx-head {
-    line-height: 1.15;                                  /* 行高：字高的 1.15 倍 */
+    --screen-gap: var(--sp-1);                          /* 子元素之間的空隙：4px（原本是 --sp-3＝12px；用變數改，資訊區才算得出跟下面棋盤的距離） */
+    padding-left: var(--sp-2);                          /* 左邊內縮：8px（原本 14px） */
+    padding-right: var(--sp-2);                         /* 右邊內縮：8px（原本 14px） */
+    padding-bottom: var(--sp-1);                        /* 下方內縮：4px（原本 14px） */
 }
 
 .checkers-stage {

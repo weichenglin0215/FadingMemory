@@ -10,21 +10,22 @@
 .screen.curves-bg {
     background: #000000;                                /* 背景：#000000 */
     padding: 0;                                         /* 內縮（padding，內容跟邊框的距離）：四邊都是 0 */
-    gap: 0;                                             /* 子元素之間的空隙：0 */
+    --screen-gap: 0;                                    /* 子元素之間的空隙：0（用變數改，資訊區才算得出跟下面場地的距離） */
+    gap: var(--screen-gap);                             /* 子元素之間的空隙：主題變數 --screen-gap */
     overflow: hidden;                                   /* 超出範圍的內容裁掉不顯示 */
     touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢（捲動、縮放），改由程式處理拖曳 */
     user-select: none;                                  /* 文字不能被選取（避免拖曳時誤選） */
 }
 
-/* 標題 */
-.curves-head {
-    flex: none;                                         /* 彈性縮放：none */
-    padding: var(--sp-3) var(--sp-3) var(--sp-2);       /* 內縮（padding，內容跟邊框的距離）：上 主題變數、右 --sp-3、下 主題變數、左 --sp-3 */
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: 700;                                   /* 字重（粗細）700（400 一般、700 粗體） */
+/* 資訊區（V1.58.0 統一的 .rx-top：「第 N 關」＋時間倒數橫條＋說明文字）：黑底畫面沒有內縮，這裡補上左右與上方的留白，文字改白色 */
+.screen.curves-bg .rx-top {
+    padding: var(--sp-3) var(--sp-3) 0;                 /* 內縮（padding，內容跟邊框的距離）：上 主題變數、左右 --sp-3、下 0 */
+}
+
+/* 黑底畫面上的資訊區文字（第 N 關、說明文字）：白色 */
+.screen.curves-bg .rx-head,
+.screen.curves-bg .rx-tip {
     color: #FFFFFF;                                     /* 文字顏色：#FFFFFF */
-    min-height: 2.6em;                                  /* 最小高度：2.6em */
 }
 
 /* 路線場地 */

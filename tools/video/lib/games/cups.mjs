@@ -32,7 +32,7 @@ export default {
     if (think > 0) await take.wander(others.slice(0, 2).concat(spots[s.finalBall]), think);   // 先猶豫一下
     await take.moveTo(spots[s.finalBall].x, spots[s.finalBall].y, 0.28);
     await take.tap();
-    const hint = await take.b.evalJs(`document.querySelector('.hint').textContent`);
+    const hint = await take.b.evalJs(`document.querySelector('.rx-tip').textContent`);
     if (!hint.includes('答對')) throw new Error('自動玩家沒有答對（遊戲可能改版了）：' + hint);
     await take.wait(Math.min(seg.holdSec ?? 0.8, 0.8));   // 再久遊戲就跳到下一關
     take.mark('end');

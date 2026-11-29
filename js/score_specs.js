@@ -190,7 +190,7 @@ window.FM_SCORE_SPECS = {
     "babyscale": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":90},
     "skyshot": {"better":"max","decimals":0,"format":"{v} 分","min":1,"max":85},
     "forestpeek": {"better":"max","decimals":0,"format":"{v} 隻","min":1,"max":200},
-    "rocketland": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":30},
+    "rocketland": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":90},
     "bubblespray": {"better":"max","decimals":0,"format":"{v} 顆","min":1,"max":2000},
     "emojisort": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":22},
     "hexcolor": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":90},

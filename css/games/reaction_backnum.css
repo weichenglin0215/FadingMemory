@@ -4,24 +4,7 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 倒背數字：先看電腦依序亮起的數字，再「倒過來」點回去。 */
-/* ═══ 倒背數字（.backnum-）═══ */
-.backnum-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
-/* 中間的提示橫幅（「記住！」「輪到你」「答對了」…），三種狀態用不同顏色 */
-.backnum-banner {
-    min-height: 1.5em;                                  /* 最小高度：1.5em */
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-xl);                            /* 字級：主題變數 --fs-xl */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
+/* 資訊區的說明文字（「記住！」「輪到你」「答對了」…，V1.58.0 統一的 .rx-tip，JS 依狀態另外加上下面三種 class），三種狀態用不同顏色 */
 /* 「backnum-banner」的「go」變化版的樣式 */
 .backnum-banner--go {
     color: var(--c-ok);                                 /* 文字顏色：主題變數 --c-ok */

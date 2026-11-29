@@ -169,7 +169,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   { // kit2 的兩個骨架：每個 kit.result 都要帶 score（run：score 變數；single：score: v）
     const k2 = fs.readFileSync(ROOT + 'js/reaction_kit2.js', 'utf8'); const bodies2 = []; const re2 = /kit\.result\(\s*root\s*,\s*\{/g; let m2;
     while ((m2 = re2.exec(k2))) bodies2.push(braceBody(k2, m2.index + m2[0].length - 1));
-    ok(bodies2.length === 2 && bodies2.every(b => b && /\bscore\s*:/.test(b)), 'reaction_kit2.js 的兩個 kit.result 都要帶 score：' + bodies2.length);
+    // V1.58.0：kit.single 多了一張「時間到了」的結算卡（沒有成績，不記最佳、不送榜）——這張卡不帶 score，其他兩個（run、single 的交卷）都要帶
+    const noScore2 = bodies2.filter(b => !(b && /\bscore\s*:/.test(b)));
+    ok(bodies2.length === 3 && noScore2.length === 1 && /時間到了/.test(noScore2[0]) && /sfx: 'fail'/.test(noScore2[0]), 'reaction_kit2.js 的 kit.result：run、single 交卷都要帶 score，只有 single 的「時間到了」卡沒有成績：' + bodies2.length + ' 個、沒帶 score 的 ' + noScore2.length + ' 個');
   }
   const manualGames = Object.keys(wiring).filter(id => wiring[id].manual > 0).sort().join();
   // V1.21.0 起所有遊戲的結算都走公版彈窗 kit.result（含「我有話要說」），不再有手刻結算卡片

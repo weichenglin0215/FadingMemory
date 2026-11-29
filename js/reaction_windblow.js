@@ -12,7 +12,7 @@
      「這句口令是不是在說你」＝ 用你的特徵去算每個條件，再依「又／或」合起來（matches）。
      出題時用「挑出來的口令符不符合你」來控制：符合和不符合各約一半（所以「換位子」和「不動」都會常常用到），
      連續同一個答案最多 MAX_SAME 次。
-   · 難度（線性，依「已經答對幾題」，到 RAMP_CMDS 題到頂）：回答時間 4.0 → 1.6 秒、兩個條件的機率 0 → 0.5、
+   · 難度（線性，依「已經答對幾題」，到 RAMP_LEVELS 題到頂）：回答時間 4.0 → 1.6 秒、兩個條件的機率 0 → 0.5、
      兩個條件之中「或」的比例 0 → 0.5、否定說法（沒戴／不穿）的比例 0.2 → 0.6；
      答對 10 題之後，你的特徵會**變**（「現在你戴上帽子了」），之後每 8 題再變一次，你要記住新的樣子（新特徵顯示 2.5 秒）。
    · 結束時：把你的特徵和那句口令並排，逐條寫出「這個條件你符不符合」，以及這句口令是不是在說你。
@@ -29,7 +29,7 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var RAMP_CMDS = 40;                         /* 答對幾題之後難度到頂 */
+    var RAMP_LEVELS = 40;                         /* 答對幾題之後難度到頂 */
     var ANSWER_S = [4.0, 1.6];                  /* 每一句口令的回答時間（秒）：第 0 題 → 到頂 */
     var P_TWO = [0, 0.5];                       /* 口令有兩個條件的機率：第 0 題 → 到頂 */
     var P_OR = [0, 0.5];                        /* 兩個條件裡，用「或」連起來的比例：第 0 題 → 到頂（其他用「又」） */
@@ -45,7 +45,7 @@
     var COLORS = ['紅', '藍', '黃', '綠'];       /* 衣服的顏色（編號對應 CSS 的 windblow-shirt0～3） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_CMDS)); }
+    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_LEVELS)); }
     function lerp(pair, n) { return pair[0] + (pair[1] - pair[0]) * prog(n); }
     function answerMsFor(n) { return Math.round(lerp(ANSWER_S, n) * 1000); }  /* Math.round：四捨五入成整數 */
     function pTwoFor(n) { return Math.round(lerp(P_TWO, n) * 1000) / 1000; }
@@ -152,7 +152,7 @@
         var self = makeSelf(api.rand), count = 0, cmd = null, history = [], phase = 'intro', over = false, cmdNo = 0;
         api.info = { get count() { return count; }, get cmd() { return cmd; }, get self() { return self; }, get phase() { return phase; } };
         S.score = 0; api.setInfo('答對 0 題');
-        console.log('[大風吹] 開始：你是「' + describeSelf(self) + '」；回答時間 ' + answerMsFor(0) + ' → ' + answerMsFor(RAMP_CMDS) + ' 毫秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[大風吹] 開始：你是「' + describeSelf(self) + '」；回答時間 ' + answerMsFor(0) + ' → ' + answerMsFor(RAMP_LEVELS) + ' 毫秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'windblow-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -246,7 +246,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             answerMsFor: answerMsFor, pTwoFor: pTwoFor, pOrFor: pOrFor, pNegFor: pNegFor, makeSelf: makeSelf, describeSelf: describeSelf, atomText: atomText, atomHolds: atomHolds, matches: matches, commandText: commandText, randomAtom: randomAtom, makeCommand: makeCommand, changeSelf: changeSelf, shouldChange: shouldChange, rating: rating,
-            RAMP_CMDS: RAMP_CMDS, ANSWER_S: ANSWER_S, P_TWO: P_TWO, P_OR: P_OR, P_NEG: P_NEG, P_MATCH: P_MATCH, MAX_SAME: MAX_SAME, INTRO_MS: INTRO_MS, CHANGE_FROM: CHANGE_FROM, CHANGE_EVERY: CHANGE_EVERY, CHANGE_MS: CHANGE_MS, SOLVE_CAP: SOLVE_CAP, COLORS: COLORS, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, ANSWER_S: ANSWER_S, P_TWO: P_TWO, P_OR: P_OR, P_NEG: P_NEG, P_MATCH: P_MATCH, MAX_SAME: MAX_SAME, INTRO_MS: INTRO_MS, CHANGE_FROM: CHANGE_FROM, CHANGE_EVERY: CHANGE_EVERY, CHANGE_MS: CHANGE_MS, SOLVE_CAP: SOLVE_CAP, COLORS: COLORS, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

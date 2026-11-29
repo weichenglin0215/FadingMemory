@@ -4,25 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 目擊證人：先看一張臉，再從多張臉中選出剛剛那一張。 */
-/* ═══ 目擊證人（.witness-）═══ */
-.witness-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
-/* 提示橫幅（「看仔細」「是哪一張」） */
-.witness-banner {
-    min-height: 2.6em;                                  /* 最小高度：2.6em */
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-    line-height: 1.25;                                  /* 行高：1.25（文字每一行佔的高度） */
-}
-
 /* 臉孔區：flex 的 basis 設 0（不是 auto），高度完全由「剩下的空間」決定，不會被裡面的臉撐高而超出畫面下方
    （以前 basis 是 auto，格子變多、排成 3 列以上時，部分瀏覽器會用臉孔圖的原始高度算出比畫面還高的區域，最後一列就掉到螢幕外） */
 .witness-stage {

@@ -66,7 +66,9 @@
     var BUDGET_MULT = 1;           /* 一次沾油漆可以刷幾倍方塊寬度的長度 */
     /* 每一關沾油漆的次數上限（V1.40.0 改成兩個參數）：第 1 關 DIP_START 次，隨關卡線性增加，到第 DIP_RAMP_LEVELS 關起維持 DIP_END 次（dipMaxFor）；
        超過（沾第「上限 + 1」次，或已經沾滿又沒油漆了）就失敗；DIP_WARN：剩幾次以內，上方的字變警示色 */
+    var TIME_S = 180;              /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒蓋完就失敗 */
     var DIP_START = 6, DIP_END = 12, DIP_RAMP_LEVELS = 12, DIP_WARN = 5;
+    var RAMP_LEVELS = 12;          /* 第幾關起難度到頂（塗鴉處數到 SCRIBBLE_MAX；沾漆上限另外由 DIP_RAMP_LEVELS 控制） */
     /* 失敗時，把最大的幾塊沒蓋到的地方標出來給玩家看 */
     var FAIL_MARKS = 4;
     /* 遮罩判定時半徑少算 0.5px（保守：整格幾乎都被蓋到才算塗到） */
@@ -79,7 +81,7 @@
     var BASE_COLORS = ['#FFF1C1', '#D6ECFF', '#DDF5E3', '#FFE0E8', '#EADFFF', '#FFE6C9', '#E3F7F7'];
     var INK_COLORS = ['#E53935', '#1E88E5', '#00A152', '#8E24AA', '#FB8C00', '#D81B60', '#00ACC1'];  /* 塗鴉的七種鮮豔顏色 */
     /* 塗鴉：
-       · SCRIBBLE_MAX：處數最多幾處（第 1 關 1 處，每過一關多 1 處，到這個數字就不再增加；舊版是 10～12 處）；
+       · SCRIBBLE_MAX：處數最多幾處（第 1 關 1 處，線性增加到第 RAMP_LEVELS 關的 SCRIBBLE_MAX 處，之後不再增加；舊版是 10～12 處）；
        · SCRIBBLE_AREA：每一關所有塗鴉的「外框（方形）面積總和」＝54600 px²（舊版 10～12 處、每處約 88−筆頭粗細 的方框，平均算出來的），
          所以第 1 關只有 1 處時，這一處就放大到邊長約 234px（舊版每處只有約 70px）——「面積等於原來多個圖案的總面積」；
        · PEN_SIZES：筆頭粗細（直徑 px）；SCRIBBLE_GAP：塗鴉離小區邊緣的空隙；DOT_MAX_SIDE：圖案邊長超過這個數字就不抽「圓點」。 */
@@ -244,9 +246,9 @@
         /* dot：一個圓點（兩個點靠很近，畫出來就是一個粗圓點） */
         return [[[cx, cy], [cx + 1, cy]]];
     }
-    /* 第 level 關要畫幾處塗鴉：第 1 關只有 1 處，每過一關多 1 處，最多 SCRIBBLE_MAX 處（＝舊版的 10～12 處）。
+    /* 第 level 關要畫幾處塗鴉：第 1 關只有 1 處，線性增加到第 RAMP_LEVELS 關的 SCRIBBLE_MAX 處（＝舊版的 10～12 處）。
        level 沒給（舊測試、舊呼叫）就當最後一關。 */
-    function scribbleCount(level) { return level == null ? SCRIBBLE_MAX : Math.max(1, Math.min(SCRIBBLE_MAX, Math.floor(level))); }
+    function scribbleCount(level) { return level == null ? SCRIBBLE_MAX : Math.round(Reaction.kit.ramp(Math.floor(level), 1, SCRIBBLE_MAX, RAMP_LEVELS)); }
     /* 抽一個 emoji：先依權重抽類別，再從類別裡抽一個這一關還沒用過的；回傳 { emoji, group }（全部都用過了就不管重複） */
     function pickEmoji(rand, used) {
         var total = 0, i, t;
@@ -415,9 +417,10 @@
                 var warnTimer = null;
                 var hints = 0;                       /* 用了幾次「顯示未完成區域」 */
                 var hintShown = false;               /* 目前方塊上有沒有正在顯示的未完成區域標記（下一筆開始畫就消失） */
+                var cd = null;                       /* 這一關的倒數（kit.countdown 的回傳物件） */
 
-                /* 建立畫面元素：資訊、方塊（canvas 畫布）、警語、油漆量長條、筆刷按鈕 */
-                var info = h('div', { 'class': 'paint-info' });
+                /* 建立畫面元素：最上方的資訊區（「第 N 關」＋已蓋幾％＋時間倒數橫條＋「沾油漆次數」的步數倒數橫條，V1.58.0 統一，見 kit.top）、方塊（canvas 畫布）、警語、油漆量長條、筆刷按鈕 */
+                var T = kit.top(root, { steps: true });
                 var field = h('div', { 'class': 'paint-field' });
                 var sq = h('div', { 'class': 'paint-square' });
                 /* canvas：用 JS 在上面畫點陣圖 */
@@ -467,7 +470,6 @@
                 zone.appendChild(brushWrap);
                 zone.appendChild(brushLabel);
                 zone.appendChild(hintBtn);
-                root.appendChild(info);
                 root.appendChild(field);
                 root.appendChild(zone);
 
@@ -478,8 +480,9 @@
                     var pct = paintedPct();
                     /* 沒蓋完不顯示 100%：用無條件捨去 */
                     var shown = mask.left === 0 ? '100.0000' : (Math.floor(pct * 10000) / 10000).toFixed(4);
-                    info.textContent = '沾了 ' + dips + '／' + dipMax + ' 次　已蓋 ' + shown + '%';        /* 文字要短（100.0000% 也要一行放得下），才不會折成兩行把方塊擠扁 */
-                    info.classList.toggle('paint-info--low', dips >= dipMax - DIP_WARN);          /* 快到上限了：字變成警示色 */
+                    T.setHead('第 ' + n + ' 關'); T.setInfo('已蓋 ' + shown + '%');
+                    T.steps.set(Math.max(0, dipMax - dips), dipMax);                                   /* 步數倒數橫條：沾油漆的次數（滿格＝一次都還沒沾，每沾一次從右邊少一格） */
+                    T.info.classList.toggle('paint-info--low', dips >= dipMax - DIP_WARN);          /* 快到上限了：字變成警示色 */
                     ctx.setMeta(kit.meta(['第 ' + n + ' 關', fmtBest(Reaction.getBest(ID))]));  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
                     gfill.style.width = (100 * budget / budgetMax).toFixed(1) + '%';
                     brush.style.width = brush.style.height = D + 'px';
@@ -539,6 +542,8 @@
                     return { x: p.x - sqOrigin.x, y: p.y - sqOrigin.y };
                 }
                 /* 一筆畫完（或油漆用完）後檢查：塗鴉全蓋住＝過關；油漆用完而且已經沾滿 dipMax 次＝沒有油漆也沒有次數了，直接失敗 */
+                /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到還沒蓋完就失敗 */
+                cd = kit.countdown(my, T.time, TIME_S * 1000, function () { failLevel(true); });
                 function check() {
                     if (state !== 'play') return;
                     if (mask.left === 0) complete();
@@ -666,6 +671,7 @@
                 function complete() {
                     if (state !== 'play') return;
                     state = 'done';
+                    if (cd) cd.stop(); T.time.clear();
                     pid = null; last = null;
                     clearMarks();
                     refresh();
@@ -680,15 +686,16 @@
                     my.after(1100, function () { if (allClear) finish(n, true, 0); else buildLevel(n + 1); });
                 }
                 /* ─── 失敗：這一關沾油漆超過 dipMax 次還沒蓋完。把最大的幾塊沒蓋到的地方標出來給玩家看，一下子再結算 ─── */
-                function failLevel() {
+                function failLevel(timeout) {
                     if (state !== 'play') return;
                     state = 'fail';
+                    if (cd) cd.stop();                  /* 時間橫條停在原地（時間到的話就是整條紅色） */
                     pid = null; last = null;
                     clearMarks();
                     var hs = holes(mask, FAIL_MARKS);
                     hs.forEach(addMark);
                     my.cancel(warnTimer);
-                    warn.textContent = '沾油漆超過 ' + dipMax + ' 次了！';
+                    warn.textContent = timeout === true ? '時間到了！' : '沾油漆超過 ' + dipMax + ' 次了！';
                     warn.classList.add('paint-warn--on');
                     warn.classList.remove('paint-warn--ok');
                     refresh();
@@ -789,7 +796,7 @@
     var G = {
         id: ID,
         name: '刷油漆',
-        rule: '方塊的底色上畫著彩色塗鴉（線條或 emoji，位置隨意、會重疊）。**用底色油漆蓋掉全部塗鴉**。**第 1 關只有 1 處大塗鴉**，每關多 1 處（最多 ' + SCRIBBLE_MAX + ' 處）。點下方圓形沾油漆：每沾一次筆刷縮小 ' + Math.round((1 - SHRINK) * 100) + '%，只能刷方塊寬度 ' + BUDGET_MULT + ' 倍的長度，用完再沾。**每一關最多沾 ' + DIP_START + ' 次，越後面越多，最後 ' + DIP_END + ' 次**，超過就失敗！找不到漏掉的，可按下方按鈕（耗 ' + HINT_COST + ' 次沾漆）標出最大的一塊。',
+        rule: '方塊的底色上畫著彩色塗鴉（線條或 emoji，位置隨意、會重疊）。**用底色油漆蓋掉全部塗鴉**。**第 1 關只有 1 處大塗鴉**，每關多 1 處（最多 ' + SCRIBBLE_MAX + ' 處）。點下方圓形沾油漆：每沾一次筆刷縮小 ' + Math.round((1 - SHRINK) * 100) + '%，只能刷方塊寬度 ' + BUDGET_MULT + ' 倍的長度，用完再沾。**每一關最多沾 ' + DIP_START + ' 次，越後面越多，最後 ' + DIP_END + ' 次**，超過就失敗！每一關限時 3 分鐘，時間到也算失敗。找不到漏掉的，可按下方按鈕（耗 ' + HINT_COST + ' 次沾漆）標出最大的一塊。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
@@ -798,7 +805,7 @@
             makeMask: makeMask, stampDisc: stampDisc, stampSegment: stampSegment, holes: holes, brushAfter: brushAfter, rating: rating, makeScribbles: makeScribbles, scribbleMask: scribbleMask, scribbleLines: scribbleLines,
             scribbleCount: scribbleCount, dipMaxFor: dipMaxFor, pickEmoji: pickEmoji, emojiNeedFromAlpha: emojiNeedFromAlpha,
             BRUSH_MIN: BRUSH_MIN, SQ: SQ, BRUSH_START: BRUSH_START, BUDGET_MULT: BUDGET_MULT, SHRINK: SHRINK, SCRIBBLE_MAX: SCRIBBLE_MAX, SCRIBBLE_AREA: SCRIBBLE_AREA, DOT_MAX_SIDE: DOT_MAX_SIDE, MAX_LEVEL: MAX_LEVEL, HINT_COST: HINT_COST,
-            DIP_START: DIP_START, DIP_END: DIP_END, DIP_RAMP_LEVELS: DIP_RAMP_LEVELS, PLACE_TRIES: PLACE_TRIES, EMOJI_P: EMOJI_P, EMOJI_FS: EMOJI_FS, EMOJI_HALF: EMOJI_HALF, EMOJI_ALPHA: EMOJI_ALPHA, EMOJI_GROUPS: EMOJI_GROUPS,
+            DIP_START: DIP_START, DIP_END: DIP_END, DIP_RAMP_LEVELS: DIP_RAMP_LEVELS, RAMP_LEVELS: RAMP_LEVELS, PLACE_TRIES: PLACE_TRIES, EMOJI_P: EMOJI_P, EMOJI_FS: EMOJI_FS, EMOJI_HALF: EMOJI_HALF, EMOJI_ALPHA: EMOJI_ALPHA, EMOJI_GROUPS: EMOJI_GROUPS,
             PEN_SIZES: PEN_SIZES, SCRIBBLE_GAP: SCRIBBLE_GAP, KINDS: KINDS, BASE_COLORS: BASE_COLORS, INK_COLORS: INK_COLORS
         }
     };

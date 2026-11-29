@@ -4,27 +4,6 @@
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* 撕日曆：每撕一張，日期往後一天，撕到題目指定的那一天。 */
-/* ═══ 撕日曆（.tearcal-）═══ */
-.tearcal-head {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-}
-
-/* 題目橫幅（例如「撕到 4 月 26 日」） */
-.tearcal-prompt {
-    text-align: center;                                 /* 文字置中 */
-    padding: 8px 12px;                                  /* 內縮（padding，內容跟邊框的距離）：上下 8px、左右 12px */
-    border-radius: var(--r-lg);                         /* 圓角：主題變數 --r-lg */
-    background: var(--c-orange-soft);                   /* 背景：主題變數 --c-orange-soft */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-    font-size: 42px;                                    /* 字級：42px */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    line-height: 1.2;                                   /* 行高：1.2（文字每一行佔的高度） */
-}
-
 /* 日曆頁疊放的區域（所有頁面 absolute 疊在同一個位置） */
 .tearcal-stack {
     position: relative;                                 /* 維持原位置，同時讓裡面 absolute 的子元素以它為基準 */

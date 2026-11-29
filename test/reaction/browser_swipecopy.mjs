@@ -104,10 +104,11 @@ async function run(view) {
   await J('(window.__errs = [], window.addEventListener("error", function (e) { window.__errs.push(e.message); }), 1)');
   await J('(Reaction.current.debug.goto(6), 1)'); await sleep(80);
 
-  // ⑤ 標題列、時間條上下空隙縮小
+  // ⑤ 標題列上下空隙縮小（V1.58.0：反著滑自己控制節奏——箭頭自己一個一個出現又消失，所以沒有時間橫條，資訊區只有「第 N 關」那一列）
   const scr = await R('.screen'), head = await R('.rx-head'), bar = await R('.rx-timebar'), stage0 = await R('.rx-stage');
+  ok(bar === null, tag + '：沒有時間橫條（noTimer）');
   ok(await J('document.querySelector(".screen").classList.contains("swipecopy-screen")'), tag + '：整個畫面有 swipecopy-screen（空隙縮小的版面）');
-  ok(head.t - scr.t <= 6 * sc + 0.5 && bar.t - head.b <= 4 * sc + 0.5 && stage0.t - bar.b <= 4 * sc + 0.5, tag + '：標題列上方 ' + (head.t - scr.t).toFixed(1) + '、標題列到時間條 ' + (bar.t - head.b).toFixed(1) + '、時間條到遊戲區 ' + (stage0.t - bar.b).toFixed(1) + ' px（原本 14／12／12）');
+  ok(head.t - scr.t <= 8 * sc + 0.5 && stage0.t - head.b <= 4 * sc + 0.5, tag + '：標題列上方 ' + (head.t - scr.t).toFixed(1) + '、標題列到遊戲區 ' + (stage0.t - head.b).toFixed(1) + ' px（統一的資訊區：上緣 6、列距 4；原本 14／12）');
   ok(await J('getComputedStyle(document.querySelector(".screen")).touchAction') === 'none', tag + '：整個畫面關掉瀏覽器的觸控手勢');
 
   // ⑥ 換關時監聽不會越積越多（掛在 .screen 上的 pointerdown：新增次數 − 拿掉次數）

@@ -79,6 +79,7 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.single(root, ctx, {
+            timeSec: 60,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
             title: '從起點往右拖，畫出和上面斜線一樣長的橫線',
             numText: function (v) { return v.toFixed(4) + '%'; },
@@ -200,7 +201,7 @@
     var G = {
         id: ID,
         name: '畫一樣長',
-        rule: '上方有一條**斜放的線**（每次角度、位置都不同）。手指從左下角的起點出發，往右拖出一條橫線，**長度要和斜線一樣長**。放開手指就是答案，只有一次機會。',
+        rule: '上方有一條**斜放的線**（每次角度、位置都不同）。手指從左下角的起點出發，往右拖出一條橫線，**長度要和斜線一樣長**。放開手指就是答案，只有一次機會。限時 1 分鐘，時間到就沒有成績。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

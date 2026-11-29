@@ -6,16 +6,16 @@ const SEED = seedOf(20261130), rnd = rng(SEED);
 const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 
 // ── 難度（輸入是已經答對幾句）──
-ok(T.intervalFor(0) === T.INTERVAL[0] && T.intervalFor(T.RAMP_CMDS) === T.INTERVAL[1] && T.intervalFor(999) === T.INTERVAL[1], '口令間隔 ' + T.INTERVAL);
-ok(T.graceFor(0) === Math.round(T.INTERVAL[0] * T.GRACE) && T.graceFor(T.RAMP_CMDS) === Math.round(T.INTERVAL[1] * T.GRACE), '寬限時間 = 間隔 × ' + T.GRACE);
-ok(near(T.negPFor(0), T.NEG_P[0]) && near(T.negPFor(T.RAMP_CMDS), T.NEG_P[1]), '否定句機率 ' + T.NEG_P);
-ok(T.bothPFor(T.BOTH_FROM - 1) === 0 && near(T.bothPFor(T.BOTH_FROM), T.BOTH_P[0], 1e-9) && near(T.bothPFor(T.RAMP_CMDS), T.BOTH_P[1]), '兩面旗一起：第 ' + T.BOTH_FROM + ' 句起、到頂 ' + T.BOTH_P[1]);
-ok(T.swapPFor(T.SWAP_FROM - 1) === 0 && near(T.swapPFor(T.SWAP_FROM), T.SWAP_P[0]) && near(T.swapPFor(T.RAMP_CMDS), T.SWAP_P[1]), '對調口令：第 ' + T.SWAP_FROM + ' 句起、到頂 ' + T.SWAP_P[1]);
+ok(T.intervalFor(0) === T.INTERVAL[0] && T.intervalFor(T.RAMP_LEVELS) === T.INTERVAL[1] && T.intervalFor(999) === T.INTERVAL[1], '口令間隔 ' + T.INTERVAL);
+ok(T.graceFor(0) === Math.round(T.INTERVAL[0] * T.GRACE) && T.graceFor(T.RAMP_LEVELS) === Math.round(T.INTERVAL[1] * T.GRACE), '寬限時間 = 間隔 × ' + T.GRACE);
+ok(near(T.negPFor(0), T.NEG_P[0]) && near(T.negPFor(T.RAMP_LEVELS), T.NEG_P[1]), '否定句機率 ' + T.NEG_P);
+ok(T.bothPFor(T.BOTH_FROM - 1) === 0 && near(T.bothPFor(T.BOTH_FROM), T.BOTH_P[0], 1e-9) && near(T.bothPFor(T.RAMP_LEVELS), T.BOTH_P[1]), '兩面旗一起：第 ' + T.BOTH_FROM + ' 句起、到頂 ' + T.BOTH_P[1]);
+ok(T.swapPFor(T.SWAP_FROM - 1) === 0 && near(T.swapPFor(T.SWAP_FROM), T.SWAP_P[0]) && near(T.swapPFor(T.RAMP_LEVELS), T.SWAP_P[1]), '對調口令：第 ' + T.SWAP_FROM + ' 句起、到頂 ' + T.SWAP_P[1]);
 for (let n = 1; n <= 80; n++) ok(T.intervalFor(n) <= T.intervalFor(n - 1) && T.graceFor(n) <= T.graceFor(n - 1) && T.negPFor(n) >= T.negPFor(n - 1) && T.bothPFor(n) >= T.bothPFor(n - 1) && T.swapPFor(n) >= T.swapPFor(n - 1), '單調 ' + n);
-{ const d = []; for (let n = 1; n <= T.RAMP_CMDS; n++) d.push(T.intervalFor(n - 1) - T.intervalFor(n)); ok(Math.max(...d) - Math.min(...d) <= 1, '間隔線性縮短：每句 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
-ok(T.graceFor(T.RAMP_CMDS) >= 400, '最快的時候寬限時間還有 ' + T.graceFor(T.RAMP_CMDS) + ' 毫秒（人反應得過來）');
+{ const d = []; for (let n = 1; n <= T.RAMP_LEVELS; n++) d.push(T.intervalFor(n - 1) - T.intervalFor(n)); ok(Math.max(...d) - Math.min(...d) <= 1, '間隔線性縮短：每句 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
+ok(T.graceFor(T.RAMP_LEVELS) >= 400, '最快的時候寬限時間還有 ' + T.graceFor(T.RAMP_LEVELS) + ' 毫秒（人反應得過來）');
 // V1.54.0 玩家意見「難度太低，縮短時間限制」：間隔與寬限都比原本（2200 → 950、62%）短
-ok(T.INTERVAL[0] <= 1800 && T.INTERVAL[1] <= 800 && T.GRACE <= 0.7 && T.RAMP_CMDS <= 40, '時間限制縮短：間隔 ' + T.INTERVAL + '、寬限比例 ' + T.GRACE + '、' + T.RAMP_CMDS + ' 句到頂');
+ok(T.INTERVAL[0] <= 1800 && T.INTERVAL[1] <= 800 && T.GRACE <= 0.7 && T.RAMP_LEVELS <= 40, '時間限制縮短：間隔 ' + T.INTERVAL + '、寬限比例 ' + T.GRACE + '、' + T.RAMP_LEVELS + ' 句到頂');
 
 // ── 套用口令 ──
 ok(JSON.stringify(T.applyCommand({ L: false, R: true }, { kind: 'raise', flags: ['L'], to: true })) === '{"L":true,"R":true}', '紅旗舉起來：紅旗該舉著、白旗不變');
@@ -64,7 +64,7 @@ ok(st.negUp > 1500 && st.negDown > 1500, '兩種否定句都有出現（不要�
   for (let i = 0; i < 3000; i++) { const s = rnd() < 0.5, c = T.nextCommand({ L: s, R: s }, null, 60, rnd); ok(c.kind !== 'swap', '兩面旗同高不出對調'); }
   // 前 SWAP_FROM 句不會出；後面越來越多
   for (let i = 0; i < 3000; i++) ok(T.nextCommand({ L: true, R: false }, null, T.SWAP_FROM - 1, rnd).kind !== 'swap', '還沒到第 ' + T.SWAP_FROM + ' 句不出對調');
-  { const rate = n => { let k = 0, N = 20000; for (let i = 0; i < N; i++) if (T.nextCommand({ L: true, R: false }, null, n, rnd).kind === 'swap') k++; return k / N; }; const r0 = rate(T.SWAP_FROM), r1 = rate(T.RAMP_CMDS); console.log('一高一低時對調的比例：第 ' + T.SWAP_FROM + ' 句 ' + (100 * r0).toFixed(0) + '% → 到頂 ' + (100 * r1).toFixed(0) + '%'); ok(r0 < 0.03 && r1 > 0.3 && r1 < 0.5, '對調比例 0 → 約 ' + 100 * T.SWAP_P[1] + '%'); }
+  { const rate = n => { let k = 0, N = 20000; for (let i = 0; i < N; i++) if (T.nextCommand({ L: true, R: false }, null, n, rnd).kind === 'swap') k++; return k / N; }; const r0 = rate(T.SWAP_FROM), r1 = rate(T.RAMP_LEVELS); console.log('一高一低時對調的比例：第 ' + T.SWAP_FROM + ' 句 ' + (100 * r0).toFixed(0) + '% → 到頂 ' + (100 * r1).toFixed(0) + '%'); ok(r0 < 0.03 && r1 > 0.3 && r1 < 0.5, '對調比例 0 → 約 ' + 100 * T.SWAP_P[1] + '%'); }
   // 玩家只動一隻手（另一隻不動）→ 對調一定錯；兩手都換才對
   const sw = { kind: 'swap', flags: ['L', 'R'], to: null, set: { L: false, R: true } }, rq = T.applyCommand({ L: true, R: false }, sw);
   ok(!T.consistent({ L: false, R: false }, rq) && !T.consistent({ L: true, R: true }, rq) && T.consistent({ L: false, R: true }, rq) && T.wrongFlags({ L: true, R: false }, rq).join() === 'L,R', '對調：只動一隻手不算數，兩手都要換');

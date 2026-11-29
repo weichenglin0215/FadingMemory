@@ -7,7 +7,7 @@
    ───────────────────────────────────────────────────────────────────
    · 判定（isSkip）：n % 7 === 0 或 n 的十進位寫法含有 7 ＝ 要跳過；其他都要點數字。
      例：7、14、17、21、27、28、35、37、42、47、49、56、57、63、67、70～79、84、87、91、97、98 …
-   · 每個數字有自己的倒數條（DWELL_START → DWELL_END 秒，第 1 → RAMP_N 個數字線性變快，之後維持最快）：
+   · 每個數字有自己的倒數條（DWELL_START → DWELL_END 秒，第 1 → RAMP_LEVELS 個數字線性變快，之後維持最快）：
      時間到還沒按（點或跳過都沒按）＝ 失敗。按錯（該跳過的點了數字、該點的按了跳過）＝ 失敗。
    · 兩個數字之間有 GAP_S 秒的空檔，空檔裡的點擊不算（避免連點誤觸下一個數字）。
    · 成績：通過的最大數字（越大越好）。pointerdown 判定，計時用 performance.now（rAF 被暫停時有 setTimeout 後備）。
@@ -32,7 +32,7 @@
     /* ═══ 可以自己調的參數 ═══ */
     var DWELL_START = 2.0;              /* 第 1 個數字的倒數秒數 */
     var DWELL_END = 0.8;                /* 最快的倒數秒數 */
-    var RAMP_N = 60;                    /* 第 1 → RAMP_N 個數字線性變快 */
+    var RAMP_LEVELS = 60;                    /* 第 1 → RAMP_LEVELS 個數字線性變快 */
     var GAP_S = 0.15;                   /* 兩個數字之間的空檔（秒）*/
     var FAIL_SHOW_MS = 2200;            /* 失敗後停多久才跳結算 */
 
@@ -41,7 +41,7 @@
     /* 要不要跳過：n % 7 === 0（是 7 的倍數，% 是取餘數）或者把數字變成字串後含有 '7' */
     function isSkip(n) { return n % 7 === 0 || String(n).indexOf('7') >= 0; }  /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */
     /* 每個數字的倒數秒數：第 1 個 2.0 秒，線性縮短到第 60 個的 0.8 秒 */
-    function dwellFor(n) { return kit.ramp(n, DWELL_START, DWELL_END, RAMP_N); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function dwellFor(n) { return kit.ramp(n, DWELL_START, DWELL_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 為什麼要跳過（失敗時顯示） */
     /* 為什麼要跳過 */
     function skipReason(n) {
@@ -78,16 +78,14 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* n 目前的數字；passed 已通過的最大數字；state 目前階段（live 等待玩家/gap 兩數字之間的空檔/over 結束）；token 每個數字 +1；shownAt／deadline 這個數字出現／截止的時間；rts 每次的反應秒數 */
-            var n = (startAt || 1) - 1, passed = n, state = 'idle', token = 0, shownAt = 0, deadline = 0, rts = [], over = false;
+            var n = (startAt || 1) - 1, passed = n, state = 'idle', token = 0, shownAt = 0, deadline = 0, rts = [], over = false, cd = null;     /* cd：這個數字的倒數（kit.countdown 的回傳物件） */
             Reaction.leaveScore = function () { return passed > (startAt || 1) - 1 ? passed : null; };      /* 玩到一半按「返回」時，目前已過幾個數字（V1.57.0；見 kit.settleOnLeave） */
-            /* 建立畫面元素：標題、說明、數字卡片、時間條、「跳過」按鈕 */
-            var head = h('div', { 'class': 'seven-head', text: '7、7 的倍數、有 7 的要「跳過」' });
-            var sub = h('div', { 'class': 'seven-sub', text: ' ' });
+            /* 建立畫面元素：最上方的資訊區（「已過 N 個」＋時間倒數橫條＋說明文字「7、7 的倍數、有 7 的要跳過」，V1.58.0 統一，見 kit.top）、數字卡片、「跳過」按鈕 */
+            var T = kit.top(root, { tip: '7、7 的倍數、有 7 的要「跳過」' });
             var num = h('div', { 'class': 'seven-num', text: '' });
             var card = h('div', { 'class': 'seven-card' }, [num]);
-            var tb = kit.timebar();
             var skip = h('div', { 'class': 'seven-pad seven-pad--skip' }, [h('span', { 'class': 'seven-pad__t', text: '跳過' })]);
-            [head, sub, card, tb.el, skip].forEach(function (x) { root.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
+            [card, skip].forEach(function (x) { root.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
             ctx.setMeta(Reaction.getBest(ID) != null ? '最佳 ' + Reaction.getBest(ID) : '');  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
             /* 出下一個數字 */
@@ -98,21 +96,15 @@
                 var id = ++token, dwell = dwellFor(n), sk = isSkip(n);
                 num.textContent = String(n);            /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                 card.className = 'seven-card';
-                sub.textContent = '已過 ' + passed + ' 個';
+                T.setHead('已過 ' + passed + ' 個');
                 state = 'live';
                 shownAt = performance.now(); deadline = shownAt + dwell * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
-                tb.set(1);
                 /* 操作提示（只在第一次玩、數字 1 出現的時候）：手指縮放，擺在上面的數字格子上（1 要點數字） */
                 if (n === 1 && kit.once('seven.hint')) kit.hintOn(root, card, { mode: 'tap', text: '請點擊數字' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
                 /* 主控台印出這個數字應該怎麼做與倒數時間，方便驗證 */
                 try { console.info('[逢七過] ' + n + '：' + (sk ? '要跳過（' + skipReason(n) + '）' : '要點數字') + '，倒數 ' + dwell.toFixed(3) + ' 秒'); } catch (e) { }
-                /* 倒數條 */
-                my.loop(function (now) {                /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (id !== token || state !== 'live') return false;
-                    tb.set((deadline - now) / (dwell * 1000));
-                });
-                /* 時間到沒按 → 失敗 */
-                my.after(dwell * 1000, function () { if (id === token && state === 'live') fail('late'); });
+                /* 倒數（kit.countdown：時間橫條由左向右增長）；時間到沒按 → 失敗 */
+                cd = kit.countdown(my, T.time, dwell * 1000, function () { if (id === token && state === 'live') fail('late'); });
             }
 
             /* 通過這個數字：稍後出下一個 */
@@ -120,7 +112,7 @@
                 state = 'gap';
                 passed = n;
                 token++;
-                tb.set(0);
+                if (cd) cd.stop(); T.time.clear();
                 card.className = 'seven-card seven-card--ok';
                 Sfx.play(acted === 'skip' ? 'pop' : 'click');  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 var best = Reaction.getBest(ID);
@@ -132,10 +124,10 @@
             function fail(kind) {
                 if (over) return;
                 over = true; state = 'over'; token++;
-                tb.set(0);
+                if (cd) cd.stop();                      /* 失敗：時間橫條停在原地（沒按的話就是整條紅色） */
                 card.className = 'seven-card seven-card--bad';
                 var msg = why(n, kind);
-                sub.textContent = msg;
+                T.setTip(msg);
                 Sfx.play('bad');
                 var isNew = Reaction.setBest(ID, passed, function (v, b) { return v > b; });
                 var failN = n, back = kit.resumeFrom(failN);
@@ -194,7 +186,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { isSkip: isSkip, dwellFor: dwellFor, skipReason: skipReason, why: why, rating: rating, DWELL_START: DWELL_START, DWELL_END: DWELL_END, RAMP_N: RAMP_N }
+        test: { isSkip: isSkip, dwellFor: dwellFor, skipReason: skipReason, why: why, rating: rating, DWELL_START: DWELL_START, DWELL_END: DWELL_END, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

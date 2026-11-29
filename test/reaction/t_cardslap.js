@@ -6,10 +6,10 @@ const SEED = seedOf(20261129), rnd = rng(SEED);
 const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 
 // ── 難度（輸入是已經拍對幾次）──
-ok(T.intervalFor(0) === T.INTERVAL[0] && T.intervalFor(T.RAMP_HITS) === T.INTERVAL[1] && T.intervalFor(999) === T.INTERVAL[1], '翻牌間隔 ' + T.INTERVAL);
-ok(near(T.confuseP(0), T.CONFUSE_P[0]) && near(T.confuseP(T.RAMP_HITS), T.CONFUSE_P[1]), '長得像的機率 ' + T.CONFUSE_P);
+ok(T.intervalFor(0) === T.INTERVAL[0] && T.intervalFor(T.RAMP_LEVELS) === T.INTERVAL[1] && T.intervalFor(999) === T.INTERVAL[1], '翻牌間隔 ' + T.INTERVAL);
+ok(near(T.confuseP(0), T.CONFUSE_P[0]) && near(T.confuseP(T.RAMP_LEVELS), T.CONFUSE_P[1]), '長得像的機率 ' + T.CONFUSE_P);
 for (let k = 1; k <= 80; k++) ok(T.intervalFor(k) <= T.intervalFor(k - 1) && T.confuseP(k) >= T.confuseP(k - 1), '單調 ' + k);
-{ const d = []; for (let k = 1; k <= T.RAMP_HITS; k++) d.push(T.intervalFor(k - 1) - T.intervalFor(k)); ok(Math.max(...d) - Math.min(...d) <= 1, '間隔線性縮短：每次 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
+{ const d = []; for (let k = 1; k <= T.RAMP_LEVELS; k++) d.push(T.intervalFor(k - 1) - T.intervalFor(k)); ok(Math.max(...d) - Math.min(...d) <= 1, '間隔線性縮短：每次 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
 // V1.55.0 玩家意見：取消中途改成倒著數（K、Q、J…）的變形玩法，永遠維持數到 13
 ok(T.dirFor === undefined && T.REVERSE_AT === undefined, '已取消倒著數：沒有 dirFor、REVERSE_AT');
 

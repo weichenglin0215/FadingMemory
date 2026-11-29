@@ -9,7 +9,7 @@
        客人多給零錢的題目（機率 0 → 0.4，答對 5 題之後才會出現）：客人在整數鈔票之外再多給一些零錢，**多給的零錢讓要找的錢剛好是 5 的倍數**
          （386 元給 1000 ＋ 11 ＝ 1011 元，要找 625）——這是台灣人很常做的。
    · 輸入：0～9 的數字鍵；輸入的位數等於答案的位數就自動判定；也可以按 ⌫ 刪掉、按 ✓ 提早送出。
-   · 難度（線性，依連續答對題數 n，到 RAMP_Q 題到頂）：價錢的上限 300 → 9800（金額越來越大）、每題限時 8 → 4 秒、
+   · 難度（線性，依連續答對題數 n，到 RAMP_LEVELS 題到頂）：價錢的上限 300 → 9800（金額越來越大）、每題限時 8 → 4 秒、
      要借位的次數（直式減法裡借位的欄位數）至少 0 → 2、多給零錢的機率 0 → 0.4。
    · 揭曉：寫出直式減法，**借位的欄位標紅**；寫出你輸入的和正確的。
    ═══════════════════════════════════════════════════════════════════ */
@@ -25,7 +25,7 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var RAMP_Q = 40;                            /* 答對幾題之後難度到頂 */
+    var RAMP_LEVELS = 40;                            /* 答對幾題之後難度到頂 */
     var MAX_PRICE = [300, 9800];                /* 價錢的上限：第 0 題 → 到頂 */
     var MIN_FRAC = 0.2;                         /* 價錢的下限＝上限 × 這個比例（至少 15 元） */
     var TIME_S = [8, 4];                        /* 每題限時（秒）：第 0 題 → 到頂 */
@@ -38,7 +38,7 @@
     var MINUS = '−';                                /* 減號（用真正的減號「−」，不是鍵盤上的連字號） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_Q)); }
+    function prog(n) { return Math.min(1, Math.max(0, n / RAMP_LEVELS)); }
     function lerp(pair, n) { return pair[0] + (pair[1] - pair[0]) * prog(n); }
     function maxPriceFor(n) { return Math.round(lerp(MAX_PRICE, n)); }  /* Math.round：四捨五入成整數 */
     function minPriceFor(n) { return Math.max(15, Math.round(maxPriceFor(n) * MIN_FRAC)); }
@@ -110,7 +110,7 @@
         var count = 0, q = null, typed = '', phase = 'ask';
         api.info = { get count() { return count; }, get q() { return q; }, get typed() { return typed; }, get phase() { return phase; } };
         S.score = 0; api.setInfo('答對 0 題');
-        console.log('[找錢] 開始：價錢上限 ' + maxPriceFor(0) + ' → ' + maxPriceFor(RAMP_Q) + '；每題限時 ' + timeMs(0) + ' → ' + timeMs(RAMP_Q) + ' 毫秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[找錢] 開始：價錢上限 ' + maxPriceFor(0) + ' → ' + maxPriceFor(RAMP_LEVELS) + '；每題限時 ' + timeMs(0) + ' → ' + timeMs(RAMP_LEVELS) + ' 毫秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'change-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -188,7 +188,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             maxPriceFor: maxPriceFor, minPriceFor: minPriceFor, timeMs: timeMs, borrowMinFor: borrowMinFor, pExtraFor: pExtraFor, borrowCols: borrowCols, countBorrows: countBorrows, vertical: vertical, makeQuestion: makeQuestion, whyText: whyText, rating: rating,
-            RAMP_Q: RAMP_Q, MAX_PRICE: MAX_PRICE, TIME_S: TIME_S, BORROW_MIN: BORROW_MIN, P_EXTRA: P_EXTRA, EXTRA_FROM: EXTRA_FROM, NOTES: NOTES, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, MAX_PRICE: MAX_PRICE, TIME_S: TIME_S, BORROW_MIN: BORROW_MIN, P_EXTRA: P_EXTRA, EXTRA_FROM: EXTRA_FROM, NOTES: NOTES, SOLVE_CAP: SOLVE_CAP, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

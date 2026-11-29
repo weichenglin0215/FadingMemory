@@ -8,8 +8,8 @@
    再放大看黃裡的紫核心＝最精準。
    ───────────────────────────────────────────────────────────────────
    · V1.43.0 改成**關卡制**（玩家意見）：成績＝通過幾關（以前是一局一個分數 1～1000 分）。
-     每一關都要把三角形插進**中間的紅色目標區**才過關，插不進就結束；**目標區的寬度是畫面寬度的 1/(9＋關卡)**——
-     第 1 關 1/10、第 2 關 1/11、第 3 關 1/12……（最窄縮到 1/DEN_MAX），越後面目標越窄、越要算準時機。
+     每一關都要把三角形插進**中間的紅色目標區**才過關，插不進就結束；**目標區的寬度是畫面寬度的 1/N**（N 四捨五入成整數）——
+     第 1 關 1/10，N 線性變大，第 RAMP_LEVELS（30）關起是最窄的 1/60，越後面目標越窄、越要算準時機。
      目標區兩邊各有 4 格（寫 4、3、2、1：離目標區幾格遠），每格一樣寬（兩邊平分剩下的寬度）。
      插中目標區之後鏡頭照樣一層一層放大（紅 → 黃 → 紫），但停留時間縮短（LV_ZOOM_*），不然每一關都要等太久；
      開場「從紫色倒著退出來」的演出只在一局的第一關播一次。插不進目標區就結算（寫出差幾像素）；失敗後可以從「失敗關卡 − 5」繼續，
@@ -93,8 +93,9 @@
     /* 使用者設定「減少動態效果」時不播放動畫 */
     var REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-    /* V1.43.0 關卡制：第 n 關的目標區寬度＝畫面寬度的 1/(TARGET_BASE ＋ n)（第 1 關 1/10、第 2 關 1/11…），分母最大 DEN_MAX */
-    var TARGET_BASE = 9, DEN_MAX = 60;
+    /* V1.43.0 關卡制：目標區寬度＝畫面寬度的 1/N；N 從第 1 關的 DEN[0] 線性變到第 RAMP_LEVELS 關的 DEN[1] */
+    var RAMP_LEVELS = 30;       /* 第幾關起難度到頂（目標區最窄） */
+    var DEN = [10, 60];         /* 目標區寬度的分母 N：第 1 關 → 到頂 */
     /* 關卡制的鏡頭放大停留時間（比單局時短：每一關都要放大一次，太久會很煩）、過關後多久進下一關 */
     var LV_ZOOM_STAGE_MS = 650, LV_ZOOM_PAUSE_MS = 400, NEXT_MS = 700;
     var MAX_LEVEL = 200;
@@ -102,7 +103,8 @@
     /* 最佳紀錄文字 */
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 關'; }
     /* 這一關目標區的寬度占畫面寬度的比例（第 1 關 1/10、第 2 關 1/11…） */
-    function targetFrac(level) { return 1 / Math.min(DEN_MAX, TARGET_BASE + Math.max(1, level)); }
+    function denFor(level) { return Math.round(Reaction.kit.ramp(level, DEN[0], DEN[1], RAMP_LEVELS)); }
+    function targetFrac(level) { return 1 / denFor(level); }
     /* 尺的版面：中間目標區寬 centerW、兩邊各 4 格平分剩下的寬度 sideW */
     function stripLayout(stripW, level) {
         var centerW = stripW * targetFrac(level);
@@ -273,7 +275,7 @@
             phase = 'intro';
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
             ctx.setMeta(Reaction.kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))]));
-            var hint = h('div', { 'class': 'hint', text: '第 ' + level + ' 關：把三角形插進中間的紅色目標區（寬度是畫面的 1/' + Math.min(DEN_MAX, TARGET_BASE + level) + '）' });
+            var hint = h('div', { 'class': 'hint', text: '第 ' + level + ' 關：把三角形插進中間的紅色目標區（寬度是畫面的 1/' + denFor(level) + '）' });
             root.appendChild(hint);
             var field = h('div', { 'class': 'drop-field' });
             root.appendChild(field);
@@ -511,7 +513,7 @@
                 /* 結算彈窗（公版 kit.result）：帶 score 會在彈窗出現之後自動送世界排行榜（成績＝通過幾關） */
                 Reaction.kit.result(root, {             /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                     num: cleared + ' 關', label: label, isNew: newRec, score: cleared,
-                    lines: ['第 ' + failLevel + ' 關：目標區寬度是畫面的 1/' + Math.min(DEN_MAX, TARGET_BASE + failLevel)],
+                    lines: ['第 ' + failLevel + ' 關：目標區寬度是畫面的 1/' + denFor(failLevel)],
                     sfx: cleared >= 8 ? 'win' : 'fail',
                     onAgain: function () { round(1); },
                     resume: { level: back, run: function () { round(back); } }
@@ -564,11 +566,11 @@
     Reaction.register({
         id: ID,
         name: '神準落下',
-        rule: '畫面上方是藍色倒三角形，會左右來回移動、撞到邊緣就反彈；下方是一把尺，**中間的紅色目標區**是這一關要插進去的地方。**請預測落下的時機，點擊「落下」**——三角形會像自由落體一樣越落越快，釘在尺上就不再移動。**插進紅色目標區就過關**，畫面會往釘住的那一點放大，讓你看清楚插得有多準（紅色裡還有黃色、紫色的核心）。**第 1 關目標區是畫面寬度的 1/10，第 2 關 1/11，第 3 關 1/12……越後面越窄**，插不進去就結束，看你能過幾關。',
+        rule: '畫面上方是藍色倒三角形，會左右來回移動、撞到邊緣就反彈；下方是一把尺，**中間的紅色目標區**是這一關要插進去的地方。**請預測落下的時機，點擊「落下」**——三角形會像自由落體一樣越落越快，釘在尺上就不再移動。**插進紅色目標區就過關**，畫面會往釘住的那一點放大，讓你看清楚插得有多準（紅色裡還有黃色、紫色的核心）。**第 1 關目標區是畫面寬度的 1/10，越後面越窄（第 30 關起是 1/60）**，插不進去就結束，看你能過幾關。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* 給 Node 測試用的純函式（test/reaction/t_drop.js） */
-        test: { targetFrac: targetFrac, stripLayout: stripLayout, cellIndex: cellIndex, bouncePos: bouncePos, TARGET_BASE: TARGET_BASE, DEN_MAX: DEN_MAX, MAX_LEVEL: MAX_LEVEL }
+        test: { targetFrac: targetFrac, denFor: denFor, stripLayout: stripLayout, cellIndex: cellIndex, bouncePos: bouncePos, DEN: DEN, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL }
     });
 })();

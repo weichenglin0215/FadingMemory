@@ -13,7 +13,7 @@
    · 「不一樣」的題目越後面越接近：水果換成長得像的、圖形大小差距／色相差距變小、數字只差一位或對調、
      算式答案只差 1～2。「一樣」的題目也不會長得完全一模一樣（圖形的其他屬性會亂換、算式寫法不同），
      所以不能只靠「長得像不像」猜。
-   · 難度（第 1 → RAMP_Q 題線性）：上格顯示時間 1.0 → 0.5 秒、空白時間 0.5 → 1.0 秒、
+   · 難度（第 1 → RAMP_LEVELS 題線性）：上格顯示時間 1.0 → 0.5 秒、空白時間 0.5 → 1.0 秒、
      看到下格後的作答時限 4 → 2 秒、「不一樣」的相似程度 0% → 85%。
    · 答錯或超時就結束（沒有「機會」次數）。成績＝答對題數（越多越好）。
    ═══════════════════════════════════════════════════════════════════ */
@@ -32,8 +32,8 @@
 
     /* 難度與題型的設定都集中在這裡，想調難度只改這一區 */
     /* ═══ 可以自己調的參數 ═══ */
-    /* 難度從第 1 題線性變到第 RAMP_Q 題，之後維持最難 */
-    var RAMP_Q = 30;
+    /* 難度從第 1 題線性變到第 RAMP_LEVELS 題，之後維持最難 */
+    var RAMP_LEVELS = 30;
     var SHOW_START = 1.0, SHOW_END = 0.5;       /* 上格顯示秒數 */
     var BLANK_START = 0.5, BLANK_END = 1.0;     /* 上格空白秒數 */
     var ASK_START = 4.0, ASK_END = 2.0;         /* 看到下格後的作答時限（秒） */
@@ -61,15 +61,15 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 難度進度 0～1：clamp 把值限制在 0 到 1 之間 */
-    function prog(q) { return kit.clamp((q - 1) / (RAMP_Q - 1), 0, 1); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
+    function prog(q) { return kit.clamp((q - 1) / (RAMP_LEVELS - 1), 0, 1); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
     /* 上格顯示秒數（隨題號線性變短） */
-    function showSec(q) { return kit.ramp(q, SHOW_START, SHOW_END, RAMP_Q); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function showSec(q) { return kit.ramp(q, SHOW_START, SHOW_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 空白秒數（隨題號線性變長，考記憶） */
-    function blankSec(q) { return kit.ramp(q, BLANK_START, BLANK_END, RAMP_Q); }
+    function blankSec(q) { return kit.ramp(q, BLANK_START, BLANK_END, RAMP_LEVELS); }
     /* 作答時限（隨題號線性變短） */
-    function askSec(q) { return kit.ramp(q, ASK_START, ASK_END, RAMP_Q); }
+    function askSec(q) { return kit.ramp(q, ASK_START, ASK_END, RAMP_LEVELS); }
     /* 「不相同」題使用相似選項的機率（越後面越高） */
-    function simP(q) { return kit.ramp(q, SIM_START, SIM_END, RAMP_Q); }
+    function simP(q) { return kit.ramp(q, SIM_START, SIM_END, RAMP_LEVELS); }
     /* 目前這一題有哪些題型可選（依解鎖題號累加） */
     function unlockedTypes(q) {
         var t = [];
@@ -337,26 +337,24 @@
             root.innerHTML = '';
 
             /* q 目前題號（從 0 起算，next() 會先 +1）；right 答對數；state 目前階段（showA/blank/ask/reveal）；cur 目前這題 */
-            var q = (startAt || 1) - 1, right = q, newRec = false, state = 'idle', cur = null;
+            var q = (startAt || 1) - 1, right = q, newRec = false, state = 'idle', cur = null, cd = null;     /* cd：這一題作答階段的倒數（kit.countdown 的回傳物件） */
             /* flags：這一輪 10 題的「相同／不相同」配額；genId：每出一題 +1，用來讓舊計時器知道自己過期了 */
             var flags = sameFlags(), genId = 0;   /* 從中間某題開始（失敗後繼續）時，這一輪 10 題的「相同／不相同」配額也要有 */
 
-            /* 建立各個畫面元素：標題、提示、上格、下格、時間條、兩顆按鈕 */
-            var head = h('div', { 'class': 'same-head' });
-            var prompt = h('div', { 'class': 'same-prompt' });
+            /* 建立各個畫面元素：最上方的資訊區（「第 N 題」＋時間倒數橫條＋說明文字「這次要比什麼」，V1.58.0 統一，見 kit.top）、上格、下格、兩顆按鈕 */
+            var T = kit.top(root, { tip: true });
             var boxA = h('div', { 'class': 'same-box' });
             var boxB = h('div', { 'class': 'same-box' });
-            var tb = kit.timebar();
             var bNo = h('button', { 'class': 'btn btn--primary same-btn', text: '不相同' });
             var bYes = h('button', { 'class': 'btn btn--go same-btn', text: '相同' });
             var btns = h('div', { 'class': 'same-btns' }, [bNo, bYes]);
             /* 按鈕一開始先隱藏（style.visibility='hidden' 隱藏但仍佔位置，版面不會跳動） */
             btns.style.visibility = 'hidden';
             /* 把所有元素依序放進畫面 */
-            [head, prompt, boxA, boxB, tb.el, btns].forEach(function (n) { root.appendChild(n); });
+            [boxA, boxB, btns].forEach(function (n) { root.appendChild(n); });
 
             function meta() { ctx.setMeta(kit.meta(['答對 ' + right, fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
-            function paintHead() { head.textContent = '第 ' + q + ' 題'; }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+            function paintHead() { T.setHead('第 ' + q + ' 題'); }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
 
             /* next：出下一題 */
             function next() {
@@ -373,11 +371,11 @@
                         '；上格 ' + showSec(q).toFixed(2) + ' 秒、空白 ' + blankSec(q).toFixed(2) + ' 秒、作答 ' + askSec(q).toFixed(2) + ' 秒');
                 } catch (e) { }
                 paintHead(); meta();
-                prompt.textContent = cur.prompt;
+                T.setTip(cur.prompt);
                 boxA.className = 'same-box'; boxB.className = 'same-box';
                 boxB.innerHTML = ''; boxA.innerHTML = '';
                 btns.style.visibility = 'hidden';
-                tb.set(0);
+                T.time.clear();                         /* 時間橫條回到只有底色（還沒開始倒數：先看上格、再空白，下格出現才開始算作答時間） */
                 state = 'showA';
                 renderItem(boxA, cur.A);
                 Sfx.play('go');                         /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -392,14 +390,8 @@
                         btns.style.visibility = 'visible';
                         state = 'ask';
                         /* 作答階段開始：記錄開始時間 t0 與作答時限 lim（毫秒） */
-                        var t0 = performance.now(), lim = askSec(q) * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
-                        /* my.loop：每個畫面更新一次，更新時間條；回傳 false 停止 */
-                        my.loop(function (now) {        /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                            if (my_id !== genId || state !== 'ask') return false;
-                            tb.set(1 - (now - t0) / lim);
-                        });
-                        /* 時間到還沒作答，視同答錯（answer(null)） */
-                        my.after(lim, function () { if (my_id === genId && state === 'ask') answer(null); });
+                        /* kit.countdown：時間橫條由左向右增長；時間到還沒作答，視同答錯（answer(null)） */
+                        cd = kit.countdown(my, T.time, askSec(q) * 1000, function () { if (my_id === genId && state === 'ask') answer(null); });
                     });
                 });
             }
@@ -410,7 +402,8 @@
             function answer(isSame) {
                 if (state !== 'ask') return;
                 state = 'reveal';
-                tb.set(0);
+                if (cd) cd.stop();
+                if (isSame != null) T.time.clear();     /* 選了：橫條清空；時間到：停在整條紅色 */
                 /* isSame === cur.same 就是答對 */
                 var ok = isSame === cur.same;
                 /* 揭曉：把上格內容重新顯示，兩格都標上對錯顏色 */
@@ -419,7 +412,7 @@
                 boxB.classList.add(ok ? 'same-box--ok' : 'same-box--bad');
                 if (ok) { right++; Sfx.play('ok'); if (Reaction.setBest(ID, right, function (v, b) { return v > b; })) newRec = true; }
                 else Sfx.play('bad');
-                prompt.textContent = (isSame == null ? '時間到！' : (ok ? '答對了！' : '答錯了…')) + '　正確是「' + (cur.same ? '相同' : '不相同') + '」';
+                T.setTip((isSame == null ? '時間到！' : (ok ? '答對了！' : '答錯了…')) + '　正確是「' + (cur.same ? '相同' : '不相同') + '」');
                 meta();
                 /* 答錯或超時 → 一次就結束，結算；答對則稍後出下一題 */
                 if (!ok) {
@@ -464,7 +457,7 @@
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
-        test: { makeQuestion: makeQuestion, sameFlags: sameFlags, pickType: pickType, unlockedTypes: unlockedTypes, nearNumber: nearNumber, exprFor: exprFor, showSec: showSec, blankSec: blankSec, askSec: askSec, simP: simP, FRUITS: FRUITS, SHAPES: SHAPES, UNLOCK: UNLOCK, RAMP_Q: RAMP_Q }
+        test: { makeQuestion: makeQuestion, sameFlags: sameFlags, pickType: pickType, unlockedTypes: unlockedTypes, nearNumber: nearNumber, exprFor: exprFor, showSec: showSec, blankSec: blankSec, askSec: askSec, simP: simP, FRUITS: FRUITS, SHAPES: SHAPES, UNLOCK: UNLOCK, RAMP_LEVELS: RAMP_LEVELS }
     };
     Reaction.register(G);
 /* 登記到遊戲清單 */

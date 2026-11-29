@@ -4,9 +4,9 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } }
 const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
 
 // 難度曲線（線性）
-ok(near(T.hwFor(1), 64) && near(T.hwFor(T.LEVEL_RAMP), 30) && near(T.hwFor(8), 47, 1e-9) && T.hwFor(99) === 30, 'half width 64 -> 30');
-ok(T.bendsFor(1) === 1 && T.bendsFor(T.LEVEL_RAMP) === 5 && T.bendsFor(99) === 5, 'bends 1 -> 5');
-ok(near(T.gainFor(1), 1.0) && near(T.gainFor(T.LEVEL_RAMP), 1.6) && near(T.gainFor(8), 1.3, 1e-9), 'gain 1.0 -> 1.6');
+ok(near(T.hwFor(1), 64) && near(T.hwFor(T.RAMP_LEVELS), 30) && near(T.hwFor(8), 47, 1e-9) && T.hwFor(99) === 30, 'half width 64 -> 30');
+ok(T.bendsFor(1) === 1 && T.bendsFor(T.RAMP_LEVELS) === 5 && T.bendsFor(99) === 5, 'bends 1 -> 5');
+ok(near(T.gainFor(1), 1.0) && near(T.gainFor(T.RAMP_LEVELS), 1.6) && near(T.gainFor(8), 1.3, 1e-9), 'gain 1.0 -> 1.6');
 // 映射：第 1～7 關只有左右反；第 8 關起上下也反
 const m1 = T.mapDelta(1, 10, 20); ok(near(m1.x, -10) && near(m1.y, 20), 'level1: x reversed, y normal');
 const m7 = T.mapDelta(7, 10, 20); ok(m7.x < 0 && m7.y > 0, 'level7 still y normal');

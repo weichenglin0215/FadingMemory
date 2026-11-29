@@ -6,8 +6,8 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } }
 const SEED = seedOf(48);
 const key = T.cellKey;
 
-// ─── 1. 難度曲線：步數、列數、欄數、岔路數 隨關卡「線性」增加，到 LEVEL_RAMP 關之後維持 ───
-const R = T.LEVEL_RAMP;
+// ─── 1. 難度曲線：步數、列數、欄數、岔路數 隨關卡「線性」增加，到 RAMP_LEVELS 關之後維持 ───
+const R = T.RAMP_LEVELS;
 ['stepsWanted', 'rowsFor', 'colsFor', 'decoysFor'].forEach(fn => {
   const seq = []; for (let l = 1; l <= R + 10; l++) seq.push(T[fn](l));
   ok(seq.every((v, i) => i === 0 || v >= seq[i - 1]), fn + ' never decreases');
@@ -244,8 +244,10 @@ ok(stat.ms / stat.n < 15, 'making a level is fast: ' + (stat.ms / stat.n).toFixe
   const ed = src.slice(src.indexOf('function endDrag'), src.indexOf("field.addEventListener('pointerup'"));
   ok(/judgeTrail\(/.test(ed) && /settle\(/.test(ed), 'lifting the finger judges the route');
   ok(/root\.classList\.add\('followme-screen'\)/.test(src) && /root\.classList\.remove\('followme-screen'\)/.test(src), 'the compact layout class is added and removed again');
-  ok(/\.screen\.followme-screen\s*\{[^}]*gap:\s*3px/.test(css), 'the gap between head / banner / map / buttons is small');
-  ok(/\.followme-head\s*\{[^}]*line-height:\s*1\.15/.test(css) && /\.followme-banner\s*\{[^}]*line-height:\s*1\.15/.test(css), 'head and banner have a tight line height');
+  ok(/\.screen\.followme-screen\s*\{[^}]*--screen-gap:\s*3px/.test(css), 'the gap between the info block / map / buttons is small (--screen-gap)');
+  /* V1.58.0: the head / time bar / step bar / tip are the unified top block (kit.top, steps: true) — remaining steps shown as the orange-white step bar */
+  ok(/kit\.top\(root, \{ steps: true, tip: true \}\)/.test(src) && /T\.steps\.set\(remain, L\.steps\)/.test(src), 'the top info block is the unified kit.top with a step bar (remaining steps)');
+  ok(/api\.timer|kit\.countdown\(my, T\.time, TIME_S \* 1000/.test(src) && /TIME_S\s*=\s*150/.test(src), 'the walking phase has a time limit (TIME_S)');
   ok(/\.followme-btn\s*\{[^}]*height:\s*calc\(var\(--btn-h\) \* 2 \/ 3\)/.test(css), 'the buttons are two thirds of the normal button height');
   ok(/\.followme-field\s*\{[^}]*touch-action:\s*none/.test(css) && /\.followme-field\s*\{[^}]*position:\s*relative/.test(css), 'the map blocks page scrolling while dragging and anchors the countdown');
   ok(/\.followme-count__fill\s*\{[^}]*fill:\s*var\(--c-black\)[^}]*fill-opacity:\s*0\.25/.test(css), 'countdown digits are black at 25 percent');

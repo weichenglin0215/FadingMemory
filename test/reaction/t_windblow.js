@@ -6,11 +6,11 @@ const SEED = seedOf(20261207), rnd = rng(SEED);
 const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 
 // ── 難度（線性，依答對幾題）──
-ok(T.answerMsFor(0) === T.ANSWER_S[0] * 1000 && T.answerMsFor(T.RAMP_CMDS) === T.ANSWER_S[1] * 1000 && T.answerMsFor(999) === T.ANSWER_S[1] * 1000, '回答時間 ' + T.ANSWER_S + ' 秒');
-ok(near(T.pTwoFor(0), T.P_TWO[0]) && near(T.pTwoFor(T.RAMP_CMDS), T.P_TWO[1]) && near(T.pOrFor(0), T.P_OR[0]) && near(T.pOrFor(T.RAMP_CMDS), T.P_OR[1]) && near(T.pNegFor(0), T.P_NEG[0]) && near(T.pNegFor(T.RAMP_CMDS), T.P_NEG[1]), '兩個條件／或／否定的機率');
-{ const d = []; for (let n = 1; n <= T.RAMP_CMDS; n++) { ok(T.answerMsFor(n) <= T.answerMsFor(n - 1) && T.pTwoFor(n) >= T.pTwoFor(n - 1) && T.pOrFor(n) >= T.pOrFor(n - 1) && T.pNegFor(n) >= T.pNegFor(n - 1), '單調 ' + n); d.push(T.answerMsFor(n - 1) - T.answerMsFor(n)); }
+ok(T.answerMsFor(0) === T.ANSWER_S[0] * 1000 && T.answerMsFor(T.RAMP_LEVELS) === T.ANSWER_S[1] * 1000 && T.answerMsFor(999) === T.ANSWER_S[1] * 1000, '回答時間 ' + T.ANSWER_S + ' 秒');
+ok(near(T.pTwoFor(0), T.P_TWO[0]) && near(T.pTwoFor(T.RAMP_LEVELS), T.P_TWO[1]) && near(T.pOrFor(0), T.P_OR[0]) && near(T.pOrFor(T.RAMP_LEVELS), T.P_OR[1]) && near(T.pNegFor(0), T.P_NEG[0]) && near(T.pNegFor(T.RAMP_LEVELS), T.P_NEG[1]), '兩個條件／或／否定的機率');
+{ const d = []; for (let n = 1; n <= T.RAMP_LEVELS; n++) { ok(T.answerMsFor(n) <= T.answerMsFor(n - 1) && T.pTwoFor(n) >= T.pTwoFor(n - 1) && T.pOrFor(n) >= T.pOrFor(n - 1) && T.pNegFor(n) >= T.pNegFor(n - 1), '單調 ' + n); d.push(T.answerMsFor(n - 1) - T.answerMsFor(n)); }
   ok(Math.max(...d) - Math.min(...d) <= 1, '回答時間線性縮短：每題 −' + Math.min(...d) + '～−' + Math.max(...d) + ' 毫秒'); }
-ok(T.answerMsFor(T.RAMP_CMDS) >= 1200, '到頂還有 ' + T.answerMsFor(T.RAMP_CMDS) + ' 毫秒（讀得完口令）');
+ok(T.answerMsFor(T.RAMP_LEVELS) >= 1200, '到頂還有 ' + T.answerMsFor(T.RAMP_LEVELS) + ' 毫秒（讀得完口令）');
 
 // ── 你的特徵 ──
 { const cnt = { s: [0, 0, 0, 0], g: 0, h: 0 }, N = 8000; for (let i = 0; i < N; i++) { const f = T.makeSelf(rnd); ok(f.shirt >= 0 && f.shirt <= 3 && typeof f.glasses === 'boolean' && typeof f.hat === 'boolean', '特徵格式'); cnt.s[f.shirt]++; if (f.glasses) cnt.g++; if (f.hat) cnt.h++; }

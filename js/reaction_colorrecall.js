@@ -32,6 +32,7 @@
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂（容許色差縮到最小） */
     var TOL = [12, 2];                          /* 每一關容許的色差 ΔE（≤ 這個數字就過關，單位同畫面上的「差異 XX.XXXX%」）：第 1 關 → 到頂；越小越難 */
     var MEMO_S = 3;                             /* 記憶秒數 */
+    var ADJUST_S = 45;                          /* 調色的時間限制（秒，V1.58.0，給得很寬裕）：記憶結束後開始倒數，時間到就用橫條目前的位置交卷 */
     var L_MIN = 20, L_MAX = 80;                 /* 明度橫條的範圍（%） */
     var TARGET_S = [40, 90], TARGET_L = [35, 65];   /* TARGET_S：目標顏色的彩度範圍 40～90（%）；TARGET_L：目標顏色的明度範圍 35～65（%） */
     var START_GAP = { hue: [60, 180], sat: [25, 45], light: [20, 30] };   /* 起始值離目標的距離範圍（度／百分點） */
@@ -191,6 +192,8 @@
             /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，從圓點現在的位置往「剛剛那個顏色的位置」重複移動（第一次的正確答案） */
             if (kit.once('colorrecall.hint')) hint = kit.fingerHint(stage, { mode: 'drag', x: x0 + t * TRACK_W, y: trackY + 4, dx: (tFor(cfg.dim, cfg.target[dimKey(cfg.dim)]) - t) * TRACK_W, dy: 0, delay: 300 });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
             Sfx.play('go');
+            /* 時間限制（V1.58.0）：調色階段開始倒數（畫面最上方的時間橫條），時間到就用橫條目前的位置交卷；按「確定」交卷時 submit 會先停掉倒數 */
+            api.timer(ADJUST_S * 1000, function () { submit(); });
         }
         /* 拿掉操作提示 */
         function hideHint() { if (hint) { hint.remove(); hint = null; } }
@@ -233,6 +236,7 @@
         /* 按「確定」交卷：算玩家的顏色跟目標的 ΔE，揭曉（兩個色塊靠攏、差異數字跳動），最後呼叫 api.finish 結算（成績＝ΔE，越小越好） */
         function submit() {
             if (locked || phase !== 'adjust') return;
+            api.stopTimer();                            /* 交卷了：停掉調色的倒數（時間橫條停在原地） */
             locked = true; hideHint(); ctrl.forEach(function (e) { e.style.display = 'none'; });
             Sfx.play('click');
             var m = mine(), real = deltaE(m, cfg.target);
@@ -269,7 +273,7 @@
     var G = {
         id: ID,
         name: '記色調色',
-        rule: '先看左邊的色塊 3 秒，**記住它的顏色**。3 秒後色塊消失，右邊會出現另一塊顏色，拖曳下方橫條，**把它調回剛剛看到的顏色**。每次只考色相、彩度、明度其中一項。按「確定」後會告訴你差異：**差異在這一關的容許範圍內才過關**，容許範圍一關比一關小，超過就結束，看你能過幾關。',
+        rule: '先看左邊的色塊 3 秒，**記住它的顏色**。3 秒後色塊消失，右邊會出現另一塊顏色，拖曳下方橫條，**把它調回剛剛看到的顏色**。每次只考色相、彩度、明度其中一項。按「確定」後會告訴你差異：**差異在這一關的容許範圍內才過關**，容許範圍一關比一關小，超過就結束，看你能過幾關。看完色塊後調色限時 45 秒，時間到就用橫條目前的位置交卷。',
         mount: mount,
         score: SCORE,
         test: { tAtFinger: tAtFinger, tolFor: tolFor, RAMP_LEVELS: RAMP_LEVELS, TOL: TOL, MAX_LEVEL: MAX_LEVEL, MEMO_S: MEMO_S, joinPos: joinPos, fmtDiffPct: fmtDiffPct, JOIN_FROM: JOIN_FROM, JOIN_TO: JOIN_TO, JOIN_MS: JOIN_MS, COUNT_MS: COUNT_MS, HOLD_MS: HOLD_MS, hslToRgb: hslToRgb, rgbToLab: rgbToLab, deltaE: deltaE, valueAt: valueAt, tFor: tFor, unitsPerT: unitsPerT, withDim: withDim, makeRound: makeRound, rating: rating, DIMS: DIMS, START_GAP: START_GAP, L_MIN: L_MIN, L_MAX: L_MAX, TARGET_S: TARGET_S, TARGET_L: TARGET_L }

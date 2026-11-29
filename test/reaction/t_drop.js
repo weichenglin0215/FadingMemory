@@ -5,8 +5,8 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } }
 const near = (a, b, e) => Math.abs(a - b) <= (e || 1e-9);
 
 ok(G.id === 'drop' && [...G.name].length <= 5 && /\*\*/.test(G.rule) && G.score.better === 'max' && G.score.min === 1 && G.score.format === '{v} 關', '登記資料：成績是「關」（關卡制）');
-ok(near(T.targetFrac(1), 1 / 10) && near(T.targetFrac(2), 1 / 11) && near(T.targetFrac(3), 1 / 12) && near(T.targetFrac(10), 1 / 19), '目標區寬度：第 1 關 1/10、第 2 關 1/11、第 3 關 1/12 …');
-ok(near(T.targetFrac(T.DEN_MAX), 1 / T.DEN_MAX) && near(T.targetFrac(500), 1 / T.DEN_MAX), '目標區最窄縮到 1/' + T.DEN_MAX);
+ok(near(T.targetFrac(1), 1 / T.DEN[0]) && T.denFor(2) > T.denFor(1) && [1, 2, 3, 10, 29].every(l => Number.isInteger(T.denFor(l)) && near(T.targetFrac(l), 1 / T.denFor(l))), '目標區寬度：第 1 關 1/10，分母是整數、越後面越大');
+ok(near(T.targetFrac(T.RAMP_LEVELS), 1 / T.DEN[1]) && near(T.targetFrac(500), 1 / T.DEN[1]), '第 ' + T.RAMP_LEVELS + ' 關起目標區最窄 1/' + T.DEN[1]);
 for (let lv = 1; lv < 60; lv++) ok(T.targetFrac(lv + 1) <= T.targetFrac(lv), '越後面目標區越窄（不變寬）');
 // 尺的版面：中間目標區＋兩邊各 4 格，寬度加起來剛好滿版
 for (const W of [468, 500, 372]) for (const lv of [1, 2, 3, 10, 30, 90]) {

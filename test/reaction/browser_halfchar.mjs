@@ -35,7 +35,7 @@ const inkPixels = () => J('(function(){ var c = document.querySelector(".halfcha
     ok((await J('document.querySelectorAll(".halfchar-opt").length')) === 6, '① 有 6 個選項');
     ok((await J('!!document.querySelector(".rx-timebar, .ld-time")')), '① 有時間條');
     // V1.57.0：題目字盡量放大（畫面寬度的 90%）、版面都放得進畫面
-    const big = await J('(function(){ var st = Reaction.current.debug.state(), b = document.querySelector(".halfchar-box").getBoundingClientRect(), s = document.querySelector(".rx-stage, .screen").getBoundingClientRect(), o = document.querySelector(".halfchar-opts").getBoundingClientRect(), t = document.querySelector(".halfchar-tip").getBoundingClientRect(), hd = document.querySelector(".halfchar-head").getBoundingClientRect(), scr = document.querySelector(".screen").getBoundingClientRect(); return { U: st.U, side: st.side, boxW: b.width, boxH: b.height, optsB: o.bottom, tipB: t.bottom, scrB: scr.bottom, headH: hd.height, W: Number(window.Stage && 0) || 472, hasPrompt: !!document.querySelector(".halfchar-prompt") }; })()');
+    const big = await J('(function(){ var st = Reaction.current.debug.state(), b = document.querySelector(".halfchar-box").getBoundingClientRect(), s = document.querySelector(".rx-stage, .screen").getBoundingClientRect(), o = document.querySelector(".halfchar-opts").getBoundingClientRect(), t = document.querySelector(".rx-tip").getBoundingClientRect(), hd = document.querySelector(".rx-head").getBoundingClientRect(), scr = document.querySelector(".screen").getBoundingClientRect(); return { U: st.U, side: st.side, boxW: b.width, boxH: b.height, optsB: o.bottom, tipB: t.bottom, scrB: scr.bottom, headH: hd.height, W: Number(window.Stage && 0) || 472, hasPrompt: !!document.querySelector(".halfchar-prompt") }; })()');
     ok(big.U >= Math.floor(0.9 * big.boxW) - 1 || big.U === big.side, '① 題目字的大小 ' + big.U + ' px ＝ 畫面寬 ' + Math.round(big.boxW) + ' 的 ' + (big.U / big.boxW * 100).toFixed(0) + '%（目標 90%，放不下才縮）');
     ok(big.U >= 0.85 * big.boxW, '① 題目字至少是畫面寬度的 85%（' + (big.U / big.boxW * 100).toFixed(0) + '%）：畫布 ' + big.side + ' px、字框高 ' + Math.round(big.boxH) + ' px');
     ok(big.optsB <= big.scrB + 1 && big.tipB <= big.scrB + 1, '① 選項與解說都放得進畫面（選項底 ' + Math.round(big.optsB) + '、解說底 ' + Math.round(big.tipB) + '／畫面底 ' + Math.round(big.scrB) + '）');
@@ -64,7 +64,7 @@ const inkPixels = () => J('(function(){ var c = document.querySelector(".halfcha
     const inkFull = await inkPixels(), hFull = await hash();
     ok(inkFull > inkMasked * 2 && hFull !== hMasked, '③ 答對：拿掉遮片後黑色的字多很多（' + inkMasked + ' → ' + inkFull + '）');
     ok(await J('document.querySelector(".halfchar-box").classList.contains("halfchar-box--ok")'), '③ 框變綠');
-    ok(await J('/大家都有/.test(document.querySelector(".halfchar-tip").textContent)'), '③ 有解說：' + (await J('document.querySelector(".halfchar-tip").textContent')));
+    ok(await J('/大家都有/.test(document.querySelector(".rx-tip").textContent)'), '③ 有解說：' + (await J('document.querySelector(".rx-tip").textContent')));
     await sleep(1600);                                           // 下一題
     ok((await J('Reaction.current.debug.state().q')) === 2 && (await J('Reaction.current.debug.state().state')) === 'ask', '③ 1.3 秒後出第 2 題');
     // 答錯：字也亮出來、結算
