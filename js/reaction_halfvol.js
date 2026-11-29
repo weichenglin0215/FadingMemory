@@ -111,6 +111,7 @@
 
     /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         kit.single(root, ctx, {
             timeSec: 90,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
@@ -188,7 +189,9 @@
             okBtn.style.display = 'none';
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             var real = errPct(cfg.cum, L), sgn = signedPct(cfg.cum, L) >= 0 ? 1 : -1;
-            var below = volumeAt(cfg.cum, L) / cfg.total * 100;
+            /* 最終成績：第 3、4 位一律亂數（Leaderboard.fakeTail），只產生這一次；下面揭曉的文字都用它 */
+            var score = Math.min(SCORE.max, Leaderboard.fakeTail(real));
+            var below = 50 + sgn * score;                    /* 「線以下百分之幾」由成績推回去（玩家拿它減 50 會得到同一個誤差） */
             /* 揭曉：藍線不動，水從瓶底慢慢往上累積到藍線；水面下方顯示「目前水量與 50% 的差異」（−50.0000% 一路往上，過 0 變＋）；
                水面停住之後才出現綠線（真正的一半容量），再停 REVEAL_PAUSE_MS 才結算 */
             var target = L; Wl = 0; paint();
@@ -202,13 +205,14 @@
             showDiff();
             my.tween(RISE_MS, function (e) { Wl = target * e; paint(); showDiff(); }, kit.easeInOutCubic).then(function () {  /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
                 Wl = target; paint(); showDiff();
+                diffTxt.textContent = fmtSigned(sgn * score) + '（與 50% 的差）';   /* 水停住：換成最終成績 */
                 refHalfV.setAttribute('opacity', 1);
                 msg.innerHTML = '';                     /* innerHTML = ''：把元素裡面的東西全部清掉 */
                 msg.appendChild(h('div', { text: '線以下 ' + below.toFixed(4) + '%　線以上 ' + (100 - below).toFixed(4) + '%' }));
                 msg.appendChild(h('div', { 'class': 'halfvol-msg__sub', text: '綠線＝真正的一半面積' }));
                 msg.classList.add('halfvol-msg--on');   /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 my.after(REVEAL_PAUSE_MS, function () {
-                    api.finish(real, { sign: sgn, lines: [
+                    api.finish(real, { score: score, sign: sgn, lines: [
                         '線以下的面積是 ' + below.toFixed(4) + '%（目標 50.0000%）',
                         '真正的一半面積在 ' + (cfg.hs / VASE_H * 100).toFixed(4) + '% 高度，一半高度是 50.0000%',
                         '只有一次機會，想拚更準就再挑戰一次'

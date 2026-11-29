@@ -493,10 +493,12 @@
        o.setup(api)：每一回合開始呼叫，在 api.stage 裡畫題目
        o.numText(v)：結算大字；o.rating(v)；o.sfx(v)（'perfect'|'win'|'fail'）
        o.fake4：預設 true（成績第 3、4 位為 0 時偽造成非 0，結算時只產生一次）；整數成績設 false
+       誤差型成績（越小越好、完全命中是 0）：遊戲自己在交卷時用 Leaderboard.fakeTail(real) 產生成績，
+       揭曉畫面與說明行都用它，再用 api.finish(real, { score: 那個成績 }) 交進來（V1.59.1）
        o.max：成績上限（偽造後不超過）
        api：
          api.stage／api.my／api.setTip(text)／api.stopTimer()
-         api.finish(real, x)：（交卷時會自動停掉倒數）real 是真實成績；x.lines 是結算說明行；x.sign（選填，＋1／−1）：結算大字加正負號
+         api.finish(real, x)：（交卷時會自動停掉倒數）real 是真實成績；x.score（選填）是遊戲已經產生好的最終成績（給了就不再用 fake4）；x.lines 是結算說明行；x.sign（選填，＋1／−1）：結算大字加正負號
        ═══════════════════════════════════════════════════════════════ */
     kit.single = function (root, ctx, o) {
         var R = null, api = null, done = false, G = o.G;
@@ -525,7 +527,7 @@
                     if (done) return;
                     done = true; if (cd) { cd.stop(); cd = null; }
                     x = x || {};
-                    var v = o.fake4 === false ? real : Leaderboard.fake4(real);
+                    var v = x.score != null ? x.score : (o.fake4 === false ? real : Leaderboard.fake4(real));
                     if (o.max != null && v > o.max) v = o.max;
                     console.log('[' + (G && G.name || o.id) + '] 實際 ' + Number(real).toFixed(6) + ' → 成績 ' + Number(v).toFixed(4));
                     var isNew = Reaction.setBest(o.id, v, better);

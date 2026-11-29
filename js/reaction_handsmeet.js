@@ -61,6 +61,7 @@
 
     /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         kit.single(root, ctx, {
             id: ID, G: G, better: 'min', max: SCORE.max,
             title: '兩根指針疊在一起的瞬間，按「重疊！」',
@@ -114,12 +115,15 @@
             locked = true; if (loop) loop.stop(); btn.disabled = true;
             Sfx.play('click');
             var sec = ms / 1000, real = diffAt(q, sec);
+            /* 最終成績：第 3、4 位一律亂數（Leaderboard.fakeTail），只產生這一次；下面揭曉的文字都用它 */
+            var score = Math.min(SCORE.max, Leaderboard.fakeTail(real));
             setHands(sec);
-            msg.textContent = '兩針夾角 ' + real.toFixed(4) + ' 度';
+            msg.textContent = '兩針夾角 ' + score.toFixed(4) + ' 度';
             my.after(2200, function () {
                 api.finish(real, {
+                    score: score,
                     lines: [
-                        '按下的瞬間，兩針夾角 ' + real.toFixed(4) + ' 度',
+                        '按下的瞬間，兩針夾角 ' + score.toFixed(4) + ' 度',
                         '只有一次機會，想拚更準就再挑戰一次'
                     ]
                 });
@@ -140,7 +144,7 @@
     var G = {
         id: ID,
         name: '兩針重疊',
-        rule: '圓盤上有兩根指針，長針轉得快、短針轉得慢，圓盤沒有任何刻度。**在兩根針剛好疊在一起的瞬間按下「重疊！」**。**每次只能按一次**，不用等第一次重疊，任何一次都可以。成績是按下時兩針的夾角，目標是 0.0000 度。',
+        rule: '圓盤上有兩根指針，長針轉得快、短針轉得慢，圓盤沒有任何刻度。**在兩根針剛好疊在一起的瞬間按下「重疊！」**。**每次只能按一次**，不用等第一次重疊，任何一次都可以。成績是按下時兩針的夾角，越接近 0 度越好。',
         mount: mount,
         score: SCORE,
         test: { makeRound: makeRound, handAngle: handAngle, diffAt: diffAt, nearestOverlap: nearestOverlap, rating: rating, W1: W1, K: K, FIRST_MIN: FIRST_MIN, MAX_S: MAX_S }

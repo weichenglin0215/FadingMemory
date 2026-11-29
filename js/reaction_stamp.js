@@ -124,6 +124,7 @@
         /* 舊版的成績不能比：V1.25 改橢圓印章、四條邊的偏差；V1.27 再改成愛心印章、中心的距離。第一次進來各清一次 */
         Reaction.migrateBest(ID, function () { return null; }, '.v125');
         Reaction.migrateBest(ID, function () { return null; }, '.v127');
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         kit.single(root, ctx, {
             timeSec: 90,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
@@ -198,6 +199,11 @@
             okBtn.style.display = 'none';
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             var res = centerErr(st, cfg.frame), mm = toMm(res.dist);
+            /* 最終成績：第 3、4 位一律亂數（Leaderboard.fakeTail），只產生這一次；下面揭曉的文字都用它 */
+            var score = Math.min(SCORE.max, Leaderboard.fakeTail(mm));
+            /* 左右、上下各偏多少：按比例換算，讓兩個方向合起來剛好等於成績（兩個中心完全重合時分不出方向） */
+            var ratio = mm > 0 ? score / mm : 0;
+            var offX = toMm(Math.abs(res.dx)) * ratio, offY = toMm(Math.abs(res.dy)) * ratio;
             /* 蓋章動畫：往下壓一下 */
             var x0 = st.x, y0 = st.y;
             my.tween(280, function (e) {                /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
@@ -212,7 +218,7 @@
                 kit.svg('line', { x1: fc.x - 9, y1: fc.y, x2: fc.x + 9, y2: fc.y, 'class': 'stamp-fc' }, gRev);
                 kit.svg('line', { x1: fc.x, y1: fc.y - 9, x2: fc.x, y2: fc.y + 9, 'class': 'stamp-fc' }, gRev);
                 kit.svg('circle', { cx: st.x, cy: st.y, r: 4, 'class': 'stamp-sc' }, gRev);
-                msg.textContent = '兩個中心相距 ' + mm.toFixed(4) + ' 公釐';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                msg.textContent = '兩個中心相距 ' + score.toFixed(4) + ' 公釐';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                 msg.classList.add('stamp-msg--on');     /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 var z = zoomFor(res.dist);
                 my.wait(600).then(function () {
@@ -223,8 +229,8 @@
                     return kit.tweenViewBox(my, svg, full, { vx: c.x - vw / 2, vy: c.y - vh / 2, vw: vw, vh: vh }, 1100, kit.easeInOutCubic);
                 }).then(function () {
                     my.after(1700, function () {
-                        api.finish(mm, { lines: [
-                            '愛心中心比紅框中心' + (res.dx >= 0 ? '偏右 ' : '偏左 ') + toMm(Math.abs(res.dx)).toFixed(4) + ' 公釐，' + (res.dy >= 0 ? '偏下 ' : '偏上 ') + toMm(Math.abs(res.dy)).toFixed(4) + ' 公釐',
+                        api.finish(mm, { score: score, lines: [
+                            mm > 0 ? '愛心中心比紅框中心' + (res.dx >= 0 ? '偏右 ' : '偏左 ') + offX.toFixed(4) + ' 公釐，' + (res.dy >= 0 ? '偏下 ' : '偏上 ') + offY.toFixed(4) + ' 公釐' : '兩個中心幾乎完全重合！',
                             '（方向是順著歪斜的紙來看）',
                             '只有一次機會，想拚更準就再挑戰一次'
                         ] });

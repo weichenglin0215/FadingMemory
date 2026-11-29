@@ -23,7 +23,7 @@
      的成績才能放在一起比較。比的是畫面上「實際顯示」的顏色（8 位元 RGB 四捨五入
      之後的值），不是計算過程中的小數，所以真實的差距可以剛好是 0。
    · 成績（V1.59 玩家意見：第一名是 0.0000 之後，別人就沒有想追的動力）：整數與小數前兩位是真的差異度，
-     **小數第 3、4 位一律是亂數**（各 1～9，見 fakeScore）。就算完全命中，成績也是 0.0011～0.0099 之間，永遠還有進步的空間。
+     **小數第 3、4 位一律是亂數**（各 1～9，用共用的 Leaderboard.fakeTail，見 js/leaderboard.js）。就算完全命中，成績也是 0.0011～0.0099 之間，永遠還有進步的空間。
    · 觸發用 pointerdown（手指一碰到螢幕就算），不是 click（要等手指離開才算），
      跟「神準落下」「不可能任務」同一個理由：時機型的遊戲不能把手指按著不放的
      那段時間算進去。凍結的是「畫面上最後一次畫出來的顏色」（玩家眼睛實際看到
@@ -66,15 +66,7 @@
     /* 三個維度的代號 */
     var DIM_KEYS = ['h', 's', 'v'];
 
-    /* 成績：整數與小數前兩位＝真的差異度（無條件捨去），小數第 3、4 位一律用亂數（各 1～9，都不會是 0）。
-       只在結算那一刻呼叫一次，之後畫面、最佳紀錄、排行榜都用回傳的同一個數字。rand 可以傳自己的亂數函式（測試用） */
-    function fakeScore(real, rand) {
-        rand = rand || Math.random;
-        var head = Math.floor(real * 100 + 1e-7);       /* 前兩位小數（+1e-7 是避免 1.23 × 100 算成 122.999…） */
-        var tail = (1 + Math.floor(rand() * 9)) * 10 + (1 + Math.floor(rand() * 9));   /* 第 3 位、第 4 位 */
-        return (head * 100 + tail) / 10000;
-    }
-    /* 差異度的顯示格式（4 位小數；成績用上面的 fakeScore 產生過） */
+    /* 差異度的顯示格式（4 位小數；成績用 Leaderboard.fakeTail 產生過） */
     function fmtPct(v) { return v.toFixed(4) + '%'; }
     /* 最佳紀錄文字 */
     function fmtBest(v) { return v == null ? '' : '最佳 ' + fmtPct(v); }
@@ -172,8 +164,7 @@
     function mount(root, ctx) {
         /* 舊版最佳紀錄只有兩位小數的真實差異度：第一次進來換算成「4 位、第 3／4 位不為 0」 */
         Reaction.migrateBest(ID, function (v) { return Leaderboard.fake4(v); });
-        /* V1.59：以前完全命中會記成剛好 0.0000，換成 0.00XY（只做一次） */
-        Reaction.migrateBest(ID, function (v) { return v < 0.0011 ? fakeScore(0) : v; }, '.tail');
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         /* 替整個畫面加上黑底 class（樣式在 css/games/reaction_matchcolor.css 的 .matchcolor-bg） */
         root.classList.add('matchcolor-bg');            /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
         var R = null;                                   /* R：這一局的計時器管家（kit.round），重玩時作廢上一局的倒數 */
@@ -249,7 +240,7 @@
 
                 /* 最終成績（顏色差異度 %）：第 3、4 位是亂數，只產生這一次，結算文字、評語、最佳紀錄都用它 */
                 var realDiff = diffPercent(leftRgb, shownRgb);
-                var diff = fakeScore(realDiff);
+                var diff = Leaderboard.fakeTail(realDiff);
                 console.log('色不異空：實際差異度 ' + realDiff.toFixed(6) + '% → 成績 ' + fmtPct(diff));
                 var isNew = Reaction.setBest(ID, diff, function (v, b) { return v < b; });
                 ctx.setMeta(fmtBest(Reaction.getBest(ID)));
@@ -281,7 +272,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test：給單元測試（test/reaction/t_matchcolor.js）用的內部函式 */
-        test: { fakeScore: fakeScore, diffPercent: diffPercent, hsvToRgb: hsvToRgb }
+        test: { diffPercent: diffPercent, hsvToRgb: hsvToRgb }
     });
     /* 讓 CLOSE_MS 同時決定 CSS transition 的時間（用 CSS 變數 --mc-close-ms） */
     /* 讓 CLOSE_MS 這個參數同時決定 CSS transition 的時間（見 mount 之後的 style 設定） */

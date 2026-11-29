@@ -50,7 +50,7 @@
     var yOf = function (L) { return GB - L * GH; };
     var YT = yOf(TARGET);                           /* 目標水位在畫面上的 y 座標（用 yOf 算好存起來） */
 
-    /* 百分比的顯示格式：4 位小數（水位誤差等；成績用 Leaderboard.fake4 產生過，見 verdict） */
+    /* 百分比的顯示格式：4 位小數（水位誤差等；成績用 Leaderboard.fakeTail 產生過，見 verdict） */
     function fmtPct(v) { return v.toFixed(4) + '%'; }
     function fmtBest(v) { return v == null ? '' : '最佳誤差 ' + fmtPct(v); }
 
@@ -120,6 +120,7 @@
     function mount(root, ctx) {
         /* 舊版最佳紀錄只有兩位小數的真實誤差：第一次進來換算成「4 位、第 3／4 位不為 0」 */
         Reaction.migrateBest(ID, function (v) { return Leaderboard.fake4(v); });
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         var R = null;
 
         /* round：開一局（只有一回合） */
@@ -358,10 +359,10 @@
             /* ─── 結算橫幅 ─── */
             function verdict(errPct, realErr) {
                 state = 'verdict';
-                /* 最終成績（誤差 %）：第 3、4 位不為 0，只產生這一次；評語、最佳紀錄、畫面文字都用它。
+                /* 最終成績（誤差 %）：第 3、4 位一律亂數，只產生這一次；評語、最佳紀錄、畫面文字都用它。
                    「水位」是由它推出來的（80% ± 誤差），這樣玩家自己拿水位減 80 也會得到同一個誤差；
                    放大看到的刻度尺仍然是真實的水位。 */
-                var err = Leaderboard.fake4(realErr);
+                var err = Leaderboard.fakeTail(realErr);
                 var shownLevel = TARGET * 100 + (errPct > 0 ? err : -err);
                 console.log('倒到八分滿：實際誤差 ' + realErr.toFixed(6) + '% → 成績 ' + err.toFixed(4) + '%（水位 ' + fmtPct(shownLevel) + '）');
                 var isNew = Reaction.setBest(ID, err, function (v, b) { return v < b; });
@@ -372,7 +373,7 @@
                    帶 score 會在彈窗出現之後自動送世界排行榜 */
                 kit.result(root, {                      /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                     num: rating(err),
-                    label: overflow ? '水滿出來了，水位 100%' : (err < 0.005 ? '分毫不差！' : (errPct > 0 ? '多倒了 ' : '少倒了 ') + fmtPct(err)),
+                    label: overflow ? '水滿出來了，水位 100%' : (err < 0.01 ? '分毫不差！' : (errPct > 0 ? '多倒了 ' : '少倒了 ') + fmtPct(err)),
                     lines: ['水位 ' + fmtPct(overflow ? 100 : shownLevel) + '，目標 80%'],
                     isNew: isNew, score: err, dock: 'bottom', sfx: sfx, againText: '再倒一次', onAgain: round
                 });

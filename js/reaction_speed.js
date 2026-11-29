@@ -10,7 +10,7 @@
    · 倒數的數字（即時畫面）顯示到小數點後 4 位 X.XXXX 秒：那是「真實的剩餘時間」，不偽造
      （偽造尾數會讓倒數的數字忽大忽小，不能用在連續跳動的數字上）；
    · 「成績」（結算畫面、最佳紀錄、世界排行榜）一律是秒、小數點後 4 位，
-     而且第 3、4 位不會是 0（Leaderboard.fake4，結算時只產生一次，之後到處都用同一個數字）。
+     第 3、4 位一律是亂數（Leaderboard.fakeTail，結算時只產生一次，之後到處都用同一個數字）。
    · 有接世界排行榜：score 設定在檔案最下面的 Reaction.register，結算時呼叫 Leaderboard.submit。
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -52,6 +52,7 @@
         /* 舊版把最佳紀錄存成「毫秒整數」（例如 123），這一版改存「秒、小數 4 位」（0.1237）：
            第一次進來把舊紀錄換算一次（只換一次，見 reaction_core.js 的 migrateBest） */
         Reaction.migrateBest(ID, function (ms) { return Leaderboard.fake4(ms / 1000); });
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         /* raf：保存 requestAnimationFrame 的編號，之後才能取消 */
         var raf = null;
 
@@ -111,10 +112,11 @@
         /* finish：結算畫面。diffMs 是跟 0 秒差的毫秒數（可以有小數） */
         function finish(diffMs) {
             var abs = Math.abs(diffMs);                 /* Math.abs：取絕對值（去掉負號） */
-            /* 最終成績（秒、小數 4 位、第 3／4 位不為 0）：在這裡只產生「一次」，
+            /* 最終成績（秒、小數 4 位；第 3、4 位一律亂數，見 Leaderboard.fakeTail）：在這裡只產生「一次」，
                後面的畫面、最佳紀錄、排行榜全部用這同一個數字，不會出現同一局顯示不同尾數 */
-            var score = Leaderboard.fake4(abs / 1000);
-            var label = score === 0 ? '完美！剛剛好 0 秒' : diffMs > 0 ? '慢了 ' + Leaderboard.fmtNum(score, 4) + ' 秒' : '快了 ' + Leaderboard.fmtNum(score, 4) + ' 秒';
+            var score = Leaderboard.fakeTail(abs / 1000);
+            /* 差不到 0.01 秒＝畫面上前兩位小數都是 0，給一句特別的稱讚 */
+            var label = (score < 0.01 ? '神準！' : '') + (diffMs > 0 ? '慢了 ' : '快了 ') + Leaderboard.fmtNum(score, 4) + ' 秒';
             console.log('零秒出手：實際差 ' + abs.toFixed(3) + ' 毫秒（' + (abs / 1000).toFixed(6) + ' 秒）→ 成績 ' + Leaderboard.fmtNum(score, 4) + ' 秒');
             /* 這款遊戲是「跟 0 秒差越少越好」，所以傳給 setBest 的比較函式是
                v < b（新差值比舊紀錄小才算更好）——跟「神準落下」的分數（越大越好）

@@ -110,5 +110,14 @@
         UI.store.set(flag, true);
     };
 
+    /* 誤差型成績的舊紀錄修正（V1.59.1）：以前完全命中會記成剛好 0，之後永遠刷新不了「最佳」。
+       把手機裡剛好是 0（小於 0.0011）的最佳紀錄換成 0.00XY。用在每一款用 Leaderboard.fakeTail 給分的遊戲，進場時呼叫一次。
+       為什麼不用上面的 migrateBest：V1.35.0 之後寫入的紀錄都帶著 .sync 記號，migrateBest 看到記號就跳過，換不到。
+       這裡不用旗標：換完的數字一定 ≥ 0.0011，下次進場就不會再改到（呼叫幾次結果都一樣）。 */
+    Reaction.fixZeroBest = function (id) {
+        var b = Reaction.getBest(id);
+        if (typeof b === 'number' && b >= 0 && b < 0.0011 && global.Leaderboard) UI.store.set(Reaction.bestKey(id), global.Leaderboard.fakeTail(0));
+    };
+
     global.Reaction = Reaction;
 })(window);

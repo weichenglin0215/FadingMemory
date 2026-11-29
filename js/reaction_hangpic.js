@@ -15,7 +15,7 @@
    · 判定值＝相框相對真水平的夾角（全精度；矩形轉 180° 看起來一樣，所以取 (-90°, 90°]）。
    · 結算：以相框右下角為固定錨點，鏡頭推進 ×8／×80／×800（紅色水平線是真水平，從左下角拉出來），
      放大到「紅線還在畫面內」為止，最後寫「差了 X.XX 度」。
-   · 成績＝這一次的誤差（度，越小越好）；誤差的第 3、4 位若是 0 會偽造成非 0（Leaderboard.fake4，結算時只產生一次）。
+   · 成績＝這一次的誤差（度，越小越好）；誤差的第 3、4 位一律是亂數（Leaderboard.fakeTail，結算時只產生一次）。
    ═══════════════════════════════════════════════════════════════════ */
 
 /* （檔案結構說明見 js/reaction_sticks.js 開頭的「新手導讀」） */
@@ -102,6 +102,7 @@
     function mount(root, ctx) {
         /* 舊版的最佳紀錄是「五回合的平均誤差」，跟現在的「單次誤差」不能比：第一次進來清掉，從頭累積（只清一次） */
         Reaction.migrateBest(ID, function () { return null; }, '.single');
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         var R = null;
 
         /* round：開一局（只有一次機會） */
@@ -274,10 +275,10 @@
                 if (state !== 'play') return;
                 state = 'zoom'; if (cd) cd.stop();      /* 掛好了：停掉倒數（時間橫條停在原地；時間到的話就是整條紅色） */
                 if (bg) { bg.hide(); wallBase.setAttribute('fill-opacity', 1); }  /* 鏡頭推進時背景不跟著放大：收起動態條紋，牆面底色換回實心 */
-                /* 這一次的誤差（度）＝最終成績：第 3、4 位不為 0，只產生這一次；畫面上的文字、最佳紀錄、世界排行榜都用它。
+                /* 這一次的誤差（度）＝最終成績：第 3、4 位一律亂數，只產生這一次；畫面上的文字、最佳紀錄、世界排行榜都用它。
                    放大看到的紅線與綠線（zoomPlan）仍然是真實的角度差 */
                 var realE = errDeg(theta);
-                var e = Leaderboard.fake4(realE);
+                var e = Leaderboard.fakeTail(realE);
                 console.log('掛畫：實際差 ' + realE.toFixed(6) + ' 度 → 成績 ' + e.toFixed(4) + ' 度');
                 lastErr = e;
                 Sfx.play('click');                      /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -300,7 +301,7 @@
                 });
                 chain.then(function () {
                     var side = norm180(theta) > 0.005 ? '（順時針歪）' : (norm180(theta) < -0.005 ? '（逆時針歪）' : '');
-                    verdict.textContent = e < 0.005 ? '差了 ' + e.toFixed(4) + ' 度・分毫不差！' : '差了 ' + e.toFixed(4) + ' 度' + side;
+                    verdict.textContent = e < 0.01 ? '差了 ' + e.toFixed(4) + ' 度・分毫不差！' : '差了 ' + e.toFixed(4) + ' 度' + side;
                     verdict.classList.add('hangpic-verdict--on');
                     Sfx.play(e < 0.2 ? 'win' : 'click');
                     /* 讓玩家看一下放大後的畫面，再蓋上結算卡片（有「再挑戰一次」） */
@@ -317,7 +318,7 @@
                 kit.result(root, {                      /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                     score: e,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                     num: e.toFixed(4) + ' 度', label: rating(e),
-                    lines: ['相框' + (side ? side.replace(/[（）]/g, '') : '剛好水平'), '只有一次機會，想拚更準就再挑戰一次'],
+                    lines: ['相框' + (side ? side.replace(/[（）]/g, '') : '幾乎剛好水平'), '只有一次機會，想拚更準就再挑戰一次'],
                     isNew: isNew, sfx: e < 0.5 ? 'perfect' : (e < 1.5 ? 'win' : 'fail'), onAgain: round
                 });
             }
@@ -348,7 +349,7 @@
     var G = {
         id: ID,
         name: '掛畫',
-        rule: '**把相框轉到剛好水平**。牆上沒有水平或垂直的線，畫框顏色又和牆很像，只能靠眼睛判斷。手指繞著相框轉，慢慢轉可以微調，也可以按 ◀ ▶。**每次只有一次機會**，按「掛好了」之後鏡頭會放大，告訴你差了幾度，目標是 0.0000 度！限時 1 分鐘，時間到就用目前的角度掛好。',
+        rule: '**把相框轉到剛好水平**。牆上沒有水平或垂直的線，畫框顏色又和牆很像，只能靠眼睛判斷。手指繞著相框轉，慢慢轉可以微調，也可以按 ◀ ▶。**每次只有一次機會**，按「掛好了」之後鏡頭會放大，告訴你差了幾度，越接近 0 度越好！限時 1 分鐘，時間到就用目前的角度掛好。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

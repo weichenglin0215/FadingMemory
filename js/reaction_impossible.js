@@ -27,7 +27,7 @@
    · 分數／最佳紀錄只在「成功」時更新，越小越好；顯示的「公分」數字刻意放大
      20 倍＋顯示到小數點後四位（見 MEASURE_PX_PER_CM 旁的說明），不是真實的
      公制單位，純粹是為了讓數字看起來更精準、更有戲劇效果。
-     這個公分數是「最終成績」：結算那一刻用 Leaderboard.fake4() 產生一次（第 3、4 位不為 0），
+     這個公分數是「最終成績」：結算那一刻用 Leaderboard.fakeTail() 產生一次（第 3、4 位一律亂數），
      鏡頭推進後顯示的數字、最佳紀錄用的是同一個數字。
    · 鏡頭推進到底的最終畫面：照片上緣貼齊遊戲畫面上緣、紅色警戒線的下緣
      貼齊遊戲畫面下緣（警戒線永遠在畫面最底部，不會浮到畫面中間）。
@@ -142,6 +142,7 @@
     function mount(root, ctx) {
         /* 舊版最佳紀錄存的是 px，現在存公分（4 位小數、第 3／4 位不為 0）：第一次進來換算一次 */
         Reaction.migrateBest(ID, function (px) { return Leaderboard.fake4(cmOf(px)); });
+        Reaction.fixZeroBest(ID);                       /* 舊版剛好 0 公分的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         /* 替整個畫面加上白底 class */
         root.classList.add('impossible-white-bg');      /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
 
@@ -394,10 +395,10 @@
                 phase = 'done';
                 if (crashed) imgEl.setAttribute('filter', 'url(#impossible-hit-red)');   /* 撞到地面：照片變紅 */
                 var gapPx = Math.max(0, barY - (imgY + imgH));
-                /* 最終成績（公分）：第 3、4 位不為 0，只產生這一次；判定成功、最佳紀錄、鏡頭推進後顯示的數字都用它
+                /* 最終成績（公分）：第 3、4 位一律亂數（Leaderboard.fakeTail；摔到警戒線不算成績，維持 0），只產生這一次；判定成功、最佳紀錄、鏡頭推進後顯示的數字都用它
                    （真實的距離 gapPx 仍然用來決定鏡頭放大的範圍，畫面上的量尺線是照實際距離畫的） */
                 var rawCm = cmOf(gapPx);
-                var cm = Leaderboard.fake4(rawCm);
+                var cm = crashed ? 0 : Leaderboard.fakeTail(rawCm);
                 console.log('不可能任務：實際 ' + rawCm.toFixed(6) + ' 公分（' + gapPx.toFixed(4) + ' px）→ 成績 ' + cm.toFixed(4) + ' 公分');
                 var success = !crashed && cm < SUCCESS_CM;
 

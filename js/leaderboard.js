@@ -40,8 +40,10 @@
         better：'min'＝越小越好、'max'＝越大越好；decimals：成績小數位數（整數型填 0）；
         format：成績怎麼顯示，{v} 會換成數字；label：榜單成績欄的小標；
         min／max：合理範圍（要跟資料庫 MF_games 那一列一致，見 supabase/MF_leaderboard.sql）。
-     2. 小數型成績：結算時用 Leaderboard.fake4(數字) 產生「最終成績」（見下面的說明），
-        之後顯示、存最佳紀錄、送排行榜全部用同一個數字。
+     2. 小數型成績：結算時產生一次「最終成績」，之後顯示、存最佳紀錄、送排行榜全部用同一個數字。
+        · 誤差型（越小越好、完全命中是 0）→ Leaderboard.fakeTail(數字)：第 3、4 位一律亂數；
+        · 其他小數型（用時、撐了幾秒、分數、視力…）→ Leaderboard.fake4(數字)：只換掉是 0 的那一位。
+        規則寫在 note/FadingMemory小遊戲企劃書規範.md 的 B4；test/reaction/t_scoretail.js 會檢查。
      3. 結算時送成績：用共用的 kit.result 顯示結算卡片的遊戲，在 kit.result 的設定裡多給一行
         score: 最終成績，卡片出現之後就會自動送（時機正確、不會漏）；自己畫結算卡片的遊戲
         （神準落下、不可能任務等）在卡片加進畫面「之後」呼叫 Leaderboard.submit(ID, 最終成績)。
@@ -117,6 +119,27 @@
         if (d4 === 0) n += 1 + Math.floor(rand() * 9);  /* Math.floor：無條件捨去成整數 */
         if (d3 === 0) n += 10 * (1 + Math.floor(rand() * 9));
         return sign * n / 10000;
+    }
+
+    /* 「尾數亂數」成績（V1.59.1）：整數與小數前兩位＝真的數字（第 3 位起無條件捨去），
+       **小數第 3、4 位一律換成亂數**（各 1～9，兩位都不會是 0）。
+       給「誤差型」成績用——越小越好、完全命中是 0 的遊戲（差幾度、差幾 %、差幾公分、跟 0 秒差多少…）。
+       用意（玩家意見）：如果完全命中就是 0.0000，第一名之後沒有人能超越，其他玩家就沒有追的動力。
+       改用這個函式後，完全命中也只會得到 0.0011～0.0099 之間的數字，永遠還有進步的空間。
+       跟 fake4 的差別：fake4 只換掉「是 0 的那一位」、真正的 0 維持 0；fakeTail 兩位一律換掉、0 也換。
+       注意：
+         · 前兩位小數比較小的人，成績一定比較小；前兩位一樣時，名次由亂數決定。
+         · 只在「結算那一刻」呼叫一次，之後畫面文字、評語、最佳紀錄、排行榜都用回傳的同一個數字。
+         · 結算說明裡如果有「可以反推出成績」的數字（例如「線以下 50.0000%」、「偏右幾公釐」），
+           要用這個成績推回去顯示，不能顯示真實值（會出現「差 0.0047% 卻剛好 50.0000%」的矛盾）。
+       rand：可以傳入自己的亂數函式（測試用），預設 Math.random。 */
+    function fakeTail(v, rand) {
+        rand = rand || Math.random;
+        if (!isFinite(v)) return v;
+        var sign = v < 0 ? -1 : 1;
+        var head = Math.floor(Math.abs(v) * 100 + 1e-7);    /* 前兩位小數（+1e-7 是避免 1.23 × 100 算成 122.999…） */
+        var tail = (1 + Math.floor(rand() * 9)) * 10 + (1 + Math.floor(rand() * 9));   /* 第 3 位、第 4 位 */
+        return sign * (head * 100 + tail) / 10000;
     }
 
     /* 把數字轉成固定小數位數的字串（decimals 是 0 就是整數字串）；group 為 true 時整數部分加千分位逗號（例如 117,681） */
@@ -816,6 +839,7 @@
        ═══════════════════════════════════════════════════════════════ */
     Leaderboard.CFG = CFG;
     Leaderboard.fake4 = fake4;
+    Leaderboard.fakeTail = fakeTail;
     Leaderboard.fmt = fmt;
     Leaderboard.fmtNum = fmtNum;
     Leaderboard.isBetter = isBetter;
@@ -865,7 +889,7 @@
     Leaderboard.ui = null;       /* js/leaderboard_ui.js 載入後會把畫面功能掛在這裡 */
     /* 給 Node 測試用的內部函式與狀態 */
     Leaderboard.test = {
-        fake4: fake4, fmt: fmt, isBetter: isBetter, qualifies: qualifies, cleanNick: cleanNick, newUuid: newUuid,
+        fake4: fake4, fakeTail: fakeTail, fmt: fmt, isBetter: isBetter, qualifies: qualifies, cleanNick: cleanNick, newUuid: newUuid,
         cleanFeedback: cleanFeedback, flushFeedback: flushFeedback, KEY_FBPEND: KEY_FBPEND,
         cleanOvertaken: cleanOvertaken, KEY_OVERTAKE: KEY_OVERTAKE, cleanMyRanks: cleanMyRanks, KEY_MYRANKS: KEY_MYRANKS,
         state: state, rpc: rpc, putBoard: putBoard, savePending: savePending, flushPending: flushPending,

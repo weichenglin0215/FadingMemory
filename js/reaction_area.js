@@ -104,6 +104,7 @@
 
     /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         kit.single(root, ctx, {
             timeSec: 90,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
@@ -174,6 +175,10 @@
             okBtn.style.display = 'none'; handle.style.display = 'none';
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             var real = errPct(s, cfg.A);
+            /* 最終成績：第 3、4 位一律亂數（Leaderboard.fakeTail），只產生這一次；下面揭曉的文字都用它 */
+            var score = Math.min(SCORE.max, Leaderboard.fakeTail(real));
+            var sign = s * s >= cfg.A ? 1 : -1;              /* 方塊比較大（+1）或比較小（−1） */
+            var sp = sign * score;                           /* 帶正負號的面積差（用最終成績，跟結算大字同一個數字） */
             /* 揭曉：方塊移到形狀上（中心對齊），兩個都半透明 */
             var cx0 = ANCHOR.x + s / 2, cy0 = ANCHOR.y + s / 2;
             var tx = SHAPE_C.x - cx0, ty = SHAPE_C.y - cy0;
@@ -183,20 +188,19 @@
             my.tween(900, function (e) {                /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
                 gSq.setAttribute('transform', 'translate(' + (tx * e).toFixed(2) + ' ' + (ty * e).toFixed(2) + ')');
             }, kit.easeInOutCubic).then(function () {
-                var bigger = s * s > cfg.A, sp = signedPct(s, cfg.A);
                 /* 疊合之後：面積差從 0.0000% 跑到最後的數字（正＝方塊比較大、負＝比較小），停住後再維持 HOLD_MS */
                 diffEl.classList.add('area-diff--on');
                 diffEl.classList.toggle('area-diff--neg', sp < 0);
                 return my.tween(COUNT_MS, function (e) { diffEl.textContent = fmtDiff(sp * e); }, kit.easeOutCubic).then(function () {
                     diffEl.textContent = fmtDiff(sp);
-                    return bigger;
                 });
-            }).then(function (bigger) {
+            }).then(function () {
                 my.after(HOLD_MS, function () {
                     api.finish(real, {
+                        score: score,
                         lines: [
-                            '你的方塊面積是目標的 ' + (s * s / cfg.A * 100).toFixed(4) + '%',
-                            bigger ? '方塊比較大' : (s * s < cfg.A ? '方塊比較小' : '剛好一樣大'),
+                            '你的方塊面積是目標的 ' + (100 + sp).toFixed(4) + '%',
+                            score < 0.01 ? '幾乎一模一樣大！' : (sign > 0 ? '方塊比較大' : '方塊比較小'),
                             '只有一次機會，想拚更準就再挑戰一次'
                         ]
                     });

@@ -78,6 +78,7 @@
 
     /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         kit.single(root, ctx, {
             timeSec: 60,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
@@ -152,6 +153,10 @@
             locked = true; hideHint(); dot.setAttribute('opacity', 0);
             Sfx.play('click');
             var real = errPct(len, cfg.L), tgt = sy - 70;
+            /* 最終成績：第 3、4 位一律亂數（Leaderboard.fakeTail），只產生這一次；下面揭曉的文字都用它 */
+            var score = Math.min(SCORE.max, Leaderboard.fakeTail(real));
+            var shortBy = len < cfg.L;                        /* true＝畫短了 */
+            var diffPx = score / 100 * cfg.L;                 /* 差幾像素：由成績推回去，跟百分比對得起來 */
             /* 揭曉：斜線以左端為軸轉成橫放，移到你的橫線上方 */
             var tx0 = cfg.x, ty0 = cfg.y;
             my.tween(1000, function (e) {               /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
@@ -166,12 +171,12 @@
                 /* 兩個右端的對照線 */
                 kit.svg('line', { x1: START.x + cfg.L, x2: START.x + cfg.L, y1: tgt - 20, y2: sy + 20, 'class': 'samelen-guide samelen-guide--ref' }, gGuide);
                 kit.svg('line', { x1: START.x + len, x2: START.x + len, y1: tgt - 20, y2: sy + 20, 'class': 'samelen-guide samelen-guide--mine' }, gGuide);
-                var diff = len - cfg.L;
-                say((diff < 0 ? '你畫短了 ' : '你畫長了 ') + Math.abs(diff / cfg.L * 100).toFixed(4) + '%');
+                say((shortBy ? '你畫短了 ' : '你畫長了 ') + score.toFixed(4) + '%');
                 my.after(1800, function () {
                     api.finish(real, {
+                        score: score,
                         lines: [
-                            diff < 0 ? '橫線比斜線短 ' + Math.abs(diff).toFixed(4) + ' 像素' : '橫線比斜線長 ' + Math.abs(diff).toFixed(4) + ' 像素',
+                            (shortBy ? '橫線比斜線短 ' : '橫線比斜線長 ') + diffPx.toFixed(4) + ' 像素',
                             '斜線沒辦法直接跟橫線對齊著比，只能靠目測',
                             '只有一次機會，想拚更準就再挑戰一次'
                         ]

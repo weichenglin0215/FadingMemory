@@ -18,7 +18,7 @@
      ×800 時 0.01° 一格）。放大到「再放大紅線就會跑出畫面」為止。
      細刻度（0.1°、0.01°）本來就畫在那裡，只是放大前太細看不到，鏡頭推進時
      才淡入，像用顯微鏡發現本來就存在的刻度。
-   · 成績：歷來最小的誤差（越小越好，顯示 4 位小數）。停住的那一刻用 Leaderboard.fake4() 產生一次
+   · 成績：歷來最小的誤差（越小越好，顯示 4 位小數；第 3、4 位一律亂數）。停住的那一刻用 Leaderboard.fakeTail() 產生一次
      「最終成績」（第 3、4 位不為 0），結算文字、評語、最佳紀錄都用這個數字；
      鏡頭推進（zoomPlan）仍然用真實的誤差，所以放大看到的是真實的刻度位置。
    ═══════════════════════════════════════════════════════════════════ */
@@ -102,6 +102,7 @@
     function mount(root, ctx) {
         /* 舊版最佳紀錄只有兩位小數的真實誤差：第一次進來換算成「4 位、第 3／4 位不為 0」 */
         Reaction.migrateBest(ID, function (v) { return Leaderboard.fake4(v); });
+        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         /* R：這一局的計時器管家 */
         var R = null;            /* 這一關的生命週期物件（kit.round） */
         var state = 'idle';
@@ -298,7 +299,7 @@
                 state = 'verdict';
                 var side = Math.abs(theta) < 0.005 ? '' : (theta < 0 ? '偏左' : '偏右');
                 /* 最終成績：第 3、4 位不為 0，只產生這一次（之後的評語、最佳紀錄、畫面文字都用它） */
-                var err = Leaderboard.fake4(realErr);
+                var err = Leaderboard.fakeTail(realErr);   /* 第 3、4 位一律亂數：正中也不會是 0 */
                 console.log('六點鐘方向：實際差 ' + realErr.toFixed(6) + ' 度 → 成績 ' + fmtDeg(err) + ' 度');
                 var isNewErr = Reaction.setBest(ID, err, function (v, b) { return v < b; });
                 updateMeta();
@@ -307,7 +308,7 @@
                 /* 結算彈窗（公版 kit.result）：貼在畫面上緣、背後不壓暗——針尖放大後的細節還要看得到；
                    帶 score 會在彈窗出現之後自動送世界排行榜 */
                 kit.result(root, {                      /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
-                    num: rating(err), label: err < 0.005 ? '差了 ' + fmtDeg(err) + ' 度・分毫不差！' : '差了 ' + fmtDeg(err) + ' 度',
+                    num: rating(err), label: err < 0.01 ? '差了 ' + fmtDeg(err) + ' 度・分毫不差！' : '差了 ' + fmtDeg(err) + ' 度',
                     lines: [side ? '針尖在紅線' + (theta < 0 ? '左' : '右') + '邊（' + side + '）' : '針尖正好壓在紅線上'],
                     isNew: isNewErr, score: err, dock: 'top', sfx: sfx, onAgain: round
                 });
@@ -323,7 +324,7 @@
     var G = {
         id: ID,
         name: '六點鐘方向',
-        rule: '鐘擺從五點鐘的位置出發，順時針往下擺，**點一下讓它停住**，**越接近正下方（六點鐘方向）越好**。每局只有一次機會；停住後鏡頭會放大，告訴你差了幾度，目標是 0.0000 度！',
+        rule: '鐘擺從五點鐘的位置出發，順時針往下擺，**點一下讓它停住**，**越接近正下方（六點鐘方向）越好**。每局只有一次機會；停住後鏡頭會放大，告訴你差了幾度，越接近 0 度越好！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

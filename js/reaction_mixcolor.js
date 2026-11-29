@@ -7,12 +7,12 @@
        中間一對：亮綠「＋」／暗綠「－」控制綠色
        右邊一對：亮藍「＋」／暗藍「－」控制藍色
    最下方「確定」：兩個色塊靠在一起，告訴你「顏色差異度」（跟色不異空同一把尺：CIE L*a*b* 的 ΔE，
-   0％＝一模一樣、黑白＝100％）。單回合、一次機會，成績＝差異度（越小越好，追求 0.0000％）。
+   0％＝一模一樣、黑白＝100％）。單回合、一次機會，成績＝差異度（越小越好；成績的第 3、4 位一律亂數，不會出現 0.0000％）。
    ───────────────────────────────────────────────────────────────────
    · 不顯示任何數字，只能靠眼睛比。右邊色塊一開始的顏色離目標至少 START_MIN（ΔE）。
    · 按住：一按下去就先增減 1；按住越久變得越快（每秒 RATE[0] → RATE[1] 單位，RAMP_S 秒內線性加快，
      所以細調很容易、大調也不會太慢）。可以同時按好幾顆（多指）。
-   · 紅綠藍各 0～255，用畫面上實際顯示的（四捨五入後）顏色算差異度，所以可以真的剛好 0.0000％。
+   · 紅綠藍各 0～255，用畫面上實際顯示的（四捨五入後）顏色算差異度，所以真實差距可以剛好是 0（成績另外用 Leaderboard.fakeTail 產生）。
    · 計時與判定一律用 performance.now()，不依賴 rAF（rAF 被暫停時有備援計時器）。
    · 防誤觸「確定」：「確定」按下去就結算（單回合、不能反悔），而且它緊貼在下排「－」按鈕的下面，手指點「－」的時候稍微滑到下緣、或放開時
      碰到它，就會變成「才按一下 ＋／－ 遊戲就結束了」。所以：①「確定」跟按鈕之間隔開一段距離（css/games/reaction_mixcolor.css 的 .mixcolor-ok）；
@@ -100,6 +100,7 @@
             R = kit.round();
             var my = R;
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
+            Reaction.fixZeroBest(ID);                   /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
             ctx.setMeta(fmtBest(Reaction.getBest(ID))); /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             var T = kit.top(root, { head: false });       /* 最上方的資訊區（只有時間倒數橫條，V1.58.0 統一，見 kit.top） */
             var rd = newRound();
@@ -168,7 +169,7 @@
                 if (cd) cd.stop();                      /* 交卷了：停掉倒數（時間橫條停在原地；時間到的話就是整條紅色） */
                 if (hint) { hint.remove(); hint = null; }
                 var shown = roundRgb(cur), real = diffPercent(rd.target, shown);
-                var diff = Leaderboard.fake4(real);
+                var diff = Leaderboard.fakeTail(real);   /* 第 3、4 位一律亂數：調得一模一樣也不會是 0 */
                 console.log('混出什麼色：實際差異度 ' + real.toFixed(6) + '% → 成績 ' + fmtPct(diff) + '；你調到 rgb(' + shown.r + ',' + shown.g + ',' + shown.b + ')');
                 var isNew = Reaction.setBest(ID, diff, function (v, b) { return v < b; });
                 ctx.setMeta(fmtBest(Reaction.getBest(ID)));
