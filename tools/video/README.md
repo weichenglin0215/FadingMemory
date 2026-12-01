@@ -6,13 +6,17 @@
 
 把下面指令裡的 `sumten` 換成要錄的代號。
 
-| 代號 | 遊戲 | 影片結構（20 秒） |
+| 代號 | 遊戲 | 影片結構（秒數會隨完整表演略有增減） |
 |---|---|---|
-| `sumten` | 拖曳湊十 | 精彩回顧 → 片頭 → 第 1 關教學 → 連續消除 → 故意拖錯＋字幕 |
-| `cups` | 球在哪杯 | 初級示範 5 秒 → 片頭 2 秒 → 高級找出答案 6 秒 → 中級只猶豫不公布 7 秒 |
+| `sumten` | 拖曳湊十 | 精彩回顧 → 片頭 → 第 1 關教學 → 連續消除 →「換你試試看」→ 故意拖錯＋字幕（約 23.6 秒） |
+| `cups` | 球在哪杯 | 初級示範 → 片頭 → 高級找出答案 →「換你試試看」→ 中級只猶豫不公布（約 21 秒） |
 | `chicks` | 找回小雞 | 同上 |
-| `schulte` | 數字方陣 | 從 1 依序點、越來越慢 15 秒 → 只徘徊 5 秒 |
-| `timestable` | 乘法表抓錯 | 從表頭依序抓錯、越來越慢 15 秒 → 只徘徊 5 秒 |
+| `schulte` | 數字方陣 | 開頭示範 → 片頭 → 接著點、越來越慢 →「換你試試看」→ 最後 5 秒只徘徊（約 23 秒） |
+| `timestable` | 乘法表抓錯 | 同上（依序抓錯） |
+
+**每一款影片都要有這兩個畫面**（缺了工具會提醒）：
+1. 有腦部說明的片頭：`title` 段落加 `brain`。
+2. 「換你試試看」：id 是 `yourturn` 的 `title` 段落（`pointer: true`），放在最後的挑戰段落前面。
 
 ## 段落種類（劇本裡的 `type`）
 
@@ -22,12 +26,47 @@
 | `play`、`wrongDrag` | 連續拖曳消除／故意拖錯 | `sumten` |
 | `solve` | 看完（掀杯子、亮星星、移動）→ 猶豫一下 → 找出答案 | `cups`、`chicks` |
 | `ponder` | 看完 → 手指在杯子或小雞之間徘徊，**不公布答案** | `cups`、`chicks` |
-| `tapOrder` | 依序快點、越來越慢 → 最後只徘徊 | `schulte`、`timestable` |
+| `tapOrder` | 依序快點、越來越慢 → 最後只徘徊（整盤一次錄完） | `schulte`、`timestable` |
+| `continue` | 接著播 `of` 指定的那段錄影（不用另外錄） | `schulte`、`timestable` |
 
 `solve`、`ponder` 的原始畫面長度由遊戲決定（移動多久就錄多久）。合成時最後的作答或徘徊固定原速，前面「看」的部分用 `watchSpeed`／`introSec` 調：
 - `watchSpeed: "fit"`：從頭看起，自動快轉到剛好塞進 `seconds`。加上 `introSec`，開頭亮球或亮星星停久一點，只快轉移動的部分。
 - `watchSpeed: 數字`：照那個倍速，只放得下開始作答前的最後一段。
 - 快轉超過 3.5 倍時，合成結果會提醒。
+
+## 片頭：腦部說明＋兩行玩法＋遊戲名稱
+
+片頭要讓觀眾**先看懂怎麼玩**，最後的挑戰段才知道要想什麼。`title` 段落加上 `brain` 就是這個版面，由上到下：
+1. 腦部說明：左邊大字、右邊側臉大腦剖面圖。
+2. 玩法說明（藍色大字）：寫在 `subtitle`，**最多兩行，每行最多 8 個字**（標點和數字都算，空格不算）。超過時工具會停下來指出是哪一行。
+3. 遊戲名稱：寫在 `title`。
+
+```json
+"title": "找回小雞",
+"subtitle": ["記住有星星的小雞", "把牠們找回來！"],
+"brain": { "lines": ["考驗", "額葉與枕葉"], "highlight": ["frontal", "occipital"] }
+```
+
+新增遊戲時，玩法說明要照遊戲實際規則寫，讓沒玩過的人看得懂。文字大約 0.2 秒內出現，這段建議至少 3 秒。
+
+- `lines`：腦部說明的大字，1～2 行，太寬會自動縮小。
+- `highlight`：圖上點亮的腦葉：`frontal` 額葉（水藍）、`occipital` 枕葉（淺綠）、`parietal` 頂葉（粉紅）、`temporal` 顳葉（橘）。大字裡出現點亮腦葉的名稱時，會用同一個顏色。
+- 整個 `brain` 欄位拿掉就是只有名稱和說明的簡單版面。改完用 `--compose` 即可，不用重錄。圖的畫法在 `lib/compose_brain.js`。
+
+`title` 段落也能當中間的提示畫面：`"titleY": 0.5` 把文字放在畫面中央，`"pointer": true` 在下方顯示會點擊的手指游標（例如「換你試試看」）。背景用下一段的第一個畫面。
+
+## 段落長度：`seconds` 是目標，完整的表演優先
+
+`play`、`solve` 段落**不會切在操作中間**，實際長度可能比 `seconds` 長或短一點，後面各段自動順延。合成完會列出每段實際幾秒、完整幾串。
+- `play`（拖曳湊十）：每一串都從拖曳做到分數飄完、方格落定。自動玩家在最接近 `seconds` 的那一串之後收尾，至少做一串。想多看一串，就把 `seconds` 加大。
+- `play` 加 `clipStart: "auto"`（精彩回顧）：先多玩幾串（約 `recordSeconds` 秒），挑得分最高的完整一串；`seconds` 還有空間才往前多放整串。
+- `solve`：作答過程一定完整播完，不夠長就讓這一段變長。
+- `wrongDrag` 例外：照 `seconds` 結束（停在拖曳中是刻意的懸念）。
+
+## 在同一盤中間插入畫面（`until`、`continue`）
+
+`tapOrder` 是整盤連續錄的。要在中間插片頭或「換你試試看」時，`tapOrder` 段落寫 `until`（先播到原始錄影第幾秒），後面用 `continue` 段落接著播同一盤：`{ "id": "practice", "type": "continue", "of": "main", "until": "think" }`。
+`until` 寫數字會挑最接近、兩次點擊之間的空檔；`"think"` 是播到開始徘徊為止；不寫就播到最後。改 `until` 用 `--compose` 即可。`continue` 段落不能用 `--only`。
 
 ## 需要的東西
 
@@ -74,9 +113,10 @@ node tools/video/record.mjs sumten --live --compose
 | 你改了什麼 | 用哪個指令 |
 |---|---|
 | level、pickCells、dragSecPerCell、pauseSec、pathCells、backCells、releaseAtEnd | `--only` 那一段 |
+| `play` 的 seconds、speed、recordSeconds | `--only` 那一段 |
 | `solve`／`ponder` 的 thinkBeforeSec、tapGapSec、holdSec、thinkSec | `--only` 那一段 |
 | `tapOrder` 的 seconds、thinkSec、tapGapSec、maxTaps | `--only main` |
-| 字幕、片頭文字、配樂、clipStart、zoom、speed、bigGainText、watchSpeed、introSec、`solve`／`ponder` 的 seconds | `--compose` |
+| 字幕、片頭文字、until、配樂、clipStart、zoom、bigGainText、watchSpeed、introSec、`solve`／`ponder` 的 seconds | `--compose` |
 | seed、output、finger、gameOptions，或遊戲改版 | 整支重錄 |
 
 加長 `seconds` 讓原始畫面不夠用，或改了需要重錄的欄位卻只用 `--compose` 時，工具會停下來告訴你該執行哪一行。

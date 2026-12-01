@@ -63,11 +63,26 @@
     },
     {
       "id": "title",
-      "_說明": "片頭：遊戲名稱和一句玩法",
+      "_說明": "片頭：上面是腦部說明、中間兩行玩法、下面是遊戲名稱",
       "type": "title",
-      "seconds": 1,
+      "seconds": 3,
       "title": "拖曳湊十",
-      "subtitle": "拖曳相鄰數字，剛好湊成 10",
+      "subtitle": [
+        "手指拖過相鄰數字",
+        "每段剛好湊成 10"
+      ],
+      "_subtitle": "玩法說明（畫面中間的藍色大字）：最多兩行，每行最多 8 個字（標點和數字都算，空格不算）",
+      "brain": {
+        "lines": [
+          "考驗",
+          "額葉與枕葉"
+        ],
+        "highlight": [
+          "frontal",
+          "occipital"
+        ]
+      },
+      "_brain": "片頭最上面的腦部說明（左邊大字、右邊大腦圖）。lines = 大字（1～2 行，太長會自動縮小）；highlight = 圖上點亮哪幾葉：frontal 額葉(水藍)、occipital 枕葉(淺綠)、parietal 頂葉、temporal 顳葉。大字裡點亮腦葉的名稱會用同一個顏色。整段刪掉 = 回到原本只有名稱的片頭",
       "background": "blur",
       "_background": "blur = 用模糊的遊戲畫面當背景"
     },
@@ -104,6 +119,17 @@
       ]
     },
     {
+      "id": "yourturn",
+      "_說明": "換觀眾挑戰：提醒接下來注意看題目",
+      "type": "title",
+      "seconds": 1.5,
+      "title": "換你試試看",
+      "titleY": 0.5,
+      "pointer": true,
+      "background": "blur",
+      "_pointer": "pointer = 文字下方顯示會點擊的手指游標；titleY = 文字高度，0.5 是畫面中央"
+    },
+    {
       "id": "challenge",
       "_說明": "第 5 關題目畫面，手指來回拖曳錯誤的路線，加上字幕",
       "type": "wrongDrag",
@@ -124,9 +150,9 @@
       "releaseAtEnd": false,
       "_releaseAtEnd": "false = 手指還按在盤面上就結束，留下懸念；true = 最後放開手指，格子閃紅並播答錯音效",
       "caption": {
-        "text": "只有 3 %玩家能通過",
-        "startSec": 0.3,
-        "positionY": 0.065,
+        "text": "只有 3 %外星人通過",
+        "startSec": 2.0,
+        "positionY": 0.33,
         "size": 100
       }
     }

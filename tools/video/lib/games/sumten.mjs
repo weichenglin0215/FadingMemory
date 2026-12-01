@@ -3,6 +3,8 @@
 
 const TEN = 10;
 const BUSY_SEC = 0.6;                             // 收走之後的消失＋掉落動畫，這段時間遊戲不能拖
+// 放開手指之後要留多久，這一串才算「演完」：遊戲的「+分數」飄 0.9 秒、合成時的大字分數停 0.75 秒（快轉的話原始畫面要更長）
+const holdFor = speed => Math.max(1.1, 0.75 * speed + 0.1);
 
 /* ═══ 純計算 ═══ */
 export function neighbors(i, cols, rows) {
@@ -100,6 +102,7 @@ async function assertGameAgrees(take, path, expectOk) {
 }
 
 export default {
+  openEnded: ['play'],                            // 正常玩的段落長度不固定：做完整的一串才收尾
   async prepare(b, opts) {
     await b.evalJs(`Reaction.current.test.getOpts().loupe = ${!!opts.loupe}; 1`);
     if (opts.showHint) await b.evalJs('Reaction.kit.once = function () { return true; }; 1');
@@ -109,9 +112,12 @@ export default {
   // 開局盤面（檢查「重錄是不是同一題」用）
   async snapshot(b) { const s = await b.evalJs(STATE); return s.cols + 'x' + s.rows + ':' + s.vals.join(''); },
 
-  // 正常玩：一串接一串
+  // 正常玩：一串接一串。seconds 只是「目標長度」：每一串都從頭做到分數飄完，在最接近目標的那一串之後收尾。
+  //   clipStart "auto"（精彩回顧）：先多玩幾串（大約 recordSeconds 秒），合成時挑其中完整的一串
   async play(take, seg) {
-    const span = seg.seconds * (seg.speed || 1);   // [開頭, 結尾] 的漸變以這一段實際用到的原始長度為準
+    const speed = seg.speed || 1, span = seg.seconds * speed, hold = holdFor(speed);   // [開頭, 結尾] 的漸變以目標長度為準
+    const pick = seg.clipStart === 'auto', budget = pick ? (seg.recordSeconds ?? Math.max(12, span * 4)) : span;
+    let releasedAt = null;
     let s = await read(take), path = choosePath(s.vals, s.cols, s.rows, seg.pickCells, take.rng), travel = 0.3;
     while (true) {
       if (s.over || !path) { await take.wait(0.1); s = await read(take); path = s.over ? null : choosePath(s.vals, s.cols, s.rows, seg.pickCells, take.rng); continue; }
@@ -119,6 +125,8 @@ export default {
       await take.moveTo(start.x, start.y, travel);
       await take.wait(ramped(seg.pauseSec ?? 0.3, take.t / span));
       await assertGameAgrees(take, path, true);
+      // 這一串在畫面上從哪裡開始：按下去前一點點；不早於上一串演完（挑片段時才不會剪到上一串的尾巴）
+      const begin = Math.max(releasedAt === null ? 0 : releasedAt + (pick ? hold : BUSY_SEC), take.t - 0.25);
       await take.press();
       const per = ramped(seg.dragSecPerCell, take.t / span);
       await take.drag(path.slice(1).map(k => xy(s, k)), per);
@@ -128,10 +136,25 @@ export default {
       s = await read(take);
       if (s.score <= before && !s.over) throw new Error('自動玩家這一串沒有成功（第 ' + take.t.toFixed(1) + ' 秒）');
       const gain = s.score - before;
-      take.gains.push({ t: take.t, gain, cells, x: end.x, y: end.y });
-      take.moves.push({ t: take.t, cells, gain });
+      releasedAt = take.t;
+      const move = { t: releasedAt, begin, end: releasedAt + hold, cells, gain };
+      take.gains.push({ ...move, x: end.x, y: end.y });
+      take.moves.push(move);
       path = s.over ? null : choosePath(s.vals, s.cols, s.rows, seg.pickCells, take.rng);
-      travel = BUSY_SEC;                          // 一邊看方格往下掉，一邊把手指移到下一串的起點
+      const pause = ramped(seg.pauseSec ?? 0.3, take.t / span);
+      // 一邊看方格往下掉，一邊把手指移到下一串的起點。挑片段的話，下一串要等這一串演完才按下去
+      travel = pick ? Math.max(BUSY_SEC, hold - pause) : BUSY_SEC;
+      // 要不要再做一串：估下一串做完是什麼時候
+      let stop = !path;                            // 過關了或沒得拖：停在這裡
+      if (path) {
+        const nextEnd = releasedAt + travel + pause + (path.length - 1) * ramped(seg.dragSecPerCell, take.t / span) + 0.2 + hold;
+        // 挑片段：不超過預算就繼續。一般：停在離目標秒數比較近的那一邊（可以超過一點，但不切斷）
+        stop = pick ? nextEnd > budget : Math.abs(releasedAt + hold - budget) <= Math.abs(nextEnd - budget);
+      }
+      if (stop) {
+        await take.wait(hold + 0.1);               // 手指停著，把這一串演完
+        return;
+      }
     }
   },
 

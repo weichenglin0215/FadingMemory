@@ -4,29 +4,93 @@
     "seconds": "整支影片幾秒",
     "thinkSec": "最後幾秒完全不點任何數字，手指只在畫面上徘徊",
     "tapGapSec": "兩次點擊的間隔 [開頭, 快到徘徊時]。開頭的數字越小點得越快，後面的數字越大結尾越慢。前半段幾乎維持開頭的速度，後面慢得越來越明顯。間隔長的時候，手指會先在別的格子之間看一看",
+    "until": "這一段播到原始錄影的第幾秒（工具會挑最接近的、兩次點擊之間的空檔）；寫 \"think\" = 播到開始徘徊為止；不寫 = 播到最後。continue 段落的 of = 接著播哪一段的錄影",
     "caption": "字幕。startSec 寫 \"think\" = 開始徘徊時才出現，寫數字 = 第幾秒出現"
   },
-
   "game": "schulte",
   "name": "數字方陣",
-
-  "output": { "width": 1080, "height": 1920, "fps": 30 },
-
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
   "seed": 1127,
   "_seed": "決定數字怎麼排。數字不變，重錄時一樣",
-
-  "sound": { "gameSfx": true, "musicFile": "", "musicVolume": 0.3 },
-  "finger": { "show": true, "tapRing": true },
-
+  "sound": {
+    "gameSfx": true,
+    "musicFile": "",
+    "musicVolume": 0.3
+  },
+  "finger": {
+    "show": true,
+    "tapRing": true
+  },
   "segments": [
     {
       "id": "main",
-      "_說明": "0～15 秒依序點擊、越來越慢；15～20 秒只徘徊",
+      "_說明": "整盤連續錄 20 秒，這裡先播開頭（until 秒）；之後由 practice、challenge 接著播。0～15 秒依序點擊、越來越慢；15～20 秒只徘徊",
       "type": "tapOrder",
       "seconds": 20,
       "thinkSec": 5,
-      "tapGapSec": [0.35, 2.0],
-      "caption": { "text": "只有 3 %玩家能解開", "startSec": "think", "positionY": 0.065, "size": 100 }
+      "tapGapSec": [
+        0.35,
+        2.0
+      ],
+      "until": 5
+    },
+    {
+      "id": "title",
+      "_說明": "片頭：上面是腦部說明、中間兩行玩法、下面是遊戲名稱",
+      "type": "title",
+      "seconds": 3,
+      "title": "數字方陣",
+      "subtitle": [
+        "照順序由小到大",
+        "從 1 點到 36！"
+      ],
+      "_subtitle": "玩法說明（畫面中間的藍色大字）：最多兩行，每行最多 8 個字（標點和數字都算，空格不算）",
+      "brain": {
+        "lines": [
+          "考驗",
+          "額葉與枕葉"
+        ],
+        "highlight": [
+          "frontal",
+          "occipital"
+        ]
+      },
+      "_brain": "片頭最上面的腦部說明（左邊大字、右邊大腦圖）。lines = 大字（1～2 行，太長會自動縮小）；highlight = 圖上點亮哪幾葉：frontal 額葉(水藍)、occipital 枕葉(淺綠)、parietal 頂葉、temporal 顳葉。大字裡點亮腦葉的名稱會用同一個顏色。整段刪掉 = 回到原本只有名稱的片頭",
+      "background": "blur"
+    },
+    {
+      "id": "practice",
+      "_說明": "同一盤接著玩：依序點擊、越來越慢，播到開始徘徊為止",
+      "type": "continue",
+      "of": "main",
+      "until": "think"
+    },
+    {
+      "id": "yourturn",
+      "_說明": "換觀眾挑戰：提醒接下來注意看題目",
+      "type": "title",
+      "seconds": 1.5,
+      "title": "換你試試看",
+      "titleY": 0.5,
+      "pointer": true,
+      "background": "blur",
+      "_pointer": "pointer = 文字下方顯示會點擊的手指游標；titleY = 文字高度，0.5 是畫面中央"
+    },
+    {
+      "id": "challenge",
+      "_說明": "同一盤的最後 5 秒：只徘徊、不解題",
+      "type": "continue",
+      "of": "main",
+      "caption": {
+        "text": "只有 3 %外星人解開",
+        "startSec": "think",
+        "positionY": 0.5,
+        "size": 100
+      }
     }
   ]
 }

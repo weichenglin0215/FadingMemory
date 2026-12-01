@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { openBrowser } from './lib/browser.mjs';
 import { startServer } from './lib/server.mjs';
-import { loadScript, checkScript, framesNeeded, recordKey, WATCH_TYPES } from './lib/script.mjs';
+import { loadScript, checkScript, framesNeeded, recordKey, WATCH_TYPES, isRecorded } from './lib/script.mjs';
 import { prepareBrowser, recordSegment } from './lib/recorder.mjs';
 import { compose, loadMeta, staleReason, probe } from './lib/compose.mjs';
 
@@ -50,8 +50,8 @@ async function main() {
   const outDir = path.join(HERE, 'out', args.game), rawDir = path.join(outDir, args.live ? 'raw_live' : 'raw');
   console.log(args.live ? '模式：即時錄影（快速預覽）' : '模式：逐格截圖（正式成品；想快速試內容可以加 --live）');
   fs.mkdirSync(rawDir, { recursive: true });
-  const playable = script.segments.filter(s => s.type !== 'title');
-  if (args.only) for (const id of args.only) if (!playable.some(s => s.id === id)) throw new Error('沒有可以重錄的段落「' + id + '」。可以用的代號：' + playable.map(s => s.id).join('、') + '（片頭不用錄，改完用 --compose）');
+  const playable = script.segments.filter(isRecorded);
+  if (args.only) for (const id of args.only) if (!playable.some(s => s.id === id)) throw new Error('沒有可以重錄的段落「' + id + '」。可以用的代號：' + playable.map(s => s.id).join('、') + '（片頭和 continue 段落不用錄，改完用 --compose）');
   const toRecord = args.composeOnly ? [] : playable.filter(s => !args.only || args.only.includes(s.id));
 
   // 沒有要重錄的段落，原始畫面必須還能用——先檢查，免得錄了半天才發現不能合成
@@ -71,7 +71,7 @@ async function main() {
       await prepareBrowser(b, ROOT, script.output);
       for (const seg of toRecord) {
         const frames = framesNeeded(script, seg), t0 = Date.now();
-        const what = [seg.level ? '第 ' + seg.level + ' 關' : '', WATCH_TYPES.includes(seg.type) ? '' : (frames / script.output.fps).toFixed(1) + ' 秒'].filter(Boolean).join('，');
+        const what = [seg.level ? '第 ' + seg.level + ' 關' : '', WATCH_TYPES.includes(seg.type) || seg.type === 'play' ? '' : (frames / script.output.fps).toFixed(1) + ' 秒'].filter(Boolean).join('，');
         process.stdout.write('錄影 ' + seg.id + '（' + what + '）…');
         const meta = await recordSegment(b, { script, segment: seg, driver, rawDir, baseUrl: server.url, frames, live: args.live });
         meta.recordKey = recordKey(script, seg);
@@ -100,9 +100,12 @@ async function main() {
     let more = '';
     if (s.watch) more = '（看的部分' + (Math.abs(s.watch.introSpeed - s.speed) > 0.01 ? '：開頭 ' + times(s.watch.intro) + ' 秒 ' + times(s.watch.introSpeed) + ' 倍速、移動 ' : ' ') + times(s.speed) + ' 倍速' + (s.clipStart > 0.05 ? '、從原始第 ' + s.clipStart.toFixed(1) + ' 秒起' : '、從頭看') + '；最後 ' + s.watch.tail.toFixed(1) + ' 秒原速）';
     else if (s.clipStart !== undefined) more = '（原始畫面第 ' + s.clipStart.toFixed(2) + ' 秒起' + (s.speed !== 1 ? '，' + s.speed + ' 倍速' : '') + '）';
+    if (s.planned !== undefined) {
+      if (s.moves !== null) more += '　完整 ' + s.moves + ' 串';
+      if (Math.abs(s.seconds - s.planned) > 0.15) more += '　長 ' + s.seconds.toFixed(1) + ' 秒（目標 ' + s.planned + ' 秒）';
+    }
     console.log('  ' + s.at.toFixed(2).padStart(5) + ' 秒起 ' + s.id + more);
     if (s.watch && s.speed > 3.5) console.log('        ⚠ 快轉 ' + times(s.speed) + ' 倍，觀眾可能看不清楚：把這段 seconds 加長、level 調低、introSec 調短，或 watchSpeed 改填數字（只看最後一段）');
-    if (s.watch && s.watch.cut) console.log('        ⚠ 作答／猶豫比這段還長，最後面被剪掉了：把 seconds 加長');
   });
   if (toRecord.length) console.log('  連到外部網站的次數（字型除外）：' + outsideHosts.length + (outsideHosts.length ? '（都已被瀏覽器擋下：' + [...new Set(outsideHosts)].join('、') + '）' : ''));
   console.log('  總共花了 ' + ((Date.now() - started) / 1000).toFixed(0) + ' 秒');
