@@ -474,6 +474,147 @@
     color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
 }
 
+/* ═══ 「💬我的訊息」彈窗與新回覆彈窗（js/messages.js）═══
+   每則訊息一張卡片：玩家自己的意見（灰底小框）→ 開發者回覆（黑字）→（新回覆彈窗才有）「下次不顯示此訊息」勾選框。
+   清單視窗沿用世界排行榜的 .lb-viewport／.lb-thumb。新回覆彈窗（不是 tall）的清單最高 MSG_VIEW_H，再多就拖曳捲動；
+   「我的訊息」（.dlg--msgslist）是 tall：清單吃掉剩下的高度。 */
+:root {
+    --msg-view-h: 520px;                                /* 自訂變數 --msg-view-h：新回覆彈窗的清單最高多少（超過就拖曳捲動） */
+}
+
+.msg-viewport {
+    max-height: min(var(--msg-view-h), 55vh);           /* 最大高度：--msg-view-h 與螢幕高度的 55% 取小的（矮螢幕也不會把按鈕擠出去） */
+}
+
+/* 新回覆彈窗（不是 tall）的高度跟著內容走：公版榜單視窗 .lb-viewport 是 flex: 1 1 0（吃掉剩餘高度），
+   放在高度由內容決定的卡片裡會縮成 0，所以這裡改成「內容多高就多高，最高到上面的最大高度」。 */
+.dlg--msgs:not(.dlg--msgslist) .dlg__card>.msg-viewport {
+    flex: 0 1 auto;                                     /* 彈性縮放：不放大、可縮小、基本大小＝內容高度 */
+}
+
+/* 「我的訊息」彈窗是 tall：清單視窗吃掉剩餘高度，不受上面的最大高度限制 */
+.dlg--msgslist .msg-viewport {
+    max-height: none;                                   /* 最大高度：不限制 */
+}
+
+.msg-list {
+    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
+    flex-direction: column;                             /* 子元素由上往下排 */
+    gap: var(--sp-3);                                   /* 子元素之間的空隙：主題變數 --sp-3 */
+    padding: var(--sp-1) 0 var(--sp-3);                 /* 內縮（padding，內容跟邊框的距離）：上 主題變數、右 0、下 主題變數、左 0 */
+    will-change: transform;                             /* 提示瀏覽器這個屬性會變動，先準備好（讓動畫更順） */
+}
+
+.msg-card {
+    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
+    flex-direction: column;                             /* 子元素由上往下排 */
+    gap: var(--sp-2);                                   /* 子元素之間的空隙：主題變數 --sp-2 */
+    padding: var(--sp-3) var(--sp-4);                   /* 內縮（padding，內容跟邊框的距離）：上 主題變數、右 --sp-3、下 主題變數、左 --sp-4 */
+    background: var(--c-card-alt);                      /* 背景：主題變數 --c-card-alt */
+    border-radius: var(--r-md);                         /* 圓角：主題變數 --r-md */
+    text-align: left;                                   /* 文字靠左 */
+}
+
+/* 還沒有回覆的意見：淡一點 */
+.msg-card--wait {
+    opacity: 0.8;                                       /* 透明度 0.8（1＝完全不透明、0＝全透明） */
+}
+
+.msg-meta,
+.msg-label {
+    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
+    align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中、直排時是左右置中） */
+    gap: var(--sp-2);                                   /* 子元素之間的空隙：主題變數 --sp-2 */
+    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
+    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
+    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
+}
+
+/* 玩家自己的意見原文：保留換行、再長的字串也會換行 */
+.msg-quote {
+    padding: var(--sp-2) var(--sp-3);                   /* 內縮（padding，內容跟邊框的距離）：上 主題變數、右 --sp-2、下 主題變數、左 --sp-3 */
+    background: var(--c-card);                          /* 背景：主題變數 --c-card */
+    border-left: 4px solid var(--c-yellow-soft);        /* 左邊框：4px solid 主題變數 --c-yellow-soft */
+    border-radius: var(--r-sm);                         /* 圓角：主題變數 --r-sm */
+    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
+    line-height: var(--lh-body);                        /* 行高：主題變數 --lh-body（文字每一行佔的高度） */
+    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
+    white-space: pre-wrap;                              /* 保留換行與空白，太長自動換行 */
+    overflow-wrap: anywhere;                            /* 再長的字串也能在任何地方換行 */
+}
+
+/* 開發者的回覆：主要內容，黑字、字大一點 */
+.msg-body {
+    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
+    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
+    line-height: var(--lh-body);                        /* 行高：主題變數 --lh-body（文字每一行佔的高度） */
+    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
+    white-space: pre-wrap;                              /* 保留換行與空白，太長自動換行 */
+    overflow-wrap: anywhere;                            /* 再長的字串也能在任何地方換行 */
+}
+
+.msg-wait {
+    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
+    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
+    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
+}
+
+/* 回覆旁邊的「新」小標籤 */
+.msg-new {
+    padding: 0 var(--sp-2);                             /* 內縮（padding，內容跟邊框的距離）：上下 0、左右 主題變數 --sp-2 */
+    border-radius: var(--r-pill);                       /* 圓角：主題變數 --r-pill */
+    background: var(--c-red, #d93025);                  /* 背景：紅色 */
+    color: #fff;                                        /* 文字顏色：白 */
+    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
+}
+
+/* 「下次不顯示此訊息」：整列都能點（長輩手指也點得到） */
+.msg-check {
+    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
+    align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中、直排時是左右置中） */
+    gap: var(--sp-2);                                   /* 子元素之間的空隙：主題變數 --sp-2 */
+    min-height: 44px;                                   /* 最小高度：44px（手指好點） */
+    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
+    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
+    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
+    cursor: pointer;                                    /* 滑鼠移上去變成手指（表示可以點） */
+}
+
+.msg-check input {
+    width: 24px;                                        /* 寬度：24px */
+    height: 24px;                                       /* 高度：24px */
+    accent-color: var(--c-blue);                        /* 勾選框的顏色：藍 */
+    cursor: pointer;                                    /* 滑鼠移上去變成手指（表示可以點） */
+}
+
+/* 漢堡按鈕有新回覆：右上角一個紅點；選單裡「我的訊息」旁邊一個紅色數字 */
+.nav-btn.has-msg::after {
+    content: '';                                        /* 產生一個空的小圓點 */
+    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／right 等指定位置） */
+    top: 4px;                                           /* 離上邊 4px */
+    right: 4px;                                         /* 離右邊 4px */
+    width: 14px;                                        /* 寬度：14px */
+    height: 14px;                                       /* 高度：14px */
+    border-radius: 50%;                                 /* 圓形 */
+    background: var(--c-red, #d93025);                  /* 背景：紅色 */
+    border: 2px solid var(--c-card);                    /* 邊框：2px 跟按鈕底色一樣（讓紅點跟按鈕之間有一圈空隙） */
+}
+
+.nav-pop__badge {
+    margin-left: auto;                                  /* 靠右 */
+    min-width: 24px;                                    /* 最小寬度：24px */
+    padding: 0 var(--sp-2);                             /* 內縮（padding，內容跟邊框的距離）：上下 0、左右 主題變數 --sp-2 */
+    border-radius: var(--r-pill);                       /* 圓角：主題變數 --r-pill */
+    background: var(--c-red, #d93025);                  /* 背景：紅色 */
+    color: #fff;                                        /* 文字顏色：白 */
+    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
+    text-align: center;                                 /* 文字置中 */
+}
+
+.nav-pop__badge[hidden] {
+    display: none;                                      /* 不顯示（也不佔位置） */
+}
+
 /* ═══ 「👑我的強項」彈窗（雷達圖；js/strengths.js）═══ */
 /* 雷達圖外框：置中 */
 .str-chart {

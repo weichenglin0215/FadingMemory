@@ -5,6 +5,9 @@
 //   實作了：GET /rest/v1/MF_feedback_public?select=*&order=id.desc&limit=…&offset=…&id=gte.N&id=lte.N&created_at=gte.ISO&created_at=lte.ISO
 //          （同一個欄位寫兩次＝兩個條件都要成立，跟 PostgREST 一樣）、CORS 預檢（OPTIONS）、
 //          金鑰檢查（apikey 標頭）、單次回傳筆數上限（maxRows，Supabase 預設 1000）。
+//   V1.60.0.0 新增「回覆玩家」：POST /rest/v1/rpc/MF_dev_get_replies／MF_dev_reply／MF_dev_delete_reply（行為照 supabase/MF_leaderboard.sql 第 5B 節）：
+//          第一個參數是回覆密碼（opts.secret，預設 'test-secret-123456'），不對一律回 { ok:false, error:'bad_secret' }；回覆存在記憶體裡（回傳的 replies 物件，測試可以直接看／改）。
+//          opts.mode＝'norpc' 時，這三個函式回 404／PGRST202（資料庫還沒執行新版 SQL）。每個 RPC 請求的 JSON 內容記在 rpcCalls。
 //   錯誤的樣子照 Supabase 的真實回應：anon 金鑰讀被鎖的資料表 → 401 + code 42501；金鑰亂寫 → 401 Invalid API key；找不到資料表 → 404 + PGRST205。
 import http from 'node:http';
 
@@ -37,8 +40,37 @@ export function makeRows(n, opts) {
 // 啟動伺服器。opts：rows（資料，可以事後直接改陣列內容）、maxRows、goodKey（接受的 apikey，網頁用的是公開的 anon 金鑰）、mode
 // 回傳 { port, url, requests, rows, close() }；requests 記著收到的每一個 GET 請求（查詢字串與標頭），測試用來檢查網頁送了什麼
 export function startMock(opts) {
-  const o = Object.assign({ rows: makeRows(60), maxRows: 1000, goodKey: 'GOOD', mode: 'ok' }, opts || {});
+  const o = Object.assign({ rows: makeRows(60), maxRows: 1000, goodKey: 'GOOD', mode: 'ok', secret: 'test-secret-123456' }, opts || {});
   const requests = [];
+  const replies = {};         // 回覆：{ 意見編號: { id, feedback_id, body, created_at, updated_at, dismissed } }
+  const rpcCalls = [];        // 收到的 RPC：[ { name, args } ]
+  let nextReplyId = 1;
+
+  // 三個回覆函式（照資料庫函式的規則：密碼、清理內容、一則意見一則回覆、內容沒變就不動）
+  function rpc(name, a) {
+    if (name !== 'MF_dev_get_replies' && name !== 'MF_dev_reply' && name !== 'MF_dev_delete_reply') return null;
+    if (o.mode === 'norpc') return { status: 404, body: { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.' + name } };
+    if (!a.p_secret || a.p_secret !== o.secret) return { status: 200, body: { ok: false, error: 'bad_secret' } };
+    if (name === 'MF_dev_get_replies') {
+      const ids = (a.p_ids || []).map(Number);
+      return { status: 200, body: { ok: true, replies: ids.filter(i => replies[i]).sort((x, y) => x - y).map(i => replies[i]) } };
+    }
+    if (name === 'MF_dev_delete_reply') {
+      const had = !!replies[a.p_feedback_id]; delete replies[a.p_feedback_id];
+      return { status: 200, body: { ok: true, deleted: had ? 1 : 0 } };
+    }
+    const body = String(a.p_body || '').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim().slice(0, 1000);
+    if (!body) return { status: 200, body: { ok: false, error: 'bad_args' } };
+    if (!o.rows.some(r => r.id === a.p_feedback_id)) return { status: 200, body: { ok: false, error: 'no_such_feedback' } };
+    const old = replies[a.p_feedback_id], now = new Date().toISOString().replace(/\.\d{3}Z$/, '.123456+00:00');
+    if (old) {
+      if (old.body === body) return { status: 200, body: { ok: true, id: old.id, updated: true, changed: false } };
+      Object.assign(old, { body, updated_at: now, dismissed: false });
+      return { status: 200, body: { ok: true, id: old.id, updated: true, changed: true } };
+    }
+    replies[a.p_feedback_id] = { feedback_id: a.p_feedback_id, id: nextReplyId++, body, created_at: now, updated_at: now, dismissed: false };
+    return { status: 200, body: { ok: true, id: replies[a.p_feedback_id].id, updated: false, changed: true } };
+  }
 
   // 判斷一列資料符不符合一個條件，例如 col='id'、cond='gte.10'
   function matches(row, col, cond) {
@@ -60,16 +92,26 @@ export function startMock(opts) {
     const u = new URL(req.url, 'http://mock');
     // CORS：網頁從 file:// 開（來源是 null）也要能連，所以什麼來源都放行；標頭照預檢要求的回覆
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || 'apikey, authorization, content-type');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Range');
     if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return; }
     const send = (status, body) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
     requests.push({ method: req.method, path: u.pathname, query: u.search.slice(1), apikey: req.headers['apikey'] || null, authorization: req.headers['authorization'] || null });
     const delay = o.latencyMs || 0;
-    setTimeout(() => {
+    const chunks = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => setTimeout(() => {
       const key = req.headers['apikey'];
       if (key !== o.goodKey) return send(401, { message: 'Invalid API key', hint: 'Double check your Supabase `anon` or `service_role` API key.' });
+      // 資料庫函式（POST /rest/v1/rpc/<名稱>）：目前只有回覆玩家的三個
+      if (req.method === 'POST' && u.pathname.startsWith('/rest/v1/rpc/')) {
+        const name = u.pathname.slice('/rest/v1/rpc/'.length);
+        let args = {}; try { args = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) { return send(400, { message: 'bad json' }); }
+        rpcCalls.push({ name, args });
+        const r = rpc(name, args);
+        return r ? send(r.status, r.body) : send(404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.' + name });
+      }
       // 資料表本身永遠鎖住（跟真的資料庫一樣）
       if (u.pathname === '/rest/v1/MF_feedback') return send(401, { code: '42501', details: null, hint: null, message: 'permission denied for table MF_feedback' });
       if (u.pathname !== '/rest/v1/MF_feedback_public' || o.mode === 'noview') return send(404, { code: 'PGRST205', details: null, hint: null, message: "Could not find the table 'public." + u.pathname.split('/').pop() + "' in the schema cache" });
@@ -90,7 +132,7 @@ export function startMock(opts) {
       const page = rows.slice(offset, offset + limit);
       res.setHeader('Content-Range', page.length ? offset + '-' + (offset + page.length - 1) + '/*' : '*/*');
       send(200, page);
-    }, delay);
+    }, delay));
   });
 
   return new Promise((resolve, reject) => {
@@ -98,7 +140,7 @@ export function startMock(opts) {
     server.listen(0, '127.0.0.1', () => {
       const port = server.address().port;
       resolve({
-        port, url: 'http://127.0.0.1:' + port, requests, rows: o.rows,
+        port, url: 'http://127.0.0.1:' + port, requests, rows: o.rows, replies, rpcCalls, secret: o.secret,
         close: () => new Promise(r => { server.closeAllConnections && server.closeAllConnections(); server.close(() => r()); })
       });
     });

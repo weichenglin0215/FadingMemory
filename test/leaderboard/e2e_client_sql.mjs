@@ -44,9 +44,11 @@ const SIG = {
   MF_submit_feedback: [['p_game_id', 'text'], ['p_player_id', 'uuid'], ['p_message', 'text'], ['p_token', 'text'], ['p_version', 'text']],
   MF_submit_rating: [['p_game_id', 'text'], ['p_player_id', 'uuid'], ['p_stars', 'int'], ['p_token', 'text']],
   MF_get_ratings: [],
-  MF_get_overtaken: [['p_player_id', 'uuid']]
+  MF_get_overtaken: [['p_player_id', 'uuid']],
+  MF_get_my_messages: [['p_player_id', 'uuid'], ['p_token', 'text']],
+  MF_dismiss_messages: [['p_player_id', 'uuid'], ['p_token', 'text'], ['p_ids', 'jsonb']]
 };
-const OPT = { MF_get_top: ['p_player_id'], MF_check_nick: ['p_legacy_pid'], MF_login: ['p_legacy_pid'], MF_sync_bests: ['p_items'], MF_submit_feedback: ['p_token', 'p_version'], MF_submit_rating: ['p_token'] };
+const OPT = { MF_get_top: ['p_player_id'], MF_check_nick: ['p_legacy_pid'], MF_login: ['p_legacy_pid'], MF_sync_bests: ['p_items'], MF_submit_feedback: ['p_token', 'p_version'], MF_submit_rating: ['p_token'], MF_get_my_messages: ['p_token'], MF_dismiss_messages: ['p_token', 'p_ids'] };
 let httpLog = [];
 globalThis.fetch = async (url, opt) => {
   const name = String(url).split('/rest/v1/rpc/')[1];
@@ -549,6 +551,80 @@ console.log = realLog;
   await asPlayer(9103, '');
   httpLog = [];
   ok(JSON.stringify(await LB.overtaken()) === '[]' && httpLog.length === 0, '阿嬤：訪客（還沒登入）完全不連網');
+}
+
+// ═══ 我的訊息（V1.60.0.0）：真正的 Leaderboard.myMessages／dismissMessages ↔ 真正的 SQL（開發者用資料庫函式回覆）═══
+{
+  const quiet = console.log; console.log = () => { };        // 用戶端自己會印很多訊息，這一段靜音
+  const SECRET = 'e2e-long-secret-0001';
+  await db.query('select public."MF__dev_set_secret"($1)', [SECRET]);
+  const dev = async (fid, body) => (await db.query('select public."MF_dev_reply"($1, $2::bigint, $3) as r', [SECRET, fid, body])).rows[0].r;     // 開發者在 admin/feedback.html 按「送出回覆」就是呼叫這個
+  const fidOf = async (m) => Number((await db.query('select id from public."MF_feedback" where message = $1', [m])).rows[0].id);
+  try {
+    // 已登入的玩家：送意見 → 開發者回覆 → 玩家端查得到
+    await asPlayer(9201, '訊息甲');
+    ok((await LB.sendFeedback('speed', '訊息甲：真的送出的意見')).status === 'sent', '訊息：登入的玩家送出意見');
+    let ms = await LB.myMessages();
+    ok(ms && ms.items.length === 1 && ms.items[0].reply === null && ms.unseen === 0, '訊息：還沒回覆 → 列出自己的意見、新回覆 0：' + JSON.stringify(ms));
+    const q1 = httpLog.find(h => h.name === 'MF_get_my_messages');
+    ok(q1 && q1.body.p_player_id === uuidOf(9201) && q1.body.p_token === 'tok-e2e-9201' && Object.keys(q1.body).sort().join() === 'p_player_id,p_token', '訊息：請求的欄位名稱與型別跟資料庫函式對得上、帶著裝置憑證：' + JSON.stringify(q1 && q1.body));
+    const f1 = await fidOf('訊息甲：真的送出的意見');
+    ok((await dev(f1, '謝謝甲的意見')).ok, '訊息：開發者回覆');
+    ms = await LB.myMessages({ force: true });
+    const it = ms.items[0];
+    ok(ms.unseen === 1 && it.message === '訊息甲：真的送出的意見' && it.game_title === '零秒出手' && it.pid === uuidOf(9201) && it.reply.body === '謝謝甲的意見' && it.reply.dismissed === false && typeof it.reply.id === 'number', '訊息：玩家端看到回覆（附原文、遊戲名稱、屬於哪個代號）：' + JSON.stringify(it));
+    ok(LB.cachedMyMessages().unseen === 1, '訊息：結果存進本機快取');
+    // 勾「下次不顯示」→ 通知資料庫 → 重新抓也已讀
+    httpLog = [];
+    await LB.dismissMessages([{ pid: it.pid, id: it.reply.id }]);
+    const dq = httpLog.find(h => h.name === 'MF_dismiss_messages');
+    ok(dq && dq.body.p_player_id === uuidOf(9201) && dq.body.p_token === 'tok-e2e-9201' && JSON.stringify(dq.body.p_ids) === '[' + it.reply.id + ']', '訊息：下次不顯示 → 呼叫 MF_dismiss_messages（欄位對得上）：' + JSON.stringify(dq && dq.body));
+    ok(LB.cachedMyMessages().unseen === 0 && !ls[T.KEY_MSGDEL], '訊息：通知成功 → 本機快取記成已讀、待通知名單清空');
+    ok((await LB.myMessages({ force: true })).unseen === 0, '訊息：重新向資料庫抓，仍是已讀（資料庫真的標了）');
+    httpLog = [];
+    ok((await LB.myMessages()).unseen === 0 && httpLog.length === 0, '訊息：5 分鐘內再問 → 不連網');
+    // 開發者修改回覆 → 玩家再被提醒
+    ok((await dev(f1, '改成這樣說，謝謝甲')).changed === true, '訊息：開發者修改回覆');
+    ms = await LB.myMessages({ force: true });
+    ok(ms.unseen === 1 && ms.items[0].reply.body === '改成這樣說，謝謝甲' && ms.items[0].reply.dismissed === false, '訊息：修改回覆之後玩家再被提醒');
+    // 連不上網勾選：先記在本機，連上網之後補送
+    const realFetch = globalThis.fetch; globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    await LB.dismissMessages([{ pid: ms.items[0].pid, id: ms.items[0].reply.id }]);
+    ok(!!ls[T.KEY_MSGDEL] && LB.cachedMyMessages().unseen === 0, '訊息：連不上網 → 記在本機待通知名單，畫面先當作已讀');
+    globalThis.fetch = realFetch;
+    await T.flushMsgDismiss();
+    ok(!ls[T.KEY_MSGDEL] && (await LB.myMessages({ force: true })).unseen === 0, '訊息：連上網補送成功 → 資料庫也標了已讀');
+    // 憑證不對：這個代號被略過，不丟例外
+    const goodTok = ls[T.KEY_TOKEN]; ls[T.KEY_TOKEN] = JSON.stringify('tok-wrong');
+    T.state.msgP = null;
+    const bt = await LB.myMessages({ force: true });
+    ok(bt && bt.items.length === 0, '訊息：憑證不對 → 資料庫回 bad_token，這個代號略過（清單空、不丟例外）：' + JSON.stringify(bt));
+    ls[T.KEY_TOKEN] = goodTok;
+
+    // 訪客（匿名代號）：給過意見之後才有訊息；先以訪客身分給意見，之後登入也看得到
+    await asPlayer(9202, '');
+    httpLog = [];
+    ok(JSON.stringify(await LB.myMessages()) === '{"items":[],"unseen":0}' && httpLog.length === 0, '訊息：從沒給過意見的訪客 → 完全不連網');
+    ok((await LB.sendFeedback('coins', '訪客：匿名送的意見')).status === 'sent', '訊息：訪客送出意見');
+    const f2 = await fidOf('訪客：匿名送的意見');
+    ok((await dev(f2, '歡迎訪客')).ok, '訊息：開發者回覆訪客');
+    httpLog = [];
+    ms = await LB.myMessages({ force: true });
+    const qg = httpLog.find(h => h.name === 'MF_get_my_messages');
+    ok(ms.items.length === 1 && ms.items[0].reply.body === '歡迎訪客' && qg.body.p_token === null && qg.body.p_player_id === LB.pid(), '訊息：訪客用匿名代號（不帶憑證）查到自己的回覆');
+    const anonPid = LB.pid();
+    // 訪客後來建立帳號：匿名代號的意見仍然看得到（兩個代號都查）
+    await db.query(`insert into public."MF_players"(player_id, nickname, nick_key, claimed, pin_hash) values ($1::uuid, '訊息乙', public."MF__nick_key"('訊息乙'), true, 'x')`, [uuidOf(9203)]);
+    await db.query('insert into public."MF_sessions"(token_hash, player_id) values (public."MF__token_hash"($1), $2::uuid)', ['tok-e2e-9203', uuidOf(9203)]);
+    LB.setSession({ player_id: uuidOf(9203), token: 'tok-e2e-9203', nick: '訊息乙' });
+    ok((await LB.sendFeedback('speed', '訊息乙：登入後再送一則')).status === 'sent', '訊息：登入後再送一則意見');
+    httpLog = [];
+    ms = await LB.myMessages({ force: true });
+    ok(httpLog.filter(h => h.name === 'MF_get_my_messages').length === 2 && ms.items.length === 2 && ms.items.some(i => i.pid === anonPid && i.reply) && ms.items.some(i => i.pid === uuidOf(9203)), '訊息：登入後同時查帳號與原本的匿名代號（兩個請求），訪客時留的意見也在：' + ms.items.map(i => i.pid.slice(-4)).join());
+    // 登出清乾淨
+    LB.clearIdentity();
+    ok(!ls[T.KEY_MSGS] || ls[T.KEY_MSGS] === 'null', '訊息：登出時訊息快取一起清掉');
+  } finally { console.log = quiet; }
 }
 
 console.log(bad ? 'FAILED ' + bad + ' / ' + total : 'ALL PASS（' + total + ' 項檢查）');

@@ -62,7 +62,7 @@ try {
   const waitFor = async (fn, ms, what) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(60); } throw new Error('等不到：' + what); };
   const status = () => J('document.getElementById("status").textContent');
   const rowCount = () => J('document.querySelectorAll("#tableWrap tbody tr").length');
-  const headers = () => J('[].slice.call(document.querySelectorAll("#tableWrap thead th")).slice(1).map(function (t) { return t.firstChild.textContent; })');
+  const headers = () => J('[].slice.call(document.querySelectorAll("#tableWrap thead th")).slice(1).map(function (t) { return t.firstChild.textContent; }).filter(function (c) { return c !== "reply"; })');   // 最右邊的 reply 欄是「回覆玩家」用的畫面欄位，不是資料欄位，這裡不算
   const idsShown = () => J('[].slice.call(document.querySelectorAll("#tableWrap tbody tr")).map(function (t) { return Number(t.dataset.id); })');
   const idle = () => waitFor(async () => !(await J('document.getElementById("btnQuery").disabled')), 15000, '查詢結束');
   // 等到「查詢完成」：按鈕恢復、狀態列不是「查詢中」
@@ -88,7 +88,7 @@ try {
 
   // ═══ A. 打開：不需要金鑰，自動查「7 天前到今天」 ═══
   await open(mock.url);
-  ok(await J('document.getElementById("key") === null && document.getElementById("conn") === null && document.querySelectorAll("input[type=password]").length === 0'), 'A 沒有任何金鑰／密碼欄位，也沒有「連線設定」');
+  ok(await J('document.getElementById("key") === null && document.getElementById("conn") === null && document.querySelectorAll("input[type=password]").length === 1 && document.querySelector("input[type=password]").id === "secret"'), 'A 沒有任何金鑰欄位，也沒有「連線設定」；唯一的密碼欄位是「回覆密碼」（V1.60.0.0，只用在回覆玩家）');
   ok(await J('document.getElementById("tFrom").value') === inputStr(defFrom) && await J('document.getElementById("tTo").value') === inputStr(defTo), 'A 預設時間範圍＝7 天前 00:00 到今天 23:59：' + await J('document.getElementById("tFrom").value') + ' ～ ' + await J('document.getElementById("tTo").value'));
   ok(mock.requests.length === 2, 'A 一打開就自動查（一頁讀到、再試下一頁拿到空的收工＝2 個請求）：' + mock.requests.length);
   const r0 = mock.requests[0];
@@ -295,6 +295,127 @@ try {
   // 網址參數只接受 https 或本機
   ok(await J('(function(){ var f = window.__FV; return f.config.base === ' + q(deadUrl) + '; })()'), 'L ?api= 指到本機的網址有生效');
   ok(JSON.stringify(await J('(function(){ var c = window.__FV.cleanUrl; return [c("http://example.com"), c("ftp://x.supabase.co"), c("javascript:alert(1)"), c("abc"), c("https://abc.supabase.co/rest/v1/"), c("http://localhost:8000/x")]; })()')) === JSON.stringify([null, null, null, null, 'https://abc.supabase.co', 'http://localhost:8000']), 'L 網址檢查：只接受 https 或本機，其他（http 外部網站、ftp、javascript:）一律不要，多貼的路徑會被去掉');
+  await open(mock.url);
+
+  // ═══ N. 回覆玩家（V1.60.0.0）：每一列最右邊的回覆欄，要輸入回覆密碼解鎖 ═══
+  const SECRET = 'reply-secret-abcdef';
+  const rmock = await startMock({ rows: makeRows(60, { startMs: NOW - 12 * 86400000, stepMin: 240 }), goodKey: ANON, secret: SECRET });
+  const openR = async () => { await open(rmock.url); await ev('window.confirm = function () { return true; }'); };
+  const unlockedUI = () => J('document.querySelectorAll("#tableWrap textarea").length');
+  const waitReply = (id) => waitFor(() => !!rmock.replies[id], 6000, '回覆 ' + id + ' 寫進資料庫');
+  const idOf = async (n) => (await idsShown())[n];                                   // 表格由上往下第 n 列的意見編號
+  const taOf = (id) => `#tableWrap tr[data-id="${id}"] textarea`;
+  const typeInto = (id, text) => ev(`(function(){ var t = document.querySelector(${q(taOf(id))}); t.value = ${q(text)}; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const btnOf = (id, act) => `#tableWrap tr[data-id="${id}"] button[data-act="${act}"]`;
+  const infoOf = (id) => J(`(function(){ var i = document.querySelector('#tableWrap tr[data-id="${id}"] .reply-info'); return i ? i.textContent : null; })()`);
+  const sendLabel = (id) => J(`(function(){ var b = document.querySelector('#tableWrap tr[data-id="${id}"] button[data-act="send"]'); return b ? b.textContent : null; })()`);
+
+  await openR();
+  const nRows = await rowCount();
+  ok(await J('document.querySelectorAll("#tableWrap td.col-reply").length') === nRows && await unlockedUI() === 0 && (await J('document.querySelector("#tableWrap td.col-reply").textContent')).includes('解鎖'), 'N 還沒解鎖：每一列最右邊有回覆欄，但只有「解鎖回覆後可以回覆」的提示、沒有輸入框');
+  ok(rmock.rpcCalls.length === 0 && await J('document.querySelectorAll("input[type=password]").length') === 1 && await J('document.getElementById("secret").type') === 'password', 'N 沒解鎖之前完全不呼叫資料庫函式；密碼欄位只有一個（回覆密碼），輸入時是遮起來的');
+  ok(JSON.stringify(await J('[].slice.call(document.querySelectorAll("#tableWrap thead th")).slice(-1).map(function (t) { return t.firstChild.textContent + "|" + t.dataset.zh; })')) === '["reply|回覆給玩家"]', 'N 表頭最右邊是「回覆給玩家」');
+
+  // 密碼不對：不解鎖，講人話
+  await setVal('secret', 'wrong-password-xx');
+  await mouseClick('#btnUnlock');
+  await waitFor(async () => (await J('document.getElementById("replyState").textContent')).includes('不對'), 6000, '密碼不對的提示');
+  const badCall = rmock.rpcCalls[rmock.rpcCalls.length - 1];
+  ok(badCall.name === 'MF_dev_get_replies' && badCall.args.p_secret === 'wrong-password-xx' && await unlockedUI() === 0, 'N 密碼不對：用 MF_dev_get_replies 確認、被拒絕、仍然鎖著：' + q(badCall));
+  ok(!(await J('JSON.stringify([sessionStorage.getItem("mf.fbview.secret"), localStorage.getItem("mf.fbview.v1")])')).includes('wrong-password'), 'N 密碼不對：不會被記住');
+  ok((await J('document.getElementById("replyState").textContent')).includes('MF__dev_set_secret'), 'N 密碼不對的提示裡有「怎麼設定密碼」：' + await J('document.getElementById("replyState").textContent'));
+
+  // 密碼對：解鎖，每一列出現輸入框
+  await setVal('secret', SECRET);
+  await mouseClick('#btnUnlock');
+  await waitFor(async () => (await unlockedUI()) === nRows, 6000, '解鎖後每一列都有輸入框');
+  const getCall = rmock.rpcCalls[rmock.rpcCalls.length - 1];
+  const shownIds = await idsShown();
+  ok(getCall.name === 'MF_dev_get_replies' && getCall.args.p_secret === SECRET && getCall.args.p_ids.length === nRows && shownIds.every(i => getCall.args.p_ids.includes(i)), 'N 解鎖：一次查全部列的回覆（p_ids 共 ' + nRows + ' 個）：' + q(getCall.args.p_ids.slice(0, 5)) + '…');
+  ok(await J('document.getElementById("btnLock").hidden') === false && await J('document.getElementById("btnUnlock").hidden') === true && await J('document.getElementById("secret").value') === '', 'N 解鎖後：出現「鎖上」、輸入框清空');
+  ok((await J('JSON.stringify([sessionStorage.getItem("mf.fbview.secret"), localStorage.getItem("mf.fbview.v1")])')).split(SECRET).length === 2, 'N 沒勾「記住這台電腦」：密碼只放在 sessionStorage（關掉分頁就沒了），不放 localStorage');
+  ok(!mock.requests.some(r => r.apikey && r.apikey !== ANON) && rmock.requests.filter(r => r.method === 'POST').every(r => r.apikey === ANON && r.authorization === 'Bearer ' + ANON), 'N 呼叫資料庫函式也只用公開的 anon 金鑰（密碼是函式的參數）');
+
+  // 寫一則回覆
+  const id1 = await idOf(0), id2 = await idOf(1), id3 = await idOf(2);
+  await typeInto(id1, '謝謝你的意見！\n下一版會調整。');
+  await mouseClick(btnOf(id1, 'send'));
+  await waitReply(id1);
+  const sendCall = rmock.rpcCalls.filter(c => c.name === 'MF_dev_reply').pop();
+  ok(sendCall.args.p_secret === SECRET && sendCall.args.p_feedback_id === id1 && sendCall.args.p_body === '謝謝你的意見！\n下一版會調整。', 'N 送出回覆：呼叫 MF_dev_reply（意見編號 ' + id1 + '、密碼、內容）：' + q(sendCall.args));
+  await waitFor(async () => (await sendLabel(id1)) === '更新回覆', 6000, '按鈕變成「更新回覆」');
+  ok((await infoOf(id1)).includes('已回覆') && (await infoOf(id1)).includes('玩家還沒看過') && await J(`!!document.querySelector(${q(btnOf(id1, 'del'))})`) && await J(`document.querySelector('#tableWrap tr[data-id="${id1}"] .reply-box').classList.contains('is-replied')`), 'N 送出之後：顯示「已回覆 時間・玩家還沒看過」、有「刪除回覆」、輸入框框線變綠：' + await infoOf(id1));
+  ok((await J('document.getElementById("toast").textContent')).includes('已送出回覆'), 'N 有「已送出回覆」的小提示');
+  await shot('07_reply_column');
+
+  // 重新查詢：回覆還在（從資料庫讀回來）、玩家看過了會顯示
+  rmock.replies[id1].dismissed = true;
+  await mouseClick('#btnQuery'); await settled();
+  await waitFor(async () => (await infoOf(id1)) !== null, 6000, '重新查詢後回覆欄還在');
+  ok(await J(`document.querySelector(${q(taOf(id1))}).value`) === '謝謝你的意見！\n下一版會調整。' && (await infoOf(id1)).includes('玩家已看過'), 'N 重新查詢：回覆文字還在、顯示「玩家已看過」：' + await infoOf(id1));
+
+  // 草稿：打了還沒送出的字，勾選、全選（會重畫表格）都不會弄丟；複製的內容不含回覆欄
+  await typeInto(id2, '這是還沒送出的草稿');
+  await mouseClick('#tableWrap tr[data-id="' + id2 + '"] input.pick');
+  await mouseClick('#pickAll'); await mouseClick('#pickAll');
+  ok(await J(`document.querySelector(${q(taOf(id2))}).value`) === '這是還沒送出的草稿' && !rmock.replies[id2], 'N 草稿：重畫表格之後還在，也沒有被送出');
+  const copyTxt = await J('window.__FV.buildCopyText()');
+  ok(!copyTxt.includes('下一版會調整') && !copyTxt.includes('草稿') && !copyTxt.includes('reply'), 'N 複製出去的文字不含回覆欄（也沒有 reply 欄位名稱）');
+
+  // 修改回覆：玩家會再被提醒（dismissed 變回 false）；內容沒改就什麼都不動
+  await typeInto(id1, '改成這樣說：下一版會調整，謝謝！');
+  await mouseClick(btnOf(id1, 'send'));
+  await waitFor(() => rmock.replies[id1].body.startsWith('改成這樣說'), 6000, '修改寫進資料庫');
+  ok(rmock.replies[id1].dismissed === false && Object.keys(rmock.replies).length === 1, 'N 修改回覆：同一則（沒有多一則），玩家再被提醒（已讀標記清掉）');
+  const nCalls = rmock.rpcCalls.length;
+  await mouseClick(btnOf(id1, 'send'));
+  await waitFor(() => rmock.rpcCalls.length > nCalls, 6000, '再按一次');
+  await waitFor(async () => (await J('document.getElementById("toast").textContent')).includes('沒有改變'), 4000, '內容沒變的提示');
+
+  // 空白的回覆：不送
+  const nCalls2 = rmock.rpcCalls.length;
+  await mouseClick(btnOf(id3, 'send'));
+  await sleep(300);
+  ok(rmock.rpcCalls.length === nCalls2 && (await J('document.getElementById("toast").textContent')).includes('不能是空白'), 'N 空白的回覆：不會送出，跳提示');
+
+  // 安全：回覆裡的 HTML 只是文字
+  await typeInto(id3, '<img src=x onerror="window.__xss=9"><script>window.__xss=8</script>');
+  await mouseClick(btnOf(id3, 'send'));
+  await waitReply(id3);
+  await mouseClick('#btnQuery'); await settled();
+  await waitFor(async () => (await infoOf(id3)) !== null, 6000, '重新查詢');
+  ok(await J(`document.querySelector(${q(taOf(id3))}).value`) === '<img src=x onerror="window.__xss=9"><script>window.__xss=8</script>' && await ev('window.__xss === undefined') && await J('document.querySelectorAll("#tableWrap tbody img, #tableWrap tbody script").length') === 0, 'N 回覆裡的 <img onerror>／<script> 只是文字，不會執行');
+
+  // 刪除回覆
+  await mouseClick(btnOf(id1, 'del'));
+  await waitFor(() => !rmock.replies[id1], 6000, '刪除寫進資料庫');
+  await waitFor(async () => (await sendLabel(id1)) === '送出回覆', 6000, '按鈕變回「送出回覆」');
+  ok(await J(`document.querySelector(${q(taOf(id1))}).value`) === '' && (await infoOf(id1)) === null, 'N 刪除回覆：輸入框清空、按鈕變回「送出回覆」');
+
+  // 記住這台電腦：重新打開網頁自動解鎖；按「鎖上」連記住的密碼一起清掉
+  await setCheck('rememberSecret', true);
+  await mouseClick('#btnLock');
+  await waitFor(async () => (await unlockedUI()) === 0, 4000, '鎖上之後沒有輸入框');
+  await setVal('secret', SECRET); await mouseClick('#btnUnlock');
+  await waitFor(async () => (await unlockedUI()) === nRows, 6000, '重新解鎖');
+  ok((await J('localStorage.getItem("mf.fbview.v1")')).includes(SECRET), 'N 勾了「記住這台電腦」：密碼存在 localStorage');
+  await openR();
+  await waitFor(async () => (await unlockedUI()) > 0, 8000, '重新打開網頁自動解鎖');
+  ok(await J('document.getElementById("rememberSecret").checked') === true && await unlockedUI() === await rowCount(), 'N 重新打開網頁：用記住的密碼自動解鎖（查完意見之後才解鎖，所以每一列都有輸入框）');
+  await mouseClick('#btnLock');
+  await waitFor(async () => (await unlockedUI()) === 0, 4000, '鎖上');
+  ok(!(await J('JSON.stringify([sessionStorage.getItem("mf.fbview.secret"), localStorage.getItem("mf.fbview.v1")])')).includes(SECRET), 'N 按「鎖上」：記住的密碼一起清掉');
+  await setCheck('rememberSecret', false);
+
+  // 資料庫還沒執行新版 SQL（沒有回覆函式）
+  const norpc = await startMock({ rows: makeRows(5), goodKey: ANON, mode: 'norpc', secret: SECRET });
+  await open(norpc.url);
+  await setVal('secret', SECRET); await mouseClick('#btnUnlock');
+  await waitFor(async () => (await J('document.getElementById("replyState").textContent')).includes('重新執行最新的 supabase/MF_leaderboard.sql'), 6000, '沒有回覆函式的提示');
+  ok(await unlockedUI() === 0, 'N 資料庫還沒有回覆函式：講清楚要重新執行 SQL，仍然鎖著');
+  await norpc.close();
+  ok((await ev('window.__errs.length')) === 0, 'N 整段沒有 JS 錯誤／CSP 違規：' + q(await ev('window.__errs')));
+  await rmock.close();
   await open(mock.url);
 
   // ═══ M. 版面 ═══

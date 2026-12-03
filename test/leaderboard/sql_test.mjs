@@ -247,6 +247,12 @@ for (const g of Object.keys(specs)) {
   eq(await fb('speed', uuid(900), '好'), { ok: false, error: 'bad_args' }, '意見：只有 1 個字');
   eq(await fb('speed', uuid(900), '  \n\t ​ '), { ok: false, error: 'bad_args' }, '意見：全是空白與零寬字元');
   eq(await fb('speed', uuid(900), null), { ok: false, error: 'bad_args' }, '意見：null');
+  // 只有換行也要擋（btrim 預設只去空格；清理後會剩兩個換行，長度剛好 2，以前會被當成有字而存進去）
+  for (const m of ['\n \t \n', '\n\n\n\n', '\r\n\r\n', ' \n \n ', '\n\u0007\n']) eq(await fb('speed', uuid(900), m), { ok: false, error: 'bad_args' }, '意見：只有換行與空白（' + JSON.stringify(m) + '）');
+  ok((await rows()).length === 0, '意見：只有換行的內容不會寫入任何列');
+  eq(await fb('speed', uuid(909), '\n\n  有字的意見  \n\n'), { ok: true, saved: true }, '意見：頭尾有換行但中間有字 → 可以送');
+  ok((await rows(`player_id = $1::uuid`, [uuid(909)]))[0].message === '有字的意見', '意見：頭尾的換行與空白都被去掉：' + JSON.stringify((await rows(`player_id = $1::uuid`, [uuid(909)]))[0].message));
+  await db.query('delete from public."MF_feedback" where player_id = $1::uuid', [uuid(909)]);        // 清掉，免得影響後面依列數判斷的測試
   ok((await rows()).length === 0, '意見：失敗的呼叫不會寫入任何列');
   // 正常寫入：記著是哪一款遊戲，內容被清理
   eq(await fb('speed', uuid(901), '  第一行\r\n\r\n\r\n\r\n第二行\u0007有控制字元  ', '阿嬤', '1.20.1'), { ok: true, saved: true }, '意見：寫入成功');
@@ -344,6 +350,179 @@ for (const g of Object.keys(specs)) {
   eq(await raw(uuid(901), 'tok-' + uuid(901)), { ok: true, saved: true }, '意見：帶對的憑證可以送');
   ok((await rows(`message = '冒用測試的意見'`))[0].nickname === '阿嬤', '意見：有憑證時暱稱由資料庫從帳號帶入');
   eq(await raw(uuid(950), null), { ok: true, saved: true }, '意見：全新的匿名代號（沒有帳號）照樣可以送');
+}
+
+// ═══ I2. 回覆玩家與「我的訊息」（V1.60.0.0，第 5B 節：MF_messages、回覆密碼、MF_get_my_messages／MF_dismiss_messages、MF_dev_*）═══
+{
+  const SECRET = 'a-long-test-secret-123';
+  // 呼叫函式（anon 身分，跟網頁一樣）；成功回傳函式的 JSON，SQL 出錯回傳 { sqlError }
+  const one = async (q, p) => { const r = await asAnon(q, p); return Array.isArray(r) ? r[0].r : r; };
+  const devGet = (secret, idsJson) => one('select public."MF_dev_get_replies"($1, $2::jsonb) as r', [secret, idsJson]);
+  const devReply = (secret, fid, body) => one('select public."MF_dev_reply"($1, $2::bigint, $3) as r', [secret, fid, body]);
+  const devDel = (secret, fid) => one('select public."MF_dev_delete_reply"($1, $2::bigint) as r', [secret, fid]);
+  const myMsgs = (pid, tok) => one('select public."MF_get_my_messages"($1::uuid, $2) as r', [pid, tok]);
+  const dismiss = (pid, tok, idsJson) => one('select public."MF_dismiss_messages"($1::uuid, $2, $3::jsonb) as r', [pid, tok, idsJson]);
+  const sendFb = async (g, p, m) => { tick(); return (await asAnon('select public."MF_submit_feedback"($1,$2::uuid,$3,$4,$5) as r', [g, p, m, acct.has(p) ? 'tok-' + p : null, null]))[0].r; };
+  const fidOf = async (m) => Number((await db.query('select id from public."MF_feedback" where message = $1', [m])).rows[0].id);
+  const msgRows = async (where, params = []) => (await db.query('select * from public."MF_messages" where ' + where + ' order by id', params)).rows;
+  const A = uuid(1101), B = uuid(1102), C = uuid(1103), D = uuid(1104), E = uuid(1105), G = uuid(1106);
+  const tokA = 'tok-' + A;
+
+  // 權限：訊息匣與密碼表鎖死；設定／檢查密碼的函式不開放給網頁
+  for (const q of ['select * from public."MF_messages"', 'select * from public."MF_dev_secret"', `insert into public."MF_messages"(player_id, body) values ('${A}', 'x')`,
+    'delete from public."MF_messages"', `update public."MF_messages" set body = 'x'`, `update public."MF_dev_secret" set secret_hash = 'x'`,
+    `select public."MF__dev_set_secret"('long-secret-abcdefgh')`, `select public."MF__dev_secret_ok"('x')`]) {
+    const r = await asAnon(q);
+    ok(r.sqlError && /permission denied/i.test(r.sqlError), '訊息：anon 不能直接碰訊息匣／密碼：' + q);
+  }
+  for (const f of ['MF_get_my_messages(uuid,text)', 'MF_dismiss_messages(uuid,text,jsonb)', 'MF_dev_get_replies(text,jsonb)', 'MF_dev_reply(text,bigint,text)', 'MF_dev_delete_reply(text,bigint)']) {
+    ok((await db.query(`select has_function_privilege('anon', 'public."${f.split('(')[0]}"(${f.split('(')[1]}', 'execute') as x`)).rows[0].x === true, '訊息：anon 可以執行 ' + f);
+  }
+
+  // 還沒設回覆密碼：三個開發者函式一律 bad_secret
+  eq(await devGet(SECRET, '[]'), { ok: false, error: 'bad_secret' }, '回覆：還沒設密碼，查詢被拒');
+  eq(await devReply(SECRET, 1, '嗨嗨'), { ok: false, error: 'bad_secret' }, '回覆：還沒設密碼，寫入被拒');
+  eq(await devDel(SECRET, 1), { ok: false, error: 'bad_secret' }, '回覆：還沒設密碼，刪除被拒');
+  const shortErr = await db.query(`select public."MF__dev_set_secret"('short')`).then(() => '', e => String(e.message));
+  ok(/12/.test(shortErr), '回覆：密碼少於 12 個字元設定不了：' + shortErr);
+  await db.query('select public."MF__dev_set_secret"($1)', [SECRET]);
+  const hs = (await db.query('select secret_hash, count(*) over ()::int as n from public."MF_dev_secret"')).rows;
+  ok(hs.length === 1 && hs[0].n === 1 && hs[0].secret_hash !== SECRET && /^\$2[aby]\$/.test(hs[0].secret_hash), '回覆：密碼只存 bcrypt 雜湊（一列）');
+  for (const bad of ['wrong-secret-xyz', '', null, SECRET + ' ', SECRET.toUpperCase()]) {
+    const lbl = JSON.stringify(bad);
+    eq(await devGet(bad, '[]'), { ok: false, error: 'bad_secret' }, '回覆：錯的密碼（' + lbl + '）查詢被拒');
+    eq(await devReply(bad, 1, '嗨嗨'), { ok: false, error: 'bad_secret' }, '回覆：錯的密碼（' + lbl + '）寫入被拒');
+    eq(await devDel(bad, 1), { ok: false, error: 'bad_secret' }, '回覆：錯的密碼（' + lbl + '）刪除被拒');
+  }
+  eq(await devGet(SECRET, '[]'), { ok: true, replies: [] }, '回覆：密碼對，空陣列＝只檢查密碼');
+  await db.query('select public."MF__dev_set_secret"($1)', ['another-long-secret-456']);       // 換密碼：舊的立刻失效
+  eq(await devGet(SECRET, '[]'), { ok: false, error: 'bad_secret' }, '回覆：換了密碼之後舊密碼失效');
+  eq((await devGet('another-long-secret-456', '[]')).ok, true, '回覆：新密碼可以用');
+  await db.query('select public."MF__dev_set_secret"($1)', [SECRET]);
+  ok((await db.query('select count(*)::int as n from public."MF_dev_secret"')).rows[0].n === 1, '回覆：換密碼仍然只有一列');
+
+  // 三位玩家與他們的意見：甲（帳號）兩則、乙（匿名）一則、丙（帳號）沒有意見
+  await ensure(A, '回覆測試甲'); await ensure(C, '回覆測試丙');
+  const MA1 = '甲：第一則意見很長很長', MA2 = '甲：第二則意見', MB1 = '乙：匿名意見';
+  ok((await sendFb('speed', A, MA1)).saved && (await sendFb('coins', A, MA2)).saved && (await sendFb('speed', B, MB1)).saved, '訊息：先備好三則意見（甲兩則、乙一則）');
+  const fA1 = await fidOf(MA1), fA2 = await fidOf(MA2), fB1 = await fidOf(MB1);
+  let m0 = await myMsgs(A, tokA);
+  ok(m0.ok === true && m0.unseen === 0 && m0.items.length === 2 && m0.items.every(i => i.reply === null), '我的訊息：還沒回覆時，列出自己的意見、reply 都是 null、新回覆 0 則');
+  ok(m0.items[0].feedback_id === fA2 && m0.items[1].feedback_id === fA1, '我的訊息：沒有回覆時依意見時間，新的在前');
+  const it1 = m0.items[1];
+  ok(it1.message === MA1 && it1.game_title === '零秒出手' && typeof it1.created_at === 'string', '我的訊息：每則有意見原文、遊戲中文名稱、時間');
+
+  // 寫回覆：參數與清理
+  eq(await devReply(SECRET, null, '嗨嗨'), { ok: false, error: 'bad_args' }, '回覆：意見編號 null');
+  for (const b of ['', null, '   ', '\n \t \n', '\u0007\u0008']) eq(await devReply(SECRET, fA1, b), { ok: false, error: 'bad_args' }, '回覆：空白的內容（' + JSON.stringify(b) + '）');
+  eq(await devReply(SECRET, 999999, '嗨嗨'), { ok: false, error: 'no_such_feedback' }, '回覆：找不到那則意見');
+  ok((await msgRows('true')).length === 0, '回覆：失敗的呼叫不會寫入任何列');
+  tick();
+  const w1 = await devReply(SECRET, fA1, '  謝謝你！\r\n\r\n\r\n\r\n下一版會改\u0007。  ');
+  ok(w1.ok === true && w1.updated === false && w1.changed === true && typeof w1.id === 'number', '回覆：第一次回覆成功（新增）：' + canon(w1));
+  const row1 = (await msgRows('feedback_id = $1', [fA1]))[0];
+  ok(row1.body === '謝謝你！\n\n下一版會改 。', '回覆：內容被清理（換行統一、三個以上換行縮成兩個、控制字元換空格、去頭尾空白）：' + JSON.stringify(row1.body));
+  ok(row1.player_id === A && row1.kind === 'reply' && row1.sender_id === null && row1.game_title === '零秒出手' && row1.quote === MA1 && row1.dismissed_at === null, '回覆：收件人是提意見的玩家，記著遊戲名稱與意見原文，還沒被看過');
+  const w2 = await devReply(SECRET, fB1, '字'.repeat(1200));
+  ok(w2.ok === true && (await msgRows('feedback_id = $1', [fB1]))[0].body.length === 1000, '回覆：最多 1000 字');
+  // 修改：內容沒變什麼都不動；內容變了同一則、已讀標記清掉
+  const upd0 = (await msgRows('feedback_id = $1', [fA1]))[0].updated_at;
+  tick();
+  const w3 = await devReply(SECRET, fA1, '謝謝你！\n\n下一版會改 。');
+  ok(w3.ok === true && w3.id === w1.id && w3.updated === true && w3.changed === false, '回覆：內容沒變 → updated 但 changed＝false：' + canon(w3));
+  ok(+(await msgRows('feedback_id = $1', [fA1]))[0].updated_at === +upd0, '回覆：內容沒變時時間也不動');
+  // 玩家端：回覆出現
+  tick();
+  const mA = await myMsgs(A, tokA);
+  const iA1 = mA.items.find(i => i.feedback_id === fA1), iA2 = mA.items.find(i => i.feedback_id === fA2);
+  ok(mA.ok && mA.unseen === 1 && iA1.reply && iA1.reply.id === w1.id && iA1.reply.body === '謝謝你！\n\n下一版會改 。' && iA1.reply.dismissed === false && typeof iA1.reply.at === 'string' && iA2.reply === null, '我的訊息：有回覆的那則帶著回覆（id、內容、時間、dismissed＝false），另一則 reply＝null，新回覆 1 則');
+  ok(mA.items[0].feedback_id === fA1, '我的訊息：有回覆（較新）的排在前面');
+  const mB = await myMsgs(B, null);
+  ok(mB.ok && mB.items.length === 1 && mB.items[0].message === MB1 && mB.items[0].reply.body.length === 1000 && mB.unseen === 1, '我的訊息：匿名玩家（沒帶憑證）也看得到自己的，而且只看得到自己的');
+  eq(await myMsgs(C, 'tok-' + C), { ok: true, unseen: 0, items: [] }, '我的訊息：沒有意見的玩家 → 空清單');
+  eq(await myMsgs(uuid(1199), null), { ok: true, unseen: 0, items: [] }, '我的訊息：不存在的匿名代號 → 空清單');
+  // 憑證檢查：不能偷看別人的
+  eq(await myMsgs(A, null), { ok: false, error: 'bad_token' }, '我的訊息：沒帶憑證不能看已建立帳號的訊息');
+  eq(await myMsgs(A, 'wrong'), { ok: false, error: 'bad_token' }, '我的訊息：錯的憑證被拒');
+  eq(await myMsgs(A, 'tok-' + C), { ok: false, error: 'bad_token' }, '我的訊息：別人的憑證被拒');
+  eq(await myMsgs(B, 'bogus'), { ok: false, error: 'bad_token' }, '我的訊息：匿名代號帶了不認識的憑證被拒');
+  eq(await myMsgs(null, null), { ok: false, error: 'bad_token' }, '我的訊息：player null 被拒');
+
+  // 開發者查回覆
+  const dg = await devGet(SECRET, JSON.stringify([fA1, fA2, fB1, 'abc', -5, 99999999, null, '9'.repeat(30)]));
+  ok(dg.ok && dg.replies.length === 2 && dg.replies[0].feedback_id === Math.min(fA1, fB1) && dg.replies.every(r => typeof r.id === 'number' && typeof r.body === 'string' && r.dismissed === false && r.created_at && r.updated_at), '開發者查回覆：只回有回覆的（亂填的編號忽略），帶 id、內容、時間、dismissed：' + canon(dg).slice(0, 120));
+  eq(await devGet(SECRET, '{}'), { ok: false, error: 'bad_args' }, '開發者查回覆：不是陣列');
+  eq(await devGet(SECRET, JSON.stringify(Array.from({ length: 1001 }, (_, i) => i + 1))), { ok: false, error: 'bad_args' }, '開發者查回覆：超過 1000 個');
+  eq((await devGet(SECRET, JSON.stringify(Array.from({ length: 1000 }, (_, i) => i + 1)))).ok, true, '開發者查回覆：剛好 1000 個可以');
+
+  // 玩家勾「下次不顯示」
+  eq(await dismiss(A, null, '[1]'), { ok: false, error: 'bad_token' }, '下次不顯示：沒帶憑證被拒');
+  eq(await dismiss(A, 'wrong', '[1]'), { ok: false, error: 'bad_token' }, '下次不顯示：錯的憑證被拒');
+  eq(await dismiss(A, tokA, '{}'), { ok: false, error: 'bad_args' }, '下次不顯示：不是陣列');
+  eq(await dismiss(A, tokA, JSON.stringify(Array.from({ length: 101 }, (_, i) => i + 1))), { ok: false, error: 'bad_args' }, '下次不顯示：超過 100 個');
+  eq(await dismiss(A, tokA, JSON.stringify(['abc', null, '9'.repeat(30), '1; drop table x', -1, 1.5])), { ok: true, marked: 0 }, '下次不顯示：亂填的項目忽略（不報錯、不亂標）');
+  const mid = (await msgRows('feedback_id = $1', [fB1]))[0].id;
+  eq(await dismiss(A, tokA, JSON.stringify([w1.id, mid])), { ok: true, marked: 1 }, '下次不顯示：只能標自己的（別人的那一則沒被標）');
+  ok((await msgRows('id = $1', [mid]))[0].dismissed_at === null && (await myMsgs(B, null)).unseen === 1, '下次不顯示：乙的訊息仍是新的');
+  eq(await dismiss(A, tokA, JSON.stringify([w1.id])), { ok: true, marked: 0 }, '下次不顯示：重複標＝0 則（不重複更新）');
+  const afterD = await myMsgs(A, tokA);
+  ok(afterD.unseen === 0 && afterD.items.find(i => i.feedback_id === fA1).reply.dismissed === true, '下次不顯示：我的訊息裡變成已讀、新回覆 0 則');
+  ok((await devGet(SECRET, JSON.stringify([fA1]))).replies[0].dismissed === true, '下次不顯示：開發者那邊看得到「玩家已看過」');
+  eq(await dismiss(B, null, JSON.stringify([mid])), { ok: true, marked: 1 }, '下次不顯示：匿名玩家（沒帶憑證）標自己的');
+  // 開發者修改回覆：玩家再被提醒
+  tick();
+  const w4 = await devReply(SECRET, fA1, '改成這樣說：下一版會改，謝謝！');
+  ok(w4.ok && w4.id === w1.id && w4.changed === true && (await msgRows('feedback_id = $1', [fA1])).length === 1, '回覆：改內容＝同一則（沒有多一則）');
+  const m5 = await myMsgs(A, tokA);
+  ok(m5.unseen === 1 && m5.items.find(i => i.feedback_id === fA1).reply.dismissed === false && m5.items.find(i => i.feedback_id === fA1).reply.body.startsWith('改成這樣說'), '回覆：改內容之後已讀標記清掉，玩家再被提醒一次');
+  // 一則意見最多一則回覆（資料庫層擋）
+  const dup = await db.query(`insert into public."MF_messages"(player_id, kind, feedback_id, body) values ($1::uuid, 'reply', $2, 'x')`, [A, fA1]).then(() => '', e => String(e.message));
+  ok(/unique|duplicate/i.test(dup), '回覆：同一則意見不能有第二則回覆（唯一索引）：' + dup);
+  const bk = await db.query(`insert into public."MF_messages"(player_id, kind, body) values ($1::uuid, 'oops', 'x')`, [A]).then(() => '', e => String(e.message));
+  ok(/check|violates/i.test(bk), '訊息：kind 只能是 reply／notice／player');
+
+  // 刪除回覆
+  eq(await devDel('wrong-secret-xyz', fB1), { ok: false, error: 'bad_secret' }, '刪除回覆：密碼不對被拒');
+  eq(await devDel(SECRET, fB1), { ok: true, deleted: 1 }, '刪除回覆：成功');
+  eq(await devDel(SECRET, fB1), { ok: true, deleted: 0 }, '刪除回覆：再刪一次＝0');
+  const mB2 = await myMsgs(B, null);
+  ok(mB2.items.length === 1 && mB2.items[0].reply === null && mB2.unseen === 0, '刪除回覆：玩家的訊息匣也沒有了（意見本身還在）');
+  eq((await devGet(SECRET, JSON.stringify([fB1]))).replies, [], '刪除回覆：開發者那邊也查不到');
+  const re = await devReply(SECRET, fB1, '刪掉之後可以重新回覆');
+  ok(re.ok === true && re.updated === false && re.changed === true, '刪除回覆：刪掉之後可以重新回覆（算新增）：' + canon(re));
+
+  // 意見被清掉（例如清舊資料）：玩家還是看得到自己當初說了什麼
+  tick(); ok((await devReply(SECRET, fA2, '回覆第二則')).ok, '訊息：回覆甲的第二則意見');
+  await db.query('delete from public."MF_feedback" where id = $1', [fA2]);
+  const orphan = (await msgRows('player_id = $1::uuid and quote = $2', [A, MA2]))[0];
+  ok(orphan && orphan.feedback_id === null && orphan.game_title === '零錢分類', '意見被清掉：訊息還在，feedback_id 變 null，原文留在 quote');
+  const m6 = await myMsgs(A, tokA);
+  const orph = m6.items.find(i => i.feedback_id === null);
+  ok(m6.items.length === 2 && orph && orph.message === MA2 && orph.game_title === '零錢分類' && orph.reply.body === '回覆第二則', '意見被清掉：我的訊息仍列出（原文取自 quote）');
+
+  // 最多 100 筆
+  await db.query(`insert into public."MF_feedback"(game_id, player_id, message) select 'speed', $1::uuid, '第 ' || g || ' 則' from generate_series(1, 105) g`, [D]);
+  const mD = await myMsgs(D, null);
+  ok(mD.ok && mD.items.length === 100, '我的訊息：最多回 100 筆：' + (mD.items && mD.items.length));
+
+  // 合併與刪除玩家：訊息跟著走
+  await ensure(E, '回覆測試戊');
+  ok((await sendFb('speed', E, '戊：要被合併的意見')).saved, '訊息：戊送出意見');
+  const fE = await fidOf('戊：要被合併的意見');
+  ok((await devReply(SECRET, fE, '回覆戊')).ok, '訊息：回覆戊');
+  const mg = (await db.query(`select public."MF_admin_merge"($1, $2) as r`, [E, A])).rows[0].r;
+  ok(mg && mg.ok === true, '合併：戊併入甲：' + canon(mg));
+  ok((await msgRows('feedback_id = $1', [fE]))[0].player_id === A && (await myMsgs(A, tokA)).items.some(i => i.feedback_id === fE && i.reply && i.reply.body === '回覆戊'), '合併：訊息改掛到目標帳號，目標玩家看得到');
+  await ensure(G, '回覆測試己');
+  ok((await sendFb('speed', G, '己：要被刪除的意見')).saved, '訊息：己送出意見');
+  ok((await devReply(SECRET, await fidOf('己：要被刪除的意見'), '回覆己')).ok && (await msgRows('player_id = $1::uuid', [G])).length === 1, '訊息：回覆己');
+  const del = (await db.query(`select public."MF_admin_delete_player"($1) as r`, [G])).rows[0].r;
+  ok(del && del.ok === true && (await msgRows('player_id = $1::uuid', [G])).length === 0, '刪除玩家：他的訊息一併刪掉（訊息匣沒有外鍵，要另外刪）：' + canon(del));
+
+  // 重新執行 SQL：密碼與訊息都還在
+  const before = (await msgRows('true')).length;
+  await db.exec(sql);
+  ok((await msgRows('true')).length === before && (await devGet(SECRET, '[]')).ok === true, '重新執行 SQL：訊息與回覆密碼都保留');
 }
 
 // ═══ J. 五星評價（MF_submit_rating／MF_get_ratings，V1.25.0）═══

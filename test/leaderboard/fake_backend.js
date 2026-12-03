@@ -24,7 +24,9 @@
      __fake.board('cake')    看某款遊戲目前的前 30 名。
    V1.25.0 起也模擬五星評價（MF_submit_rating／MF_get_ratings）與「阿嬤都比你厲害」（MF_get_overtaken），主選單頁也能用：
      __fake.seedRatings()   替每一款遊戲生出假的平均星數；__fake.ratings 這一頁送出的評價；
-     __fake.overtaken = [ {game_id:'cake', rank:3, at:'2026-10-13T08:00:00Z'}, … ]  直接指定被超越的清單（不設就從假榜單算）。 */
+     __fake.overtaken = [ {game_id:'cake', rank:3, at:'2026-10-13T08:00:00Z'}, … ]  直接指定被超越的清單（不設就從假榜單算）。
+   V1.60.0.0 起也模擬「我的訊息」（MF_get_my_messages／MF_dismiss_messages）：送出意見會自動長出一則（__fake.messages），
+     __fake.reply(意見編號, '回覆內容')  模擬開發者在 admin/feedback.html 回覆；玩家下次打開主選單就會跳出彈窗。 */
 (function () {
     var OPTS = window.__FAKE_OPTS || {};
     var NAMES = ['快樂阿嬤', '小明', '王大同', '愛爬山的快樂老李', 'Amy', '阿花', '林美玲', '陳志明', '開心花', 'Lucy', '老王', '小美', '阿嬤的孫子', '呂布', '張三', '李四', '王五', '趙六', '錢七', '孫八', '周九', '吳十', '鄭十一', '王十二', '馮十三', '陳十四', '褚十五', '衛十六', '蔣十七', '沈十八', '韓十九', '楊二十'];
@@ -354,11 +356,34 @@
             F.feedback = F.feedback || [];
             if (F.feedback.filter(function (x) { return x.player === b.p_player_id; }).length >= 20) return e('too_many');
             F.feedback.push({ game: fg, player: b.p_player_id, nick: b.p_token && F.accounts[b.p_player_id] ? F.accounts[b.p_player_id].nick : null, message: msg.slice(0, 600), version: b.p_version, at: Date.now() });
+            F.messages.push({ player: b.p_player_id, feedback_id: F.messages.length + 1, game_title: fg === 'site' ? '' : fg, message: msg.slice(0, 600), created_at: new Date().toISOString(), reply: null });
             return respond({ ok: true, saved: true }, L);
+        }
+        /* 我的訊息（V1.60.0.0）：玩家提過的意見與開發者的回覆，跟 SQL 的 MF_get_my_messages／MF_dismiss_messages 一樣（憑證檢查照 MF__actor） */
+        if (name === 'MF_get_my_messages' || name === 'MF_dismiss_messages') {
+            if (b.p_token ? !authed(b.p_player_id, b.p_token) : !!F.accounts[b.p_player_id]) return e('bad_token');
+            var mine = F.messages.filter(function (m) { return m.player === b.p_player_id; });
+            if (name === 'MF_dismiss_messages') {
+                var marked = 0;
+                mine.forEach(function (m) { if (m.reply && !m.reply.dismissed && (b.p_ids || []).indexOf(m.reply.id) >= 0) { m.reply.dismissed = true; marked++; } });
+                return respond({ ok: true, marked: marked }, L);
+            }
+            var items = mine.map(function (m) { return { feedback_id: m.feedback_id, game_title: m.game_title, message: m.message, created_at: m.created_at, reply: m.reply ? { id: m.reply.id, body: m.reply.body, at: m.reply.at, dismissed: m.reply.dismissed } : null }; });
+            items.sort(function (x, y) { var tx = (x.reply && x.reply.at) || x.created_at, ty = (y.reply && y.reply.at) || y.created_at; return tx < ty ? 1 : (tx > ty ? -1 : 0); });
+            return respond({ ok: true, unseen: items.filter(function (i) { return i.reply && !i.reply.dismissed; }).length, items: items }, L);
         }
         return respond(null, 10);
     };
     F.feedback = [];
+    F.messages = [];           /* 每則意見一列：{ player, feedback_id, game_title, message, created_at, reply: null | { id, body, at, dismissed } }（送出意見時自動長出來；也可以直接 push 假資料） */
+    var replySeq = 100;
+    /* 開發者回覆第 n 則意見（feedback_id）：__fake.reply(1, '謝謝你的意見') */
+    F.reply = function (feedbackId, body) {
+        var m = F.messages.filter(function (x) { return x.feedback_id === feedbackId; })[0];
+        if (!m) return 'no such feedback';
+        if (m.reply) { m.reply.body = body; m.reply.at = new Date().toISOString(); m.reply.dismissed = false; } else m.reply = { id: ++replySeq, body: body, at: new Date().toISOString(), dismissed: false };
+        return m.reply.id;
+    };
     F.ratings = [];            /* 這一頁送出的五星評價 */
     F.ratingBase = {};         /* 假的既有評價：{ id: { t: 總星數, n: 次數 } }（F.seedRatings() 產生） */
     F.overtaken = null;        /* 設成陣列 [ {game_id, rank, at}, … ] 就直接當作 MF_get_overtaken 的回傳 */

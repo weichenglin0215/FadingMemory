@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    menu_nav.js — 主選單（index.html）左上角的漢堡選單（V1.38.0）
    ───────────────────────────────────────────────────────────────────
-   點左上角的漢堡按鈕，往下展開幾項（設定、我的成績、我的強項、安裝與離線、我有話要說、測試音效）：
+   點左上角的漢堡按鈕，往下展開幾項（設定、我的成績、我的強項、我的訊息、安裝與離線、我有話要說、測試音效）：
      「設定」→ 設定彈窗：顯示暱稱、「修改暱稱」按鈕、「音樂音效」喇叭圖示（預設開；點一下切換，關掉＝全部靜音，跟遊戲裡右上角的喇叭是同一個開關）。
               暱稱的規則見 js/identity.js：沒有帳號的訪客還沒有暱稱（成績進世界前 30 名時才請他取），
               所以訪客的「修改暱稱」是灰的，旁邊給一顆「我已有帳號，登入」。
@@ -18,6 +18,7 @@
               每顆按鈕兩行：第一行是呼叫寫法（例如 Sfx.play('ok')），第二行是這個音效的說明；點一下就播放。
               背景音樂與長音是「點一下開始、再點一下停止」（亮底色＝正在播）。清單來自 Sfx.catalog()（sfx.js 的 CATALOG），新增音效不用改這裡。
               目前是靜音時不會出聲，頁面上會提醒到「設定」打開音樂音效。
+   「我的訊息」見 js/messages.js（彈窗列出這位玩家提過的意見與開發者的回覆；有新回覆時漢堡按鈕有紅點、這一項旁邊有數字）。
    buildRows 是純函式（不碰網路、不碰畫面），Node 測試直接驗證（test/reaction/t_menunav.js）。
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -344,6 +345,7 @@
         byId('icon-nav-settings').innerHTML = global.UI.icon('gear');
         byId('icon-nav-scores').textContent = '🏆';        /* 「🏆我的成績」「👑我的強項」直接用 emoji 當圖示 */
         byId('icon-nav-strengths').textContent = '👑';
+        byId('icon-nav-messages').textContent = '💬';       /* 「💬我的訊息」（js/messages.js） */
         byId('icon-nav-offline').innerHTML = global.UI.icon('download');
         byId('icon-nav-feedback').innerHTML = global.UI.icon('chat');
         byId('icon-nav-sfxtest').textContent = '🔊';       /* 「🔊測試音效」也直接用 emoji 當圖示 */
@@ -364,6 +366,7 @@
         byId('nav-settings').addEventListener('click', function () { setOpen(false); sfx('click'); openSettings(); });
         byId('nav-scores').addEventListener('click', function () { setOpen(false); sfx('click'); openScores(); });
         byId('nav-strengths').addEventListener('click', function () { setOpen(false); sfx('click'); if (global.FMStrengths) global.FMStrengths.open(); });
+        byId('nav-messages').addEventListener('click', function () { setOpen(false); sfx('click'); if (global.FMMessages) global.FMMessages.open(); });
         byId('nav-offline').addEventListener('click', function () { setOpen(false); sfx('click'); if (global.OfflineDialog) global.OfflineDialog.show(); });
         byId('nav-feedback').addEventListener('click', function () { setOpen(false); sfx('click'); Dlg.feedback(SITE_FEEDBACK, SITE_FEEDBACK_TEXT); });
         byId('nav-sfxtest').addEventListener('click', function () { setOpen(false); sfx('click'); openSfxTest(); });

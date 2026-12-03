@@ -3,6 +3,7 @@
 -- ─────────────────────────────────────────────────────────────────
 -- 用途：記錄「秒反應」每一款遊戲的世界前 30 名成績；玩家身分（V1.35.0 起：暱稱全站唯一＋4 位數密碼，第 1B 節）；
 --       玩家個人最佳（可跨裝置同步，第 1B 節 MF_player_bests）；玩家在結算彈窗寫下的意見（第 5 節，MF_feedback，分遊戲記錄）、
+--       開發者回覆玩家的意見（第 5B 節，MF_messages 訊息匣；玩家在主選單看「我的訊息」，開發者在 admin/feedback.html 回覆，要先用 MF__dev_set_secret 設回覆密碼）、
 --       五星評價（第 6 節，MF_ratings／MF_rating_stats）；第 7 節是「阿嬤都比你厲害」用的查詢（這位玩家在哪些遊戲被超越）；
 --       第 7B 節是遊玩統計（V1.39.0，MF_play_days：每天每款遊戲每位玩家完成幾局；MF_stats_* 給 admin/stats.html 看人數、次數、玩家名次）；
 --       第 7C 節是開發者用的「清除測試帳號的遊戲歷程」（MF_dev_*，只能處理 MF_dev_accounts 清單裡的測試帳號；admin/stats.html 的「清除玩家遊戲歷程」頁籤用）；
@@ -658,6 +659,7 @@ begin
        and not exists (select 1 from public."MF_ratings" y
                         where y.game_id = x.game_id and y.player_id = p_target and y.rated_on = x.rated_on);
     update public."MF_feedback" set player_id = p_target where player_id = p_source;
+    update public."MF_messages" set player_id = p_target where player_id = p_source;
     insert into public."MF_player_merges" (source_id, target_id, note) values (p_source, p_target, p_note);
     delete from public."MF_players" where player_id = p_source;
 end;
@@ -1534,13 +1536,13 @@ begin
         return jsonb_build_object('ok', false, 'error', 'bad_args');
     end if;
     -- (2) 清理內容：換行統一成 \n；控制字元（保留換行與 Tab）、零寬字元、文字方向控制字元換成空格；
-    --     行內連續空白縮成一個；連續三個以上的換行縮成兩個；去頭尾空白；最多 600 個字
+    --     行內連續空白縮成一個；連續三個以上的換行縮成兩個；去頭尾的空白與換行；最多 600 個字
     v_msg := replace(replace(coalesce(p_message, ''), E'\r\n', E'\n'), E'\r', E'\n');
     v_msg := regexp_replace(v_msg, '[\x01-\x08\x0b\x0c\x0e-\x1f\x7f​-‏‪-‮⁠-⁤﻿]+', ' ', 'g');
     v_msg := regexp_replace(v_msg, '[ \t]+', ' ', 'g');
     v_msg := regexp_replace(v_msg, ' ?\n ?', E'\n', 'g');
     v_msg := regexp_replace(v_msg, '\n{3,}', E'\n\n', 'g');
-    v_msg := btrim(left(btrim(v_msg), c_max_len));
+    v_msg := btrim(left(btrim(v_msg, E' \n'), c_max_len), E' \n');          -- btrim 預設只去空格；要連換行一起去，不然「只有換行」的內容會被當成有字（V1.60.0.0 修）
     if char_length(v_msg) < 2 then
         return jsonb_build_object('ok', false, 'error', 'bad_args');
     end if;
@@ -1578,6 +1580,257 @@ $$;
 
 revoke all on function public."MF_submit_feedback"(text, uuid, text, text, text) from public;
 grant execute on function public."MF_submit_feedback"(text, uuid, text, text, text) to anon, authenticated;
+
+
+-- ═══ 5B. 「我的訊息」：開發者回覆玩家的意見（V1.60.0.0）═══
+-- 流程：玩家在遊戲裡填「我有話要說」→ 寫進 MF_feedback（上面）→ 開發者在 admin/feedback.html 每一列右邊輸入回覆、按「送出回覆」
+--       → 寫進 MF_messages → 玩家下次打開主選單時跳出彈窗（含他自己提過的意見原文）；漢堡選單的「我的訊息」可以隨時看全部。
+-- 一則意見最多一則開發者回覆（再送一次＝修改那一則；內容有改，玩家會再被提醒一次）。
+-- MF_messages 是「訊息」的通用資料表，不只放回覆：kind 目前有 'reply'（開發者回覆某則意見）、'notice'（開發者主動發的訊息，還沒用到），
+--   將來要做「玩家之間互留訊息」就用 kind = 'player'、sender_id 放寄件人（現在都是 null＝開發者）；收件人一律是 player_id。
+-- 玩家要看到的名稱（暱稱）不存在這張表，要的時候再從 MF_players 帶，改名之後才會跟著換。
+create table if not exists public."MF_messages" (
+    id           bigint       generated always as identity primary key,
+    player_id    uuid         not null,                     -- 收件人（跟 MF_feedback.player_id 同一種代號：帳號或匿名代號）
+    kind         text         not null default 'reply' check (kind in ('reply', 'notice', 'player')),
+    sender_id    uuid,                                      -- 寄件人；null＝開發者
+    feedback_id  bigint       references public."MF_feedback" (id) on delete set null,   -- 回覆的是哪一則意見（意見被清掉就變成 null，原文還留在 quote）
+    game_title   text,                                      -- 那則意見是哪款遊戲的（寫入時帶入）
+    quote        text,                                      -- 那則意見的原文（寫入時存一份：意見表清掉舊資料之後，玩家還是看得到自己當初說了什麼）
+    body         text         not null check (char_length(body) between 1 and 1000),
+    created_at   timestamptz  not null default now(),
+    updated_at   timestamptz  not null default now(),
+    dismissed_at timestamptz                                -- 玩家勾了「下次不顯示此訊息」的時間；null＝還會跳出來提醒
+);
+-- 一則意見最多一則開發者回覆（再回覆＝改那一則）
+create unique index if not exists "MF_messages_reply_uniq" on public."MF_messages" (feedback_id) where kind = 'reply' and feedback_id is not null;
+create index if not exists "MF_messages_player_idx" on public."MF_messages" (player_id, updated_at desc);
+alter table public."MF_messages" enable row level security;
+revoke all on table public."MF_messages" from public, anon, authenticated;
+comment on table public."MF_messages" is '玩家的訊息匣：開發者回覆玩家的意見（kind=reply）；玩家只能透過 MF_get_my_messages／MF_dismiss_messages 讀取與標記，不能直接碰這張表';
+
+-- 回覆密碼（開發者寫入回覆用）：admin/feedback.html 沒有登入功能，要回覆就得輸入這個密碼。
+--   只存 bcrypt 雜湊（跟玩家密碼同一套）；只有你在 SQL Editor 能設定／更換：
+--     select public."MF__dev_set_secret"('至少十二個字元的長密碼');
+--   （密碼請用長一點的句子，不要跟其他密碼共用；設定之前，所有回覆功能都會回 bad_secret。）
+create table if not exists public."MF_dev_secret" (
+    id          int          primary key check (id = 1),
+    secret_hash text         not null,
+    updated_at  timestamptz  not null default now()
+);
+alter table public."MF_dev_secret" enable row level security;
+revoke all on table public."MF_dev_secret" from public, anon, authenticated;
+
+create or replace function public."MF__dev_set_secret"(p_secret text)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+    if p_secret is null or char_length(p_secret) < 12 then
+        raise exception '回覆密碼至少要 12 個字元';
+    end if;
+    insert into public."MF_dev_secret" (id, secret_hash) values (1, public."MF__hash_pin"(p_secret))
+    on conflict (id) do update set secret_hash = excluded.secret_hash, updated_at = now();
+end;
+$$;
+
+create or replace function public."MF__dev_secret_ok"(p_secret text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+    select p_secret is not null and p_secret <> ''
+       and exists (select 1 from public."MF_dev_secret" s where s.id = 1 and public."MF__verify_pin"(p_secret, s.secret_hash))
+$$;
+
+revoke all on function public."MF__dev_set_secret"(text) from public, anon, authenticated;
+revoke all on function public."MF__dev_secret_ok"(text)  from public, anon, authenticated;
+
+-- ── 玩家用 ──
+-- 我的訊息：這位玩家提過的全部意見（附開發者的回覆，沒有回覆的 reply 是 null）＋沒有對應意見的訊息，新的在前，最多 100 筆。
+--   回傳 { ok:true, unseen（還會跳出來提醒的訊息幾則）, items:[ { feedback_id, game_title, message（意見原文）, created_at,
+--          reply: null | { id, body, at（回覆／修改的時間）, dismissed } } ] }；
+--   失敗 { ok:false, error:'bad_token' }（帶了錯的憑證、或沒帶憑證卻用已建立帳號的代號）。
+create or replace function public."MF_get_my_messages"(p_player_id uuid, p_token text default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+    c_max   constant int := 100;
+    v_items jsonb;
+    v_new   int;
+begin
+    if public."MF__actor"(p_player_id, p_token) = 'deny' then
+        return jsonb_build_object('ok', false, 'error', 'bad_token');
+    end if;
+    select coalesce(jsonb_agg(t.j order by t.sort_at desc), '[]'::jsonb) into v_items
+      from (
+        select u.j, u.sort_at
+          from (
+            select jsonb_build_object(
+                       'feedback_id', f.id, 'game_title', f.game_title, 'message', f.message, 'created_at', f.created_at,
+                       'reply', case when m.id is null then null
+                                     else jsonb_build_object('id', m.id, 'body', m.body, 'at', m.updated_at, 'dismissed', m.dismissed_at is not null) end) as j,
+                   coalesce(m.updated_at, f.created_at) as sort_at
+              from public."MF_feedback" f
+              left join public."MF_messages" m on m.feedback_id = f.id and m.kind = 'reply'
+             where f.player_id = p_player_id
+            union all
+            select jsonb_build_object(
+                       'feedback_id', null, 'game_title', m.game_title, 'message', m.quote, 'created_at', m.created_at,
+                       'reply', jsonb_build_object('id', m.id, 'body', m.body, 'at', m.updated_at, 'dismissed', m.dismissed_at is not null)) as j,
+                   m.updated_at as sort_at
+              from public."MF_messages" m
+             where m.player_id = p_player_id and m.feedback_id is null
+          ) u
+         order by u.sort_at desc
+         limit c_max
+      ) t;
+    select count(*)::int into v_new from public."MF_messages" m where m.player_id = p_player_id and m.dismissed_at is null;
+    return jsonb_build_object('ok', true, 'unseen', v_new, 'items', v_items);
+end;
+$$;
+
+-- 勾了「下次不顯示此訊息」：把這些訊息標成已讀（p_ids 是訊息編號的 JSON 陣列，一次最多 100 個；只能標自己的）。回傳 { ok:true, marked:幾則 }
+create or replace function public."MF_dismiss_messages"(p_player_id uuid, p_token text default null, p_ids jsonb default '[]'::jsonb)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+    v_n int;
+begin
+    if public."MF__actor"(p_player_id, p_token) = 'deny' then
+        return jsonb_build_object('ok', false, 'error', 'bad_token');
+    end if;
+    if p_ids is null or jsonb_typeof(p_ids) <> 'array' or jsonb_array_length(p_ids) > 100 then
+        return jsonb_build_object('ok', false, 'error', 'bad_args');
+    end if;
+    update public."MF_messages" m
+       set dismissed_at = now()
+     where m.player_id = p_player_id and m.dismissed_at is null
+       and m.id in (select e::bigint from jsonb_array_elements_text(p_ids) e where e ~ '^[0-9]{1,18}$');
+    get diagnostics v_n = row_count;
+    return jsonb_build_object('ok', true, 'marked', v_n);
+end;
+$$;
+
+revoke all on function public."MF_get_my_messages"(uuid, text)         from public;
+revoke all on function public."MF_dismiss_messages"(uuid, text, jsonb) from public;
+grant execute on function public."MF_get_my_messages"(uuid, text)         to anon, authenticated;
+grant execute on function public."MF_dismiss_messages"(uuid, text, jsonb) to anon, authenticated;
+
+-- ── 開發者用（admin/feedback.html；每個函式第一個參數都是上面設定的回覆密碼，密碼不對一律 { ok:false, error:'bad_secret' }）──
+-- 查回覆：p_ids 是意見編號（MF_feedback.id）的 JSON 陣列（最多 1000 個，空陣列＝只檢查密碼對不對）。
+--   回傳 { ok:true, replies:[ { feedback_id, id, body, created_at, updated_at, dismissed（玩家已勾「下次不顯示」） } ] }
+create or replace function public."MF_dev_get_replies"(p_secret text, p_ids jsonb default '[]'::jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+    v_list jsonb;
+begin
+    if not public."MF__dev_secret_ok"(p_secret) then
+        return jsonb_build_object('ok', false, 'error', 'bad_secret');
+    end if;
+    if p_ids is null or jsonb_typeof(p_ids) <> 'array' or jsonb_array_length(p_ids) > 1000 then
+        return jsonb_build_object('ok', false, 'error', 'bad_args');
+    end if;
+    select coalesce(jsonb_agg(jsonb_build_object(
+               'feedback_id', m.feedback_id, 'id', m.id, 'body', m.body, 'created_at', m.created_at,
+               'updated_at', m.updated_at, 'dismissed', m.dismissed_at is not null) order by m.feedback_id), '[]'::jsonb)
+      into v_list
+      from public."MF_messages" m
+     where m.kind = 'reply'
+       and m.feedback_id in (select e::bigint from jsonb_array_elements_text(p_ids) e where e ~ '^[0-9]{1,18}$');
+    return jsonb_build_object('ok', true, 'replies', v_list);
+end;
+$$;
+
+-- 回覆一則意見（已經回覆過＝修改；內容沒變就什麼都不動，內容有變玩家會再被提醒一次）。
+--   p_body 清理：換行統一成 \n、控制字元換成空格、行內連續空白縮成一個、連續三個以上的換行縮成兩個、去頭尾空白，最多 1000 字；清完是空的 → bad_args。
+--   回傳 { ok:true, id（訊息編號）, updated（true＝改了之前的回覆）, changed（內容有沒有變） }；找不到那則意見 → no_such_feedback。
+create or replace function public."MF_dev_reply"(p_secret text, p_feedback_id bigint, p_body text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+    c_max   constant int := 1000;
+    f       public."MF_feedback"%rowtype;
+    m       public."MF_messages"%rowtype;
+    v_id    bigint;
+    v_body  text;
+begin
+    if not public."MF__dev_secret_ok"(p_secret) then
+        return jsonb_build_object('ok', false, 'error', 'bad_secret');
+    end if;
+    if p_feedback_id is null then return jsonb_build_object('ok', false, 'error', 'bad_args'); end if;
+    v_body := replace(replace(coalesce(p_body, ''), E'\r\n', E'\n'), E'\r', E'\n');
+    v_body := regexp_replace(v_body, '[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]+', ' ', 'g');
+    v_body := regexp_replace(v_body, '[ \t]+', ' ', 'g');
+    v_body := regexp_replace(v_body, ' ?\n ?', E'\n', 'g');
+    v_body := regexp_replace(v_body, '\n{3,}', E'\n\n', 'g');
+    v_body := btrim(left(btrim(v_body, E' \n'), c_max), E' \n');            -- btrim 預設只去空格；要連換行一起去，不然「只有換行」的內容會被當成有字
+    if char_length(v_body) < 1 then return jsonb_build_object('ok', false, 'error', 'bad_args'); end if;
+    select * into f from public."MF_feedback" where id = p_feedback_id;
+    if not found then return jsonb_build_object('ok', false, 'error', 'no_such_feedback'); end if;
+    select * into m from public."MF_messages" where feedback_id = f.id and kind = 'reply';
+    if found then
+        if m.body = v_body then
+            return jsonb_build_object('ok', true, 'id', m.id, 'updated', true, 'changed', false);
+        end if;
+        update public."MF_messages" set body = v_body, updated_at = now(), dismissed_at = null where id = m.id;
+        return jsonb_build_object('ok', true, 'id', m.id, 'updated', true, 'changed', true);
+    end if;
+    insert into public."MF_messages" (player_id, kind, feedback_id, game_title, quote, body)
+    values (f.player_id, 'reply', f.id, f.game_title, f.message, v_body)
+    returning id into v_id;
+    return jsonb_build_object('ok', true, 'id', v_id, 'updated', false, 'changed', true);
+end;
+$$;
+
+-- 刪掉對某則意見的回覆（玩家的訊息匣也跟著沒有）。回傳 { ok:true, deleted:0 或 1 }
+create or replace function public."MF_dev_delete_reply"(p_secret text, p_feedback_id bigint)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+    v_n int;
+begin
+    if not public."MF__dev_secret_ok"(p_secret) then
+        return jsonb_build_object('ok', false, 'error', 'bad_secret');
+    end if;
+    delete from public."MF_messages" where feedback_id = p_feedback_id and kind = 'reply';
+    get diagnostics v_n = row_count;
+    return jsonb_build_object('ok', true, 'deleted', v_n);
+end;
+$$;
+
+revoke all on function public."MF_dev_get_replies"(text, jsonb)       from public;
+revoke all on function public."MF_dev_reply"(text, bigint, text)      from public;
+revoke all on function public."MF_dev_delete_reply"(text, bigint)     from public;
+grant execute on function public."MF_dev_get_replies"(text, jsonb)    to anon, authenticated;
+grant execute on function public."MF_dev_reply"(text, bigint, text)   to anon, authenticated;
+grant execute on function public."MF_dev_delete_reply"(text, bigint)  to anon, authenticated;
 
 
 -- ═══ 6. 五星評價（V1.25.0 起：結算彈窗「我有話要說」下方的「五星評價」；選遊戲畫面每一格下方的平均星數）═══
@@ -2266,6 +2519,7 @@ declare
 begin
     if v_id is null then return jsonb_build_object('ok', false, 'error', 'no_such_player'); end if;
     delete from public."MF_players" where player_id = v_id;        -- 成績、最佳紀錄、憑證隨外鍵一起刪
+    delete from public."MF_messages" where player_id = v_id;       -- 訊息匣（開發者的回覆）沒有外鍵，要另外刪
     return jsonb_build_object('ok', true, 'player_id', v_id);
 end;
 $$;

@@ -42,7 +42,7 @@
     var PAGES = {
         menu: {
             css: BASE_CSS.concat(['css/dialog.css', 'css/identity.css', 'css/leaderboard.css', 'css/rating.css', 'css/menu.css', 'css/menu_nav.css']),
-            js: BASE_JS.concat(['js/sfx.js', 'js/scroller.js', 'js/dialog.js', 'js/leaderboard.js', 'js/plays.js', 'js/identity.js', 'js/identity_ui.js', 'js/rating.js', 'js/score_specs.js', 'js/grade.js', 'js/menu.js', 'js/strengths.js', 'js/menu_nav.js', 'js/pwa.js', 'js/offline.js', 'js/offline_ui.js', 'js/share.js'])
+            js: BASE_JS.concat(['js/sfx.js', 'js/scroller.js', 'js/dialog.js', 'js/leaderboard.js', 'js/plays.js', 'js/identity.js', 'js/identity_ui.js', 'js/rating.js', 'js/score_specs.js', 'js/grade.js', 'js/menu.js', 'js/strengths.js', 'js/menu_nav.js', 'js/messages.js', 'js/pwa.js', 'js/offline.js', 'js/offline_ui.js', 'js/share.js'])
         },
         reaction: {
             css: BASE_CSS.concat(['css/dialog.css', 

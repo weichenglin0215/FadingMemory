@@ -128,6 +128,19 @@ table.grid .c-pick { user-select: none; -webkit-user-select: none; }
     opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .18s, transform .18s;
 }
 #toast.show { opacity: 1; transform: none; }
+/* 回覆欄（最右邊那一欄：輸入要回覆給玩家的文字） */
+table.grid td.col-reply { min-width: 340px; }
+/* 用滑鼠拖曳選取整個表格再複製時，回覆欄不要跟著被複製（輸入框裡的字照常可以選取、編輯） */
+table.grid th.c-reply, table.grid td.col-reply { user-select: none; -webkit-user-select: none; }
+table.grid td.col-reply textarea { user-select: text; -webkit-user-select: text; }
+.reply-box textarea {
+    width: 100%; min-height: 58px; resize: vertical; font: inherit; color: inherit;
+    background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px;
+}
+.reply-box.is-replied textarea { border-color: var(--ok); }
+.reply-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.reply-info { color: var(--muted); font-size: 13px; }
+.reply-locked { color: var(--muted); font-size: 14px; }
 details.how ol { margin: 6px 0 0 20px; padding: 0; }
 details.how li { margin: 3px 0; }
 </style>
@@ -176,6 +189,20 @@ details.how li { margin: 3px 0; }
         </div>
     </form>
 
+    <!-- ═══ 一之二、回覆玩家：輸入回覆密碼解鎖 ═══ -->
+    <section class="card" id="replyCard">
+        <h2>回覆玩家</h2>
+        <div class="row">
+            <label class="name" for="secret">回覆密碼</label>
+            <input type="password" id="secret" class="w-prefix" autocomplete="off" placeholder="輸入後按「解鎖回覆」">
+            <button type="button" class="primary" id="btnUnlock">解鎖回覆</button>
+            <label class="check"><input type="checkbox" id="rememberSecret"> 記住這台電腦</label>
+            <button type="button" class="small" id="btnLock" hidden>鎖上</button>
+            <span id="replyState" class="note">還沒解鎖：只能查看意見。</span>
+        </div>
+        <p class="note">解鎖之後，下面表格每一列的最右邊會出現回覆欄；回覆會出現在那位玩家下次打開主選單時（含他自己的意見原文），之後也隨時看得到（漢堡選單的「我的訊息」）。</p>
+    </section>
+
     <!-- ═══ 二、結果 ═══ -->
     <section class="card" id="result">
         <h2>查詢結果</h2>
@@ -198,7 +225,9 @@ details.how li { margin: 3px 0; }
             <li>不想貼的那幾列，把最左邊的勾勾取消。</li>
             <li>按「複製」，到 Claude 的輸入框貼上。每一列一行、欄位用 Tab 隔開；意見裡的換行會變成「 ⏎ 」，這樣一則意見不會斷成好幾行。</li>
             <li>貼完按「把目前結果的最大 id 記為已處理」；下次按「從 id N 開始查」，就只會看到新的意見。</li>
-            <li>查詢不需要金鑰：這個網頁用的是遊戲本來就公開的 anon 金鑰，只能讀公開檢視表 MF_feedback_public（不含玩家代號 player_id），不能新增、修改或刪除任何東西。</li>
+            <li><b>回覆玩家</b>：在「回覆玩家」輸入回覆密碼、按「解鎖回覆」（密碼設定方式見下面），每一列最右邊就會出現回覆欄；寫好按「送出回覆」。已經回覆過的會顯示在欄位裡，改字再按「更新回覆」就是修改（內容有改，玩家會再被提醒一次）；「刪除回覆」會讓玩家的訊息匣也沒有這則。回覆欄不會被複製到剪貼簿。</li>
+            <li>回覆密碼：只存在資料庫（雜湊），網頁裡沒有。第一次要在 Supabase 的 SQL Editor 執行一次 <code>select public."MF__dev_set_secret"('至少十二個字元的長密碼');</code>（換密碼也是同一行）。勾「記住這台電腦」才會把密碼存在這個瀏覽器；沒勾的話，關掉分頁就忘了。</li>
+            <li>查詢不需要金鑰：這個網頁用的是遊戲本來就公開的 anon 金鑰，只能讀公開檢視表 MF_feedback_public（不含玩家代號 player_id），不能新增、修改或刪除任何東西。回覆則是另外呼叫要密碼的函式（MF_dev_reply 等），沒有密碼一律被拒絕。</li>
         </ol>
     </details>
 </div>
@@ -239,6 +268,9 @@ details.how li { margin: 3px 0; }
         id: '編號', created_at: '時間', game_id: '遊戲代號', game_title: '遊戲名稱', message: '意見內容',
         nickname: '暱稱', app_version: '版本'
     };
+    var SECRET_KEY = 'mf.fbview.secret';   // 沒勾「記住這台電腦」時，回覆密碼存在 sessionStorage 的這個名稱（關掉分頁就沒了）
+    var REPLY_MAX = 1000;               // 回覆最多幾個字（資料庫 MF_dev_reply 的 c_max 也是 1000）
+    var REPLY_IDS_MAX = 1000;           // 一次向資料庫查幾則意見的回覆（資料庫上限 1000）
     var DEFAULT_PREFIX = '請根據以下玩家回饋建議去修改程式碼';   // 「複製時最前面加一句」的預設內容（可以在畫面上改）
 
     // 要連的網址：平常就是上面的 DEFAULT_URL；測試時可以在網頁網址後面加 ?api=http://127.0.0.1:埠號 連到假的伺服器
@@ -261,7 +293,8 @@ details.how li { margin: 3px 0; }
         seenText: $('seenText'), btnNext: $('btnNext'), btnMark: $('btnMark'), btnClearSeen: $('btnClearSeen'),
         order: $('order'), btnQuery: $('btnQuery'), btnClear: $('btnClear'), only3: $('only3'),
         status: $('status'), btnCopy: $('btnCopy'), pickInfo: $('pickInfo'), copyHeader: $('copyHeader'),
-        prefixOn: $('prefixOn'), prefixText: $('prefixText'), tableWrap: $('tableWrap'), toast: $('toast')
+        prefixOn: $('prefixOn'), prefixText: $('prefixText'), tableWrap: $('tableWrap'), toast: $('toast'),
+        secret: $('secret'), btnUnlock: $('btnUnlock'), btnLock: $('btnLock'), rememberSecret: $('rememberSecret'), replyState: $('replyState')
     };
 
     // ───────── 三、目前的狀態 ─────────
@@ -270,7 +303,11 @@ details.how li { margin: 3px 0; }
         columns: [],       // 這批資料有哪些欄位（依 ORDER 排好）
         off: {},           // 被取消勾選的列：{ id: true }（沒有記錄＝要複製）
         truncated: false,  // 是不是因為超過 MAX_ROWS 而沒讀完
-        busy: false        // 正在查詢中（避免連按好幾次）
+        busy: false,       // 正在查詢中（避免連按好幾次）
+        secret: '',        // 回覆密碼（解鎖成功才有值）
+        unlocked: false,   // 回覆功能解鎖了嗎
+        replies: {},       // 已經回覆過的：{ 意見編號: { id, body, updated_at, dismissed } }
+        drafts: {}         // 還沒送出的草稿：{ 意見編號: 文字 }（重畫表格時不會弄丟）
     };
 
     // ───────── 四、小工具 ─────────
@@ -402,6 +439,125 @@ details.how li { margin: 3px 0; }
         return '連不上 Supabase：請檢查網路。（' + ((e && e.message) || e) + '）';
     }
 
+    // ───────── 五之二、回覆玩家（呼叫要密碼的資料庫函式）─────────
+    // 呼叫資料庫函式（POST /rest/v1/rpc/<函式名稱>）。回傳函式的 JSON；網路或 HTTP 錯誤丟出錯誤（帶 http）
+    async function rpc(name, args) {
+        var ctl = new AbortController();
+        var timer = setTimeout(function () { ctl.abort(); }, TIMEOUT_MS);
+        try {
+            var res = await fetch(BASE + '/rest/v1/rpc/' + name, {
+                method: 'POST',
+                headers: { 'apikey': ANON_KEY, 'Authorization': 'Bearer ' + ANON_KEY, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify(args), signal: ctl.signal
+            });
+            var text = await res.text();
+            var data = null;
+            try { data = JSON.parse(text); } catch (e) { /* 不是 JSON */ }
+            if (!res.ok) { var err = new Error('HTTP ' + res.status); err.http = res.status; err.body = data; throw err; }
+            return data;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    // 回覆功能的錯誤翻成中文（data.error 是資料庫函式回的 error，e 是網路／HTTP 錯誤）
+    function explainReply(data, e) {
+        if (data && data.error === 'bad_secret') return '回覆密碼不對（或資料庫還沒設定回覆密碼：到 SQL Editor 執行 select public."MF__dev_set_secret"(\'你的密碼\');）。';
+        if (data && data.error === 'no_such_feedback') return '找不到這則意見（可能已經被清掉）。';
+        if (data && data.error === 'bad_args') return '回覆內容不能是空白。';
+        if (e && e.name === 'AbortError') return '等太久沒有回應，請檢查網路後再試一次。';
+        if (e && (e.http === 404 || (e.body && e.body.code === 'PGRST202'))) return '資料庫還沒有回覆功能：請到 Supabase 的 SQL Editor 重新執行最新的 supabase/MF_leaderboard.sql。';
+        if (e && e.http) return '資料庫回報錯誤（' + e.http + '）：' + ((e.body && (e.body.message || e.body.msg)) || '沒有說明');
+        return '連不上 Supabase：請檢查網路。（' + ((e && e.message) || e) + '）';
+    }
+    function setReplyState(text, kind) {
+        els.replyState.textContent = text;
+        els.replyState.style.color = kind === 'error' ? 'var(--danger)' : (kind === 'ok' ? 'var(--ok)' : '');
+    }
+    // 把目前表格裡這些意見的回覆查回來（state.replies 整個換新）。密碼不對會丟出 { badSecret: true }
+    async function loadReplies() {
+        var ids = state.rows.map(function (r) { return r.id; }).filter(function (id) { return typeof id === 'number'; });
+        var found = {};
+        for (var i = 0; i < ids.length || i === 0; i += REPLY_IDS_MAX) {
+            var data = await rpc('MF_dev_get_replies', { p_secret: state.secret, p_ids: ids.slice(i, i + REPLY_IDS_MAX) });
+            if (!data || !data.ok) { var er = new Error('reply'); er.reply = data; throw er; }
+            data.replies.forEach(function (x) { found[x.feedback_id] = x; });
+            if (!ids.length) break;
+        }
+        state.replies = found;
+    }
+    function lockReplies(msg) {
+        state.secret = ''; state.unlocked = false; state.replies = {};
+        try { sessionStorage.removeItem(SECRET_KEY); } catch (e) { /* 沒有 sessionStorage 就算了 */ }
+        saveSettings({ secret: undefined });
+        els.btnLock.hidden = true; els.btnUnlock.hidden = false;
+        setReplyState(msg || '還沒解鎖：只能查看意見。', msg ? 'error' : '');
+        renderTable();
+    }
+    // 用輸入框（或記住的）密碼解鎖：先向資料庫確認密碼對不對，對了才記住
+    async function unlock(secret, silent) {
+        secret = String(secret || '').trim();
+        if (!secret) { setReplyState('請先輸入回覆密碼。', 'error'); return false; }
+        els.btnUnlock.disabled = true;
+        setReplyState('確認密碼中…');
+        try {
+            state.secret = secret;
+            await loadReplies();
+            state.unlocked = true;
+            if (els.rememberSecret.checked) saveSettings({ secret: secret }); else { saveSettings({ secret: undefined }); try { sessionStorage.setItem(SECRET_KEY, secret); } catch (e) { /* 存不了就算了 */ } }
+            els.secret.value = '';
+            els.btnLock.hidden = false; els.btnUnlock.hidden = true;
+            setReplyState('已解鎖：每一列最右邊可以回覆。', 'ok');
+            renderTable();
+            return true;
+        } catch (e) {
+            state.secret = ''; state.unlocked = false;
+            if (!silent || !(e && e.reply)) setReplyState(explainReply(e && e.reply, e), 'error');
+            else setReplyState('記住的回覆密碼已經失效，請重新輸入。', 'error');
+            return false;
+        } finally {
+            els.btnUnlock.disabled = false;
+        }
+    }
+    // 送出（或修改）某一則意見的回覆
+    async function sendReply(id, btn) {
+        var box = els.tableWrap.querySelector('.reply-box[data-id="' + id + '"]');
+        if (!box) return;
+        var text = box.querySelector('textarea').value.trim();
+        if (!text) { toast('回覆不能是空白。'); return; }
+        btn.disabled = true;
+        try {
+            var data = await rpc('MF_dev_reply', { p_secret: state.secret, p_feedback_id: id, p_body: text });
+            if (!data || !data.ok) {
+                if (data && data.error === 'bad_secret') lockReplies(explainReply(data));
+                else toast(explainReply(data));
+                return;
+            }
+            await loadReplies();
+            delete state.drafts[id];
+            refreshReplyBox(id);
+            toast(data.changed ? (data.updated ? '已更新回覆，玩家會再被提醒一次。' : '已送出回覆，玩家下次打開主選單就會看到。') : '內容沒有改變。');
+        } catch (e) {
+            if (e && e.reply && e.reply.error === 'bad_secret') lockReplies(explainReply(e.reply)); else toast(explainReply(e && e.reply, e));
+        } finally {
+            btn.disabled = false;
+        }
+    }
+    async function deleteReply(id, btn) {
+        if (!confirm('確定刪除這則回覆嗎？玩家的訊息匣也會沒有它。')) return;
+        btn.disabled = true;
+        try {
+            var data = await rpc('MF_dev_delete_reply', { p_secret: state.secret, p_feedback_id: id });
+            if (!data || !data.ok) { toast(explainReply(data)); return; }
+            delete state.replies[id]; delete state.drafts[id];
+            refreshReplyBox(id);
+            toast('已刪除回覆。');
+        } catch (e) {
+            toast(explainReply(e && e.reply, e));
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
     // ───────── 六、查詢 ─────────
     function setBusy(b) {
         state.busy = b;
@@ -437,6 +593,9 @@ details.how li { margin: 3px 0; }
         try {
             var r = await fetchAll(f, function (n) { setStatus('查詢中…已讀到 ' + n + ' 筆'); });
             state.rows = r.rows; state.columns = pickColumns(r.rows); state.off = {}; state.truncated = r.truncated;
+            if (state.unlocked) {                                  // 已解鎖：順便查這些意見有沒有回覆過
+                try { await loadReplies(); } catch (e2) { lockReplies(e2 && e2.reply && e2.reply.error === 'bad_secret' ? explainReply(e2.reply) : explainReply(e2 && e2.reply, e2)); }
+            }
             renderAll();
             setStatus(summaryText(r), r.truncated ? 'warn' : (r.rows.length ? 'ok' : ''));
         } catch (e) {
@@ -456,6 +615,51 @@ details.how li { margin: 3px 0; }
     }
     function isChecked(row) { return !state.off[row.id]; }
     function checkedCount() { var n = 0; state.rows.forEach(function (r) { if (isChecked(r)) n++; }); return n; }
+
+    // 回覆欄的內容：沒解鎖＝提示；解鎖了＝文字框＋按鈕＋狀態（所有文字都用 textContent／value 放進去，不會被當成 HTML）
+    function fillReplyCell(td, id) {
+        td.textContent = '';
+        if (!state.unlocked || typeof id !== 'number') {
+            var lock = document.createElement('div');
+            lock.className = 'reply-locked';
+            lock.textContent = '🔒 解鎖回覆後可以回覆';
+            td.appendChild(lock);
+            return;
+        }
+        var rep = state.replies[id];
+        var box = document.createElement('div');
+        box.className = 'reply-box' + (rep ? ' is-replied' : '');
+        box.dataset.id = String(id);
+        var ta = document.createElement('textarea');
+        ta.maxLength = REPLY_MAX;
+        ta.placeholder = '回覆給這位玩家…';
+        ta.value = Object.prototype.hasOwnProperty.call(state.drafts, id) ? state.drafts[id] : (rep ? rep.body : '');
+        box.appendChild(ta);
+        var act = document.createElement('div');
+        act.className = 'reply-actions';
+        var send = document.createElement('button');
+        send.type = 'button'; send.className = 'small primary'; send.dataset.act = 'send';
+        send.textContent = rep ? '更新回覆' : '送出回覆';
+        act.appendChild(send);
+        if (rep) {
+            var del = document.createElement('button');
+            del.type = 'button'; del.className = 'small'; del.dataset.act = 'del'; del.textContent = '刪除回覆';
+            act.appendChild(del);
+            var info = document.createElement('span');
+            info.className = 'reply-info';
+            var d = parseDbTime(rep.updated_at);
+            info.textContent = '已回覆 ' + (d ? fmtDateTime(d) : '') + '・' + (rep.dismissed ? '玩家已看過' : '玩家還沒看過');
+            act.appendChild(info);
+        }
+        box.appendChild(act);
+        td.appendChild(box);
+    }
+    // 只重畫某一列的回覆欄（送出、刪除之後）
+    function refreshReplyBox(id) {
+        var tr = els.tableWrap.querySelector('tr[data-id="' + id + '"]');
+        var td = tr && tr.querySelector('td.col-reply');
+        if (td) fillReplyCell(td, id);
+    }
 
     function renderTable() {
         var wrap = els.tableWrap;
@@ -483,6 +687,9 @@ details.how li { margin: 3px 0; }
             th.dataset.zh = LABELS[c] || '';             // 中文小字放在 data-zh，由 CSS 的 ::after 畫在下面（畫出來的字不會被選取或複製）
             hr.appendChild(th);
         });
+        var thR = document.createElement('th');           // 最右邊一欄：回覆給玩家（不是資料庫欄位，不會被複製）
+        thR.textContent = 'reply'; thR.dataset.zh = '回覆給玩家'; thR.className = 'c-reply';
+        hr.appendChild(thR);
         // 每一列資料：所有文字都用 textContent 放進去，不會被當成 HTML
         var tb = table.createTBody();
         state.rows.forEach(function (r) {
@@ -499,6 +706,9 @@ details.how li { margin: 3px 0; }
                 td.className = 'col-' + c;
                 td.textContent = formatCell(c, r[c]);
             });
+            var tdR = tr.insertCell();
+            tdR.className = 'col-reply';
+            fillReplyCell(tdR, r.id);
         });
         wrap.replaceChildren(table);
         updatePickAll();
@@ -645,6 +855,26 @@ details.how li { margin: 3px 0; }
         updateCounts();
     });
 
+    // 回覆欄：草稿隨打隨記（重畫表格不會弄丟）、「送出／更新」「刪除」按鈕（事件委派）
+    els.tableWrap.addEventListener('input', function (e) {
+        var ta = e.target;
+        if (!ta || ta.tagName !== 'TEXTAREA') return;
+        var box = ta.closest('.reply-box');
+        if (box) state.drafts[box.dataset.id] = ta.value;
+    });
+    els.tableWrap.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('button[data-act]') : null;
+        if (!b) return;
+        var box = b.closest('.reply-box');
+        if (!box) return;
+        var id = parseInt(box.dataset.id, 10);
+        if (b.dataset.act === 'send') sendReply(id, b); else if (b.dataset.act === 'del') deleteReply(id, b);
+    });
+    // 解鎖／鎖上
+    els.btnUnlock.addEventListener('click', function () { unlock(els.secret.value, false); });
+    els.secret.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); unlock(els.secret.value, false); } });
+    els.btnLock.addEventListener('click', function () { lockReplies(''); });
+
     // ───────── 十一、開頁面時 ─────────
     (function init() {
         var s = loadSettings();
@@ -660,11 +890,15 @@ details.how li { margin: 3px 0; }
         els.tzNote.textContent = '時間以這台電腦的時區計算（UTC' + sign + Math.floor(Math.abs(off) / 60) + (Math.abs(off) % 60 ? ':' + pad2(Math.abs(off) % 60) : '') + '）';
         setDays(DEFAULT_DAYS);                                     // 預設時間範圍：7 天前 00:00 到今天 23:59
         renderAll();
-        runQuery();                                                // 打開就直接查（不需要金鑰）
+        // 之前記住過回覆密碼（勾了「記住這台電腦」存在 localStorage，或同一個分頁存在 sessionStorage）：先用它解鎖，再查（查完才有回覆欄）
+        var saved = typeof s.secret === 'string' && s.secret ? s.secret : '';
+        if (saved) els.rememberSecret.checked = true;
+        else { try { saved = sessionStorage.getItem(SECRET_KEY) || ''; } catch (e) { saved = ''; } }
+        runQuery().then(function () { if (saved) return unlock(saved, true); });   // 打開就直接查（不需要金鑰）
     })();
 
     // 給自動測試用的後門（test/admin/check_feedback_viewer.mjs）；平常用不到
-    window.__FV = { state: state, buildCopyText: buildCopyText, visibleColumns: visibleColumns, runQuery: runQuery, buildQuery: buildQuery, readFilters: readFilters, cleanUrl: cleanUrl, config: { base: BASE, key: ANON_KEY, view: VIEW } };
+    window.__FV = { state: state, unlock: unlock, loadReplies: loadReplies, buildCopyText: buildCopyText, visibleColumns: visibleColumns, runQuery: runQuery, buildQuery: buildQuery, readFilters: readFilters, cleanUrl: cleanUrl, config: { base: BASE, key: ANON_KEY, view: VIEW } };
 })();
 </script>
 </body>

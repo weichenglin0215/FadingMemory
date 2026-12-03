@@ -73,7 +73,10 @@
         WRITE_TIMEOUT_MS: 10000,     /* 寫成績最多等幾毫秒 */
         OFFLINE_COOLDOWN_MS: 60000,  /* 連線失敗後，這段時間內不再嘗試連線（成績先存著，之後補送） */
         OVERTAKE_TTL_MS: 60 * 1000,  /* 「阿嬤都比你厲害」：被超越的清單多久之內不重抓（主選單每打開一次「秒反應」最多 1 次小查詢） */
-        MYRANKS_TTL_MS: 30 * 1000    /* 「成績」彈窗：各遊戲名次多久之內不重抓 */
+        MYRANKS_TTL_MS: 30 * 1000,   /* 「成績」彈窗：各遊戲名次多久之內不重抓 */
+        MSG_TTL_MS: 5 * 60 * 1000,   /* 「我的訊息」：沒指定時間的呼叫（myMessages()）用這個：開發者的回覆多久之內不重抓；打開「我的訊息」彈窗一定會重抓 */
+        MSG_LOAD_TTL_MS: 10 * 1000   /* 打開主選單時檢查新訊息用的快取時間（messages.js 的 checkOnLoad）：要短，玩家才看得到「剛剛才回覆」的新訊息；
+                                        太短則是來回切換頁面時每次都連網，所以抓過 10 秒內的就直接用（每次打開主選單最多 1～2 個小查詢，沒給過意見的訪客完全不連網） */
     };
 
     /* localStorage 的 key（全部用 fm.lb. 開頭，不會跟 fm.reaction.best.* 或 LoveIsABitMessy 的資料混在一起） */
@@ -86,6 +89,8 @@
     var KEY_BOARD = 'fm.lb.board.';      /* 榜單快取：fm.lb.board.<遊戲id> */
     var KEY_FBPEND = 'fm.lb.fbpending';  /* 還沒送出的玩家意見：[ {game, text, at} ]（最多留 5 筆） */
     var KEY_OVERTAKE = 'fm.lb.overtaken'; /* 「阿嬤都比你厲害」的快取：{ at, pid, list: [ {game_id, rank, at}, … ] } */
+    var KEY_MSGS = 'fm.lb.messages';     /* 「我的訊息」的快取：{ at, key（查了哪些代號）, unseen, items: [ {pid, feedback_id, game_title, message, created_at, reply}, … ] } */
+    var KEY_MSGDEL = 'fm.lb.msgdismiss'; /* 勾了「下次不顯示」、但還沒成功通知資料庫的訊息：{ 代號: [訊息編號, …] }（連上網之後補送） */
     var KEY_MYRANKS = 'fm.lb.myranks';   /* 主選單「成績」彈窗的快取：{ at, pid, list: [ {game_id, rank, score}, … ] } */
     var FB_MAX = 600;                    /* 玩家意見最多幾個字（輸入框 js/dialog.js 的 FB_MAX、資料庫 MF_feedback 的檢查與 MF_submit_feedback 的 c_max_len 也都是 600，要改就一起改） */
 
@@ -229,7 +234,7 @@
        boards：各款遊戲目前手上的榜單 { id: board }；inflight：正在抓的請求（避免同一款重複抓）；
        netDownUntil：連線失敗後，這個時間之前不再嘗試；gate：正在跳「建立帳號／登入」彈窗的 Promise（同一時間只跳一個）。
        （V1.35.0 起沒有「先不要就不再追問」：新玩家每次進前 30 名都會再問一次。） */
-    var state = { boards: {}, inflight: {}, netDownUntil: 0, gate: null, overtakeP: null, myRanksP: null };
+    var state = { boards: {}, inflight: {}, netDownUntil: 0, gate: null, overtakeP: null, myRanksP: null, msgP: null };
 
     function log() {
         if (global.console && console.log) console.log.apply(console, ['[排行榜]'].concat([].slice.call(arguments)));
@@ -355,7 +360,7 @@
     /* 登出：清掉這支瀏覽器上所有跟「我是誰」有關的資料（player_id、憑證、暱稱、待送的成績與意見、榜單與被超越快取），
        回到「訪客」。個人最佳的清除在 js/identity.js（它知道有哪些 key）。 */
     function clearIdentity() {
-        [KEY_PID, KEY_TOKEN, KEY_NICK, KEY_RELOGIN, KEY_PENDING, KEY_FBPEND, KEY_OVERTAKE].forEach(del);
+        [KEY_PID, KEY_TOKEN, KEY_NICK, KEY_RELOGIN, KEY_PENDING, KEY_FBPEND, KEY_OVERTAKE, KEY_MSGS, KEY_MSGDEL].forEach(del);
         Object.keys(state.boards).forEach(function (k) { delete state.boards[k]; });  /* forEach：對陣列的每個元素各做一次 */
         ((global.Reaction && global.Reaction.list && global.Reaction.list()) || []).forEach(function (g) { del(KEY_BOARD + g.id); });
         try {
@@ -817,6 +822,139 @@
     }
 
     /* ═══════════════════════════════════════════════════════════════
+       五之四之一、「我的訊息」：玩家提過的意見，以及開發者的回覆（主選單 js/messages.js 用）
+       呼叫資料庫函式 MF_get_my_messages（supabase/MF_leaderboard.sql 第 5B 節），拿回
+         { items: [ { feedback_id, game_title, message（意見原文）, created_at, reply: null | { id, body, at, dismissed } } ], unseen }
+       · 要查「哪些代號」：已登入的帳號（帶憑證）、還沒登入時給意見與評價用的匿名代號（有的話）、舊玩家的舊代號。
+         都沒有（從沒給過意見、也沒登入）就完全不連網。同一位玩家先以訪客身分給意見、後來才建立帳號，兩個代號的意見都看得到。
+       · 結果存在 localStorage，CFG.MSG_TTL_MS（5 分鐘）之內再問就直接用（myMessages({ maxAge: 毫秒 }) 可以指定這次接受多舊的快取；
+         主選單載入時用 CFG.MSG_LOAD_TTL_MS＝10 秒，所以開發者剛回覆、玩家重新開網頁就看得到）；同時有好幾個地方在問，只會真的連一次。
+       · 玩家勾了「下次不顯示此訊息」：dismissMessages 先改本機快取（畫面立刻對），再通知資料庫；通知不到的記在 KEY_MSGDEL，下次連上網補送。
+       回傳 Promise（一定 resolve）：{ items, unseen }；連不上或資料庫還沒有這個函式（404）回傳 null（畫面改用 cachedMyMessages）。
+       ═══════════════════════════════════════════════════════════════ */
+    /* 要查的代號：[ { pid, token } ]（token 空字串＝沒有憑證）；沒有任何代號回傳 [] */
+    function messagePids() {
+        var out = [], acct = isLoggedIn() ? peekPid() : '', anon = store().get(KEY_ANON, null);
+        if (acct) out.push({ pid: acct, token: getToken() });
+        else if (peekPid()) out.push({ pid: peekPid(), token: '' });         /* V1.34 以前的舊玩家（還沒設密碼）：意見是用舊代號送的 */
+        if (anon && typeof anon === 'string' && anon !== (acct || peekPid())) out.push({ pid: anon, token: '' });
+        return out;
+    }
+    function msgKey(ids) { return ids.map(function (x) { return x.pid; }).join(','); }
+
+    /* 只留格式正確的列，文字長度也限制住（防止資料庫回傳的東西或 localStorage 被改壞時，畫面拿到奇怪的值） */
+    function cleanMessages(list, pid) {
+        if (!Array.isArray(list)) return [];
+        var out = [];
+        list.forEach(function (x) {
+            if (!x || typeof x !== 'object') return;
+            var r = x.reply, reply = null;
+            if (r && typeof r === 'object' && typeof r.body === 'string' && typeof r.id === 'number' && isFinite(r.id)) {
+                reply = { id: r.id, body: r.body.slice(0, 1100), at: typeof r.at === 'string' ? r.at : '', dismissed: !!r.dismissed };
+            }
+            if (!reply && typeof x.message !== 'string') return;
+            out.push({
+                pid: pid || (typeof x.pid === 'string' ? x.pid : ''), feedback_id: typeof x.feedback_id === 'number' ? x.feedback_id : null,
+                game_title: typeof x.game_title === 'string' ? x.game_title.slice(0, 40) : '',
+                message: typeof x.message === 'string' ? x.message.slice(0, 700) : '',
+                created_at: typeof x.created_at === 'string' ? x.created_at : '', reply: reply
+            });
+        });
+        return out;
+    }
+    /* 還沒通知到資料庫的「下次不顯示」：本機先當成已讀 */
+    function applyMsgDismissed(items) {
+        var pend = store().get(KEY_MSGDEL, {}) || {};
+        items.forEach(function (it) {
+            if (it.reply && Array.isArray(pend[it.pid]) && pend[it.pid].indexOf(it.reply.id) >= 0) it.reply.dismissed = true;
+        });
+        return items;
+    }
+    function unseenOf(items) {
+        var n = 0;
+        items.forEach(function (it) { if (it.reply && !it.reply.dismissed) n++; });
+        return n;
+    }
+
+    function cachedMyMessages() {
+        var c = store().get(KEY_MSGS, null), ids = messagePids();
+        if (!c || !ids.length || c.key !== msgKey(ids) || !Array.isArray(c.items)) return null;
+        var items = applyMsgDismissed(cleanMessages(c.items, null));
+        return { items: items, unseen: unseenOf(items) };
+    }
+
+    /* 補送「下次不顯示」：每個代號一次呼叫；成功的從待送名單拿掉 */
+    function flushMsgDismiss() {
+        var pend = store().get(KEY_MSGDEL, {}) || {}, ids = messagePids(), jobs = [];
+        ids.forEach(function (x) {
+            var list = Array.isArray(pend[x.pid]) ? pend[x.pid].slice(0, 100) : [];
+            if (!list.length) return;
+            jobs.push(rpc('MF_dismiss_messages', { p_player_id: x.pid, p_token: x.token || null, p_ids: list }, CFG.WRITE_TIMEOUT_MS).then(function (r) {
+                if (r.ok && r.data && (r.data.ok || r.data.error === 'bad_args' || r.data.error === 'bad_token')) {     /* 通知成功，或是資料庫明確拒絕（再送也沒用）→ 不再重送 */
+                    var cur = store().get(KEY_MSGDEL, {}) || {};
+                    cur[x.pid] = (cur[x.pid] || []).filter(function (id) { return list.indexOf(id) < 0; });
+                    if (!cur[x.pid].length) delete cur[x.pid];
+                    if (Object.keys(cur).length) store().set(KEY_MSGDEL, cur); else del(KEY_MSGDEL);
+                    /* 待送名單拿掉之後，本機快取（KEY_MSGS）裡這幾則也要記成「已讀」；不然 5 分鐘快取還沒過期時，重開主選單會把已勾過的訊息再跳出來一次 */
+                    var c = store().get(KEY_MSGS, null);
+                    if (c && Array.isArray(c.items)) {
+                        c.items.forEach(function (it) { if (it && it.pid === x.pid && it.reply && list.indexOf(it.reply.id) >= 0) it.reply.dismissed = true; });
+                        store().set(KEY_MSGS, c);
+                    }
+                }
+            }));
+        });
+        return Promise.all(jobs).then(function () { }, function () { });
+    }
+
+    function myMessages(opts) {
+        opts = opts || {};
+        var ids = messagePids();
+        if (!ids.length) return Promise.resolve({ items: [], unseen: 0 });
+        var key = msgKey(ids), c = store().get(KEY_MSGS, null), now = Date.now();
+        var ttl = (typeof opts.maxAge === 'number') ? opts.maxAge : CFG.MSG_TTL_MS;      /* opts.maxAge：這次願意接受多舊的快取（毫秒）；沒給就用 CFG.MSG_TTL_MS */
+        if (!opts.force && c && c.key === key && Array.isArray(c.items) && now - c.at >= 0 && now - c.at < ttl) return Promise.resolve(cachedMyMessages());
+        if (state.msgP) return state.msgP;
+        if (now < state.netDownUntil) return Promise.resolve(null);
+        state.msgP = Promise.all(ids.map(function (x) {
+            return rpc('MF_get_my_messages', { p_player_id: x.pid, p_token: x.token || null }, CFG.READ_TIMEOUT_MS).then(function (r) { return { x: x, r: r }; });
+        })).then(function (rs) {
+            state.msgP = null;
+            var items = [], failed = false;
+            rs.forEach(function (o) {
+                if (o.r.ok && o.r.data && o.r.data.ok) items = items.concat(cleanMessages(o.r.data.items, o.x.pid));
+                else if (o.r.ok && o.r.data && o.r.data.error === 'bad_token') log('訊息：憑證不對，這個代號先略過');
+                else if (o.r.error === 'http_404') { failed = true; log('資料庫還沒有 MF_get_my_messages（請重新執行 supabase/MF_leaderboard.sql）'); }
+                else { failed = true; state.netDownUntil = Date.now() + CFG.OFFLINE_COOLDOWN_MS; }
+            });
+            if (failed) return null;
+            items.sort(function (a, b) {
+                var ta = (a.reply && a.reply.at) || a.created_at, tb = (b.reply && b.reply.at) || b.created_at;
+                return ta < tb ? 1 : (ta > tb ? -1 : 0);
+            });
+            store().set(KEY_MSGS, { at: Date.now(), key: key, items: items });
+            log('我的訊息', items.length, '則');
+            flushMsgDismiss();
+            applyMsgDismissed(items);
+            return { items: items, unseen: unseenOf(items) };
+        });
+        return state.msgP;
+    }
+
+    /* 勾了「下次不顯示此訊息」。list：[ { pid, id } ]（pid 是這則訊息屬於哪個代號，取自 myMessages 回傳的 items）。回傳 Promise */
+    function dismissMessages(list) {
+        list = (Array.isArray(list) ? list : []).filter(function (x) { return x && typeof x.pid === 'string' && typeof x.id === 'number'; });
+        if (!list.length) return Promise.resolve();
+        var pend = store().get(KEY_MSGDEL, {}) || {};
+        list.forEach(function (x) {
+            pend[x.pid] = pend[x.pid] || [];
+            if (pend[x.pid].indexOf(x.id) < 0) pend[x.pid].push(x.id);
+        });
+        store().set(KEY_MSGDEL, pend);
+        return flushMsgDismiss();
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
        五之五、還沒上傳的東西（主選單「安裝與離線」的「雲端同步」用，js/offline.js）
        pendingCount()：{ scores 還沒送出的成績幾筆、feedback 還沒送出的意見幾則、bests 還沒上傳的個人最佳幾款（js/identity.js 記的） }
        flushAll()：把成績與意見立刻補送一次（Promise，一定 resolve）；個人最佳由呼叫的人再叫 Identity.syncBests
@@ -880,6 +1018,9 @@
     Leaderboard.overtaken = overtaken;
     Leaderboard.myRanks = myRanks;               /* 這位玩家在每款遊戲的世界名次（主選單「成績」彈窗） */
     Leaderboard.cachedMyRanks = cachedMyRanks;
+    Leaderboard.myMessages = myMessages;         /* 玩家提過的意見與開發者的回覆（主選單「我的訊息」） */
+    Leaderboard.cachedMyMessages = cachedMyMessages;
+    Leaderboard.dismissMessages = dismissMessages;   /* 勾了「下次不顯示此訊息」 */
     Leaderboard.pendingCount = pendingCount;     /* 還沒上傳的成績／意見／個人最佳有幾筆（「安裝與離線」的雲端同步） */
     Leaderboard.flushAll = flushAll;             /* 立刻補送成績與意見 */
     Leaderboard.hasPlayer = hasPlayer;
@@ -892,6 +1033,7 @@
         fake4: fake4, fakeTail: fakeTail, fmt: fmt, isBetter: isBetter, qualifies: qualifies, cleanNick: cleanNick, newUuid: newUuid,
         cleanFeedback: cleanFeedback, flushFeedback: flushFeedback, KEY_FBPEND: KEY_FBPEND,
         cleanOvertaken: cleanOvertaken, KEY_OVERTAKE: KEY_OVERTAKE, cleanMyRanks: cleanMyRanks, KEY_MYRANKS: KEY_MYRANKS,
+        cleanMessages: cleanMessages, messagePids: messagePids, KEY_MSGS: KEY_MSGS, KEY_MSGDEL: KEY_MSGDEL, flushMsgDismiss: flushMsgDismiss,
         state: state, rpc: rpc, putBoard: putBoard, savePending: savePending, flushPending: flushPending,
         KEY_PID: KEY_PID, KEY_NICK: KEY_NICK, KEY_PENDING: KEY_PENDING, KEY_BOARD: KEY_BOARD,
         KEY_TOKEN: KEY_TOKEN, KEY_ANON: KEY_ANON, KEY_RELOGIN: KEY_RELOGIN, identityState: identityState, anonId: anonId, boardForJudge: boardForJudge

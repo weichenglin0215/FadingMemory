@@ -457,6 +457,7 @@ var PRECACHE = [
     'js/leaderboard_ui.js',
     'js/menu.js',
     'js/menu_nav.js',
+    'js/messages.js',
     'js/numgrid_ui.js',
     'js/numpad_lib.js',
     'js/offline.js',
