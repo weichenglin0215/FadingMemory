@@ -4,31 +4,33 @@
    黑色畫面，左右各一條從上到下的「尋寶路線」繩子，判斷哪一條比較短。按下按鈕後，兩顆球用
    一樣的速度沿著繩子滑下來，看誰先到。
    ───────────────────────────────────────────────────────────────────
-   · 繩子像手畫的蜿蜒尋寶路線：起點在自己那一半畫面的上方中間、終點在下方中間（兩條一樣）。曲線用 kit.meander（js/reaction_kit4.js）
-     「烏龜走路」走出來：一段一段接起來，每段先直走一小段、再沿著一個圓弧轉彎（半徑 ARC_RADIUS、轉的角度 ARC_DEG 都隨機），
-     共 k 個圓弧；大多左右交替（S 形的大圓弧），偶爾連續往同一邊轉（繞出圈圈、螺旋，機率隨關卡增加，見 altFor）。
-     上下左右都能走，曲線可以往回繞，不再只是把轉折點往左右移動。每條繩子只在自己那一半，不會跨到另一半。
-   · 走出來的密集曲線每隔 CTRL_GAP 像素取一個控制點，再用 Catmull-Rom 曲線連起來（每 3px 取一點，記錄累積弧長）；調整長度時，
-     只把控制點的左右位置乘上伸展倍率 α（左右壓扁或拉寬）。
-   · 路徑不能重疊（validRope）：整條都在自己的半邊裡，而且「弧長相隔超過 SEP_PX 的兩點」距離都要 ≥ CLEAR_PX，
-     所以不會自己交叉、也不會貼得太近（用格子雜湊檢查，O(n)）。
-   · 難度全部是「第 1 關 → 第 RAMP_LEVELS（30）關」線性變化，之後維持：長度差、繩子長度、轉折點數量、轉向方式、視覺陷阱。
-   · 長度差（長的比短的多幾 %）：第 1 關 30%，到第 30 關只剩 3%（diffFor）。做法：先做出短的那條，
-     再做出長的那條的形狀，只把它的「左右伸展倍率 α」用二分搜尋調到
+   · 繩子像手畫的蜿蜒尋寶路線：起點在自己那一半畫面的上方中間、終點在下方中間（兩條一樣），佔滿那半邊的寬度，
+     會繞大環、往回爬、一層套一層，但整條路不交叉。每條繩子只在自己那一半，不會跨到另一半。
+   · 怎麼畫（makeShape）：
+       ① 把自己那半邊切成 COLS 欄 × ROWS 列的格點，從上面走到下面、每個格點最多走一次、斜線不交叉（walkGrid）——
+          可以往旁邊走、往回往上走，所以會自然繞出大大小小的環；
+       ② 把格點隨機推歪（JITTER），整條路磨圓（ROUND），再加一點手繪的起伏（WAVE）；
+       ③ 左右各自拉滿到半邊的邊緣，每隔 CTRL_GAP 像素取一個控制點，用 Catmull-Rom 曲線連起來（每 3px 取一點，記錄累積弧長）。
+   · 長度怎麼控制（makeRope）：依目標長度決定格點要走幾格，畫完再把左右寬度乘上倍率 α（限制在 WIDTH 範圍）微調到剛好。
+     左右兩條用同一套做法、同一個 α 範圍，不能靠「哪條比較窄」猜長短。做出來的曲線不合格（太貼、超出範圍、轉彎次數或
+     往回繞的程度不對）就換一條重抽。
+   · 路徑不能重疊（validRope）：整條都在自己的半邊裡，而且「弧長相隔超過 SEP_PX 的兩點」距離都要 ≥ CLEAR_PX（用格子雜湊檢查，O(n)）。
+   · 難度全部是「第 1 關 → 第 RAMP_LEVELS（30）關」線性變化，之後維持：長度差、繩子長度、轉彎次數、往回繞的程度、視覺陷阱。
+   · 長度差（長的比短的多幾 %，DIFF）：先做出短的那條，再做長的那條，只把它的左右寬度倍率 α 用二分搜尋調到
      L_長 = L_短 × (1 + 差)——所以每一關的差距是精確的，不是大概。
-   · V1.59 玩家意見：**越難的關卡繩子越長**，才不容易一眼判斷。短的那條的長度由 LEN 控制（第 1 關約 620px → 第 30 關約 1300px），
-     長度也是用 α 調出來的（lenFor）。左右伸展倍率只能調一點點長度，所以還要配合畫法：
-       三種畫法接力（看這一關兩條的平均目標長度）：短的用「平緩蜿蜒」（大圓弧、偶爾繞圈，約 880px 以內）；
-       MID_LEN 起用「中段」（MID：彎的大小變化很大）；SERP_LEN 起用「來回多趟」（SERP：很多個接近 180 度的髮夾彎，左右橫著來回），趟數跟著長度增加（serpTurns）。
-       同一關的左右兩條一定用同一種畫法，不然看畫風就猜得到哪條長。
-   · 越後面轉折點越多；還會刻意讓「比較短的那條轉折比較多」（視覺陷阱，機率隨關卡線性上升）。
+   · V1.59 玩家意見：**越難的關卡繩子越長**，才不容易一眼判斷（LEN、lenFor）。
+   · 轉彎次數 K：一條路大約有幾個「大彎」（同一邊連續轉超過 TURN_DEG 度算一個，turnStats 量的是畫出來的曲線）。
+     還會刻意讓「比較短的那條轉彎比較多」（視覺陷阱 TRAP，機率隨關卡線性上升）。
+   · 曲線改版（本版）：使用者給了一張手繪參考圖——曲線要佔滿半邊寬度、能大幅度環繞、上下捲曲。舊畫法（kit.meander，
+     「烏龜走路」接圓弧）只用到半邊寬度的四五成：650～1000px 的長度分給六個彎，每個彎自然只有一點點寬。
+     所以換成上面的「格點遊走」畫法，LEN 也跟著加長（要畫出佔滿寬度＋往回繞，至少要約 950px）。
    · 第 DASH_FROM 關起畫成虛線：白色底線上疊紅色虛線，左右兩條的「紅段／白段」長度明顯不同，
      沒辦法靠數虛線段數來比長度。
-   · V1.44.0 玩家意見（曲線太死板）：以前的繩子大多只是把控制點往左右移動，上下都固定在一個梯子上，所以看起來很生硬。現在改成蜿蜒畫法（kit.meander）：
-     上下左右都能走、圓弧大小不一、偶爾繞圈，但整條曲線絕對不交疊（重疊會讓玩家誤判）。「照抄曲線」的繩子曲線也用同一個產生器。
+   · V1.44.0 玩家意見（曲線太死板）：以前的繩子大多只是把控制點往左右移動，上下都固定在一個梯子上，所以看起來很生硬。當時改成蜿蜒畫法（kit.meander，
+     「照抄曲線」現在仍在用）；整條曲線絕對不交疊（重疊會讓玩家誤判）這條規則沿用到現在。
    · V1.43.0 玩家意見：
        ① **曲線儘量靠近左右兩側的邊緣、而且可以往上繞**（以前只是在中間左右扭動，很單調）：（當時的做法是把轉折點拉向兩側、加大上下打亂幅度；
-         之後整個改成蜿蜒畫法，見上面第一條與「V1.44.0 玩家意見」。）
+         之後整個換過兩次畫法，現在見上面「怎麼畫」。）
        ② **左右兩條虛線的紅白間距要接近**（以前一條 6／6、另一條 34／20，差太多，沒有誤導的作用）：兩條的虛線週期（紅段＋白段）
          只差在「週期 × 長度」讓兩條的虛線**段數幾乎一樣**——長的那條週期乘上 長度比 × (1＋隨機 −4%～＋6%)，所以靠數紅白段數猜不出誰比較短
          （段數差距比長度差距小，有時段數還是短的那條比較多），見 dashFor。
@@ -56,23 +58,30 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                                 /* 第幾關起難度到頂（之後維持最難） */
     /* 以下寫成 [第 1 關, 到頂] 的參數，都從第 1 關線性走到第 RAMP_LEVELS 關 */
-    var DIFF = [30, 3];                                   /* 兩條繩子的長度差（%）：長的比短的多幾 % */
-    var LEN = [620, 1300];                                /* 比較短的那條繩子有多長（px，以曲線區高 LEN_REF_H 為準，畫面矮就等比例縮短）：越長越難判斷 */
-    var K = [3, 7];                                       /* 平緩蜿蜒畫法的轉折點（圓弧）數量 */
-    var ALT = [0.8, 0.6];                                 /* 平緩蜿蜒畫法轉向「左右交替」的機率。交替＝S 形的大圓弧；其餘機率連續往同一邊轉＝繞出圈圈、螺旋（越後面越容易繞圈） */
-    var TRAP = [0, 0.7];                                  /* 「短的那條轉折比較多」的機率（視覺陷阱） */
-    var ARC_RADIUS = [0.14, 0.34];                        /* 平緩蜿蜒每個圓弧的半徑（占繩子可用寬度的比例）：越大圓弧越大、越像大波浪 */
-    var ARC_DEG = [60, 230];                              /* 平緩蜿蜒每個圓弧轉多少度（最小, 最大）：轉得多＝繞圈、螺旋 */
-    /* 較長的繩子換畫法：這一關兩條的平均目標長度 ≥ MID_LEN 用 MID，≥ SERP_LEN 用 SERP（平緩蜿蜒畫不出那麼長） */
-    var MID_LEN = 780, SERP_LEN = 930;                    /* 幾 px 起改用中段畫法、來回多趟畫法 */
-    var MID = { turns: 6, alt: 0.85, radius: [0.7, 1.5], arc: [110, 220], line: [0.1, 0.7], sway: 105, aniso: 1.6 };
-    var SERP = { alt: 0.95, radius: [0.9, 1.2], arc: [160, 190], line: [0.35, 0.7], sway: 95 };
-                                                          /* turns 轉幾次；alt 左右交替機率；radius 圓弧半徑＝「這麼多趟剛好排滿高度」的半徑 × 這個範圍；arc 每個彎轉幾度（接近 180＝髮夾彎）；line 彎與彎之間直走多遠（占寬度）；sway 最多比水平再多偏幾度；aniso 左右、上下縮放最多差幾倍 */
-    var SERP_K = { turns: 5, len: 910, per: 60, min: 5, max: 13 };   /* 趟數：長度 len 時 turns 趟，每再長 per px 多一趟，限制在 min～max（超過 13 趟就擠到畫不出不交疊的曲線） */
+    var DIFF = [8, 0.5];                                   /* 兩條繩子的長度差（%）：長的比短的多幾 % */
+    var LEN = [800, 1800];                               /* 比較短的那條路有多長（px，以曲線區高 LEN_REF_H 為準，畫面矮就等比例縮短）：越長越難判斷。低於約 950 就畫不出「佔滿寬度＋往回繞」 */
+    var K = [4, 8];                                       /* 轉彎次數：一條路大約幾個「大彎」（見 TURN_DEG） */
+    var K_TOL = 1;                                        /* 轉彎次數可以差幾個 */
+    var CLIMB = [0.16, 0.32];                             /* 上下回繞程度：整條路「往上走」的部分至少占幾成（調到 0.5 以上會很難出題） */
+    var TRAP = [0, 0.66];                                  /* 「短的那條轉彎比較多」的機率（視覺陷阱） */
+    /* ── 曲線形狀 ── */
+    var WIDTH = [0.9, 1.0];                               /* 橫向佔寬：每條路的左右寬度占「自己那半邊可用寬度」的幾成（兩條各自在這範圍裡） */
+    var COLS = [3, 4];                                    /* 格點欄數：越少＝彎越大越圓；越多＝彎越小越密 */
+    var ROWS = [5, 10];                                   /* 格點列數的範圍（程式依長度自己挑） */
+    var DENSITY = [0.55, 0.86];                           /* 格點大約走掉幾成：越高＝路越擠、繞得越滿 */
+    var JITTER = 0.26;                                    /* 格點隨機推歪多少（占一格的比例）：越大越不規則 */
+    var ROUND = 26;                                       /* 彎角磨圓的程度（px）：越大弧越圓 */
+    var WAVE = 4;                                         /* 手繪起伏的幅度（px），0＝很平滑 */
+    var WAVE_LEN = [200, 340];                            /* 手繪起伏一個波長多長（px） */
+    var WALK = { straight: 0.55, side: 1.25, down: 0.8 }; /* 在格點上走的偏好：straight 繼續同方向（越小越常轉彎）、side 橫著走、down 直上直下 */
+    var SEED = 0;                                         /* 隨機種子：0＝每次都不一樣；填其他整數＝每一關固定出同一組曲線（調參數時方便比較） */
     var LEN_JITTER = 0.03;                                /* 短繩實際長度在目標的 ±3% 之間 */
-    var LEN_REF_H = 528;                                  /* LEN、MID_LEN、SERP_LEN 是以這個曲線區高度（px）為準 */
-    var RELAX_TRIES = 250, PLAIN_TRIES = 600;             /* 出題保底：試超過 RELAX_TRIES 次，短繩的伸展下限放寬、長度容許範圍加大；超過 PLAIN_TRIES 次就不指定長度（一定出得了題） */
+    var LEN_REF_H = 528;                                  /* LEN、ROUND、WAVE 這些 px 是以這個曲線區高度為準 */
+    var RELAX_TRIES = 150, PLAIN_TRIES = 300;             /* 出題保底：試超過 RELAX_TRIES 次，寬度、長度、轉彎次數放寬；超過 PLAIN_TRIES 次連轉彎與回繞都不要求（一定出得了題） */
+    var LONG_TRIES = 60;                                  /* 短的那條做好之後，長的那條最多重抽幾次，還不行就整組重來 */
     var CTRL_GAP = 20;                                    /* 曲線上每隔幾像素取一個控制點（再用 Catmull-Rom 連成平滑曲線） */
+    var TURN_DEG = 100, TURN_NOISE = 25;                  /* 方向往同一邊連續轉超過 TURN_DEG 度算一個大彎；中途反向不到 TURN_NOISE 度不算中斷 */
+    var ROW_PAD = 0.55, POLY_FIT = 1.13;                  /* ROW_PAD：最上、最下一列離端點多遠（占一列）；POLY_FIT：格點折線要比想要的長度長幾倍（磨圓後會變短） */
     /* 第 4 關起畫成虛線（無法靠數段數比長度） */
     var TIME_S = 60;                                      /* 每一關選邊的時間限制（秒，V1.58.0，給得很寬裕）：時間到就結束 */
     var DASH_FROM = 4;                                    /* 第幾關起是虛線 */
@@ -85,28 +94,22 @@
     var STEP_PX = 3;                                      /* 取樣間隔 */
     /* 路徑不重疊：弧長相隔超過 SEP_PX 的兩點，距離要 ≥ CLEAR_PX */
     var CLEAR_PX = 24, SEP_PX = 70;                       /* 路徑不重疊：弧長相隔 > SEP_PX 的兩點距離 ≥ CLEAR_PX */
-    var ALPHA_MIN = 0.2;                            /* 長的那條曲線的左右伸展倍率（alpha）最小值（短的那條用 ALPHA_SHORT） */
-    var SHORT_ALPHA_MIN = 0.78;                           /* 短的那條的左右伸展倍率至少這麼大（V1.43.0：要儘量貼近左右邊緣；V1.59 起倍率由目標長度決定） */
     var DASH_PERIODS = [14, 18, 24];                      /* 虛線的基本週期（紅段＋白段，px）：短的那條用它 */
     var DASH_JITTER = [-0.04, 0.06];                      /* 長的那條週期 ＝ 基本週期 × 長度比 × (1 ＋ 這個範圍的亂數)：段數只差幾 % */
     var DASH_RED = 0.55;                                  /* 紅段佔一個週期的比例 */
     /* 揭曉時的鏡頭放大：長繩子「球停住之後還沒走完的那一段」的長度（弧長）不超過 ZOOM_REST_MAX px（差距很小）才放大；
        放大的框是那一段路的外框（加 ZOOM_PAD 的邊），倍率至少 ZOOM_MIN（不到就不動）、最多 ZOOM_MAX 倍，花 ZOOM_MS 毫秒 */
     var ZOOM_REST_MAX = 140, ZOOM_MIN = 1.35, ZOOM_MAX = 4.5, ZOOM_PAD = 44, ZOOM_MS = 900;
-    var CTRL_FRAC = 0.96;                                 /* 轉折點最多伸到半幅寬的這個比例（曲線過彎時會稍微衝出去，要留空間）*/
+    var CTRL_FRAC = 0.99;                                 /* 控制點最多伸到半幅寬的這個比例（留一點空間給曲線過彎） */
 
     /* 這一關的長度差（%） */
     function diffFor(level) { return kit.ramp(level, DIFF[0], DIFF[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這一關短繩的目標長度（px，曲線區高 LEN_REF_H 時） */
     function lenFor(level) { return kit.ramp(level, LEN[0], LEN[1], RAMP_LEVELS); }
-    /* 平緩蜿蜒畫法這一關的轉折點基本數量 */
+    /* 這一關的轉彎次數 */
     function kBase(level) { return Math.round(kit.ramp(level, K[0], K[1], RAMP_LEVELS)); }
-    /* 平緩蜿蜒畫法這一關轉向左右交替的機率（越後面越低＝越容易繞圈） */
-    function altFor(level) { return kit.ramp(level, ALT[0], ALT[1], RAMP_LEVELS); }
-    /* 來回多趟畫法：長度 len（以 LEN_REF_H 為準）大約要幾趟 */
-    function serpTurns(len) { return kit.clamp(Math.round(SERP_K.turns + (len - SERP_K.len) / SERP_K.per), SERP_K.min, SERP_K.max); }
-    /* 這一關用哪一種畫法：看兩條繩子的平均目標長度 */
-    function styleFor(level) { var avg = lenFor(level) * (1 + diffFor(level) / 200); return avg >= SERP_LEN ? 'serp' : (avg >= MID_LEN ? 'mid' : 'gentle'); }
+    /* 這一關路線「往上走」的最低比例 */
+    function climbFor(level) { return kit.ramp(level, CLIMB[0], CLIMB[1], RAMP_LEVELS); }
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 關'; }
 
     /* 純函式（也給 Node 測試用） */
@@ -125,32 +128,184 @@
         if (ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d)) return 0;      /* 相交 */
         return Math.min(pd(a, c, d), pd(b, c, d), pd(c, a, b), pd(d, a, b));
     }
-    /* 一條繩子的形狀：用 kit.meander（見 js/reaction_kit4.js）走出一條蜿蜒曲線——k 個圓弧、半徑與轉的角度都隨機，大多左右交替（S 形大圓弧）、偶爾繞圈，
-       起點在正上方中間、終點在正下方中間，整條不會自己交疊或貼太近；再每隔 CTRL_GAP 像素取一個控制點（不含起點、終點：buildPath 會自己放在正上、正下）。
-       回傳控制點 [{ u（左右位置，−1～1，相對半幅寬）, v（上下位置，0～1）}]；alt＝轉向左右交替的機率；做不出來回傳 null。
-       控制點個數很多（每 CTRL_GAP 像素一個），Catmull-Rom 連起來就跟走出來的曲線幾乎一樣；之後 buildPath 的 alpha 只把它左右壓扁或拉寬，用來調整長度。 */
-    function makeShape(k, alt, rand, dims, style) {
+    /* 第一步：在 C 欄 × R 列的格點上走一條路，從最上列走到最下列，每個格點最多走一次，可以往八個方向走（所以能橫走、往回往上走），
+       但一步不能折返超過 90 度、兩條斜線不能交叉。整條折線（含起點、終點那兩段）的長度要在 g.min～g.max 之間，而且最左欄、最右欄都要走到（佔滿寬度）。
+       g＝{ C, R, cw（欄距 px）, ch（列距 px）, pad（最上列離起點 px）, min, max }。
+       用「深度優先搜尋」：隨機挑下一步，走進死路就退回來換一步；試太多次（BUDGET）就放棄。回傳 [[欄, 列], …] 或 null。 */
+    function walkGrid(g, rand) {
+        var C = g.C, R = g.R;
         rand = rand || Math.random;
-        dims = dims || { halfW: 95, h: 460 };
-        var hw = dims.halfW * CTRL_FRAC, w = 2 * hw, line = Math.max(0.35, 0.9 * (dims.h / w) / (k + 1));  /* 弧很少的時候，兩個弧之間要直走比較遠，才走得滿整個高度 */
-        var box = { x0: -dims.halfW, x1: dims.halfW, y0: 0, y1: dims.h };
-        var opt = { W: w, H: dims.h, k: k, alt: alt, radius: ARC_RADIUS, arc: ARC_DEG, line: [0, line], clear: CLEAR_PX, sep: SEP_PX, ends: true, margin: 8, scale: [0.5, 2.4], tries: 150 };
-        var st = style === 'serp' ? SERP : (style === 'mid' ? MID : null);
-        if (st) {                                           /* 中段／來回多趟：半徑跟著趟數變小（趟數越多，每個彎越緊），才排得進同樣的高度 */
-            var rr = dims.h / (2 * k) / w;
-            opt.alt = st.alt; opt.radius = [rr * st.radius[0], rr * st.radius[1]]; opt.arc = st.arc; opt.line = st.line; opt.sway = st.sway; if (st.aniso) opt.aniso = st.aniso;
-        }
-        for (var attempt = 0; attempt < (st ? 3 : 8); attempt++) {
-            var pts = kit.meander(opt, rand);
-            if (!pts) continue;
-            var total = pts[pts.length - 1].s, shape = [], last = 0;
-            for (var i = 1; i + 1 < pts.length; i++) {
-                if (pts[i].s - last >= CTRL_GAP && total - pts[i].s >= CTRL_GAP * 0.6) { shape.push({ u: (pts[i].x - hw) / hw, v: pts[i].y / dims.h }); last = pts[i].s; }
+        var BUDGET = 900, path = [], mid = (C - 1) / 2;
+        /* 格點 (c, r) 在陣列裡的位置是 r×C＋c；seen：走過了沒；diag：每個小方格的斜線用掉了沒（用數字當索引比用字串快很多） */
+        var seen = new Uint8Array(C * R), diag = new Uint8Array(C * R), got = new Int32Array(C * R), stack = new Int32Array(C * R), stamp = 0;
+        var dense = Math.max(0, g.min / ((g.cw + g.ch) * 0.54) / (C * R) - 0.55) * 0.6;   /* 要走得很滿時，優先走「出路少」的格子，才不會把自己關住 */
+        function stepLen(dx, dy) { return Math.sqrt(dx * g.cw * dx * g.cw + dy * g.ch * dy * g.ch); }
+        function endLen(c) { return Math.sqrt((c - mid) * g.cw * (c - mid) * g.cw + g.pad * g.pad); }  /* 最上列到起點、最下列到終點的長度 */
+        function free(c, r) { return c >= 0 && c < C && r >= 0 && r < R && !seen[r * C + c]; }
+        function exits(c, r) { var n = 0; for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) if ((dx || dy) && free(c + dx, r + dy)) n++; return n; }
+        /* 從 (c, r) 出發，走沒用過的格子還到得了最下列嗎？（到不了就不用往下試）。got[格] === stamp 表示這一次搜尋已經排過隊 */
+        function canFinish(c, r) {
+            if (r === R - 1) return true;
+            var top = 0;
+            stamp++; stack[top++] = r * C + c;
+            while (top) {
+                var p = stack[--top], pc = p % C, pr = (p - pc) / C;
+                for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+                    var x = pc + dx, y = pr + dy;
+                    if (!free(x, y) || got[y * C + x] === stamp) continue;
+                    if (y === R - 1) return true;
+                    got[y * C + x] = stamp; stack[top++] = y * C + x;
+                }
             }
-            /* 平滑曲線（Catmull-Rom）真正畫出來的樣子還要再檢查一次 */
-            if (validRope(buildPath(shape, 1, 0, dims.halfW, 0, dims.h), box)) return shape;
+            return false;
         }
-        return null;
+        function dfs(c, r, pdx, pdy, len) {
+            if (--BUDGET < 0) return false;
+            var n = path.length;
+            if (r === R - 1 && len + endLen(c) >= g.min && len + endLen(c) <= g.max && path.some(function (p) { return p[0] === 0; }) && path.some(function (p) { return p[0] === C - 1; })) {
+                var ex = mid - c, ey = 0.6, cos = (ex * pdx + ey * pdy) / Math.sqrt((ex * ex + ey * ey) * (pdx * pdx + pdy * pdy));  /* 最後一段（往終點）不要折返太急 */
+                if (cos > -0.2 && (len + endLen(c) >= (g.min + g.max) / 2 || rand() < 0.55)) return true;
+            }
+            var cand = [];
+            for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+                var x = c + dx, y = r + dy;
+                if ((!dx && !dy) || !free(x, y)) continue;
+                if (dx * pdx + dy * pdy < -0.01) continue;                          /* 不折返超過 90 度 */
+                if (dx && dy && diag[Math.min(r, y) * C + Math.min(c, x)]) continue;   /* 斜線不交叉 */
+                if (len + stepLen(dx, dy) + (R - 1 - y) * g.ch + g.pad > g.max) continue;   /* 剩下的長度走不到終點 */
+                var straight = dx === pdx && dy === pdy;
+                if (straight && n >= 3 && path[n - 1][0] - path[n - 2][0] === dx && path[n - 1][1] - path[n - 2][1] === dy && path[n - 2][0] - path[n - 3][0] === dx && path[n - 2][1] - path[n - 3][1] === dy) continue;  /* 不連續直走太多格 */
+                var w = (straight ? WALK.straight : 1) * (dy === 0 ? WALK.side : (dx === 0 ? WALK.down : 1));
+                cand.push({ x: x, y: y, dx: dx, dy: dy, key: Math.pow(rand(), 1 / w) - dense * exits(x, y) });
+            }
+            cand.sort(function (a, b) { return b.key - a.key; });
+            for (var i = 0; i < cand.length; i++) {
+                var q = cand[i], dk = q.dx && q.dy ? Math.min(r, q.y) * C + Math.min(c, q.x) : -1;
+                seen[q.y * C + q.x] = 1; if (dk >= 0) diag[dk] = 1; path.push([q.x, q.y]);
+                if (canFinish(q.x, q.y) && dfs(q.x, q.y, q.dx, q.dy, len + stepLen(q.dx, q.dy))) return true;
+                path.pop(); seen[q.y * C + q.x] = 0; if (dk >= 0) diag[dk] = 0;
+                if (BUDGET < 0) return false;
+            }
+            return false;
+        }
+        var c0 = kit.randInt(0, C - 1, rand);
+        seen[c0] = 1; path.push([c0, 0]);
+        var side = c0 === mid ? 0 : (c0 > mid ? 1 : -1);
+        return dfs(c0, 0, side, side === 0 ? 1 : 0.5, endLen(c0)) ? path : null;
+    }
+    /* 一條路的形狀（見檔頭「怎麼畫」）。dims＝{ halfW（半邊可用寬度的一半）, h（曲線區高）}；want＝想要的長度（px）。
+       回傳控制點 [{ u（左右位置，−1～1，相對半幅寬）, v（上下位置，0～1）}]（不含起點、終點：buildPath 會自己放在正上、正下）；
+       這次沒走出來就回傳 null（呼叫端重抽）。這裡只管形狀，合不合格（長度、重疊、轉彎次數）由 makeRope 檢查。
+       格點折線畫成曲線後長度會變（磨圓變短、起伏變長），所以先用 POLY_FIT 猜折線要多長；畫完長度偏太多就照實際比例修正再畫一次，
+       這樣改 ROUND、WAVE 也不會讓出題變慢。 */
+    function makeShape(rand, dims, want) {
+        rand = rand || Math.random;
+        dims = dims || { halfW: 95, h: LEN_REF_H };
+        want = want || LEN[0] * dims.h / LEN_REF_H;
+        var fit = POLY_FIT, shape = null;
+        for (var pass = 0; pass < 3; pass++) {
+            var made = drawShape(rand, dims, want * fit);
+            if (!made) return shape;
+            shape = made.shape;
+            var ratio = made.len / want;                   /* 目標是 α＝1 時比想要的長 0～9%，之後才壓得出剛好的長度 */
+            if (ratio >= 1 && ratio <= 1.09) return shape;
+            fit *= 1.045 / ratio;
+        }
+        return shape;
+    }
+    /* 畫一次：poly＝格點折線要多長（px）。回傳 { shape, len（α＝1 時大約的長度）} 或 null */
+    function drawShape(rand, dims, poly) {
+        var halfW = dims.halfW, h = dims.h, unit = h / LEN_REF_H, i, k;
+        /* 1. 挑欄數，再依想要的長度估要幾列（讓格點大約走掉 DENSITY 成） */
+        var C = kit.randInt(COLS[0], COLS[1], rand), phi = kit.randFloat(DENSITY[0], DENSITY[1], rand), R = 7, cw = 2 * halfW / (C - 1), ch = 0;
+        for (k = 0; k < 4; k++) {
+            ch = h * (1 - 2 * ROW_PAD / R) / (R - 1);
+            R = kit.clamp(Math.round(poly / ((cw + ch) * 0.54) / (C * phi)), ROWS[0], ROWS[1]);
+        }
+        ch = h * (1 - 2 * ROW_PAD / R) / (R - 1);
+        var pad = ROW_PAD / R;
+        var path = walkGrid({ C: C, R: R, cw: cw, ch: ch, pad: pad * h, min: poly * 0.97, max: poly * 1.03 }, rand);
+        if (!path) return null;
+        /* 2. 格點換成像素座標（x 以中線為 0），隨機推歪；最外側兩欄只往內推 */
+        var dx = 2 / (C - 1), dy = (1 - 2 * pad) / (R - 1);
+        var nodes = [[0, 0]].concat(path.map(function (p) {
+            var u = -1 + p[0] * dx + kit.randFloat(-JITTER, JITTER, rand) * dx;
+            if (p[0] === 0) u = -1 + kit.randFloat(0, JITTER, rand) * dx;
+            if (p[0] === C - 1) u = 1 - kit.randFloat(0, JITTER, rand) * dx;
+            var v = kit.clamp(pad + p[1] * dy + kit.randFloat(-JITTER, JITTER, rand) * dy, 0.035, 0.965);
+            return [u * halfW, v * h];
+        }), [[0, h]]);
+        /* 3. 折線切成密密的點（約每 5px），再反覆「跟左右鄰居取平均」磨圓（兩端固定）。xs、ys 是 x、y 座標的數字陣列（Float64Array 算得快） */
+        var cuts = [], count = 1;
+        for (i = 1; i < nodes.length; i++) {
+            var seg5 = Math.max(1, Math.round(Math.sqrt(Math.pow(nodes[i][0] - nodes[i - 1][0], 2) + Math.pow(nodes[i][1] - nodes[i - 1][1], 2)) / 5));
+            cuts.push(seg5); count += seg5;
+        }
+        var xs = new Float64Array(count), ys = new Float64Array(count), q = 1;
+        for (i = 1; i < nodes.length; i++) {
+            var a = nodes[i - 1], b = nodes[i], m = cuts[i - 1];
+            for (var j = 1; j <= m; j++, q++) { xs[q] = a[0] + (b[0] - a[0]) * j / m; ys[q] = a[1] + (b[1] - a[1]) * j / m; }
+        }
+        var passes = Math.round(2 * Math.pow(ROUND * unit / 5, 2)), nx = Float64Array.from(xs), ny = Float64Array.from(ys), swap;
+        for (k = 0; k < passes; k++) {
+            for (i = 1; i < count - 1; i++) { nx[i] = (xs[i - 1] + 2 * xs[i] + xs[i + 1]) / 4; ny[i] = (ys[i - 1] + 2 * ys[i] + ys[i + 1]) / 4; }
+            swap = xs; xs = nx; nx = swap; swap = ys; ys = ny; ny = swap;
+        }
+        /* 4. 手繪起伏：沿著垂直於路的方向加兩組波（離兩端 60px 內漸漸消失） */
+        var acc = new Float64Array(count);
+        for (i = 1; i < count; i++) acc[i] = acc[i - 1] + Math.sqrt((xs[i] - xs[i - 1]) * (xs[i] - xs[i - 1]) + (ys[i] - ys[i - 1]) * (ys[i] - ys[i - 1]));
+        var total = acc[count - 1], w1 = kit.randFloat(WAVE_LEN[0], WAVE_LEN[1], rand) * unit, w2 = kit.randFloat(WAVE_LEN[0], WAVE_LEN[1], rand) * 0.6 * unit;
+        var p1 = kit.randFloat(0, 2 * Math.PI, rand), p2 = kit.randFloat(0, 2 * Math.PI, rand), ex = Float64Array.from(xs), ey = Float64Array.from(ys), lo = 0, hi = 0;
+        for (i = 1; i < count - 1; i++) {
+            var tx = xs[i + 1] - xs[i - 1], ty = ys[i + 1] - ys[i - 1], l = Math.sqrt(tx * tx + ty * ty) || 1;
+            var off = WAVE * unit * Math.min(1, acc[i] / 60, (total - acc[i]) / 60) * (0.65 * Math.sin(acc[i] / w1 * 2 * Math.PI + p1) + 0.35 * Math.sin(acc[i] / w2 * 2 * Math.PI + p2));
+            ex[i] -= ty / l * off; ey[i] += tx / l * off;
+        }
+        /* 5. 左右各自拉滿到半邊的邊緣（中線與起終點不動），再每隔 CTRL_GAP 像素取一個控制點 */
+        for (i = 0; i < count; i++) { lo = Math.min(lo, ex[i]); hi = Math.max(hi, ex[i]); }
+        if (lo >= 0 || hi <= 0) return null;
+        for (i = 0; i < count; i++) { ex[i] = ex[i] > 0 ? ex[i] / hi : ex[i] / -lo; ey[i] = kit.clamp(ey[i] / h, 0, 1); }  /* ex 變成 u（−1～1）、ey 變成 v（0～1） */
+        function segLen(n) { var ux = (ex[n] - ex[n - 1]) * halfW, vy = (ey[n] - ey[n - 1]) * h; return Math.sqrt(ux * ux + vy * vy); }
+        var shape = [], s = 0, last = 0, len = 0;
+        for (i = 1; i < count; i++) len += segLen(i);
+        for (i = 1; i < count - 1; i++) {
+            s += segLen(i);
+            if (s - last >= CTRL_GAP && len - s >= CTRL_GAP * 0.6) { shape.push({ u: ex[i], v: ey[i] }); last = s; }
+        }
+        return { shape: shape, len: len };
+    }
+    /* 量畫出來的曲線：turns＝大彎次數（方向往同一邊連續轉超過 TURN_DEG 度算一個）；climb＝「往上走」的部分占全長幾成。每 6px 看一次方向。 */
+    function turnStats(pts) {
+        var total = pathLen(pts), a = pts[0], prev = null, acc = 0, opp = 0, turns = 0, up = 0, n = 0;
+        for (var s = 6; s <= total; s += 6) {
+            var b = pointAt(pts, s), th = Math.atan2(b.y - a.y, b.x - a.x);
+            n++; if (Math.sin(th) < -0.25) up++;               /* 比水平往上斜超過約 15 度 */
+            if (prev !== null) {
+                var turn = Math.atan2(Math.sin(th - prev), Math.cos(th - prev)) * 180 / Math.PI;
+                if (acc === 0 || turn * acc >= 0) { acc += opp + turn; opp = 0; }
+                else {
+                    opp += turn;
+                    if (Math.abs(opp) > TURN_NOISE) { if (Math.abs(acc) >= TURN_DEG) turns++; acc = opp; opp = 0; }
+                }
+            }
+            prev = th; a = b;
+        }
+        if (Math.abs(acc) >= TURN_DEG) turns++;
+        return { turns: turns, climb: n ? up / n : 0 };
+    }
+    /* 做一條合格的路。o＝{ cx（這半邊的中線）, halfW, y0, y1, want（長度，null＝不指定）, aim（沒指定長度時拿來估格數）,
+       width:[最小, 最大]（左右倍率 α 的範圍）, k＋kTol（轉彎次數，k＝null＝不要求）, climb（往上走的最低比例） }
+       回傳 { pts, len, alpha, k（實際大彎次數）, climb, cx }；這次抽到的不合格就回傳 null。 */
+    function makeRope(o, rand) {
+        var shape = makeShape(rand, { halfW: o.halfW, h: o.y1 - o.y0 }, o.want || o.aim);
+        if (!shape) return null;
+        var alpha = o.want ? solveAlpha(shape, o.cx, o.halfW, o.y0, o.y1, o.want, o.width[0], o.width[1]) : kit.randFloat(o.width[0], o.width[1], rand);
+        if (alpha == null) return null;
+        var pts = buildPath(shape, alpha, o.cx, o.halfW, o.y0, o.y1);
+        if (!validRope(pts, { x0: o.cx - o.halfW - 1e-6, x1: o.cx + o.halfW + 1e-6, y0: o.y0, y1: o.y1 })) return null;
+        var st = turnStats(pts);
+        if (o.k != null && (Math.abs(st.turns - o.k) > o.kTol || st.climb < o.climb)) return null;
+        return { pts: pts, len: pathLen(pts), alpha: alpha, k: st.turns, climb: st.climb, cx: o.cx };
     }
     /* 把轉折點用 Catmull-Rom 曲線連成平滑曲線，每 3px 取一點，並記錄累積弧長 s */
     /* 取樣：shape（上面的轉折點）＋ α（左右伸展倍率）→ 折線點 [{x,y,s}]，s＝累積弧長 */
@@ -181,10 +336,10 @@
     function pathLen(pts) { return pts[pts.length - 1].s; }
     /* 二分搜尋左右伸展倍率 α，讓路線長度剛好等於目標長度；超出範圍回傳 null */
     /* 二分搜尋 α，讓長度等於 target；超出範圍回傳 null */
-    function solveAlpha(shape, cx, halfW, y0, y1, target) {
-        var lo = ALPHA_MIN, hi = 1;
+    function solveAlpha(shape, cx, halfW, y0, y1, target, aMin, aMax) {
+        var lo = aMin == null ? WIDTH[0] : aMin, hi = aMax == null ? WIDTH[1] : aMax;
         if (pathLen(buildPath(shape, hi, cx, halfW, y0, y1)) < target || pathLen(buildPath(shape, lo, cx, halfW, y0, y1)) > target) return null;
-        for (var i = 0; i < 42; i++) {
+        for (var i = 0; i < 32; i++) {                  /* α 的範圍很窄，對半切 32 次就精確到十億分之一 */
             var mid = (lo + hi) / 2;
             if (pathLen(buildPath(shape, mid, cx, halfW, y0, y1)) < target) lo = mid; else hi = mid;
         }
@@ -197,13 +352,13 @@
         for (i = 0; i < pts.length; i++) {
             var p = pts[i];
             if (p.x < box.x0 || p.x > box.x1 || p.y < box.y0 - 1e-6 || p.y > box.y1 + 1e-6) return false;
-            var gx = Math.floor(p.x / cell), gy = Math.floor(p.y / cell), key = gx + ',' + gy;  /* Math.floor：無條件捨去成整數 */
+            var gx = Math.floor(p.x / cell), gy = Math.floor(p.y / cell), key = gx * 4096 + gy;  /* Math.floor：無條件捨去成整數；兩個格子座標併成一個數字當索引 */
             (grid[key] = grid[key] || []).push(i);
         }
         for (i = 0; i < pts.length; i++) {
             var q = pts[i], cx = Math.floor(q.x / cell), cy = Math.floor(q.y / cell);
             for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
-                var arr = grid[(cx + dx) + ',' + (cy + dy)];
+                var arr = grid[(cx + dx) * 4096 + (cy + dy)];
                 if (!arr) continue;
                 for (var a = 0; a < arr.length; a++) {
                     var j = arr[a]; if (j <= i) continue;
@@ -215,49 +370,33 @@
         }
         return true;
     }
-    /* 產生一關：先做短的那條，再做長的那條的形狀，用 α 調整成剛好長 (1+差) 倍，所以每關的長度差是精確的 */
-    /* 產生一關：回傳 { shortSide, d, y0, y1, L:{pts,len,k,alpha,cx}, R:{…}, ratio, speed }；H 是畫面高度、W 是畫面寬度 */
+    /* 產生一關：先做短的那條（長度在目標附近），再做長的那條，用 α 調整成剛好長 (1+差) 倍，所以每關的長度差是精確的 */
+    /* 產生一關：回傳 { shortSide, d, y0, y1, want, L:{pts,len,k,climb,alpha,cx}, R:{…}, ratio, speed, tries }；H 是畫面高度、W 是畫面寬度 */
     function makeLevel(level, H, rand, W) {
         rand = rand || Math.random;
         var VWd = W || VW, halfW = VWd / 4 - SIDE_PAD;
         var d = diffFor(level) / 100, y0 = PAD_TOP, y1 = H - PAD_BOT;
-        var style = styleFor(level), scale = (y1 - y0) / LEN_REF_H;   /* scale：畫面比基準矮（高）時，繩子長度等比例縮短（加長） */
-        var kb = style === 'serp' ? serpTurns(lenFor(level) * (1 + d / 2)) : (style === 'mid' ? MID.turns : kBase(level));
-        var alt = altFor(level), trap = kit.ramp(level, TRAP[0], TRAP[1], RAMP_LEVELS);
-        /* 長度差大的前幾關，長的那條多一兩個彎，比較容易剛好長出需要的長度（少了這個，第 1～3 關出題要試很多次、會卡頓） */
-        var extraL = style === 'serp' ? 0 : (style === 'gentle' && d > 0.2 ? 2 : (d > 0.15 ? 1 : 0));
+        var scale = (y1 - y0) / LEN_REF_H;                 /* scale：畫面比基準矮（高）時，繩子長度等比例縮短（加長） */
+        var aim = lenFor(level) * scale, kb = kBase(level), climb = climbFor(level), trap = kit.ramp(level, TRAP[0], TRAP[1], RAMP_LEVELS);
         var shortSide = rand() < 0.5 ? 'L' : 'R';
+        var wantTrap = rand() < trap;                      /* 視覺陷阱：故意讓「較短的那條」轉彎比較多（每一關只抽一次） */
         var cxS = shortSide === 'L' ? VWd * 0.25 : VWd * 0.75, cxL = shortSide === 'L' ? VWd * 0.75 : VWd * 0.25;
-        var dims = { halfW: halfW, h: y1 - y0 };
-        var boxOf = function (cx) { return { x0: cx - halfW - 1e-6, x1: cx + halfW + 1e-6, y0: y0, y1: y1 }; };
         /* 最多嘗試 1500 次 */
         for (var tries = 0; tries < 1500; tries++) {
             var relax = tries >= RELAX_TRIES, plain = tries >= PLAIN_TRIES;
-            if (plain && style !== 'gentle') { style = 'gentle'; kb = kBase(level); extraL = d > 0.2 ? 2 : (d > 0.15 ? 1 : 0); }   /* 最後的保底：換回平緩蜿蜒畫法 */
-            /* isTrap：視覺陷阱——故意讓「較短的那條」轉折比較多 */
-            var isTrap = rand() < trap;
-            var kS = Math.max(2, kb + (isTrap ? kit.randInt(1, 2, rand) : kit.randInt(-1, 1, rand)));  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
-            var kL = Math.max(2, kb + (isTrap ? -kit.randInt(1, 2, rand) : kit.randInt(-1, 1, rand) + extraL));
-            if (style === 'serp') { kS = Math.min(SERP_K.max, kS); kL = Math.min(SERP_K.max, kL); }
-            /* 短繩的目標長度（±LEN_JITTER，放寬時 ±3 倍）：用左右伸展倍率 α 調到剛好這麼長 */
+            var isTrap = wantTrap && !relax;                /* 試太多次還出不來就放棄陷阱 */
             var jit = relax ? LEN_JITTER * 3 : LEN_JITTER;
-            var want = lenFor(level) * scale * kit.randFloat(1 - jit, 1 + jit, rand);
-            var shS = makeShape(kS, alt, rand, dims, style);
-            if (!shS) continue;
-            var aS = plain ? kit.randFloat(0.9, 1.0, rand) : solveAlpha(shS, cxS, halfW, y0, y1, want);
-            if (aS == null || aS < (relax ? SHORT_ALPHA_MIN - 0.1 : SHORT_ALPHA_MIN)) continue;
-            var ptsS = buildPath(shS, aS, cxS, halfW, y0, y1);
-            if (!validRope(ptsS, boxOf(cxS))) continue;
-            var lenS = pathLen(ptsS);
-            var shL = makeShape(kL, alt, rand, dims, style);
-            if (!shL) continue;
-            var aL = solveAlpha(shL, cxL, halfW, y0, y1, lenS * (1 + d));
-            if (aL == null) continue;
-            var ptsL = buildPath(shL, aL, cxL, halfW, y0, y1);
-            if (!validRope(ptsL, boxOf(cxL))) continue;
-            var lenL = pathLen(ptsL);
-            var S = { pts: ptsS, len: lenS, k: kS, alpha: aS, cx: cxS }, Lg = { pts: ptsL, len: lenL, k: kL, alpha: aL, cx: cxL };
-            return { shortSide: shortSide, d: d, y0: y0, y1: y1, style: style, want: lenFor(level) * scale, L: shortSide === 'L' ? S : Lg, R: shortSide === 'L' ? Lg : S, ratio: lenL / lenS, speed: speedFor(lenS), tries: tries };
+            var width = relax ? [WIDTH[0] - 0.12, WIDTH[1]] : WIDTH;
+            var base = { halfW: halfW, y0: y0, y1: y1, width: width, climb: relax ? climb / 2 : climb, kTol: relax ? K_TOL + 1 : K_TOL };
+            var S = makeRope(Object.assign({}, base, { cx: cxS, want: plain ? null : aim * kit.randFloat(1 - jit, 1 + jit, rand), aim: aim, k: plain ? null : kb + (isTrap ? 1 : 0) }), rand);
+            if (!S) continue;
+            var Lg = null;
+            for (var m = 0; m < LONG_TRIES && !Lg; m++) {
+                var cand = makeRope(Object.assign({}, base, { cx: cxL, want: S.len * (1 + d), k: plain ? null : kb - (isTrap ? 1 : 0), width: plain ? [0.5, 1] : width }), rand);
+                if (cand && (!isTrap || S.k > cand.k)) Lg = cand;
+            }
+            if (!Lg) continue;
+            return { shortSide: shortSide, d: d, y0: y0, y1: y1, want: aim, L: shortSide === 'L' ? S : Lg, R: shortSide === 'L' ? Lg : S, ratio: Lg.len / S.len, speed: speedFor(S.len), tries: tries };
         }
         return null;
     }
@@ -337,7 +476,7 @@
             root.appendChild(field);
             root.appendChild(btns);
 
-            var Lv = null, svg = null, balls = null, ptsL = null, ptsR = null, fw = 0, fh = 0, ends = null;
+            var Lv = null, svg = null, balls = null, ptsL = null, ptsR = null, fw = 0, fh = 0, ends = null, seed = 0, forceSeed = null;
 
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
@@ -347,7 +486,11 @@
                 var H = field.clientHeight, W = field.clientWidth;
                 fw = W; fh = H;
                 Lv = null;
-                for (var att = 0; att < 40 && !Lv; att++) Lv = makeLevel(level, H, null, W);
+                /* 出題用「可重現的亂數」：同一個種子一定畫出同一組曲線（主控台會印出種子；SEED 不是 0 時每一關固定） */
+                seed = forceSeed != null ? forceSeed : (SEED ? (SEED + level * 7919) >>> 0 : kit.newSeed());
+                forceSeed = null;
+                var rand = kit.rng(seed);
+                for (var att = 0; att < 40 && !Lv; att++) Lv = makeLevel(level, H, rand, W);
                 if (!Lv) throw new Error('curves: cannot build a level');
                 state = 'pick';
                 banner.textContent = ''; banner.className = 'curves-banner';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
@@ -377,7 +520,8 @@
                 bL.className = bR.className = 'curves-btn';
                 /* 主控台印出這關的實際長度、轉折點數、答案，方便驗證 */
                 try {
-                    console.info('[誰先到？] 第 ' + level + ' 關 長度差 ' + (Lv.d * 100).toFixed(0) + '%：左 ' + Lv.L.len.toFixed(1) + ' px（' + Lv.L.k + ' 個轉折點、伸展 ' + Lv.L.alpha.toFixed(2) + '）／右 ' + Lv.R.len.toFixed(1) + ' px（' + Lv.R.k + ' 個轉折點、伸展 ' + Lv.R.alpha.toFixed(2) + '）→ ' +
+                    var info = function (r) { return r.len.toFixed(1) + ' px（大彎 ' + r.k + '、往上 ' + (r.climb * 100).toFixed(0) + '%、寬 ' + r.alpha.toFixed(2) + '）'; };
+                    console.info('[誰先到？] 第 ' + level + ' 關（種子 ' + seed + '）長度差 ' + (Lv.d * 100).toFixed(0) + '%：左 ' + info(Lv.L) + '／右 ' + info(Lv.R) + '→ ' +
                         (Lv.shortSide === 'L' ? '左' : '右') + '邊比較短，長/短 = ' + Lv.ratio.toFixed(4) + (dash ? '；虛線 左 ' + dash.L.join('/') + '、右 ' + dash.R.join('/') : '；實線'));
                 } catch (e) { }
                 /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到還沒選就結束 */
@@ -502,10 +646,10 @@
 
             /* G.debug：測試用後門 */
             G.debug = {
-                state: function () { return { level: level, state: state, cleared: cleared }; },
+                state: function () { return { level: level, state: state, cleared: cleared, seed: seed }; },
                 level: function () { return Lv; },
                 choose: choose,
-                jump: function (n) { level = n; state = 'idle'; nextLevel(); },
+                jump: function (n, s) { level = n; state = 'idle'; forceSeed = s == null ? null : s; nextLevel(); },
                 chooseRight: function () { choose(Lv.shortSide); },
                 chooseWrong: function () { choose(Lv.shortSide === 'L' ? 'R' : 'L'); }
             };
@@ -522,12 +666,12 @@
     var G = {
         id: ID,
         name: '誰先到？',
-        rule: '黑色畫面上有左右兩條彎彎曲曲的尋寶路線，**判斷哪一條比較短，按下方的按鈕**。按下去之後，兩顆球會用一樣的速度沿著路線滑下來，**短的那顆一到終點，長的那顆就停住**，看它離終點還差多遠（差距很小的時候，鏡頭還會放大給你看）。第 1 關長度差 30%，之後越縮越小（第 30 關只差 3%），後面還會變成虛線，**繩子越來越長**、轉彎越來越多！',
+        rule: '黑色畫面上有左右兩條彎彎曲曲的尋寶路線，**判斷哪一條比較短，按下方的按鈕**。按下去之後，兩顆球會用一樣的速度沿著路線滑下來，**短的那顆一到終點，長的那顆就停住**，看它離終點還差多遠（差距很小的時候，鏡頭還會放大給你看）。第 1 關長度差 ' + DIFF[0] + '%，之後越縮越小（第 ' + RAMP_LEVELS + ' 關只差 ' + DIFF[1] + '%），後面還會變成虛線，**繩子越來越長**、轉彎越來越多！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { segDist: segDist, diffFor: diffFor, lenFor: lenFor, serpTurns: serpTurns, styleFor: styleFor, RAMP_LEVELS: RAMP_LEVELS, DIFF: DIFF, LEN: LEN, K: K, ALT: ALT, TRAP: TRAP, MID_LEN: MID_LEN, SERP_LEN: SERP_LEN, LEN_JITTER: LEN_JITTER, LEN_REF_H: LEN_REF_H, SHORT_ALPHA_MIN: SHORT_ALPHA_MIN, RELAX_TRIES: RELAX_TRIES, PLAIN_TRIES: PLAIN_TRIES, kBase: kBase, altFor: altFor, ARC_RADIUS: ARC_RADIUS, ARC_DEG: ARC_DEG, CTRL_GAP: CTRL_GAP, makeShape: makeShape, buildPath: buildPath, solveAlpha: solveAlpha, validRope: validRope, makeLevel: makeLevel, speedFor: speedFor, dashFor: dashFor, pointAt: pointAt, pathLen: pathLen, zoomCamera: zoomCamera, restPoints: restPoints, needZoom: needZoom, ZOOM_REST_MAX: ZOOM_REST_MAX, ZOOM_MIN: ZOOM_MIN, ZOOM_MAX: ZOOM_MAX, ZOOM_PAD: ZOOM_PAD, CLEAR_PX: CLEAR_PX, SEP_PX: SEP_PX, SIDE_PAD: SIDE_PAD, PAD_TOP: PAD_TOP, PAD_BOT: PAD_BOT, VW: VW }
+        test: { segDist: segDist, diffFor: diffFor, lenFor: lenFor, kBase: kBase, climbFor: climbFor, RAMP_LEVELS: RAMP_LEVELS, DIFF: DIFF, LEN: LEN, K: K, K_TOL: K_TOL, CLIMB: CLIMB, TRAP: TRAP, WIDTH: WIDTH, COLS: COLS, ROWS: ROWS, SEED: SEED, LEN_JITTER: LEN_JITTER, LEN_REF_H: LEN_REF_H, RELAX_TRIES: RELAX_TRIES, PLAIN_TRIES: PLAIN_TRIES, CTRL_GAP: CTRL_GAP, CTRL_FRAC: CTRL_FRAC, walkGrid: walkGrid, drawShape: drawShape, makeShape: makeShape, turnStats: turnStats, makeRope: makeRope, buildPath: buildPath, solveAlpha: solveAlpha, validRope: validRope, makeLevel: makeLevel, speedFor: speedFor, dashFor: dashFor, pointAt: pointAt, pathLen: pathLen, zoomCamera: zoomCamera, restPoints: restPoints, needZoom: needZoom, ZOOM_REST_MAX: ZOOM_REST_MAX, ZOOM_MIN: ZOOM_MIN, ZOOM_MAX: ZOOM_MAX, ZOOM_PAD: ZOOM_PAD, CLEAR_PX: CLEAR_PX, SEP_PX: SEP_PX, SIDE_PAD: SIDE_PAD, PAD_TOP: PAD_TOP, PAD_BOT: PAD_BOT, VW: VW }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

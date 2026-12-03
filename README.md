@@ -9,7 +9,7 @@
 
 ### 👉 [立即開始玩](https://weichenglin0215.github.io/FadingMemory/) 👈
 
-目前版本 **V1.61.0.0**　｜　**195 款**小遊戲　｜　免安裝、免註冊　｜　[更新歷程與重點](GITHUB主要更新歷程.md)
+目前版本 **V1.61.1.0**　｜　**195 款**小遊戲　｜　免安裝、免註冊　｜　[更新歷程與重點](GITHUB主要更新歷程.md)
 
 </div>
 
@@ -123,7 +123,7 @@
 | <img src="img/reaction/seenit.png" alt="這個看過嗎" height="110"> | **這個看過嗎** | 每一關出現一個食物圖案和名稱。判斷它是「新的」，還是前面的關卡「看過」了。新圖案和看過的圖案會混在一起出現。前幾關的圖案一定都是新的（第 1 關只能按「新的」），之後才考你看過沒有。 |
 | <img src="img/reaction/dicechange.png" alt="骰子少一點" height="110"> | **骰子少一點** | 先記住盤面上的骰子，接著全部蓋住 3 秒，再亮出來時有幾顆骰子的點數被換掉了（只差 1 點），把它們點出來。一開始 2 顆骰子，之後每關多一顆，被換掉的也會越來越多。點錯或來不及就結束，看你能過幾關。 |
 | <img src="img/reaction/whosaid.png" alt="誰說的" height="110"> | **誰說的** | 幾個不同顏色的小人輪流說話，頭上的泡泡會出現一個數字。說完後會問某個顏色的小人說過哪些數字，請用下面的數字按鈕依序按出來。按錯或來不及就結束，看你能過幾關。越後面，小人越多、說的數字也越多！ |
-| <img src="img/reaction/tapback.png" alt="倒著點" height="110"> | **倒著點** | 畫面上有幾個圓圈，圓圈會一個一個依序亮起來。亮完之後，請「倒著」把它們依序點回去：最後亮的最先點。點錯或來不及就結束，看你能過幾關。越後面，圓圈越多、亮得越快！ |
+| <img src="img/reaction/tapback.png" alt="倒著點" height="110"> | **倒著點** | 畫面上有幾個圓圈，圓圈會一個一個依序亮起來。亮完之後，請「倒著」把它們依序點回去：最後亮的最先點。第 1 關有 3 個圓圈，每過一關多 1 個（最多 15 個），越後面亮得越快。 |
 | <img src="img/reaction/nthshape.png" alt="第幾個出現" height="110"> | **第幾個出現** | 畫面中央會依序閃現幾個圖形（同一個圖形可以重複出現），閃完後會問「第幾個出現的是哪一個圖形」，請點出下面的答案。後面還會出現同一種形狀、不同顏色的圖形。答錯或來不及就結束，看你能過幾關。 |
 | <img src="img/reaction/rotary.png" alt="轉盤電話" height="110"> | **轉盤電話** | 上方會閃過一組電話號碼（每過一關多 1 碼，一行放 10 個數字，放不下就換行），然後收起來。下面是一台老式轉盤電話：手指伸進數字的洞，順時針畫圈拉到金屬擋片，放手，轉盤會自己轉回來，這樣就撥了一個數字。照順序把號碼撥完，撥錯一碼就結束。 |
 | <img src="img/reaction/inkword.png" alt="字的顏色" height="110"> | **字的顏色** | 一個字一個字閃過：每個字是一種顏色的名字，卻用另一種顏色寫（例如用藍色寫的「紅」）。閃完之後會問一個問題：「第幾個字寫的是什麼字？」或「第幾個字是什麼顏色寫的？」，點下面的顏色按鈕。 |
@@ -316,8 +316,8 @@
 | <img src="img/reaction/samelen.png" alt="畫一樣長" height="110"> | **畫一樣長** | 上方有一條斜放的線（每次角度、位置都不同）。手指從左下角的起點出發，往右拖出一條橫線，長度要和斜線一樣長。放開手指就是答案，只有一次機會。 |
 | <img src="img/reaction/rightangle.png" alt="畫成直角" height="110"> | **畫成直角** | 畫面下方中間是起點，左上方有一條題目線。手指從起點往右拖，拖出一條和題目線垂直的線，可以來回調整，放開手指就是答案。沒有任何量角器，只有一次機會，越接近 0 度越好。 |
 | <img src="img/reaction/stamp.png" alt="心在正中央" height="110"> | **心在正中央** | 公文紙上有一個紅框，但只看得到四個角標，紙還歪得很厲害。拖曳愛心印章，讓愛心的正中心對準紅框的正中心，對準後按「蓋章」。愛心每次的大小和虛線都不一樣，不用跟紅框一樣大。愛心的中心，是剛好框住愛心的長方形的正中央。 |
-| <img src="img/reaction/stackup.png" alt="重心疊疊樂" height="110"> | **重心疊疊樂** | 上方有一個方塊，拖曳下方的橫桿決定它落下的左右位置，按「放下」就會掉下去。方塊照真實的物理（2D 物理引擎）掉落，可以歪著、卡在夾縫、靠著別的方塊，只要不滑落、不倒塌就算站穩；疊太高碰到天花板也不行。越後面越常出現梯形和三角形。 |
-| <img src="img/reaction/floatstack.png" alt="浮空疊疊樂" height="110"> | **浮空疊疊樂** | 跟重心疊疊樂一樣的物理，但要往上疊：空中固定著幾個寫了數字的圓形，讓站得穩的方塊碰到圓形，就多拿到那麼多塊。圓形全部碰到就過關，方塊用完就結束；掉下去的方塊就浪費了。每塊限時，時間到就放在目前位置。 |
+| <img src="img/reaction/stackup.png" alt="重心疊疊樂" height="110"> | **重心疊疊樂** | 上方有一個方塊，拖曳下方的橫桿決定它落下的左右位置，按「放下」就會掉下去。方塊照真實的物理掉落和碰撞，可以歪著、卡在縫裡，只要不滑落、不倒塌就算站穩。方塊滑落、翻倒、把塔撞倒，或疊到碰天花板就結束。 |
+| <img src="img/reaction/floatstack.png" alt="浮空疊疊樂" height="110"> | **浮空疊疊樂** | 拖曳下方的橫桿決定方塊的左右位置，按「放下」就照真實物理掉落。盤面上有幾個固定在空中的圓形，讓站得穩的方塊碰到圓形，就多拿到圓形上那麼多塊。每一關開局有 10 塊，掉下去的方塊就浪費掉。 |
 | <img src="img/reaction/catroad.png" alt="貓咪走山路" height="110"> | **貓咪走山路** | 貓咪走在彎曲的山路上，兩側是斷崖和岩漿。拖曳下方的橫桿讓貓咪左右移動，一直留在路上，掉進岩漿就結束。山路會越來越窄、越來越彎、越來越快，成績是你撐了幾秒（秒數越多越好）。 |
 | <img src="img/reaction/copycurve.png" alt="照抄曲線" height="110"> | **照抄曲線** | 左邊的長方格有一條綠色曲線，兩端是黃色起點和水藍色終點。請用手指在右邊的長方格，從其中一個端點開始，照著畫出一樣的曲線，一直畫到另一個端點。兩張圖會疊在一起比較相似度，達到要求才過關。 |
 | <img src="img/reaction/gearmark.png" alt="齒輪對記號" height="110"> | **齒輪對記號** | 一串咬在一起的齒輪，每個齒輪上有一根紅針。手指在最大的齒輪上畫圈轉動它，其他齒輪跟著轉：相鄰的反方向、齒數少的轉得快。讓所有紅針同時指向正上方，放手就判定。 |
@@ -343,7 +343,7 @@
 | <img src="img/reaction/halfvol.png" alt="容量一半" height="110"> | **容量一半** | 畫面上是一個花瓶。上下拖曳水位線，讓線以下的花瓶面積剛好是一半。注意：一半的高度不等於一半的面積！每次花瓶都不一樣，只有一次機會，按「確定」後水會升上來告訴你差了幾 %。 |
 | <img src="img/reaction/ghostleg.png" alt="鬼腳圖" height="110"> | **鬼腳圖** | 這是台灣童玩「阿彌陀佛」。上方有綠色的起點，下方有綠色的終點，但照著現有的橫線走，從起點到不了終點。請你按住一條直線，往左或往右拖到隔壁的直線，畫上一條橫線，讓起點接到終點。 |
 | <img src="img/reaction/ghostleg2.png" alt="鬼腳圖減一" height="110"> | **鬼腳圖減一** | 這是「鬼腳圖」的反過來版本。上方有綠色的起點，下方有綠色的終點，照現有的橫線走，從起點到不了終點。請你點一下其中一條橫線，把它拿掉，讓起點接到終點。 |
-| <img src="img/reaction/twobags.png" alt="兩袋一樣重" height="110"> | **兩袋一樣重** | 上方有幾顆鑽石，大小不同、但材質相同，重量和面積成正比。把鑽石拖到下方天秤的左右兩個秤盤上，也可以在兩個秤盤之間搬來搬去。全部放好後按「確認」，兩邊重量差要在容許範圍內才過關。 |
+| <img src="img/reaction/twobags.png" alt="兩袋一樣重" height="110"> | **兩袋一樣重** | 上方有幾顆顏色、大小都不同的鑽石。把鑽石拖到下方天秤的左右兩個秤盤上，也可以在兩個秤盤之間搬來搬去，讓兩邊鑽石的總面積一樣大。全部放好後按「確認」，兩邊面積差要在容許範圍內才過關。 |
 | <img src="img/reaction/halfcrowd.png" alt="一半的人" height="110"> | **一半的人** | 畫面上有一堆人，越後面越多。用手指畫圈，挑出剛好一半的人：人像的正中心在圈裡就會被選取（套上黑色粗框），可以分很多次圈。點一下某個人可以加選或取消，「全部取消」可以重來。 |
 | <img src="img/reaction/farpair.png" alt="哪對離最遠" height="110"> | **哪對離最遠** | 畫面上有好幾對圓點，每一對是同一個顏色。判斷哪一對的兩個點相距最遠，點該對的任何一個圓點。揭曉時會用直線量給你看；答對時還會用白色虛線量出第二遠的那一對。 |
 | <img src="img/reaction/spinpick.png" alt="轉盤停哪格" height="110"> | **轉盤停哪格** | 圓盤中央的指針會轉動並慢慢減速到停住。但指針會在不固定的時間點漸漸變透明、完全看不見（每一關消失的時間都不一樣，有時候提早很多）。請憑它減速的節奏，推測它最後停在哪一格，點那一格。越後面，指針轉得越快、圓盤切得越多格！ |
@@ -380,7 +380,7 @@
 
 ## 開發過程
 
-專案從 2026-09-25 開始，到 12-03 約 69 天，共發佈 104 個版本。大致分五個階段：
+專案從 2026-09-25 開始，到 12-03 約 69 天，共發佈 106 個版本。大致分五個階段：
 
 1. **原型（09-25～26）**：先寫遊戲設計文件，做出「讀紙條、燒掉、答題」的 2D 原型，與 3D 的「回家的路」。
 2. **題目產生器（09-26～30）**：把固定題目改成每局不同的產生器，加上生日／旅遊／看病／聚餐四個故事主軸、回想題、答錯說明與混淆類型分析；改名「記憶模糊」。
@@ -535,7 +535,7 @@ js/ghostleg_core.js                    鬼腳圖的共用工具（GhostlegCore�
 img/reaction/<id>.png                  選單每一格的縮圖（160 張，高 256 像素；make_icons.mjs 產生）
 css/dialog.css                         ★ 彈窗公版樣式（玩法說明、世界前 30 名、暱稱、進榜恭喜、結算、我有話要說共用一個外框與卡片；數值在 theme.css 的「彈窗公版」段）
 js/dialog.js                           ★ 彈窗公版（Dlg.open／Dlg.rule／Dlg.feedback／Dlg.toast）；彈窗蓋在標題列下面，「返回」隨時點得到
-js/reaction_kit4.js                     「秒反應」第四批共用小工具（方格地圖 kit.gridNeighbors／gridAdjacent／gridConnected／gridParityOk／hamPath：接電線、單行道等走格子的遊戲共用；V1.44.1 新增蜿蜒曲線 kit.meander／selfClear：誰先到？、照抄曲線共用）
+js/reaction_kit4.js                     「秒反應」第四批共用小工具（方格地圖 kit.gridNeighbors／gridAdjacent／gridConnected／gridParityOk／hamPath：接電線、單行道等走格子的遊戲共用；V1.44.1 新增蜿蜒曲線 kit.meander／selfClear：照抄曲線使用；誰先到？V1.61.1.0 起改用自己的畫法）
 js/gomoku_bank.js                      堵住五子的題庫（V1.36.0，509 題：白棋沒有現成的四、卻能連續衝四取勝，且只有一格擋得住；自動產生，勿手改，產生器 test/reaction/gen_gomoku_bank.cjs；boot.js 要排在 reaction_gomoku.js 前面）
 js/reaction_<id>.js（V1.34 新增 51 款） carpet 鋪地毯／wirelink 接電線／oneway 單行道／mahjong3 缺哪一張／reversi 翻最多棋／gomoku 堵住五子／swapeven 換一張就平／weekday 推星期幾／gearmark 齒輪對記號／seesaw 蹺蹺板比重／findsquare 找正方形／checkers 跳棋跳最遠／inout 圈內圈外／gaspump 加到五百／milktea 奶茶調色／rotary 轉盤電話／swipecopy 反著滑／knockcount 敲幾下／menuslice 切菜單上的／inkword 字的顏色／calendar 記行事曆／layerdrink 照樣調一杯／seenchars 看過的字／doorslit 門縫偷看／stars 找星座／slicechar 切字／butterfly 蝴蝶不對稱／danmaku 彈幕找字／cardslap 心臟病／flags 舉旗子／huesort 色票排隊／kinetic 動態視力／coinsort 零錢入筒／groupphoto 大合照／fishbite 釣魚提竿／homerun 全壘打／windblow 大風吹／pearls 吸珍珠／fishtoy 釣魚玩具／countbills 數鈔票／ordercut 照號切水果／pinwheel 轉風車／dishes 洗盤子／beans 挑豆子／minus7 一路減七／sushi 迴轉壽司／change 找錢／discount 打了幾折／timepair 時間連連看／eyebrow 畫眉毛／dough 擀水餃皮
 js/reaction_<id>.js（V1.22 新增 23 款） copycurve 照抄曲線／isequal 等不等於／orderops 先乘除／remainder 求餘數／hiddendigit 遮住的數字／timeafter 幾點幾分後／wrongline 哪一行算錯／fillop 挑加減乘除／fastblink 誰閃得快／sneakmove 誰在偷偷動／farpair 哪對離最遠／dicechange 骰子少一點／whosaid 誰說的／tapback 倒著點／nthshape 第幾個出現／spingap 穿過旋轉縫／sudokuone 數獨猜一格／chequeamt 支票金額／mergechar 左右合字／flashlight 手電筒猜圖／racefirst 誰先衝線／spinpick 轉盤停哪格／alignchar 對準才看到
@@ -553,7 +553,7 @@ js/reaction_paint.js                   「秒反應」・刷油漆（V1.24 起�
 js/reaction_diff.js                    「秒反應」・哪裡怪怪的
 js/reaction_bread.js                   「秒反應」・秤麵包重量
 js/reaction_candy.js                   「秒反應」・幾顆糖
-js/reaction_curves.js                  「秒反應」・誰先到？
+js/reaction_curves.js                  「秒反應」・誰先到？（V1.61.1.0 改用格點遊走畫路線：佔滿半邊、上下環繞；長度、彎數、形狀的參數在檔案最上面）
 js/reaction_rps.js                     「秒反應」・猜拳必贏
 js/reaction_balloon.js                 「秒反應」・吹氣球
 js/reaction_price.js                   「秒反應」・價格陷阱
