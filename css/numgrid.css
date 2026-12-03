@@ -34,48 +34,61 @@
     touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢，改由程式處理拖曳 */
 }
 
-/* 介面最下方那一排：「浮窗」勾選框（高度由 js 設定） */
-.numgrid-bar {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 0;                                            /* 離左邊 0 */
-    right: 0;                                           /* 離右邊 0 */
-    bottom: 0;                                          /* 離下邊 0 */
-    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
-    align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中） */
-    justify-content: center;                            /* 子元素在主要方向置中（橫排時是左右置中） */
-    gap: var(--sp-2);                                   /* 子元素之間的空隙：主題變數 --sp-2 */
-    padding: 0 var(--sp-2);                             /* 內縮（padding，內容跟邊框的距離）：上下 0、左右 --sp-2 */
-    box-sizing: border-box;                             /* 寬高把內縮與邊框也算進去（不會因為加了 padding 就變大） */
+/* 標題列右邊「得分 X／目標」裡的 X：放大、橘色（凸顯得分；行高設 0，放大的字不會把標題列撐高、盤面不會被推下去） */
+.numgrid-score {
+    font-size: 1.7em;                                   /* 字級：標題列右邊文字（--fs-sm）的 1.7 倍 */
+    line-height: 0;                                     /* 行高 0：放大的字不增加這一列的高度 */
+    color: var(--c-orange);                             /* 文字顏色：主題變數 --c-orange（橘色＝得分） */
+    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
 }
 
-/* 勾選框＋文字（「浮窗」） */
-.numgrid-check {
-    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
-    align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中） */
-    gap: var(--sp-1);                                   /* 子元素之間的空隙：主題變數 --sp-1 */
-    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
+/* 得分條（js/numgrid_ui.js 放在時間倒數橫條的正下方）：橘色，隨得分從左邊往右邊變長，滿＝達到目標分數 */
+.numgrid-scorebar {
+    flex: none;                                         /* 彈性縮放：none（不被壓扁、也不被拉長） */
+    height: var(--rx-scorebar-h);                       /* 高度：主題變數 --rx-scorebar-h */
+    border-radius: calc(var(--rx-scorebar-h) / 2);      /* 圓角：高度的一半（兩端是半圓） */
+    background: var(--c-orange-soft);                   /* 背景（底色）：主題變數 --c-orange-soft（淡橘色，看得出總長度） */
+    overflow: hidden;                                   /* 超出範圍的內容裁掉不顯示（橘色部分的角被圓角裁圓） */
+}
+
+/* 得分條的橘色部分：寬度由 JS 設定（得分 ÷ 目標分數），變長時慢慢滑過去 */
+.numgrid-scorebar__fill {
+    height: 100%;                                       /* 高度：100% */
+    width: 0;                                           /* 寬度：0（剛開始沒有得分） */
+    border-radius: inherit;                             /* 圓角：跟外框一樣 */
+    background: var(--c-orange);                        /* 背景：主題變數 --c-orange */
+    transition: width 0.35s ease-out;                   /* 寬度變化的動畫：0.35 秒、先快後慢 */
+}
+
+/* 「沒有可消除的方塊，重新安排盤面」小彈窗（js/numgrid_ui.js 盤面卡住時放在舞台正中央；手指碰不到它，盤面清空、重新落下的過程中一直在，新盤面落定才淡出） */
+.numgrid-popup {
+    position: absolute;                                 /* 脫離一般排版，貼著舞台擺放 */
+    left: 50%;                                          /* 左邊緣在舞台正中間 */
+    top: 50%;                                           /* 上邊緣在舞台正中間 */
+    transform: translate(-50%, -50%);                   /* 再往左上移動自己寬高的一半：整個彈窗剛好置中 */
+    z-index: 5;                                         /* 疊在盤面（canvas）上面 */
+    padding: var(--sp-3) var(--sp-5);                   /* 內距：上下 12px、左右 24px */
+    background: var(--c-card);                          /* 背景：主題變數 --c-card */
+    border: var(--bd-w) solid var(--c-ink-soft);        /* 邊框：主題變數 */
+    border-radius: var(--r-md);                         /* 圓角：主題變數 --r-md */
+    box-shadow: var(--shadow-pop);                      /* 陰影：主題變數 --shadow-pop（浮在盤面上的感覺） */
     color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-    white-space: nowrap;                                /* 不換行 */
-    cursor: pointer;                                    /* 滑鼠移上去變成手指（表示可以點） */
+    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
+    font-weight: var(--fw-black);                       /* 字重：主題變數 --fw-black */
+    line-height: 1.5;                                   /* 行高：1.5 倍（兩行字之間留一點空隙） */
+    text-align: center;                                 /* 文字置中 */
+    white-space: nowrap;                                /* 不自動換行（兩行字是程式分好的） */
+    pointer-events: none;                               /* 不吃手指事件（彈窗在的時候本來就不能拖，也不要擋到盤面） */
+    animation: numgrid-popup-in 0.22s ease-out;         /* 出現的動畫：0.22 秒、先快後慢 */
 }
-
-/* 勾選框本身：加大一點，手指好點 */
-.numgrid-check input {
-    width: 26px;                                        /* 寬度：26px */
-    height: 26px;                                       /* 高度：26px */
-    margin: 0;                                          /* 外距：0 */
-    accent-color: var(--c-blue);                        /* 勾選框打勾時的顏色：主題變數 --c-blue */
+.numgrid-popup--out {
+    animation: numgrid-popup-out 0.25s ease-in forwards;  /* 消失的動畫：0.25 秒，結束後停在最後的樣子（透明） */
 }
-
-/* 浮窗九宮格（canvas，大小與位置由 js 設定；不接收手指事件，才不會擋到拖曳） */
-.numgrid-loupe {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    pointer-events: none;                               /* 不接收手指／滑鼠事件（事件穿透到下面的盤面） */
-    border-style: solid;                                /* 邊框線型：實線（粗細由 js 設定） */
-    border-color: var(--c-ink-soft);                    /* 邊框顏色：主題變數 --c-ink-soft */
-    border-radius: var(--r-sm);                         /* 圓角：主題變數 --r-sm */
-    box-sizing: content-box;                            /* 寬高不含邊框 */
-    box-shadow: 0 6px 18px var(--c-gray);               /* 陰影（浮起來的感覺） */
-    z-index: 5;                                         /* 疊在最上面 */
+@keyframes numgrid-popup-in {
+    from { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }   /* 一開始：透明、縮小 */
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }       /* 結束：不透明、正常大小 */
+}
+@keyframes numgrid-popup-out {
+    from { opacity: 1; transform: translate(-50%, -50%) scale(1); }     /* 一開始：不透明、正常大小 */
+    to { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }    /* 結束：透明、稍微縮小 */
 }

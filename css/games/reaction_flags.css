@@ -196,7 +196,8 @@
     }
 }
 
-/* 寬限時間（V1.38.0）：口令框下緣的藍色橫條，口令一出現就從滿縮到空；時間長度由 JS 設在 animation-duration（每句不一樣） */
+/* 寬限時間（V1.38.0）：口令框下緣的橫條，口令一出現就從滿縮到空；時間長度由 JS 設在 animation-duration（每句不一樣）。
+   樣子跟全部遊戲的倒數條一樣：紅色底色、藍色從右邊縮短，最後 20% 紅白閃爍、最後 10% 快閃、最後整條紅色 */
 .flags-grace {
     position: absolute;
     /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
@@ -210,8 +211,8 @@
     /* 高度：12px */
     border-radius: var(--r-pill);
     /* 圓角：主題變數 --r-pill */
-    background: var(--c-blue-soft);
-    /* 背景：主題變數 --c-blue-soft */
+    background: var(--c-timebar-hot);
+    /* 背景（底色）：主題變數 --c-timebar-hot（紅色），藍色縮短後露出來 */
     overflow: hidden;
     /* 超出範圍的內容裁掉不顯示 */
 }
@@ -239,6 +240,13 @@
     animation-fill-mode: forwards;
 }
 
+/* 底色的閃爍動畫（長度由 JS 設在 animation-duration，跟藍色縮短一樣長）；最後停在紅色（forwards） */
+.flags-grace--run {
+    animation-name: flags-grace-color;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+}
+
 /* 動畫 flags-grace：定義動畫每個階段（from→to 或百分比）的樣子，由 animation 屬性呼叫 */
 @keyframes flags-grace {
     from {
@@ -250,6 +258,17 @@
         transform: scaleX(0);
         /* 變形：scaleX(0) */
     }
+}
+
+/* 寬限條底色的漸變：百分比＝時間已經過了多少。80%～90% 紅→粉紅→白→粉紅→紅 一輪，90%～100% 轉兩輪（較快），100% 一定是紅色 */
+@keyframes flags-grace-color {
+    0%, 80% { background-color: var(--c-timebar-hot); }
+    85% { background-color: var(--c-on-accent); }
+    90% { background-color: var(--c-timebar-hot); }
+    92.5% { background-color: var(--c-on-accent); }
+    95% { background-color: var(--c-timebar-hot); }
+    97.5% { background-color: var(--c-on-accent); }
+    100% { background-color: var(--c-timebar-hot); }
 }
 
 /* 「flags-cmd」在「錯誤（失敗）時」的樣子的樣式 */

@@ -279,7 +279,7 @@
          api.pass({gain, delay, manual})：過關；manual(go)＝不自動換關，改呼叫 manual 並把「換關」函式 go 交給它，由它決定什麼時候呼叫（V1.43.0，見 kit.passNext）；
          api.fail({lines, delay})：失敗結束；api.lose({lines})：扣一條命（命沒了就失敗）
          api.skip(ms)：不算過關也不算失敗，進下一關；api.redo(ms)：不算過關也不算失敗，同一關重新出題（V1.43.1）
-         api.setInfo(text)：改標題列右邊文字
+         api.setInfo(text)：改標題列右邊文字（也可以傳一個元素）；api.top：資訊區（kit.top 的回傳物件）
          api.solve／api.wrong：遊戲設定，給驗證用（debug.solve() 會呼叫它們）
        ═══════════════════════════════════════════════════════════════ */
     /* kit.passNext(api, o)：過關後先跳出「答對說明」彈窗，玩家按「下一關」才進下一關（V1.43.0：題目長得很像，玩家沒發現已經換了新題目）。
@@ -316,10 +316,14 @@
             for (var i = 0; i < o.lives; i++) s += i < S.lives ? '●' : '○';
             return s;
         }
+        /* 標題列右邊：字串就當文字放；是元素（例如數字方格的「得分 X／目標」，X 要放大換色）就整個放進去 */
+        function putInfo(v) {
+            if (v && v.nodeType) { elInfo.textContent = ''; elInfo.appendChild(v); } else elInfo.textContent = v || '';  /* nodeType：只有 DOM 元素／文字節點才有的屬性，用來分辨是元素還是字串 */
+        }
         function paintHead() {
             elLv.textContent = o.head ? o.head(S.level, S) : '第 ' + S.level + ' 關';
             var info = o.info ? o.info(S) : livesText();
-            elInfo.textContent = info || '';
+            putInfo(info);
         }
 
         function start(from) {
@@ -354,7 +358,8 @@
             api = {
                 level: n, S: S, stage: stage, my: my, rand: Math.random, over: false, root: root, maxLevel: o.maxLevel,
                 after: function (ms, fn) { return my.after(ms, function () { if (myTok === tok) fn(); }); },
-                setInfo: function (t) { elInfo.textContent = t; },
+                setInfo: function (t) { putInfo(t); },
+                top: top,                               /* 畫面最上方的資訊區（kit.top 的回傳物件）：想在時間條旁邊多放東西的遊戲用（數字方格系列的得分條） */
                 /* 說明文字（資訊區最下面一行，要 o.tip: true 才有）：api.setTip('請點擊…') */
                 setTip: function (t) { top.setTip(t); },
                 /* 步數倒數橫條（要 o.steps: true 才有）：api.steps(總步數[, 剩餘步數])＝這一關有幾步、剩幾步（第一次呼叫＝滿格）；

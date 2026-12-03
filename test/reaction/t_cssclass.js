@@ -21,6 +21,7 @@ const FAMILY = {};
 ['sudoku4', 'sudoku6e', 'sudoku6m', 'sudoku9e', 'sudoku9m', 'sudoku9h', 'sandwich'].forEach(id => { FAMILY[id] = { css: 'sudoku_lib.css', prefix: 'sudokulib' }; });
 ['numchain', 'sumten'].forEach(id => { FAMILY[id] = { css: 'numgrid.css', prefix: 'numgrid' }; });      // 連號長龍、拖曳湊十（V1.57.4）：共用 css/numgrid.css
 ['blockfill', 'multifill'].forEach(id => { FAMILY[id] = { css: 'fillpath.css', prefix: 'fillpath' }; });      // 一筆填滿、多色填滿（V1.57.3.0）：共用 css/fillpath.css
+['stackup', 'floatstack'].forEach(id => { FAMILY[id] = { css: 'stackfield.css', prefix: 'stackfield' }; });   // 重心疊疊樂、浮空疊疊樂：共用 css/stackfield.css
 // 共用元件：不是遊戲，但檔名也叫 reaction_*.js
 const NOT_GAME = /^reaction_(core|kit\d*|bgstripe)\.js$/;
 

@@ -104,7 +104,6 @@ async function assertGameAgrees(take, path, expectOk) {
 export default {
   openEnded: ['play'],                            // 正常玩的段落長度不固定：做完整的一串才收尾
   async prepare(b, opts) {
-    await b.evalJs(`Reaction.current.test.getOpts().loupe = ${!!opts.loupe}; 1`);
     if (opts.showHint) await b.evalJs('Reaction.kit.once = function () { return true; }; 1');
     else await b.evalJs(`(function () { var s = document.createElement('style'); s.textContent = '.rx-hint,.rx-hint__label{display:none!important}'; document.head.appendChild(s); })()`);
   },

@@ -1,6 +1,6 @@
 // 拖曳湊十（sumten）的純函式檢查（V1.57.5 玩家回饋後的新規則）：
 //   · 依拖的順序累加，必須剛好一段一段湊成 10：超過 10、最後不到 10 → 整串失敗、完全不計分（玩家列的成功／失敗例子逐一驗證）
-//   · 畫面不能提示這串對不對：沒有「確定」按鈕也沒有預覽，拖的時候挑到的格子一律同一種顏色（瀏覽器測試量底色）；數字字色 1～4 綠、5 橘、6～9 黑
+//   · 畫面不能提示這串對不對：沒有「確定」按鈕也沒有預覽，拖的時候挑到的格子一律同一種顏色（瀏覽器測試量底色）；數字字色 1～4 綠、5 藍、6～9 黑（橘色留給得分）
 //   · 盤面不能出現 7373… 這種不用想的花樣：任何時候「互補兩數交替」最多 ALT_HARD 格；九個數字分布平均；同數字很少擠在一起
 //   · 推算法（依停下來之後四周的數字挑新數字）：簡單關卡兩格湊十多、難的關卡比較少；任何時候都至少有 MIN_MOVES 個不同的「一段湊十」
 const fs = require('fs');
@@ -19,7 +19,6 @@ const J = (expr) => { const s = snake(expr.split('+').map(Number)); return T.jud
 // ── 固定的東西 ──
 ok(T.TEN === 10 && T.MIN_CELLS === 2, '每一段要剛好湊成 10（玩家指定）、至少 2 格');
 ok(T.MAX_LEVEL === 90 && T.RAMP_LEVELS === 30, '標準難度曲線：RAMP_LEVELS 30、MAX_LEVEL 90');
-ok(T.getOpts().loupe === false && !('fast' in T.getOpts()), '介面跟連號長龍一樣：「浮窗」預設不勾、沒有「快速拖曳」選項');
 { const d1 = T.dimsFor(1), d20 = T.dimsFor(20); ok(d1.w === 5 && d1.h === 7 && d20.w === 8 && d20.h === 11, '盤面：第 1 關 5×7、第 20 關 8×11'); }
 ok(T.targetFor(1) === T.TARGET[0] && T.targetFor(T.RAMP_LEVELS) === T.TARGET[1] && T.targetFor(99) === T.TARGET[1], '目標分數 ' + T.TARGET + '，到頂後維持');
 ok(T.timeMs(1) === T.TIME_S[0] * 1000 && T.timeMs(T.RAMP_LEVELS) === T.TIME_S[1] * 1000, '限時 ' + T.TIME_S + ' 秒');
@@ -54,11 +53,11 @@ ok(J('9+1+9+1+9+1').ok && J('9+1+9+1+9+1').sum === 30, '三段：9＋1 三次 �
 { const s = snake([6, 4, 5, 5]); ok(T.judge(G8, s.vals, s.cells).ok, '6、4、5、5：兩段都剛好');
   const s2 = snake([6, 5, 4, 5]); ok(!T.judge(G8, s2.vals, s2.cells).ok, '6、5、4、5：6＋5＝11 超過 → 失敗（雖然總和一樣是 20）'); }
 
-// ── 數字顏色（玩家指定：1～4 綠、5 橘、6～9 黑）──
+// ── 數字顏色（玩家指定：1～4 綠、5 藍、6～9 黑；橘色留給得分）──
 { const rgb = c => c.match(/\d+/g).map(Number), [lr, lg, lb] = rgb(T.COLOR_LOW), [fr, fg, fb] = rgb(T.COLOR_FIVE), [hr, hg, hb] = rgb(T.COLOR_HIGH);
   ok([1, 2, 3, 4].every(v => T.digitColor(v) === T.COLOR_LOW) && T.digitColor(5) === T.COLOR_FIVE && [6, 7, 8, 9].every(v => T.digitColor(v) === T.COLOR_HIGH), 'digitColor：1～4、5、6～9 各一種');
   ok(lg > 90 && lr < 60 && lb < 60, '1～4 是綠色：' + T.COLOR_LOW);
-  ok(fr > 180 && fg > 80 && fg < 180 && fb < 60, '5 是橘色：' + T.COLOR_FIVE);
+  ok(fb > 150 && fr < 60 && fg < 140, '5 是藍色：' + T.COLOR_FIVE);
   ok(hr < 40 && hg < 40 && hb < 40, '6～9 是黑色：' + T.COLOR_HIGH); }
 
 // ── 拖曳 ──
@@ -153,7 +152,7 @@ for (const gr of [G5, G6, G8]) for (let t = 0; t < 40; t++) {
 // ── 評語、登記資料 ──
 ok(T.rating(25) !== T.rating(12) && T.rating(12) !== T.rating(6) && T.rating(6) !== T.rating(3) && T.rating(3) !== T.rating(0), '評語依關數分級');
 ok(G.id === 'sumten' && G.name === '拖曳湊十', '登記資料：代號 sumten、名稱「拖曳湊十」');
-ok(/剛好湊成一段一段的 10/.test(G.rule) && /失敗/.test(G.rule) && /不會告訴你/.test(G.rule) && /手指一離開/.test(G.rule) && /浮窗/.test(G.rule) && !/確定|快速拖曳|點一下|用點的/.test(G.rule) && !/放棄、留在盤面上/.test(G.rule) && (G.rule.match(/\*\*/g) || []).length % 2 === 0, '玩法說明：照順序剛好湊成段、手指一離開就計算、失敗不計分、不提示、浮窗；沒有提到確定／快速拖曳／點選');
+ok(/剛好湊成一段一段的 10/.test(G.rule) && /失敗/.test(G.rule) && /不會告訴你/.test(G.rule) && /手指一離開/.test(G.rule) && /爆炸方格/.test(G.rule) && !/浮窗/.test(G.rule) && !/確定|快速拖曳|點一下|用點的/.test(G.rule) && !/放棄、留在盤面上/.test(G.rule) && (G.rule.match(/\*\*/g) || []).length % 2 === 0, '玩法說明：照順序剛好湊成段、手指一離開就計算、失敗不計分、不提示、爆炸方格（沒有浮窗了）；沒有提到確定／快速拖曳／點選');
 // ── 檔案接線 ──
 { const boot = fs.readFileSync(ROOT + 'js/boot.js', 'utf8'), menu = fs.readFileSync(ROOT + 'js/menu.js', 'utf8'), src = fs.readFileSync(ROOT + 'js/reaction_sumten.js', 'utf8'), ui = fs.readFileSync(ROOT + 'js/numgrid_ui.js', 'utf8');
   ok(boot.indexOf("'js/numgrid_ui.js'") < boot.indexOf("'js/reaction_sumten.js'") && boot.indexOf("'js/reaction_sumten.js'") > 0, 'boot.js：numgrid_ui.js 在 reaction_sumten.js 之前載入');

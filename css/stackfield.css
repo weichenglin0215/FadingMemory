@@ -1,0 +1,160 @@
+/* ═══════════════════════════════════════
+   stackfield.css — 「疊方塊」系列（重心疊疊樂 js/reaction_stackup.js、浮空疊疊樂 js/reaction_floatstack.js）共用的樣式
+   · 畫面由 js/stack_ui.js 建立；這個檔案裡的 class 名稱一律以「stackfield-」開頭。
+   · 顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼（方塊的填色是每一塊隨機的色相，由 js 設定）。
+   ═══════════════════════════════════════ */
+
+/* 疊塔區（SVG） */
+.stackfield-svg {
+    display: block;                                     /* 獨佔一整行的區塊 */
+}
+
+/* 方塊 */
+.stackfield-block {
+    stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
+    stroke-width: 2.5;                                  /* SVG 線條粗細 */
+    stroke-linejoin: round;                             /* SVG 線條轉角形狀：round */
+}
+
+/* 上方預覽的那一塊：半透明＋虛線框，看得出還沒放下 */
+.stackfield-block--prev {
+    opacity: 0.88;                                      /* 透明度 0.88（1＝完全不透明、0＝全透明） */
+    stroke-dasharray: 8 5;                              /* SVG 虛線的「畫／空」長度：8 5 */
+}
+
+/* 掉下去（滑落、翻倒、倒塌）的方塊：紅色外框 */
+.stackfield-block--fallen polygon {
+    stroke: var(--c-recall);                            /* SVG 線條顏色：主題變數 --c-recall */
+    stroke-width: 5;                                    /* SVG 線條粗細：加粗 */
+}
+
+/* 掉下去就浪費掉的方塊：淡出 */
+.stackfield-block--gone {
+    opacity: 0;                                         /* 透明度 0 */
+    transition: opacity 0.4s ease-in;                   /* 慢慢消失 */
+}
+
+/* 天花板：方塊超過這條線就不行 */
+.stackfield-ceil {
+    stroke: var(--c-bad);                               /* SVG 線條顏色：主題變數 --c-bad */
+    stroke-width: 3;                                    /* SVG 線條粗細：3 */
+    stroke-dasharray: 10 8;                             /* SVG 虛線的「畫／空」長度：10 8 */
+    opacity: 0.55;                                      /* 透明度 0.55 */
+}
+
+/* 地板 */
+.stackfield-floor {
+    fill: var(--c-yellow-soft);                         /* SVG 圖形的填色：主題變數 --c-yellow-soft */
+    stroke: var(--c-ink-soft);                          /* SVG 線條顏色：主題變數 --c-ink-soft */
+    stroke-width: 3;                                    /* SVG 線條粗細：3 */
+}
+
+/* 方塊中心往下的導引線（重心疊疊樂） */
+.stackfield-guide {
+    stroke: var(--c-ink-soft);                          /* SVG 線條顏色：主題變數 --c-ink-soft */
+    stroke-width: 2;                                    /* SVG 線條粗細：2 */
+    stroke-dasharray: 4 8;                              /* SVG 虛線的「畫／空」長度：4 8 */
+    opacity: 0.5;                                       /* 透明度 0.5 */
+}
+
+/* 方塊左右兩邊一路往下到畫面下緣的虛線（浮空疊疊樂）：看得出這一塊會落在哪個範圍 */
+.stackfield-guide--edge {
+    stroke: var(--c-blue);                              /* SVG 線條顏色：主題變數 --c-blue */
+    stroke-dasharray: 9 7;                              /* SVG 虛線的「畫／空」長度 */
+    opacity: 0.75;                                      /* 透明度 0.75 */
+}
+
+/* 浮空圓形：固定在空中，上面的數字是碰到後多給幾塊 */
+.stackfield-circle circle {
+    fill: var(--c-sky);                                 /* SVG 填色：主題變數 --c-sky */
+    stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
+    stroke-width: 2.5;                                  /* SVG 線條粗細 */
+}
+
+.stackfield-circle text {
+    fill: var(--c-on-accent);                           /* 文字顏色：白 */
+    font-family: var(--font-ui);                        /* 字型：主題變數 --font-ui */
+    font-size: 21px;                                    /* 字級 */
+    font-weight: var(--fw-black);                       /* 字重（粗細） */
+    text-anchor: middle;                                /* 水平置中 */
+    dominant-baseline: middle;                          /* 垂直置中 */
+    paint-order: stroke;                                /* 先畫描邊再畫字 */
+    stroke: var(--c-ink);                               /* 字的描邊 */
+    stroke-width: 3;                                    /* 描邊粗細 */
+    pointer-events: none;                               /* 不接收點擊 */
+}
+
+/* 已經碰到的圓形：變成綠色打勾 */
+.stackfield-circle--got circle {
+    fill: var(--c-green);                               /* SVG 填色：主題變數 --c-green */
+}
+
+/* 碰到時往上飄的「+n」 */
+.stackfield-gain {
+    fill: var(--c-green);                               /* 文字顏色：綠 */
+    font-family: var(--font-ui);                        /* 字型 */
+    font-size: 30px;                                    /* 字級 */
+    font-weight: var(--fw-black);                       /* 字重 */
+    text-anchor: middle;                                /* 水平置中 */
+    paint-order: stroke;                                /* 先畫描邊再畫字 */
+    stroke: var(--c-on-accent);                         /* 白色描邊 */
+    stroke-width: 6;                                    /* 描邊粗細 */
+}
+
+/* 左右拖曳的橫桿 */
+.stackfield-bar {
+    position: relative;                                 /* 讓裡面 absolute 的子元素以它為基準 */
+    height: 56px;                                       /* 高度：56px */
+    margin-top: 4px;                                    /* 上外距 */
+    touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢 */
+    cursor: ew-resize;                                  /* 滑鼠游標樣式 */
+}
+
+.stackfield-track {
+    position: absolute;                                 /* 貼著橫桿擺放 */
+    left: 24px;                                         /* 離左邊 24px */
+    right: 24px;                                        /* 離右邊 24px */
+    top: 23px;                                          /* 離上邊 23px */
+    height: 10px;                                       /* 高度：10px */
+    border-radius: var(--r-pill);                       /* 圓角 */
+    background: var(--c-yellow-soft);                   /* 背景 */
+    border: 2px solid var(--c-ink-soft);                /* 邊框 */
+}
+
+.stackfield-knob {
+    position: absolute;                                 /* 貼著橫桿擺放 */
+    top: 4px;                                           /* 離上邊 4px */
+    width: 48px;                                        /* 寬度：48px */
+    height: 48px;                                       /* 高度：48px */
+    border-radius: 50%;                                 /* 圓形 */
+    background: var(--c-orange);                        /* 背景：主題變數 --c-orange */
+    border: var(--bd);                                  /* 邊框 */
+    box-shadow: var(--shadow-card);                     /* 陰影 */
+}
+
+/* 「放下」鈕：高度只有一般按鈕的一半，省下的高度給堆疊區（玩家意見 2026-12） */
+.btn.stackfield-ok {
+    height: calc(var(--btn-h) * 0.5);                   /* 高度：主題變數 --btn-h 的一半（42px） */
+    margin-top: 8px;                                    /* 上外距 */
+}
+
+/* 疊塔區上方的訊息（站穩了！／倒了） */
+.stackfield-msg {
+    position: absolute;                                 /* 貼著舞台擺放 */
+    left: 0;                                            /* 離左邊 0 */
+    right: 0;                                           /* 離右邊 0 */
+    top: 100px;                                         /* 離上邊 */
+    text-align: center;                                 /* 文字置中 */
+    font-size: var(--fs-lg);                            /* 字級 */
+    font-weight: var(--fw-black);                       /* 字重 */
+    color: var(--c-ink);                                /* 文字顏色 */
+    pointer-events: none;                               /* 不接收點擊 */
+}
+
+.stackfield-msg--ok {
+    color: var(--c-green);                              /* 文字顏色：綠 */
+}
+
+.stackfield-msg--bad {
+    color: var(--c-recall);                             /* 文字顏色：磚紅 */
+}

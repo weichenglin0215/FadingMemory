@@ -52,3 +52,29 @@
     border-style: solid;                                /* 邊框線型：solid */
     border-color: var(--c-blue);                        /* 邊框顏色：主題變數 --c-blue */
 }
+
+/* 前 3 關：指出第一個要點的圓圈的箭頭（不擋手指；形狀是 js 畫的 SVG，旋轉方向也由 js 決定） */
+.tapback-arrow {
+    position: absolute;                                 /* 脫離一般排版，貼著舞台擺放 */
+    z-index: 5;                                         /* 疊放順序：在圓圈上面 */
+    pointer-events: none;                               /* 不接收點擊（點下去穿過去，照樣點得到圓圈） */
+}
+
+/* 箭頭本體：沿著自己的指向（尖端朝下的方向）來回跳動 */
+.tapback-arrow__svg {
+    display: block;                                     /* 獨佔一整行的區塊 */
+    overflow: visible;                                  /* 超出的內容照樣顯示 */
+    animation: tapback-arrow-bob 0.42s ease-in-out infinite alternate;   /* 一下近、一下遠 */
+}
+
+.tapback-arrow__svg polygon {
+    fill: var(--c-orange);                              /* SVG 填色：主題變數 --c-orange */
+    stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
+    stroke-width: 3;                                    /* SVG 線條粗細 */
+    stroke-linejoin: round;                             /* 轉角是圓的 */
+}
+
+@keyframes tapback-arrow-bob {
+    from { transform: translateY(-10px); }
+    to { transform: translateY(0); }
+}

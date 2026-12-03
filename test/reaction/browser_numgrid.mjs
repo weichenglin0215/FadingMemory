@@ -1,11 +1,13 @@
 // 瀏覽器實測：數字方格系列共用的介面（連號長龍 numchain、拖曳湊十 sumten）。用無頭 Chrome 開真的遊戲，用「真的滑鼠事件」操作：
-//   一、版面：第 1 關 5×7、第 20 關 8×11、每格正方形、數字高度約格子高度的 85%（量畫出來的像素）、數字字色（連號長龍雙數紅；拖曳湊十 1～4 綠、5 橘、6～9 黑）；
-//        得分「得分 X／XX」在標題列右邊；介面最下方只有「浮窗」勾選框（預設不勾），沒有「快速拖曳」「確定」
+//   一、版面：第 1 關 5×7、第 20 關 8×11、每格正方形、數字高度約格子高度的 85%（量畫出來的像素）、數字字色（連號長龍雙數紅；拖曳湊十 1～4 綠、5 藍、6～9 黑）；
+//        得分「得分 X／XX」在標題列右邊（X 放大、橘色）；介面最下方沒有任何勾選框（浮窗拿掉了），沒有「快速拖曳」「確定」
 //   二、拖曳：手指一離開就計算（收走、得分、上面的方格往下掉補滿）；掉的時候拖不起來；拖回上一格收回；只點一下什麼都不發生；收不走的串清掉挑選
-//   三、浮窗九宮格：預設不出現；勾選之後浮在手指上方兩格處（不蓋住手指上面那一格）、左右不超出畫面、手指離開就消失；選擇會記住；舊版存的設定不沿用
+//   三、得分條（時間條正下方、橘色、隨得分變長）、橘色配色（挑選的格子橘底）、爆炸方格的紅色花紋（垂直直條、水平橫條、十字同心圓）
 //   四、拖曳湊十：拖的時候對的串和錯的串底色一樣（不提示）；放開才知道，失敗閃紅、不計分
 //   五、各個關卡（第 1、8、20、30 關）：每次拖盤面上最長的一串，一直到達標 → 過關
 //   六、時間到（debug.wrong）：結算有說明
+//   七、爆炸方格的演出與重新安排盤面（V1.60.1）：拖超過 6 格 → 獲得（bombmake 音效有排程、動畫在跑）；引爆 → bombblast＋每格一聲 bombhit、盤面震動；
+//        盤面卡住（沒有能收走的）→ 小彈窗「沒有可消除的方塊，／重新安排盤面」→ 清空 → 落下 → 彈窗收掉；方格全部保留（數字、爆炸方格只換位置）、新盤面有得拿
 // 用法：node test/reaction/browser_numgrid.mjs [埠號] [numchain|sumten]   （先在專案根目錄開本機伺服器：python -m http.server 埠號；不指定遊戲就是 numchain）
 import { connect, openGame, sleep } from './cdp.mjs';
 import path from 'node:path';
@@ -43,14 +45,11 @@ const rect = (sel, i) => js(`JSON.stringify((function () { var e = document.quer
 async function clickAt(x, y) { await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); }
 async function gotoLevel(n) { await js('Reaction.current.debug.goto(' + n + '); 1'); await waitFor('(function () { var a = Reaction.current.debug.api(); return !!a && a.level === ' + n + ' && !!a.info && !!a.game && !!document.querySelector(".numgrid-board"); })()'); await sleep(300); }
 const calm = () => sleep(800);                          // 收走之後等方格掉完（消失 0.15 秒＋掉落 0.38 秒＋緩衝）
-const checks = () => js('JSON.stringify([].map.call(document.querySelectorAll(".numgrid-check"), function (e) { return { text: e.textContent, on: e.querySelector("input").checked }; }))').then(JSON.parse);
 
 try {
   await cdp.send('Page.enable'); await cdp.send('Runtime.enable');
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 500, height: 850, deviceScaleFactor: 1, mobile: false });
   for (let tr = 0; tr < 3; tr++) { await openGame(cdp, GAME, { root: ROOT }); if (await js('!!(window.Reaction && Reaction.current && Reaction.current.debug && Reaction.current.test && document.querySelector(".numgrid-board"))')) break; }
-  // 舊版存過「浮窗打勾」：新版不沿用（玩家指定浮窗預設改成不勾）
-  await js('localStorage.removeItem("fm.numgrid.loupe"); localStorage.setItem("fm.numgrid.opts", JSON.stringify({ loupe: true, fast: false })); localStorage.setItem("fm.numchain.opts", JSON.stringify({ loupe: true })); 1');
   await openGame(cdp, GAME, { root: ROOT });                    // 重開：看預設值
   await waitFor('!!document.querySelector(".numgrid-board")'); await sleep(600);
   // ═══ 一、版面 ═══
@@ -59,16 +58,14 @@ try {
   let cell = g.w / g.cols;
   ok(Math.abs(g.h / g.rows - cell) < 0.6, '每格是正方形（' + cell.toFixed(1) + '×' + (g.h / g.rows).toFixed(1) + '）');
   const hd = await head();
-  ok(g.top - hd.headBottom < 40, '上方很緊：盤面離標題列底部 ' + (g.top - hd.headBottom).toFixed(0) + 'px（沒有說明列）');
+  { const sb0 = await rect('.numgrid-scorebar'); ok(g.top - sb0.bottom < 40, '上方很緊：盤面離得分條底部 ' + (g.top - sb0.bottom).toFixed(0) + 'px（沒有說明列）'); }
   ok(!(await js('!!document.querySelector(".numgrid-tip")')), '沒有盤面上方的說明列');
   ok(/^得分 0／\d+$/.test(hd.info) && hd.info.indexOf('剩') < 0 && hd.info.indexOf('次') < 0, '標題列右邊：「' + hd.info + '」（沒有剩 X／X 次）');
   ok(hd.infoLeft > hd.lvRight && hd.headRight - hd.infoRight < 6, '得分在「' + hd.lv + '」的右方、靠在介面右邊（右緣離標題列右緣 ' + (hd.headRight - hd.infoRight).toFixed(1) + 'px）');
-  // 介面最下方：只有「浮窗」
-  const cks = await checks(), cL = await rect('.numgrid-check input', 0);
-  ok(cks.length === 1 && cks[0].text === '浮窗', '介面最下方只剩一個勾選框「浮窗」：' + cks.map(c => c.text).join('、'));
-  ok(cks[0].on === false, '「浮窗」預設不勾（舊版存過打勾也不沿用）');
-  ok(!(await js('!!document.querySelector(".numgrid-ok") || [].some.call(document.querySelectorAll(".numgrid-bar button, .rx-stage button"), function (b) { return /確定/.test(b.textContent); })')), '沒有「確定」按鈕');
-  ok(cL.top > g.top + g.h - 1 && cL.bottom <= g.stageBottom + 1 && g.stageBottom - cL.bottom < 20, '「浮窗」在盤面下方、介面最下面（離舞台下緣 ' + (g.stageBottom - cL.bottom).toFixed(0) + 'px）');
+  // 介面最下方：沒有任何勾選框（浮窗拿掉了），盤面佔滿下方空間
+  ok((await js('document.querySelectorAll("input[type=checkbox]").length')) === 0 && !(await js('!!document.querySelector(".numgrid-bar, .numgrid-check, .numgrid-loupe")')), '沒有任何勾選框（「浮窗」拿掉了），也沒有下方那一排');
+  ok(!(await js('!!document.querySelector(".numgrid-ok") || [].some.call(document.querySelectorAll(".rx-stage button"), function (b) { return /確定/.test(b.textContent); })')), '沒有「確定」按鈕');
+  ok(g.stageBottom - (g.top + g.h) < 45 && g.top >= g.stageTop, '盤面往下佔滿舞台：離舞台下緣 ' + (g.stageBottom - (g.top + g.h)).toFixed(0) + 'px');
   // 數字高度：量格子內深色像素的上下範圍
   const ink = await js(`JSON.stringify((function () { var cv = document.querySelector('.numgrid-board'), g = cv.getContext('2d'), c = cv.width / ${g.cols}, out = [];
     for (var k = 0; k < 10; k++) { var x = (k % ${g.cols}) * c, y = Math.floor(k / ${g.cols}) * c, d = g.getImageData(x + 3, y + 3, c - 6, c - 6), top = -1, bot = -1;
@@ -85,8 +82,8 @@ try {
   const checkColors = (colors, tag) => {
     const seen = Object.keys(colors).map(Number).sort();
     if (SUM) {
-      const want = n => n < 5 ? '0,128,0' : (n === 5 ? '230,115,0' : '0,0,0');
-      ok(seen.every(n => colors[n].every(c => c === want(n))), tag + '字色：1～4 綠 (0,128,0)、5 橘 (230,115,0)、6～9 黑 (0,0,0)（出現的數字 ' + seen.join('') + '；' + seen.map(n => n + ':' + colors[n][0]).join(' ') + '）');
+      const want = n => n < 5 ? '0,128,0' : (n === 5 ? '0,90,200' : '0,0,0');
+      ok(seen.every(n => colors[n].every(c => c === want(n))), tag + '字色：1～4 綠 (0,128,0)、5 藍 (0,90,200)、6～9 黑 (0,0,0)（出現的數字 ' + seen.join('') + '；' + seen.map(n => n + ':' + colors[n][0]).join(' ') + '）');
     } else {
       ok(seen.every(n => colors[n].every(c => (c === '180,0,0') === (n % 2 === 0))), tag + '雙數數字（2、4、6、8）是紅色 RGB(180,0,0)、單數不是（出現的數字：' + seen.join('') + '）');
     }
@@ -97,8 +94,7 @@ try {
   await gotoLevel(20);
   g = await geom(); cell = g.w / g.cols;
   ok(g.cols === 8 && g.rows === 11 && Math.abs(g.h / g.rows - cell) < 0.6 && cell >= 44, '第 20 關盤面 8×11（玩家指定）、每格 ' + cell.toFixed(1) + 'px');
-  const bar2 = await rect('.numgrid-bar');
-  ok(g.top + g.h <= bar2.top + 1, '8×11 的盤面完整放進舞台，沒有壓到最下面那一排（盤面下緣 ' + (g.top + g.h).toFixed(0) + '、那一排上緣 ' + bar2.top.toFixed(0) + '）');
+  ok(g.top >= g.stageTop - 0.5 && g.top + g.h <= g.stageBottom + 0.5, '8×11 的盤面完整放進舞台（盤面 ' + g.top.toFixed(0) + '～' + (g.top + g.h).toFixed(0) + '，舞台 ' + g.stageTop.toFixed(0) + '～' + g.stageBottom.toFixed(0) + '）');
   ok(checkColors(await inkColors(g.cols), '第 20 關').length === 9, '第 20 關盤面上 1～9 都出現過（字色全部檢查到了）');
   // ═══ 二、拖曳：手指一離開就計算 ═══
   const p0 = await best(g.vals);
@@ -138,48 +134,31 @@ try {
   await calm();
   g2 = await geom1();
   ok(g2.vals.every(v => v >= 1 && v <= 9) && g2.vals.length === 88, '掉完之後盤面每一格都有數字（上面補了新的方格）');
-  // ═══ 三、浮窗九宮格 ═══
+  // ═══ 三、得分條、橘色配色、爆炸方格 ═══
   g = await geom(); cell = g.w / g.cols;
-  const fingerRow = 8, fingerCol = 0, fk = fingerRow * g.cols + fingerCol, fc = centerOf(g, fk);
-  await mouse('mousePressed', fc.x, fc.y); await sleep(100);
-  let lp = await rect('.numgrid-loupe');
-  ok(lp.disp === 'none', '預設不勾「浮窗」：手指按著不會出現九宮格');
-  await mouse('mouseReleased', fc.x, fc.y); await sleep(100);
-  let cl = await rect('.numgrid-check input', 0); await clickAt(cl.x, cl.y); await sleep(100);
-  ok((await checks())[0].on === true, '點「浮窗」勾選框 → 勾選');
-  ok((await js('localStorage.getItem("fm.numgrid.loupe")')) === 'true', '選擇存起來了');
-  await mouse('mousePressed', fc.x, fc.y); await sleep(120);
-  lp = await rect('.numgrid-loupe');
-  ok(lp && lp.disp === 'block', '勾了之後，手指按在盤面上：浮窗九宮格出現');
-  ok(lp.left >= g.stageLeft - 0.5 && lp.right <= g.stageRight + 0.5, '手指在最左邊：浮窗左右不超出畫面（' + lp.left.toFixed(0) + '～' + lp.right.toFixed(0) + '，畫面 ' + g.stageLeft.toFixed(0) + '～' + g.stageRight.toFixed(0) + '）');
-  const aboveTop = g.top + (fingerRow - 1) * cell;
-  ok(lp.bottom <= aboveTop + 1, '浮窗在手指上方兩格處：下緣 ' + lp.bottom.toFixed(0) + ' ≤ 手指上面那一格的上緣 ' + aboveTop.toFixed(0) + '（沒有蓋住它）');
-  ok(lp.bottom > aboveTop - cell * 0.6 - 4, '而且貼近手指（只空一格，下緣離那一格的上緣只差 ' + (aboveTop - lp.bottom).toFixed(1) + 'px）');
-  ok(Math.abs(lp.w - 3 * Math.min(cell, 64) - 4) < 3, '浮窗是 3×3 格（寬 ' + lp.w.toFixed(0) + 'px）');
-  const shotA = await cdp.send('Page.captureScreenshot', { format: 'png' });
-  await mouse('mouseMoved', fc.x + 3, fc.y); await mouse('mouseReleased', fc.x, fc.y); await sleep(120);
-  lp = await rect('.numgrid-loupe'); ok(lp.disp === 'none', '手指離開：浮窗消失');
-  // 手指在最右邊
-  const kr = 9 * g.cols + (g.cols - 1), cr = centerOf(g, kr);
-  await mouse('mousePressed', cr.x, cr.y); await sleep(100);
-  lp = await rect('.numgrid-loupe'); ok(lp.right <= g.stageRight + 0.5 && lp.left >= g.stageLeft - 0.5, '手指在最右邊：浮窗不超出畫面（' + lp.left.toFixed(0) + '～' + lp.right.toFixed(0) + '）');
-  await mouse('mouseReleased', cr.x, cr.y); await sleep(100);
-  // 手指在上方：上面放不下，改放手指下方
-  const kt = 1 * g.cols + 4, ct = centerOf(g, kt);
-  await mouse('mousePressed', ct.x, ct.y); await sleep(100);
-  lp = await rect('.numgrid-loupe');
-  ok(lp.top >= g.top + 3 * cell - 1 && lp.top >= g.stageTop - 0.5, '手指在上面幾列：浮窗放不下上方，改放手指下方（上緣 ' + lp.top.toFixed(0) + ' ≥ ' + (g.top + 3 * cell).toFixed(0) + '）');
-  await mouse('mouseReleased', ct.x, ct.y); await sleep(100);
-  ok((await geom1()).sel.length === 0, '（點幾下之後沒有殘留的挑選）');
-  // 重開之後還是勾著（記住）；再取消勾選
-  await openGame(cdp, GAME, { root: ROOT }); await waitFor('!!document.querySelector(".numgrid-board")'); await sleep(500);
-  ok((await checks())[0].on === true, '重新進遊戲：「浮窗」維持上次的選擇（勾選）');
-  cl = await rect('.numgrid-check input', 0); await clickAt(cl.x, cl.y); await sleep(100);
-  ok((await checks())[0].on === false && (await js('localStorage.getItem("fm.numgrid.loupe")')) === 'false', '再點一次 → 取消勾選，也記住');
-  g = await geom(); const fc2 = centerOf(g, 2 * g.cols + 2);
-  await mouse('mousePressed', fc2.x, fc2.y); await sleep(100);
-  ok((await rect('.numgrid-loupe')).disp === 'none', '取消勾選之後手指按著不出現九宮格');
-  await mouse('mouseReleased', fc2.x, fc2.y);
+  { const sb = await rect('.numgrid-scorebar'), tb = await rect('.ld-time');
+    ok(sb && tb && sb.top >= tb.bottom - 1 && sb.top - tb.bottom < 12 && Math.abs(sb.left - tb.left) < 1 && Math.abs(sb.right - tb.right) < 1 && sb.h > 6, '得分條在時間條正下方、跟時間條一樣寬（距離 ' + (sb.top - tb.bottom).toFixed(0) + 'px、高 ' + sb.h.toFixed(0) + 'px）');
+    const st3 = await js(`JSON.stringify((function () { var f = document.querySelector(".numgrid-scorebar__fill"), x = document.querySelector(".numgrid-score"), i = document.querySelector(".rx-head__info"), a = Reaction.current.debug.api();
+      return { w: parseFloat(f.style.width), bg: getComputedStyle(f).backgroundColor, xc: getComputedStyle(x).color, xs: parseFloat(getComputedStyle(x).fontSize), is: parseFloat(getComputedStyle(i).fontSize), xt: x.textContent, score: a.game.score, target: a.info.target }; })())`).then(JSON.parse);
+    ok(Math.abs(st3.w - 100 * Math.min(1, st3.score / st3.target)) < 0.6 && st3.score > 0, '得分條長度＝得分 ÷ 目標（' + st3.w + '%＝' + st3.score + '／' + st3.target + '）');
+    ok(st3.bg === st3.xc && /^rgb\(2[0-4]\d, 1[0-5]\d, [0-9]\d?\)$/.test(st3.bg), '得分條與得分數字都是橘色：' + st3.bg + ' / ' + st3.xc);
+    ok(st3.xs >= st3.is * 1.5 && st3.xt === String(st3.score), '得分數字 X 放大（' + st3.xs.toFixed(0) + 'px，旁邊文字 ' + st3.is.toFixed(0) + 'px）：' + st3.xt); }
+  { // 挑選的格子是橘底（V1.60 起不再是藍底）
+    const pq = await best(g.vals), px = (k) => js(`JSON.stringify((function () { var cv = document.querySelector('.numgrid-board'), x = cv.getContext('2d'), c = cv.width / ${g.cols}, d = x.getImageData(Math.round((${k} % ${g.cols}) * c + c * 0.12), Math.round(Math.floor(${k} / ${g.cols}) * c + c * 0.12), 1, 1).data; return [d[0], d[1], d[2]]; })())`).then(JSON.parse);
+    await hold(g, pq.slice(0, 2)); await sleep(120);
+    const col = await px(pq[0]);
+    ok(col[0] > 200 && col[1] > 100 && col[1] < 170 && col[2] < 100, '拖曳挑選的格子是橘底：rgb(' + col.join(',') + ')');
+    await move(g, pq[1], pq[0]); await release(g, pq[0]); await sleep(100); }
+  { // 爆炸方格的花紋：直接指定三格，量畫布上紅色（255,64,64）的像素
+    const ks = [1 * g.cols + 1, 3 * g.cols + 2, 5 * g.cols + 3];
+    await js(`(function () { var a = Reaction.current.debug.api(); a.game.bombs.fill(null); a.game.bombs[${ks[0]}] = 'v'; a.game.bombs[${ks[1]}] = 'h'; a.game.bombs[${ks[2]}] = 'x'; a.select([]); })(); 1`); await sleep(150);
+    const redOf = (k) => js(`JSON.stringify((function () { var cv = document.querySelector('.numgrid-board'), x = cv.getContext('2d'), c = cv.width / ${g.cols}, d = x.getImageData(Math.round((${k} % ${g.cols}) * c), Math.round(Math.floor(${k} / ${g.cols}) * c), Math.round(c), Math.round(c)), n = 0, colsHit = {}, rowsHit = {};
+      for (var j = 0; j < d.height; j++) for (var i = 0; i < d.width; i++) { var p = (j * d.width + i) * 4; if (d.data[p] > 240 && d.data[p + 1] > 50 && d.data[p + 1] < 80 && d.data[p + 2] > 50 && d.data[p + 2] < 80) { n++; colsHit[i] = 1; rowsHit[j] = 1; } }
+      return { n: n, cols: Object.keys(colsHit).length, rows: Object.keys(rowsHit).length, area: d.width * d.height }; })())`).then(JSON.parse);
+    const rv = await redOf(ks[0]), rh = await redOf(ks[1]), rx = await redOf(ks[2]), rn = await redOf(7 * g.cols + 4);
+    ok(rv.n > rv.area * 0.05 && rh.n > rh.area * 0.05 && rx.n > rx.area * 0.05, '三種爆炸方格底色都有紅色 (255,64,64)：垂直 ' + rv.n + '、水平 ' + rh.n + '、十字 ' + rx.n + ' 像素');
+    ok(rn.n < 30, '一般方格沒有紅色花紋（' + rn.n + ' 像素）');
+    await js('(function () { var a = Reaction.current.debug.api(); a.game.bombs.fill(null); a.select([]); })(); 1'); }
   // ═══ 四、拖曳湊十專屬：照順序剛好湊成段才算；多拖一格就整串失敗；畫面不提示對不對 ═══
   if (SUM) {
     await gotoLevel(12); g = await geom();
@@ -235,7 +214,66 @@ try {
   const shotC = await cdp.send('Page.captureScreenshot', { format: 'png' });
   await mouse('mouseReleased', c5.x, c5.y);
   const fs = await import('node:fs');
-  if (process.env.SHOT) { fs.writeFileSync(process.env.SHOT + '_loupe.png', Buffer.from(shotA.data, 'base64')); fs.writeFileSync(process.env.SHOT + '_sel.png', Buffer.from(shotC.data, 'base64')); }
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '_sel.png', Buffer.from(shotC.data, 'base64'));
+  // ═══ 七、爆炸方格的演出與重新安排盤面 ═══
+  await openGame(cdp, GAME, { root: ROOT });
+  await waitFor('!!document.querySelector(".numgrid-board")'); await sleep(600);
+  await js(`window.__sfx = []; (function () { var o = Sfx.play; Sfx.play = function (n, a, d) { window.__sfx.push([n, a == null ? null : a, d == null ? null : Math.round(d * 1000)]); return o.apply(this, arguments); }; })(); 1`);
+  const fxi = () => js('JSON.stringify(Reaction.current.debug.api().fxInfo())').then(JSON.parse);
+  const sfxNames = () => js('JSON.stringify(window.__sfx)').then(JSON.parse);
+  const setBoard = (vals, bombs) => js(`(function () { var a = Reaction.current.debug.api(), st = a.game; ${JSON.stringify(vals)}.forEach(function (v, i) { st.vals[i] = v; }); st.bombs.fill(null); ${JSON.stringify(bombs)}.forEach(function (b) { st.bombs[b[0]] = b[1]; }); a.select([]); return 1; })()`);
+  g = await geom();
+  const nine = () => new Array(g.vals.length).fill(9);
+  // (1) 拖 7～8 格（超過 6）→ 獲得爆炸方格
+  const cells7 = SUM ? [0, 1, 2, 3, 4, 9, 8, 7] : [0, 1, 2, 3, 4, 9, 8];
+  { const v = nine(); cells7.forEach((k, i) => { v[k] = SUM ? (i % 2 ? 6 : 4) : 1 + (i % 2); });
+    await setBoard(v, []); g = await geom();
+    await hold(g, cells7); const before = (await sfxNames()).length; await release(g, cells7[cells7.length - 1]);
+    let sawFx = false; for (let i = 0; i < 12; i++) { if ((await fxi()).fx > 0) sawFx = true; await sleep(30); }
+    const nm = (await sfxNames()).slice(before);
+    ok(sawFx, '拖 ' + cells7.length + ' 格放開：有動畫在播');
+    ok(nm.some(x => x[0] === 'bombmake' && x[2] > 100), '獲得爆炸方格：bombmake 音效排在變身的那一刻（延遲 ' + JSON.stringify(nm.find(x => x[0] === 'bombmake')) + '）');
+    ok(await waitFor('(function () { var i = Reaction.current.debug.api().fxInfo(); return i.bombs === 1 && !i.busy; })()', 6000), '動畫播完：盤面上有 1 個爆炸方格、可以再拖');
+    ok((await fxi()).bombs === 1 && (await js('Reaction.current.debug.api().game.bombs.filter(Boolean).length')) === 1, '剛好 1 個爆炸方格'); }
+  // (2) 引爆：垂直爆炸方格在第 2 列第 2 欄，這一串橫著經過它 → 同欄其餘格子被衝破
+  { const rows = g.rows, cols = g.cols, at = 2 * cols + 2, cs = SUM ? [at, at + 1] : [at, at + 1, at + 2], v = nine();
+    cs.forEach((k, i) => { v[k] = SUM ? (i ? 6 : 4) : 1 + (i % 2); });
+    await setBoard(v, [[at, 'v']]); g = await geom();
+    const b0 = (await sfxNames()).length; await hold(g, cs); await release(g, cs[cs.length - 1]);
+    let maxShake = 0, sawFx = false; for (let i = 0; i < 20; i++) { const f = await fxi(); if (f.shake > maxShake) maxShake = f.shake; if (f.fx > 3) sawFx = true; await sleep(30); }
+    const nm = (await sfxNames()).slice(b0), hits = nm.filter(x => x[0] === 'bombhit');
+    ok(nm.some(x => x[0] === 'bombblast' && x[2] > 50), '引爆：bombblast 音效排在蓄力之後（延遲 ' + JSON.stringify(nm.find(x => x[0] === 'bombblast')) + '）');
+    ok(hits.length === rows - 1, '光束衝破同欄其餘 ' + (rows - 1) + ' 格：每格一聲 bombhit（實際 ' + hits.length + '）');
+    ok(hits.every((x, i) => i === 0 || x[2] >= hits[i - 1][2] - 5) && hits[0][2] < hits[hits.length - 1][2], '衝破的聲音依時間先後排好（延遲 ' + hits.map(x => x[2]).join(',') + '）');
+    ok(maxShake >= 1 && sawFx, '引爆：盤面震動、同時有很多動畫（碎片、光束、衝擊波）');
+    ok(await waitFor('(function () { var i = Reaction.current.debug.api().fxInfo(); return i.fx === 0 && i.shake === 0 && !i.busy; })()', 6000), '演完之後動畫清乾淨、震動停止（盤面不會一直歪著）');
+    ok(await js('document.querySelector(".numgrid-board").style.transform') === '', '盤面的位移（震動）回到原位'); }
+  // (3) 盤面卡住 → 重新安排
+  { const gr = { cols: g.cols, n: g.vals.length };
+    const v = SUM ? nine().map((x, i) => i === 0 ? 1 : (i === 1 || i === gr.cols) ? 3 : 9) : g.vals.map((x, i) => Math.floor(i / gr.cols) < 3 ? 2 : 3);
+    const bombs = [[3, 'h'], [gr.n - 2, 'x']];
+    await setBoard(v, bombs); g = await geom();
+    ok(!(await js(`Reaction.current.test.hasMove(Reaction.current.debug.api().info.gr, Reaction.current.debug.api().game.vals)`)), '測試盤面：沒有能收走的一串');
+    const bag = v.slice().sort().join();
+    const b0 = (await sfxNames()).length, stuck = await js('Reaction.current.debug.api().checkStuck()');
+    ok(stuck === true, '檢查到盤面卡住，開始重新安排');
+    const seq = []; let popupText = '', busyDuring = true;
+    for (let i = 0; i < 160; i++) {
+      const f = await fxi(); if (f.shuf && seq[seq.length - 1] !== f.shuf) seq.push(f.shuf);
+      if (!popupText) popupText = await js('(function () { var e = document.querySelector(".numgrid-popup"); return e ? [].map.call(e.children, function (c) { return c.textContent; }).join("／") : ""; })()');
+      if (f.shuf && !f.busy) busyDuring = false;
+      if (!f.shuf && seq.length) break; await sleep(40);
+    }
+    ok(popupText === '沒有可消除的方塊，／重新安排盤面', '小彈窗的字：' + popupText);
+    ok(seq.join('>') === 'popup>clear>gap>refill', '依序：彈窗 → 清空盤面 → 空盤 → 重新落下（' + seq.join('>') + '）');
+    ok(busyDuring, '重新安排的過程中手指不能拖');
+    ok(await waitFor('!document.querySelector(".numgrid-popup")', 3000), '新盤面落定之後，彈窗收掉');
+    const after = JSON.parse(await js('JSON.stringify((function () { var a = Reaction.current.debug.api(); return { vals: a.game.vals, bombs: a.game.bombs.filter(Boolean).sort(), has: Reaction.current.test.hasMove(a.info.gr, a.game.vals), busy: a.fxInfo().busy }; })())'));
+    ok(after.vals.slice().sort().join() === bag, '方格全部保留：每個數字的個數都沒變');
+    ok(after.bombs.join() === 'h,x', '爆炸方格（h、x）都還在，只是換了位置');
+    ok(after.has && !after.busy, '新盤面有能收走的一串、可以拖了');
+    ok((await sfxNames()).slice(b0).some(x => x[0] === 'shuffle'), '播了重新安排的音效'); }
+
   // ═══ 六、時間到 ═══
   await openGame(cdp, GAME, { root: ROOT });
   await waitFor('!!document.querySelector(".numgrid-board")'); await sleep(500);
@@ -246,7 +284,6 @@ try {
   const stg = await js('JSON.stringify((function () { var e = document.querySelector(".dlg--result .rx-result__label .rx-result__stage"), l = document.querySelector(".dlg--result .rx-result__label"); return e ? { stage: e.textContent, label: l.textContent, border: getComputedStyle(e).borderTopWidth, color: getComputedStyle(e).color, radius: getComputedStyle(e).borderTopLeftRadius } : null; })())').then(JSON.parse);
   ok(stg && ['小學', '中學', '高中', '大學', '碩士', '博士'].includes(stg.stage) && stg.label.length > stg.stage.length, '結算：評價「' + (stg && stg.label.replace(stg.stage, '')) + '」後面加上學歷階段「' + (stg && stg.stage) + '」');
   ok(stg && stg.border === '1px' && stg.color === 'rgb(0, 0, 0)' && parseFloat(stg.radius) > 100, '階段是藥丸形狀：細黑框、黑字（' + JSON.stringify(stg) + '）');
-  await js('localStorage.removeItem("fm.numgrid.loupe"); localStorage.removeItem("fm.numgrid.opts"); localStorage.removeItem("fm.numchain.opts"); 1');
 } finally { cdp.close(); }
 console.log(bad ? 'FAILED ' + bad + ' / ' + total : 'ALL PASS（' + total + ' 項檢查）');
 process.exit(bad ? 1 : 0);

@@ -19,6 +19,13 @@
        Sfx.play('noteL'/'noteC'/'noteR')  三個位置的短音（C5／E5／G5），Sfx.play('kick') 底鼓
        Sfx.play('fanfare')  進榜的歡呼號角（約 3 秒，世界排行榜用）
        Sfx.play('boom')     煙火爆開（低沉的「咚」加一串閃亮高音，世界排行榜用）
+       Sfx.play('bombmake') 獲得爆炸方格（往上衝的「咻」加一串閃亮的上行音；連號長龍、拖曳湊十）
+       Sfx.play('bombblast') 引爆爆炸方格（低沉的轟隆加碎裂的雜訊）
+       Sfx.play('bombhit', i) 爆炸的光束衝破一格（短促的碎裂聲；i＝第幾格，音高一格比一格高）
+       Sfx.play('shuffle')  沒有可消除的方塊、重新安排盤面（三個往下的短音）
+     Sfx.play(名稱, 參數, 延遲秒數)：參數是給音效函式用的（只有 bombhit 用到）；延遲秒數＝幾秒之後才播（用 Web Audio 的時間排程，比 setTimeout 準，動畫要「在某個時間點出聲」時用）。
+   · 音效目錄：Sfx.catalog()＝每個音效的呼叫寫法與說明（CATALOG），主選單漢堡選單的「測試音效」頁用它列出全部音效；
+     新增音效時 SFX 表與 CATALOG 都要加（測試 t_sfxtest.js 會檢查）。
    · 結算背景音樂：Sfx.bgm('result') 開始循環、Sfx.stopBgm() 停止（重複呼叫不會重頭播）。
      js/reaction.js 會自己偵測結算畫面（有 data-sfx 或 .rx-result__num 的卡片）
      自動播「過關／失敗」短旋律，接著接上背景音樂；卡片被移除就停。
@@ -157,12 +164,14 @@
         win: function (t) {
             seq([72, 76, 79, 84, 88], t, 0.075, { vol: 0.15 });
             tone(hz(91), t + 0.375, 0.3, { vol: 0.14 });
+            tone(hz(96), t + 0.5, 0.55, { vol: 0.15 });
         },
         /* 超級好：更長的歡呼＋和弦 */
         perfect: function (t) {
             seq([67, 72, 76, 79, 84, 79, 84, 88], t, 0.085, { vol: 0.15 });
             [72, 76, 79, 84].forEach(function (m) { tone(hz(m), t + 0.7, 0.7, { vol: 0.09, type: 'triangle' }); });  /* forEach：對陣列的每個元素各做一次 */
             tone(hz(96), t + 0.7, 0.55, { vol: 0.1 });
+            tone(hz(100), t + 0.85, 0.55, { vol: 0.15 });
         },
         /* 失敗：往下掉的短旋律（最後一個音拖長下滑） */
         fail: function (t) {
@@ -173,41 +182,106 @@
             noise(t, 0.16, { freq: 1800, q: 0.6, vol: 0.4 });
             tone(180, t, 0.1, { type: 'triangle', vol: 0.2, slideTo: 60 });
         },
-        whoosh: function (t) { noise(t, 0.28, { freq: 500, freqTo: 4000, q: 1.2, vol: 0.12 }); },
-        zoom: function (t) { tone(300, t, 0.6, { type: 'sine', vol: 0.12, slideTo: 1500, attack: 0.05 }); },
+        whoosh: function (t) { noise(t, 0.48, { freq: 500, freqTo: 4000, q: 1.2, vol: 0.12 }); },
+        zoom: function (t) { tone(300, t, 0.9, { type: 'sine', vol: 0.12, slideTo: 1500, attack: 0.05 }); },
         /* 結算前的「完成」短音（不知道輸贏時用） */
         done: function (t) { seq([72, 79, 84], t, 0.09, { vol: 0.13 }); },
         /* 進榜歡呼號角（約 3 秒）：G-C-E-G 往上衝 → 高音 C 長音配和弦 → 一串閃亮高音 → 最後的 C 大調長和弦 */
         fanfare: function (t) {
             seq([67, 72, 76, 79], t, 0.1, { vol: 0.16 });
-            tone(hz(84), t + 0.45, 0.55, { vol: 0.16 });
+            tone(hz(84), t + 0.45, 1.6, { vol: 0.16 });
             [72, 76, 79].forEach(function (m) { tone(hz(m), t + 0.45, 0.9, { vol: 0.09, type: 'triangle' }); });
             seq([79, 84, 88, 91, 88, 91, 96], t + 1.1, 0.09, { vol: 0.14 });
             [60, 72, 76, 79, 84].forEach(function (m) { tone(hz(m), t + 1.8, 1.3, { vol: 0.09, type: 'triangle' }); });
-            tone(hz(96), t + 1.8, 1.1, { vol: 0.12 });
+            tone(hz(96), t + 1.8, 1.33, { vol: 0.12 });
             noise(t + 1.8, 0.5, { filter: 'highpass', freq: 6000, vol: 0.05 });
         },
         /* 煙火爆開：低沉的「咚」＋一小串往上的閃亮音 */
         boom: function (t) {
             tone(130, t, 0.2, { type: 'sine', vol: 0.2, slideTo: 50 });
-            noise(t, 0.4, { filter: 'highpass', freq: 3000, freqTo: 8000, vol: 0.07 });
-            seq([91, 95, 98, 103], t + 0.04, 0.05, { vol: 0.05, type: 'triangle' });
+            noise(t, 0.6, { filter: 'highpass', freq: 3000, freqTo: 8000, vol: 0.07 });
+            seq([84, 88, 91, 95, 98, 103], t + 0.04, 0.05, { vol: 0.05, type: 'triangle' });
+        },
+        /* 獲得爆炸方格：低音往上衝的「咻」＋一串閃亮的上行音（C 大調），最後一個高音拖長、再灑一點高頻的閃粉聲 */
+        bombmake: function (t) {
+            tone(150, t, 0.24, { type: 'sawtooth', vol: 0.1, slideTo: 640, attack: 0.02 });
+            seq([72, 76, 79, 84, 88, 91], t + 0.05, 0.05, { vol: 0.11, type: 'square' });
+            tone(hz(96), t + 0.35, 0.66, { vol: 0.09, type: 'triangle' });
+            noise(t + 0.3, 0.36, { filter: 'highpass', freq: 5000, freqTo: 9000, vol: 0.05 });
+        },
+        /* 引爆：低沉往下掉的轟隆（正弦波 150Hz→36Hz）＋鋸齒波的衝擊＋一大片往下掃的噪音＋開頭一下尖銳的碎裂 */
+        bombblast: function (t) {
+            tone(120, t, 0.85, { type: 'sine', vol: 0.2, slideTo: 36 });
+            tone(150, t, 0.48, { type: 'sawtooth', vol: 0.1, slideTo: 60 });
+            noise(t, 0.65, { filter: 'lowpass', freq: 2600, freqTo: 180, q: 0.7, vol: 0.24 });
+            noise(t, 0.28, { filter: 'highpass', freq: 3500, vol: 0.18 });
+        },
+        /* 光束衝破一格：短促的方波＋碎裂的高頻噪音；i＝第幾格（0 起），音高與噪音的亮度一格比一格高，連起來像一串往上爬的「噠噠噠」 */
+        bombhit: function (t, i) {
+            var n = Math.min(Math.max(0, i || 0), 14);
+            tone(hz(60 + n * 2), t, 0.07, { type: 'square', vol: 0.09 });
+            noise(t, 0.07, { filter: 'highpass', freq: 3000 + n * 150, vol: 0.12 });
+        },
+        /* 重新安排盤面：三個往下的短音（像洗牌），最後一個拖長一點 */
+        shuffle: function (t) {
+            seq([79, 76, 72], t, 0.07, { vol: 0.12, type: 'triangle' });
+            tone(hz(67), t + 0.21, 0.24, { vol: 0.12, type: 'triangle', slideTo: hz(60) });
         }
     };
+
+    /* ═══ 音效目錄 CATALOG：每個音效的「呼叫寫法」與「說明」（主選單漢堡選單的「測試音效」頁用它列出全部音效） ═══
+       · 新增音效時，SFX 表裡加一個函式，這裡也要加一筆（測試 t_sfxtest.js 會檢查兩邊有沒有對上，漏寫會報錯）。
+       · kind：'play'＝一般音效（點一下播一次，name＝SFX 表的名字）；
+               'bgm'＝背景音樂（點一下開始循環、再點一下停止）；'hold'＝長音（start／stop 兩個函式，點一下開始、再點一下停止）。
+       · plays：點一下要播的內容 [[參數, 延遲秒數], …]；不寫就是播一次（沒有參數、不延遲）。bombhit 的音高跟著參數一格比一格高，所以示範連播 8 格。 */
+    var CATALOG = [
+        { kind: 'play', name: 'ok', call: "Sfx.play('ok')", desc: '答對、點到正確目標（清脆的兩音「叮」）' },
+        { kind: 'play', name: 'bad', call: "Sfx.play('bad')", desc: '答錯、點錯（低沉往下滑的「咚」）' },
+        { kind: 'play', name: 'tick', call: "Sfx.play('tick')", desc: '倒數、節拍的短滴聲' },
+        { kind: 'play', name: 'go', call: "Sfx.play('go')", desc: '倒數結束、開始（高音「嗶」）' },
+        { kind: 'play', name: 'click', call: "Sfx.play('click')", desc: '一般按鍵的輕觸聲' },
+        { kind: 'play', name: 'win', call: "Sfx.play('win')", desc: '過關（往上的琶音）' },
+        { kind: 'play', name: 'perfect', call: "Sfx.play('perfect')", desc: '超級好成績（長一點的歡呼）' },
+        { kind: 'play', name: 'fail', call: "Sfx.play('fail')", desc: '挑戰失敗（往下掉的短旋律）' },
+        { kind: 'play', name: 'done', call: "Sfx.play('done')", desc: '結算前的「完成」短音（不知道輸贏時用）' },
+        { kind: 'play', name: 'pop', call: "Sfx.play('pop')", desc: '爆破（氣球、泡泡）' },
+        { kind: 'play', name: 'whoosh', call: "Sfx.play('whoosh')", desc: '揮過、滑過' },
+        { kind: 'play', name: 'zoom', call: "Sfx.play('zoom')", desc: '鏡頭推進（往上掃的音）' },
+        { kind: 'play', name: 'flip', call: "Sfx.play('flip')", desc: '翻牌、換字' },
+        { kind: 'play', name: 'noteL', call: "Sfx.play('noteL')", desc: '左邊位置的短音（C5）' },
+        { kind: 'play', name: 'noteC', call: "Sfx.play('noteC')", desc: '中間位置的短音（E5）' },
+        { kind: 'play', name: 'noteR', call: "Sfx.play('noteR')", desc: '右邊位置的短音（G5）' },
+        { kind: 'play', name: 'kick', call: "Sfx.play('kick')", desc: '底鼓（每一拍的「咚」）' },
+        { kind: 'play', name: 'fanfare', call: "Sfx.play('fanfare')", desc: '進榜的歡呼號角（約 3 秒，世界排行榜用）' },
+        { kind: 'play', name: 'boom', call: "Sfx.play('boom')", desc: '煙火爆開（低沉的「咚」加一串閃亮高音，世界排行榜用）' },
+        { kind: 'play', name: 'bombmake', call: "Sfx.play('bombmake')", desc: '獲得爆炸方格（往上衝的「咻」加一串閃亮的上行音；連號長龍、拖曳湊十）' },
+        { kind: 'play', name: 'bombblast', call: "Sfx.play('bombblast')", desc: '引爆爆炸方格（低沉的轟隆加碎裂的雜訊）' },
+        {
+            kind: 'play', name: 'bombhit', call: "Sfx.play('bombhit', i)", desc: '爆炸的光束衝破一格（短促的碎裂聲；i＝第幾格，音高一格比一格高。這裡連播 8 格當示範）',
+            plays: [[0, 0], [1, 0.07], [2, 0.14], [3, 0.21], [4, 0.28], [5, 0.35], [6, 0.42], [7, 0.49]]
+        },
+        { kind: 'play', name: 'shuffle', call: "Sfx.play('shuffle')", desc: '沒有可消除的方塊、重新安排盤面（三個往下的短音）' },
+        { kind: 'bgm', name: 'result', call: "Sfx.bgm('result') ／ Sfx.stopBgm()", desc: '結算背景音樂（4 小節歡樂循環；點一下開始，再點一下停止）' },
+        { kind: 'hold', start: 'inflateStart', stop: 'inflateStop', call: 'Sfx.inflateStart() ／ Sfx.inflateStop()', desc: '吹氣球的長音（音高一路往上；點一下開始，再點一下停止）' },
+        { kind: 'hold', start: 'pourStart', stop: 'pourStop', call: 'Sfx.pourStart() ／ Sfx.pourStop()', desc: '倒水的嘩啦聲（點一下開始，再點一下停止）' }
+    ];
 
     /* 結算背景音樂：自己編的 4 小節循環（C 大調和弦 C－Am－F－G） */
     /* ═══ 結算背景音樂：自己編的 4 小節歡樂循環（C - Am - F - G），160 BPM ═══ */
     /* 八分音符長度：一拍 = 60/160 秒，八分音符是它的一半 */
-    var STEP = 60 / 160 / 2;       /* 八分音符的長度（秒） */
+    var STEP = 60 / 160 / 2 * 1.5;       /* 八分音符的長度（秒） */
     /* 旋律：每小節 8 個音（MIDI 編號） */
     var LEAD = [
         [76, 79, 84, 79, 76, 79, 84, 88],     /* C  */
         [76, 81, 84, 81, 76, 81, 84, 81],     /* Am */
         [77, 81, 84, 81, 77, 81, 84, 89],     /* F  */
-        [74, 79, 83, 79, 74, 83, 79, 83]      /* G  */
-    ];
+        [74, 79, 83, 79, 74, 83, 79, 83],      /* G  */
+        [76, 79, 84, 79, 76, 79, 84, 88],     /* C  */
+        [76, 81, 84, 81, 76, 81, 84, 81],     /* Am */
+        [77, 81, 84, 81, 77, 81, 84, 89],     /* F  */
+        [74, 79, 83, 79, 84, 96, 88, 96]      /* G  */];
     /* 低音：各小節的根音 */
-    var BASS = [48, 45, 41, 43];                /* 各小節的根音 */
+    var BASS = [48, 45, 41, 43, 48, 45, 41, 45];                /* 各小節的根音 */
     var bgmTimer = null, bgmName = null, bgmNext = 0, bgmBar = 0, bgmGain = null;
 
     /* 排程背景音樂：每 80ms 檢查一次，把接下來 0.25 秒內要播的音符先排進去（Web Audio 的時間很精準，所以提前排好，播放才不會卡頓） */
@@ -215,7 +289,7 @@
         var c = ctx;
         if (!c || !bgmName || !bgmGain) return;
         while (bgmNext < c.currentTime + 0.25) {
-            var bar = bgmBar % 4;
+            var bar = bgmBar % 8;
             for (var i = 0; i < 8; i++) {
                 var t = bgmNext + i * STEP;
                 tone(hz(LEAD[bar][i]), t, STEP * 0.85, { vol: 0.045, output: bgmGain });
@@ -234,12 +308,12 @@
             var c = ensure();
             if (c && c.state === 'suspended' && c.resume) { try { c.resume(); } catch (e) { } }
         },
-        /* play：播放一個音效；靜音或不支援時什麼都不做 */
-        play: function (name) {
+        /* play：播放一個音效；靜音或不支援時什麼都不做。arg＝給音效函式的參數（例如 bombhit 的第幾格）；delay＝幾秒之後才播（可省略，沒給就馬上播） */
+        play: function (name, arg, delay) {
             if (muted) return;
             var c = ensure();
             if (!c || !SFX[name]) return;
-            try { SFX[name](c.currentTime + 0.005); } catch (e) { }
+            try { SFX[name](c.currentTime + 0.005 + (delay > 0 ? delay : 0), arg); } catch (e) { }
         },
         /* bgm：開始播放背景音樂（重複呼叫同一首不會重頭播） */
         bgm: function (name) {
@@ -358,6 +432,10 @@
             return muted;
         },
         toggle: function () { return Sfx.setMuted(!muted); },
+
+        /* 音效目錄（給「測試音效」頁用）：回傳 CATALOG 的複本，改動回傳值不會影響音效；names＝SFX 表裡所有音效的名字（測試用，檢查目錄有沒有漏） */
+        catalog: function () { return CATALOG.map(function (c) { return JSON.parse(JSON.stringify(c)); }); },
+        names: function () { return Object.keys(SFX); },
 
         /* 測試／除錯用：目前 AudioContext 的狀態 */
         /* 測試／除錯用：目前 AudioContext 的狀態，沒有 Web Audio 就是 'none' */

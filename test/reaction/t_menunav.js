@@ -55,7 +55,7 @@ const order = M.GAME_CELLS.map(c => c.id);
 // ═══ 2. 成績格式表 score_specs.js ═══
 {
   const specs = global.FM_SCORE_SPECS, scored = games.filter(g => g.score);
-  ok(specs && Object.keys(specs).length === scored.length && scored.length === 194, '每一款有 score 設定的遊戲都有格式（' + scored.length + ' 款）');
+  ok(specs && Object.keys(specs).length === scored.length && scored.length === 195, '每一款有 score 設定的遊戲都有格式（' + scored.length + ' 款）');
   scored.forEach(g => {
     const s = specs[g.id];
     ok(!!s && s.format === g.score.format && s.decimals === (g.score.decimals || 0) && s.better === g.score.better && !!s.group === !!g.score.group, g.id + '：格式與遊戲檔案一致');
@@ -138,7 +138,7 @@ const order = M.GAME_CELLS.map(c => c.id);
   ok(/var muted = false;/.test(rd('js/sfx.js')) && /getItem\(KEY_MUTED\) === '1'/.test(rd('js/sfx.js')), '音效預設是開（沒存過靜音設定＝開，存了 1 才靜音）');
   ok(/icons?\b/.test('icons') && /volume: '/.test(rd('js/ui.js')) && /mute: '/.test(rd('js/ui.js')) && /download: '/.test(rd('js/ui.js')), 'ui.js 有喇叭（volume）、靜音（mute）、下載（download）圖示');
   // 兩個彈窗最下面的「關閉」：白底藍框藍字（kind line）、高度 2/3
-  ok((nav.match(/text: '關閉', kind: 'line', cls: 'nav-close'/g) || []).length === 2 && !/text: '關閉', kind: 'sky'/.test(nav), '設定、成績的「關閉」都是白底藍框藍字（line）＋ nav-close');
+  ok((nav.match(/text: '關閉', kind: 'line', cls: 'nav-close'/g) || []).length === 3 && !/text: '關閉', kind: 'sky'/.test(nav), '設定、成績、測試音效的「關閉」都是白底藍框藍字（line）＋ nav-close');
   ok(/\.btn\.nav-close \{ height: calc\(var\(--btn-h\) \* 2 \/ 3\);/.test(css), '.nav-close：高度是 --btn-h 的 2/3（84px → 56px）');
   // 成績：沒有「名次 遊戲與成績」欄位標題；名稱與成績左右排
   ok(!/lb-cols/.test(nav) && !/sc-cols/.test(css) && !/遊戲與成績/.test(nav), '成績：刪除「名次　遊戲與成績」欄位標題');

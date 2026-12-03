@@ -145,19 +145,63 @@
     color: var(--c-bad-light);                          /* 文字顏色：主題變數 --c-bad-light */
 }
 
-/* 鑽石（💎，V1.28）：框的大小＝直徑，字級由 js 依直徑設定；不再有灰色圓球的底和邊框 */
+/* 鑽石：框的大小＝直徑，裡面是自己畫的 SVG（外形與頂點見 js/reaction_twobags.js 的 GEM_SHAPE） */
 .twobags-stone {
     flex: none;                                         /* 彈性縮放：none */
     pointer-events: auto;                               /* 可以接收點擊／觸控 */
-    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
-    align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中、直排時是左右置中） */
-    justify-content: center;                            /* 子元素沿排列方向置中 */
-    line-height: 1;                                     /* 行高：1（文字每一行佔的高度） */
     box-sizing: border-box;                             /* 寬高把內縮與邊框也算進去（不會因為加了 padding 就變大） */
     cursor: grab;                                       /* 滑鼠游標樣式：grab */
     user-select: none;                                  /* 文字不能被選取（避免拖曳時誤選） */
     -webkit-user-select: none;                          /* 文字不能被選取（避免拖曳時誤選） */
 }
+
+/* 鑽石的 SVG：撐滿整個框；描邊超出框一點點也要看得到 */
+.twobags-gem {
+    display: block;                                     /* 獨佔一整行的區塊（下面不留空隙） */
+    overflow: visible;                                  /* 超出的內容照樣顯示 */
+}
+
+/* 鑽石本體：顏色由下面的 --c0～--c8 決定 */
+.twobags-gem__body {
+    fill: var(--twobags-gem);                           /* SVG 填色：這顆鑽石的顏色 */
+}
+
+/* 切面的反光與陰影（疊在本體上，做出立體感） */
+.twobags-gem__light {
+    fill: var(--c-on-accent);                           /* SVG 填色：白 */
+    fill-opacity: 0.3;                                  /* 填色透明度 */
+}
+
+/* 桌面：最亮的一片 */
+.twobags-gem__lighter {
+    fill: var(--c-on-accent);                           /* SVG 填色：白 */
+    fill-opacity: 0.55;                                 /* 填色透明度 */
+}
+
+/* 背光的切面 */
+.twobags-gem__dark {
+    fill: var(--c-black);                               /* SVG 填色：黑 */
+    fill-opacity: 0.18;                                 /* 填色透明度 */
+}
+
+/* 外框 */
+.twobags-gem__edge {
+    fill: none;                                         /* 不填色（只描邊） */
+    stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
+    stroke-width: 2.5;                                  /* SVG 線條粗細（跟著鑽石一起縮放） */
+    stroke-linejoin: round;                             /* 轉角是圓的 */
+}
+
+/* 九種鑽石顏色（theme.css 的 --c-gem-1～9） */
+.twobags-stone--c0 { --twobags-gem: var(--c-gem-1); }
+.twobags-stone--c1 { --twobags-gem: var(--c-gem-2); }
+.twobags-stone--c2 { --twobags-gem: var(--c-gem-3); }
+.twobags-stone--c3 { --twobags-gem: var(--c-gem-4); }
+.twobags-stone--c4 { --twobags-gem: var(--c-gem-5); }
+.twobags-stone--c5 { --twobags-gem: var(--c-gem-6); }
+.twobags-stone--c6 { --twobags-gem: var(--c-gem-7); }
+.twobags-stone--c7 { --twobags-gem: var(--c-gem-8); }
+.twobags-stone--c8 { --twobags-gem: var(--c-gem-9); }
 
 /* 「twobags-stone」的「lift」變化版的樣式 */
 .twobags-stone--lift {
@@ -169,7 +213,33 @@
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     z-index: 40;                                        /* 疊放順序：數字越大越在上面（40） */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
-    box-shadow: var(--shadow-pop);                      /* 方塊陰影（立體感） */
+    filter: drop-shadow(0 6px 6px var(--c-ink-soft));   /* 沿著鑽石外形的陰影 */
+}
+
+/* 失敗示範時飛過去的分身 */
+.twobags-flyer {
+    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
+    z-index: 41;                                        /* 疊放順序：比秤盤高 */
+    pointer-events: none;                               /* 不接收點擊／觸控 */
+    filter: drop-shadow(0 10px 8px var(--c-ink-soft));  /* 飛起來的陰影 */
+}
+
+/* 失敗示範：即將搬走的那一顆閃爍放大 */
+.twobags-stone--pick {
+    animation: twobags-pick 0.25s ease-in-out infinite alternate;   /* 來回放大縮小 */
+    filter: drop-shadow(0 0 8px var(--c-bad));          /* 紅色光暈 */
+}
+
+@keyframes twobags-pick {
+    from { transform: scale(1); }
+    to { transform: scale(1.22); }
+}
+
+/* 失敗示範：搬過的鑽石用虛線圈起來 */
+.twobags-stone--moved {
+    border-radius: 50%;                                 /* 圓形外框 */
+    outline: 3px dashed var(--c-ink);                   /* 深色虛線圈（不佔版面；用深色，套在任何顏色的鑽石上都看得出來） */
+    outline-offset: 1px;                                /* 圈跟鑽石之間留一點空隙 */
 }
 
 /* 「twobags-info」這個元素的樣式 */

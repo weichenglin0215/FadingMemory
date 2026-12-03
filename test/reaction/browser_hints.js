@@ -26,11 +26,11 @@
         ['halfvol', 'drag', 900], ['scratch', 'tap', 900, 1], ['ghostleg', 'drag', 900], ['ghostleg2', 'tap', 900, 1], ['twobags', 'drag', 900], ['fadee', 'drag', 900],
         ['basket', 'tap', 900, 1], ['maxexpr', 'tap', 900, 1], ['oddsock', 'tap', 900, 1], ['sum100', 'tap', 900, 1], ['timestable', 'tap', 900, 1],
         /* V1.21.0 的 7 款復活遊戲 */
-        ['stackup', 'drag', 900], ['halfcrowd', 'drag', 900], ['catroad', 'drag', 900], ['numline', 'drag', 900], ['twinsock', 'tap', 900, 1], ['mixcolor', 'hold', 900, 1],
+        ['stackup', 'drag', 900], ['floatstack', 'drag', 900], ['halfcrowd', 'drag', 900], ['catroad', 'drag', 900], ['numline', 'drag', 900], ['twinsock', 'tap', 900, 1], ['mixcolor', 'hold', 900, 1],
         /* V1.22.0 的 23 款（全部用 kit.hintOn：容器一碰就消失；等的時間＝記憶／預備階段＋提示延遲） */
         ['copycurve', 'drag', 900, 1], ['isequal', 'tap', 900, 1], ['orderops', 'tap', 900, 1], ['remainder', 'tap', 900, 1], ['hiddendigit', 'tap', 900, 1], ['timeafter', 'tap', 900, 1],
         ['wrongline', 'tap', 900, 1], ['fillop', 'tap', 900, 1], ['fastblink', 'tap', 900, 1], ['sneakmove', 'tap', 1200, 1], ['farpair', 'tap', 900, 1], ['dicechange', 'tap', 7000, 1],
-        ['whosaid', 'tap', 4500, 1], ['tapback', 'tap', 5200, 1], ['nthshape', 'tap', 6500, 1], ['spingap', 'tap', 900, 1], ['sudokuone', 'tap', 1200, 1], ['chequeamt', 'tap', 900, 1],
+        ['whosaid', 'tap', 4500, 1], ['nthshape', 'tap', 6500, 1], ['spingap', 'tap', 900, 1], ['sudokuone', 'tap', 1200, 1], ['chequeamt', 'tap', 900, 1],
         ['mergechar', 'tap', 1200, 1], ['flashlight', 'drag', 900, 1], ['racefirst', 'tap', 3600, 1], ['spinpick', 'tap', 6200, 1], ['alignchar', 'tap', 1300, 1],
         /* V1.25.0 新增 */
         ['triple100', 'tap', 900, 1],

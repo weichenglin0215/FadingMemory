@@ -86,7 +86,7 @@ require(ROOT + 'js/leaderboard.js');
 require(ROOT + 'js/identity.js');
 const LB = globalThis.Leaderboard, T = LB.test, ID = globalThis.Identity;
 ID.CFG.BEST_DEBOUNCE_MS = 20;
-ok(GAME_LIST.length === 194 && GAMES.speed && GAMES.spot, '載入 194 款遊戲：' + GAME_LIST.length);
+ok(GAME_LIST.length === 195 && GAMES.speed && GAMES.spot, '載入 195 款遊戲：' + GAME_LIST.length);
 const celebrated = [], toasts = [];
 LB.ui = { celebrate: (i) => celebrated.push(i), toast: (t) => toasts.push(t) };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));

@@ -1,0 +1,238 @@
+/* ═══════════════════════════════════════════════════════════════════
+   reaction_floatstack.js — 秒反應・浮空疊疊樂（玩家意見 2026-12：像重心疊疊樂，但要往上疊、碰到空中的圓形）
+   樣式：css/stackfield.css（「疊方塊」系列共用，class 一律以「stackfield-」開頭）
+   物理模擬 js/stack_core.js（2D 物理引擎 planck.js）、畫面 js/stack_ui.js，跟重心疊疊樂共用。
+   ───────────────────────────────────────────────────────────────────
+   【玩法】開局有 START_BLOCKS（15）塊可以放。盤面上有幾個固定在空中、不會動的圓形（上面寫著數字）。
+   把方塊疊上去，讓「站得穩的方塊」碰到圓形，就多拿到圓形上那麼多塊。圓形全部碰到就過關；方塊用完就結束。
+   掉下去（滑落、翻倒、被撞倒、超過天花板）的方塊就浪費掉、從盤面上拿掉，遊戲繼續。
+   考的是重心、物理與穩定度，不是考從上面對準：等著放下的方塊左右兩邊各畫一條虛線到畫面下緣。
+   每一塊限時 TIME_S 秒，時間到就放在目前的位置。成績＝通過幾關。
+   ───────────────────────────────────────────────────────────────────
+   【出題（玩家意見 2026-12：不必先模擬到保證解得出來，玩家自己會想辦法）】
+   浮空圓形直接照規則擺，不做藍圖、不用物理引擎試放：
+   1. 高度：從「最低位置」CIRCLE_LOW 到天花板下面一層，平分成幾段（幾個圓形就幾段），每段放一個，
+      所以一定有圓形在低處、也一定有圓形在高處。
+   2. 左右：由低到高依序擺，每一個跟前一個的左右距離至少 CIRCLE_DX；圓形彼此不重疊。
+   3. 圓形上的數字（獎勵塊數）在 BONUS_MIN～BONUS_MAX 之間隨機。
+   發給玩家的方塊是隨機的長方形、梯形、三角形（前 NO_TRI_FIRST 塊不發三角形，底座才好打）。
+   ═══════════════════════════════════════════════════════════════════ */
+(function () {
+    /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
+       檔案由上往下大致分成：① 參數區（標題寫著可以自己調整的參數：難度、秒數、文字大多在這）；② 純函式（只做計算、不碰畫面：出題、判斷對錯，單元測試直接測它們）；③ 畫面（mount 是進場、setup 是每一關開始時呼叫，負責把畫面建出來並處理點擊）。
+       最後的 Reaction.register(G) 把這款遊戲「登記」給選單（沒有這行，選單就看不到它）。'use strict' 是嚴格模式：打錯變數名稱會直接報錯，而不是默默建立新變數。
+       這款遊戲的代號是 'floatstack'：選單、成績、存檔都靠它。 */
+    'use strict';
+
+    var ID = 'floatstack';                              /* 這款遊戲的代號：選單、成績、存檔都用它 */
+    var SCORE = { better: 'max', decimals: 0, format: '{v} 關', label: '關卡', min: 1, max: 90 };  /* 成績規格：better（max＝越大越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
+    var kit = Reaction.kit;                             /* kit：闖關遊戲共用的工具箱 */
+
+    /* ═══ 可以自己調的參數 ═══ */
+    var START_BLOCKS = 10;                      /* 每一關開局可以放幾塊 */
+    var TIME_S = 45;                            /* 每一塊的時間限制（秒）：時間到就放在目前的位置 */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂 */
+    var MAX_LEVEL = 90;                         /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
+    var BLOCK_H = 40;                           /* 方塊高度（px） */
+    var TRAP_TOP = 0.5;                         /* 梯形的頂寬是底寬的幾倍 */
+    var CIRCLES = [3, 12];                       /* 浮空圓形幾個：第 1 關 → 到頂 */
+    var CIRCLE_LOW = [2, 5];                    /* 浮空圓形的最低位置：圓心離地至少幾「層」（1 層＝BLOCK_H，40px；可以用小數）：第 1 關 → 到頂 */
+    var CIRCLE_DX = [90, 180];                  /* 依序（由低到高）相鄰兩個圓形的左右最小距離（px，量圓心）：第 1 關 → 到頂。
+                                                   畫面寬約 472px，超過約 210 時有些位置排不下，那一個會改放到離前一個最遠的那一邊 */
+    var W_MIN = [60, 30], W_MAX = [120, 70];   /* 方塊寬度範圍（px）：[第 1 關, 到頂]，越後面越窄 */
+    var TRAP_P = [0.15, 0.3];                   /* 梯形的比例（發給玩家的方塊）：第 1 關 → 到頂 */
+    var TRI_P = [0.08, 0.22];                   /* 三角形的比例：第 1 關 → 到頂（三角形上面很難再疊東西） */
+    var BONUS_MIN = 3, BONUS_MAX = 6;           /* 圓形上的數字（碰到多給幾塊） */
+    var NO_TRI_FIRST = 2;                       /* 每一關的前幾塊不發三角形 */
+    var CIRCLE_R = BLOCK_H / 2 - 1;             /* 圓形半徑（比一層的一半小 1px） */
+    var CIRCLE_SIDE = 6;                        /* 圓形離畫面左右邊至少幾 px */
+    var CIRCLE_SPACE = 6;                       /* 任兩個圓形之間至少空幾 px */
+    var PLACE_TRIES = 60;                       /* 擺不下（會重疊）時，同一個圓形最多重抽幾次左右位置 */
+    var LAYOUT_TRIES = 30;                      /* 有圓形擠不下時，整關最多重排幾次 */
+    var PREVIEW_H = 60;                         /* 上方預覽區的高度（px） */
+    var BAR_H = 56;                             /* 橫桿區高度（px） */
+    var BELOW_H = 78;                           /* 橫桿以外下方要留的高度（px）：矮版「放下」鈕＋地板＋間距 */
+    var END_DELAY_MS = 1100;                    /* 過關或失敗後，看一下盤面再往下走（毫秒） */
+    var BG = { from: 0, type: 'dots', diff: [3, 6], width: 40, move: 'all', speed: 16 };  /* 干擾用的動態背景（js/reaction_bgstripe.js）；from: 0 ＝ 不用 */
+
+    /* ═══ 純函式（也給 Node 測試用）═══ */
+    function ramp(level, pair) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }  /* kit.ramp：讓數值隨關卡線性變化 */
+    /* 這一關的難度參數 */
+    function paramsFor(level) {
+        return {
+            circles: Math.round(ramp(level, CIRCLES)),
+            low: ramp(level, CIRCLE_LOW) * BLOCK_H,     /* 最低的圓心高度（px） */
+            dx: ramp(level, CIRCLE_DX),
+            wMin: Math.round(ramp(level, W_MIN)), wMax: Math.round(ramp(level, W_MAX)),
+            trapP: ramp(level, TRAP_P), triP: ramp(level, TRI_P)
+        };
+    }
+    function piece(kind, w, rand) { return { kind: kind, w: Math.round(w), h: BLOCK_H, hue: Math.round((rand || Math.random)() * 360) }; }
+    /* 發一塊隨機方塊；noTri＝這一塊不可以是三角形 */
+    function makePiece(level, rand, noTri) {
+        rand = rand || Math.random;
+        var p = paramsFor(level), r = rand(), kind = r < p.triP ? 'tri' : (r < p.triP + p.trapP ? 'trap' : 'rect');
+        if (noTri && kind === 'tri') kind = 'rect';
+        return piece(kind, kit.randInt(p.wMin, p.wMax, rand), rand);  /* kit.randInt(最小, 最大, rand)：隨機整數 */
+    }
+    /* 跟前一個圓形（左右位置 prev）至少相距 dx 的隨機位置；兩邊都排不下就放到離它最遠的那一邊 */
+    function pickX(prev, dx, lo, hi, rand) {
+        if (prev == null) return lo + rand() * (hi - lo);
+        var left = Math.max(0, prev - dx - lo), right = Math.max(0, hi - (prev + dx));   /* 左邊、右邊還有多寬可以放 */
+        if (left + right <= 0) return prev - lo > hi - prev ? lo : hi;
+        var t = rand() * (left + right);
+        return t < left ? lo + t : prev + dx + (t - left);
+    }
+    /* 擺一次圓形（由低到高）；擠不下的那一個會少放 */
+    function layout(p, W, ZH, rand) {
+        var n = p.circles;
+        var top = ZH - BLOCK_H;                         /* 最高的圓心高度：天花板下面一層 */
+        var low = Math.min(p.low, top - 2 * CIRCLE_R);  /* 畫面很矮時，最低位置往下調 */
+        var band = (top - low) / n;
+        var lo = CIRCLE_R + CIRCLE_SIDE, hi = W - CIRCLE_R - CIRCLE_SIDE;
+        var circles = [];
+        for (var i = 0; i < n; i++) {
+            var prev = circles.length ? circles[circles.length - 1].x : null, c = null;   /* prev：前一個圓形的左右位置 */
+            for (var t = 0; t < PLACE_TRIES; t++) {
+                var cand = { x: Math.round(pickX(prev, p.dx, lo, hi, rand)), y: Math.round(low + band * (i + rand())), r: CIRCLE_R };
+                var hit = circles.some(function (o) { return Math.hypot(o.x - cand.x, o.y - cand.y) < 2 * CIRCLE_R + CIRCLE_SPACE; });  /* some：跟任何一個太近就算撞到 */
+                if (!hit) { c = cand; break; }
+            }
+            if (!c) continue;                           /* 實在擠不下：少放這一個 */
+            c.bonus = kit.randInt(BONUS_MIN, BONUS_MAX, rand);
+            circles.push(c);
+        }
+        return circles;
+    }
+    /* 出一關：回傳 { circles:[{x,y,r,bonus}]（由低到高）, params }。有圓形擠不下就整關重排，取放得最多的那一次 */
+    function makeLevel(level, W, ZH, rand) {
+        rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數） */
+        var p = paramsFor(level), best = null;
+        for (var t = 0; t < LAYOUT_TRIES && (!best || best.length < p.circles); t++) {
+            var circles = layout(p, W, ZH, rand);
+            if (!best || circles.length > best.length) best = circles;
+        }
+        return { circles: best, params: p };
+    }
+    /* 結算畫面的評語：依成績回傳一句話 */
+    function rating(n) {
+        if (n >= 20) return '空中建築大師！';
+        if (n >= 12) return '疊得又高又穩！';
+        if (n >= 7) return '不錯喔！';
+        if (n >= 3) return '再接再厲！';
+        return '先把底座打寬，一層一層往上疊，再試一次！';
+    }
+
+    /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
+    function mount(root, ctx) {
+        kit.run(root, ctx, {
+            id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 5, steps: true,   /* steps：時間橫條下面再放一條「還能放幾塊」的橫條 */
+            numText: function (v) { return v + ' 關'; },
+            rating: rating,
+            lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
+            stageClass: 'stackfield-stage',
+            setup: setup
+        });
+    }
+
+    /* setup(api)：每一關開始時呼叫一次，負責出題並把這一關的畫面建出來。api 是共用骨架給的工具：api.stage（這一關的畫面容器）、api.level（第幾關）、
+       api.after（延遲執行，換關後自動作廢）、api.timer（倒數計時）、api.pass／api.fail（過關／失敗）。 */
+    function setup(api) {
+        var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器；level：現在是第幾關 */
+        kit.bgStripe(stage, api.my, level, BG);
+        var SP = Reaction.stackPhys, SU = Reaction.stackUI;
+        var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
+        var ZH = Math.max(240, H - PREVIEW_H - BAR_H - BELOW_H);        /* 疊塔區高度：扣掉預覽、橫桿、「放下」鈕、地板與間距 */
+        var q = makeLevel(level, W, ZH, api.rand);
+        var sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP });
+        var f = SU.field(api, { W: W, ZH: ZH, previewH: PREVIEW_H, trapTop: TRAP_TOP, guide: 'edges' });
+        var got = q.circles.map(function () { return false; });
+        q.circles.forEach(function (c) { sim.addCircle({ x: c.x, y: c.y, r: c.r }); f.addCircle(c, String(c.bonus)); });
+        var left = START_BLOCKS, total = START_BLOCKS, used = 0, current = null;
+        api.info = { q: q, W: W, ZH: ZH };
+        console.log('[浮空疊疊樂] 第 ' + level + ' 關：圓形 ' + q.circles.length + ' 個（高度 ' + q.circles.map(function (c) { return c.y; }).join('、') + 'px；獎勵 ' + q.circles.map(function (c) { return c.bonus; }).join('、') + '）');  /* 主控台印出出題內容，方便除錯 */
+        function gotCount() { return got.filter(Boolean).length; }
+        function paintInfo() { api.setInfo('圓形 ' + gotCount() + '／' + q.circles.length); }
+        paintInfo();
+        api.steps(total, left);                         /* 步數橫條：還能放幾塊 */
+
+        function nextPiece() {
+            current = makePiece(level, api.rand, used < NO_TRI_FIRST);
+            used++;
+            f.setPiece(current);
+            f.lock(false);
+            api.timer(TIME_S * 1000, function () { drop(); });   /* 時間到：放在目前的位置 */
+        }
+        function drop() {
+            if (f.locked() || api.over) return;
+            f.lock(); api.stopTimer();
+            f.message('');
+            left--; api.stepsLeft(left);
+            Sfx.play('click');                          /* Sfx.play(名稱)：播放音效 */
+            var res = SP.drop(sim, current, f.x0(), { removeFallen: true });
+            f.play(res).then(function () {
+                sim.commit();
+                f.sync(sim.blocks);
+                if (res.fallen.length) { f.message(res.fallen.length > 1 ? res.fallen.length + ' 塊掉下去了' : '掉下去了', 'bad'); Sfx.play('bad'); }
+                var gained = 0;
+                q.circles.forEach(function (c, i) {
+                    if (got[i] || !sim.touching(c).length) return;
+                    got[i] = true; gained += c.bonus;
+                    f.collect(i, '+' + c.bonus);
+                });
+                if (gained) {
+                    left += gained; total += gained;
+                    api.steps(total, left);
+                    f.message('碰到圓形！多 ' + gained + ' 塊', 'ok');
+                    Sfx.play('pop');
+                }
+                paintInfo();
+                if (gotCount() === q.circles.length) {
+                    f.message('圓形全部碰到了！', 'ok');
+                    api.pass({ delay: END_DELAY_MS });  /* api.pass：宣告「過關」 */
+                    return;
+                }
+                if (left <= 0) {
+                    f.message('方塊用完了', 'bad');
+                    api.fail({ delay: END_DELAY_MS, lines: ['方塊用完了', '碰到 ' + gotCount() + '／' + q.circles.length + ' 個圓形'] });  /* api.fail：宣告「失敗」 */
+                    return;
+                }
+                nextPiece();
+            });
+        }
+        f.onDrop(drop);
+        nextPiece();
+        if (level === 1 && kit.once('floatstack.hint')) f.dragHint('拖曳決定位置，讓方塊碰到圓形');  /* 操作提示：只在第一次進遊戲時 */
+
+        /* 驗證用：solve 直接算全部圓形都碰到而過關；wrong 把方塊數用到只剩 1 塊、放到最邊邊，直接結束 */
+        api.solve = function () {
+            if (api.over || f.locked()) return;
+            f.lock(); api.stopTimer();
+            q.circles.forEach(function (c, i) { if (!got[i]) { got[i] = true; f.collect(i, '+' + c.bonus); } });
+            paintInfo();
+            api.pass({ delay: END_DELAY_MS });
+        };
+        api.wrong = function () { if (api.over || f.locked()) return; left = 1; f.setX0(0); drop(); };
+        api.state = function () { return { left: left, total: total, used: used, got: got.slice() }; };
+        api.field = f;
+        api.sim = sim;
+    }
+
+    /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
+    var G = {
+        id: ID,
+        name: '浮空疊疊樂',
+        rule: '拖曳下方的橫桿決定方塊的左右位置，按「放下」就照真實物理掉落。盤面上有幾個固定在空中的圓形，**讓站得穩的方塊碰到圓形**，就多拿到圓形上那麼多塊。每一關開局有 ' + START_BLOCKS + ' 塊，**掉下去的方塊就浪費掉**。圓形全部碰到就過關，方塊用完就結束。方塊兩側的虛線幫你看清楚寬度，考的是重心和穩定。每一塊限時 ' + TIME_S + ' 秒，時間到就放在目前的位置。',
+        mount: mount,
+        score: SCORE,
+        /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
+        test: {
+            paramsFor: paramsFor, makeLevel: makeLevel, makePiece: makePiece, pickX: pickX, rating: rating,
+            START_BLOCKS: START_BLOCKS, TIME_S: TIME_S, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, BLOCK_H: BLOCK_H, TRAP_TOP: TRAP_TOP,
+            CIRCLES: CIRCLES, CIRCLE_LOW: CIRCLE_LOW, CIRCLE_DX: CIRCLE_DX, CIRCLE_R: CIRCLE_R, CIRCLE_SIDE: CIRCLE_SIDE, CIRCLE_SPACE: CIRCLE_SPACE,
+            BONUS_MIN: BONUS_MIN, BONUS_MAX: BONUS_MAX, NO_TRI_FIRST: NO_TRI_FIRST, PREVIEW_H: PREVIEW_H
+        }
+    };
+    /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
+    Reaction.register(G);
+})();

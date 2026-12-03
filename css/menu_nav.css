@@ -399,10 +399,79 @@
     .nav-btn,
     .nav-pop,
     .set-sound__ico,
-    .sc-play {
+    .sc-play,
+    .sfxt-btn {
         animation: none;                                /* 播放動畫（名稱、時間、緩動、次數）：none */
         transition: none;                               /* 狀態改變時的過渡動畫（屬性、時間、緩動）：none */
     }
+}
+
+/* ═══ 「🔊測試音效」全畫面頁（js/menu_nav.js 的 openSfxTest）═══
+   外框沿用公版彈窗，但卡片拉滿整個畫面（沒有左右留白、沒有圓角與邊框）；清單沿用 .lb-viewport／.lb-list／.lb-thumb（慣性捲動）。
+   每個音效是一顆橫向大按鈕：第一行呼叫寫法（等寬字、藍色），第二行說明；背景音樂與長音播放中（.is-on）、一般音效剛按下（.is-hit）都亮黃底。 */
+.dlg--sfxtest {
+    padding: 0;                                         /* 內縮（padding，內容跟邊框的距離）：四邊都是 0（卡片自己拉滿） */
+}
+
+/* 「dlg--sfxtest」裡面的「dlg__card」部分：拉滿整個畫面 */
+.dlg--sfxtest .dlg__card {
+    max-width: none;                                    /* 最大寬度：不限制 */
+    height: 100%;                                       /* 高度：100% */
+    border: 0;                                          /* 沒有邊框 */
+    border-radius: 0;                                   /* 沒有圓角 */
+    box-shadow: none;                                   /* 沒有陰影 */
+}
+
+/* 清單：一顆按鈕一列，由上往下排 */
+.lb-list.sfxt-list {
+    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
+    flex-direction: column;                             /* 子元素由上往下排 */
+    gap: var(--sp-2);                                   /* 子元素之間的空隙：主題變數 --sp-2 */
+    padding: var(--sp-1) 0 var(--sp-4);                 /* 內縮（padding，內容跟邊框的距離）：上 主題變數、右 0、下 主題變數、左 0 */
+}
+
+/* 一個音效的橫向大按鈕：整列都能點 */
+.sfxt-btn {
+    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
+    flex-direction: column;                             /* 子元素由上往下排（第一行呼叫寫法、第二行說明） */
+    align-items: flex-start;                            /* 子元素靠左 */
+    gap: var(--sp-1);                                   /* 子元素之間的空隙：主題變數 --sp-1 */
+    width: 100%;                                        /* 寬度：100% */
+    padding: var(--sp-3) var(--sp-4);                   /* 內縮（padding，內容跟邊框的距離）：上 主題變數、右 --sp-3、下 主題變數、左 --sp-4 */
+    background: var(--c-card);                          /* 背景：主題變數 --c-card */
+    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
+    border: var(--btn-line-bd);                         /* 邊框（粗細、線型、顏色）：主題變數 --btn-line-bd */
+    border-radius: var(--r-md);                         /* 圓角：主題變數 --r-md */
+    text-align: left;                                   /* 文字靠左 */
+    cursor: pointer;                                    /* 滑鼠移上去變成手指（表示可以點） */
+    transition: background 0.12s ease, transform 0.1s ease;  /* 狀態改變時的過渡動畫（屬性、時間、緩動）：background 0.12s ease, transform 0.1s ease */
+}
+
+/* 按下去時的樣式 */
+.sfxt-btn:active {
+    transform: scale(0.985);                            /* 變形：縮放 0.985 倍 */
+}
+
+/* 剛按下的一般音效、播放中的背景音樂／長音：亮黃底 */
+.sfxt-btn.is-hit,
+.sfxt-btn.is-on {
+    background: var(--c-yellow-soft);                   /* 背景：主題變數 --c-yellow-soft */
+}
+
+/* 第一行：呼叫寫法（等寬字、藍色） */
+.sfxt-call {
+    font-family: ui-monospace, Consolas, 'Courier New', monospace;  /* 字體：等寬字 */
+    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
+    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
+    color: var(--c-blue);                               /* 文字顏色：主題變數 --c-blue */
+}
+
+/* 第二行：說明 */
+.sfxt-desc {
+    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
+    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
+    line-height: var(--lh-body);                        /* 行高：主題變數 --lh-body（文字每一行佔的高度） */
+    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
 }
 
 /* ═══ 「👑我的強項」彈窗（雷達圖；js/strengths.js）═══ */

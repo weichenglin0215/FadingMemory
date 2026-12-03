@@ -6,7 +6,7 @@
 //   ② 時間橫條只能用 kit.top／kit.timebar 建（不准遊戲自己手刻 .ld-time），而且放在畫面最上方（kit.top 一定是 #screen 的第一個子元素，
 //      這裡檢查程式碼：kit.top(root…) 要在 root.appendChild(別的東西) 之前）。
 //   ③ 有「步數限制」的遊戲要有步數倒數橫條（steps: true／kit.top 的 steps）。
-//   ④ 時間橫條的顏色／閃爍規則（kit.timebarState）：前 80% 藍、80～95% 漸漸變紅、95% 之後閃爍、100% 紅色不閃。
+//   ④ 時間橫條的顏色／閃爍規則（kit.timebarState）：紅色底色、藍色從右邊縮短、最後 20% 閃、最後 10% 快閃、0% 整條紅色不閃。
 //   ⑤ 沒有任何遊戲 css 去改資訊區的間距（.rx-head 的 line-height、.screen 的 gap／padding-top）——要改請改 css/theme.css 的 --rx-* 變數、或遊戲自己的 --screen-gap。
 const fs = require('fs');
 const path = require('path');
@@ -21,29 +21,28 @@ require('./load.js');
 const kit = global.Reaction.kit;
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 let s = kit.timebarState(0);
-ok(near(s.width, 0) && s.mix === 0 && s.flash === false, '0%：只有底色、藍色、不閃：' + JSON.stringify(s));
+ok(near(s.width, 1) && s.flash === 0, '0%：整條藍色、不閃：' + JSON.stringify(s));
 s = kit.timebarState(0.5);
-ok(near(s.width, 0.5) && s.mix === 0 && !s.flash, '50%：藍色：' + JSON.stringify(s));
+ok(near(s.width, 0.5) && s.flash === 0, '50%：藍色剩一半、不閃：' + JSON.stringify(s));
+s = kit.timebarState(0.799);
+ok(s.flash === 0, '79.9%：還沒閃：' + JSON.stringify(s));
 s = kit.timebarState(0.8);
-ok(near(s.width, 0.8) && s.mix === 0 && !s.flash, '80%：還是藍色（漸變從這裡開始）：' + JSON.stringify(s));
-s = kit.timebarState(0.875);
-ok(near(s.mix, 0.5) && !s.flash, '87.5%：藍紅各一半（80%～95% 的正中間）：' + JSON.stringify(s));
-s = kit.timebarState(0.949);
-ok(s.mix > 0.99 && s.mix < 1 && !s.flash, '94.9%：幾乎全紅、還沒閃：' + JSON.stringify(s));
-s = kit.timebarState(0.95);
-ok(s.mix === 1 && s.flash === true, '95%：紅色、開始閃爍：' + JSON.stringify(s));
+ok(near(s.width, 0.2) && s.flash === 1, '剩 20%：開始慢閃：' + JSON.stringify(s));
+s = kit.timebarState(0.899);
+ok(s.flash === 1, '剩 10.1%：還是慢閃：' + JSON.stringify(s));
+s = kit.timebarState(0.9);
+ok(near(s.width, 0.1) && s.flash === 2, '剩 10%：開始快閃：' + JSON.stringify(s));
 s = kit.timebarState(0.99);
-ok(s.mix === 1 && s.flash === true && near(s.width, 0.99), '99%：紅白閃爍：' + JSON.stringify(s));
+ok(s.flash === 2 && near(s.width, 0.01), '剩 1%：快閃：' + JSON.stringify(s));
 s = kit.timebarState(1);
-ok(s.mix === 1 && s.flash === false && near(s.width, 1), '100%：整條紅色（不閃）：' + JSON.stringify(s));
-s = kit.timebarState(1.5); ok(near(s.width, 1), '超過 100% 也只到整條');
-s = kit.timebarState(-1); ok(near(s.width, 0) && s.mix === 0, '負的當 0');
-s = kit.timebarState(NaN); ok(near(s.width, 0), 'NaN 當 0');
-let prev = -1, mono = true;
-for (let e = 0; e <= 1.0001; e += 0.01) { const m = kit.timebarState(e).mix; if (m < prev - 1e-12) mono = false; prev = m; }
-ok(mono, '紅色成分隨時間只增不減');
-ok(kit.mixRgb([0, 0, 255], [255, 0, 0], 0) === 'rgb(0,0,255)' && kit.mixRgb([0, 0, 255], [255, 0, 0], 1) === 'rgb(255,0,0)' && kit.mixRgb([0, 0, 200], [200, 0, 0], 0.5) === 'rgb(100,0,100)', 'mixRgb：兩端與中間');
-ok(kit.TIMEBAR.CALM_UNTIL === 0.8 && kit.TIMEBAR.RED_AT === 0.95, '門檻：80%、95%（使用者規定）');
+ok(near(s.width, 0) && s.flash === 0, '剩 0%：整條紅色底色（不閃、不是白色）：' + JSON.stringify(s));
+s = kit.timebarState(1.5); ok(near(s.width, 0) && s.flash === 0, '超過 100% 也只到 0');
+s = kit.timebarState(-1); ok(near(s.width, 1) && s.flash === 0, '負的當 0');
+s = kit.timebarState(NaN); ok(near(s.width, 1), 'NaN 當 0');
+let prev = 2, mono = true;
+for (let e = 0; e <= 1.0001; e += 0.01) { const w = kit.timebarState(e).width; if (w > prev + 1e-12) mono = false; prev = w; }
+ok(mono, '藍色寬度隨時間只縮不增');
+ok(kit.TIMEBAR.FLASH_AT === 0.8 && kit.TIMEBAR.FAST_AT === 0.9, '門檻：最後 20%、最後 10%（使用者規定）');
 
 // ═══ 取出每款遊戲 ═══
 const jsDir = path.join(ROOT, 'js');
@@ -138,7 +137,7 @@ for (const f of cssFiles) {
   const theme = read('css/theme.css');
   ['--rx-top-gap', '--rx-head-fs', '--rx-head-lh', '--rx-timebar-h', '--rx-stepbar-h', '--rx-tip-fs', '--rx-tip-lh', '--c-timebar-calm', '--c-timebar-hot', '--c-stepbar-a', '--c-stepbar-b', '--screen-gap'].forEach(v => ok(theme.indexOf(v + ':') >= 0, 'css/theme.css 有 ' + v));
   const common = read('css/reaction_common.css');
-  ok(/\.ld-time--flash \.ld-time__fill/.test(common) && /@keyframes rx-timebar-flash/.test(common), '時間橫條閃爍的 css');
+  ok(/\.ld-time--flash \{/.test(common) && /\.ld-time--fast \{/.test(common) && /@keyframes rx-timebar-flash/.test(common), '時間橫條閃爍（慢、快）的 css');
   ok(/\.rx-stepbar__seg:nth-child\(even\)/.test(common) && /\.rx-stepbar__seg--gone/.test(common), '步數橫條的 css（奇數格橘、偶數格白、用掉的格子變透明）');
 }
 

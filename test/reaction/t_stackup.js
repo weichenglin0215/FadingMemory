@@ -1,87 +1,123 @@
-// 重心疊疊樂：落地高度、接觸範圍、重心與支撐、整座塔逐塊檢查（純函式）
+// 重心疊疊樂：用 2D 物理引擎（planck.js）模擬碰撞與支撐——判定情境、形狀幾何、出題、難度曲線
 const { game, rng, seedOf } = require('./load.js');
 const G = game('reaction_stackup.js'); const T = G.test;
+const SP = Reaction.stackPhys, SU = Reaction.stackUI;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 30) console.log('FAIL', m); } };
-const W = 472, ZH = 380, H = T.BLOCK_H;     // 380＝實際遊戲裡疊塔區的高度（約 6 層）
+const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
+const W = 472, ZH = 400, H = T.BLOCK_H;
 const blk = (kind, w) => ({ kind, w, h: H, hue: 200 });
-const drop = (tower, b, x0) => T.evaluateDrop(tower, b, x0, W, ZH);
-const place = (tower, b, x0) => { const r = drop(tower, b, x0); if (!r.ok) throw new Error('place failed ' + r.reason); return r.tower; };
+const newSim = (zh) => SP.create({ W, ZH: zh || ZH, trapTop: T.TRAP_TOP });
+const put = (sim, spec, x0) => { const r = SP.drop(sim, spec, x0, {}); if (r.ok) sim.commit(); return r; };
+const must = (sim, spec, x0) => { const r = put(sim, spec, x0); if (!r.ok) throw new Error('放不上去 ' + JSON.stringify(r.fallen)); return r; };
+const body = (sim, id) => sim.blocks.find(b => b.id === id);
+const deg = a => a * 180 / Math.PI;
 
-// 空塔：長方形放哪裡都站得住，落在地板上
-for (const x0 of [0, 100, 236, W - 100]) { const r = drop([], blk('rect', 100), x0); ok(r.ok && r.rest === 0 && r.placed.sup.length === 1 && r.placed.sup[0].i === -1, '地板 x0=' + x0); }
-ok(drop([], blk('tri', 120), 40).ok && drop([], blk('trap', 120), 40).ok, '三角形、梯形平放在地板上也站得住');
-// 面積：長方形 w×h、三角形一半、梯形 (1+TRAP_TOP)/2
-ok(T.areaOf({ kind: 'rect', w: 100, h: H }) === 100 * H && T.areaOf({ kind: 'tri', w: 100, h: H }) === 50 * H && Math.abs(T.areaOf({ kind: 'trap', w: 100, h: H }) - 75 * H) < 1e-9, '面積');
-// 頂面高度
-const tri = { kind: 'tri', x0: 100, w: 100, y0: 0, h: H }, trap = { kind: 'trap', x0: 100, w: 100, y0: 0, h: H }, rect = { kind: 'rect', x0: 100, w: 100, y0: 0, h: H };
-ok(T.topAt(tri, 150) === H && T.topAt(tri, 100) === 0 && T.topAt(tri, 125) === H / 2 && T.topAt(tri, 99) === null, '三角形頂面');
-ok(T.topAt(trap, 150) === H && T.topAt(trap, 100) === 0 && T.topAt(trap, 125) === H && Math.abs(T.topAt(trap, 112.5) - H / 2) < 1e-9, '梯形頂面（頂寬 ' + T.TRAP_TOP + '）');
-ok(T.topAt(rect, 100) === H && T.topAt(rect, 200) === H, '長方形頂面');
-// 疊在長方形上：重心剛好在支撐邊緣還算站得住，超出就傾倒
-let t1 = place([], blk('rect', 100), 100);                      // 底座 100～200，中心 150
-let r = drop(t1, blk('rect', 100), 150); ok(r.ok && r.rest === H, '懸出一半（重心剛好在邊緣）站得住');
-r = drop(t1, blk('rect', 100), 160); ok(!r.ok && r.reason === 'tip' && r.fail.idx === 1 && r.fail.dir === 1, '懸出超過一半 → 傾倒，往右：' + JSON.stringify(r.reason));
-r = drop(t1, blk('rect', 100), 40); ok(!r.ok && r.reason === 'tip' && r.fail.dir === -1, '往左懸出太多 → 往左倒');
-r = drop(t1, blk('rect', 100), 104); ok(r.ok, '幾乎對齊 → 站得住');
-// 三角形的尖端：落在尖點上＝滑掉；落在尖端旁邊的斜面也只有一個點
-let t2 = place([], blk('tri', 100), 100);
-r = drop(t2, blk('rect', 60), 120); ok(!r.ok && r.reason === 'slide', '落在三角形尖端上 → 滑掉：' + r.reason);
-r = drop(t2, blk('rect', 60), 205); ok(r.ok && r.rest === 0, '落在三角形旁邊的地板上沒問題');
-r = drop(t2, blk('rect', 60), 190); ok(!r.ok && r.reason === 'slide' && r.rest > 0 && r.rest < H / 2, '壓在三角形的斜邊上：先碰到斜面（停在比地板高的位置），只有一點接觸 → 滑掉：' + r.reason + ' ' + r.rest);
-// 梯形：頂面是水平的一段，可以疊上去
-let t3 = place([], blk('trap', 100), 100);                      // 頂面 125～175
-r = drop(t3, blk('rect', 100), 100); ok(r.ok && r.rest === H && Math.abs(r.placed.sup[0].b - r.placed.sup[0].a - 50) < 4, '疊在梯形頂面（接觸 50 寬）：' + JSON.stringify(r.placed.sup));
-r = drop(t3, blk('rect', 100), 130); ok(!r.ok && r.reason === 'tip', '梯形頂面只有一半寬，懸出太多會倒');
-// 橋接：兩塊同高的方塊中間架一塊長的
-let t4 = place(place([], blk('rect', 100), 0), blk('rect', 100), 300);
-r = drop(t4, blk('rect', 236), 80); ok(r.ok && r.rest === H && r.placed.sup.length === 2, '架在兩塊同高的方塊上（橋接）：' + JSON.stringify(r.placed.sup));
-// 只壓在一塊的邊緣上、另一塊沒碰到 → 重心不在支撐範圍
-r = drop(t4, blk('rect', 236), 20); ok(!r.ok, '長板只有一端壓在方塊邊緣 → 倒（' + r.reason + '）');
-// 下層被壓倒：上面的方塊本身站得住，但它上面再放一塊把重心拉出去
-let base = place([], blk('rect', 100), 100);                    // 底座 100～200
-let mid = place(base, blk('rect', 100), 150);                   // 中間那塊 150～250：重心 200 剛好在底座右緣，站得住
-let top = drop(mid, blk('rect', 100), 190);                     // 再壓一塊 190～290（重心 240，在中間那塊的頂面上，自己站得住）
-ok(!top.ok && top.reason === 'tip' && top.fail.idx === 1, '再壓一塊把中間那塊壓倒（idx=' + (top.fail && top.fail.idx) + '）：' + top.reason);
-top = drop(mid, blk('rect', 100), 120); ok(top.ok, '改壓在靠左（重心在底座上方）→ 穩');
-// 天花板
-let tall = []; for (let i = 0; i < 6; i++) tall = place(tall, blk('rect', 100), 100);
-r = T.evaluateDrop(tall, blk('rect', 100), 100, W, ZH); ok(!r.ok && r.reason === 'ceiling' && r.rest === 6 * H, '第 7 層超過 ZH=' + ZH + '：' + r.reason);
-r = T.evaluateDrop(tall, blk('rect', 100), 300, W, ZH); ok(r.ok, '旁邊的地板還有位置');
-// checkTower：一座穩的塔
-ok(T.checkTower(place(place(place([], blk('rect', 120), 100), blk('rect', 100), 110), blk('rect', 80), 120)).ok, '穩的三層');
-// 出題：寬度 1/6～1/2、前兩關只有長方形、之後出現梯形與三角形
-const rnd = rng(seedOf(20261010));
-let kinds = { rect: 0, trap: 0, tri: 0 }, minW = 1e9, maxW = 0;
-for (let lv = 1; lv <= 30; lv++) for (let k = 0; k < 400; k++) { const b = T.makeBlock(lv, W, rnd); if (lv <= 2 && b.kind !== 'rect') ok(false, '前兩關只有長方形'); if (lv < 6 && b.kind === 'tri') ok(false, '第 6 關前沒有三角形'); kinds[b.kind]++; minW = Math.min(minW, b.w); maxW = Math.max(maxW, b.w); ok(b.h === H, '高度固定'); }
-ok(minW >= Math.round(W / 6) && maxW <= Math.round(W / 2), '寬度範圍 ' + minW + '～' + maxW);
-ok(kinds.trap > 500 && kinds.tri > 300, '梯形與三角形都會出現：' + JSON.stringify(kinds));
-// 隨機疊塔：每次都挑一個「站得住」的位置疊，一路疊到沒地方為止；整座塔每一步都要通過 checkTower
-let totalPlaced = 0, stuck = 0;
-for (let run = 0; run < 60; run++) {
-  let tw = [];
-  for (let lv = 1; lv <= 60; lv++) {
-    const b = T.makeBlock(lv, W, rnd), spots = T.stableSpots(tw, b, W, ZH, 4);
-    if (!spots.length) { stuck++; break; }
-    const x0 = spots[Math.floor(rnd() * spots.length)], res = T.evaluateDrop(tw, b, x0, W, ZH);
-    ok(res.ok && T.checkTower(res.tower).ok, '隨機疊塔每一步都穩');
-    tw = res.tower; totalPlaced++;
-  }
+// ── 形狀與幾何 ──
+ok(SP.centroidY('rect', 100, H) === H / 2 && near(SP.centroidY('tri', 100, H), H / 3) && near(SP.centroidY('trap', 100, H, 0.5), H * 4 / 9), '重心高度：長方形 1/2、三角形 1/3、梯形（頂寬一半）4/9');
+{ const v = SP.localVerts({ kind: 'rect', w: 100, h: H }), inner = SP.inset(v, 0.5);
+  ok(near(Math.min(...inner.map(p => p[0])), -49.5) && near(Math.max(...inner.map(p => p[1])), H / 2 - 0.5), '碰撞外形往內縮一圈（抵掉引擎的緩衝）'); }
+{ const sim = newSim(); sim.place({ kind: 'rect', w: 100, h: H, hue: 0, x: 150, y: H / 2, a: 0 }); sim.place({ kind: 'rect', w: 100, h: H, hue: 0, x: 300, y: H / 2, a: 0 });
+  ok(SP.restHeight(sim.blocks, [], 200, 50) === 0, '剛好等寬的夾縫（200～250）：正下方是地板');
+  ok(near(SP.restHeight(sim.blocks, [], 199, 51), H) && near(SP.restHeight(sim.blocks, [], 201, 50), H), '多出 1px 就算壓到旁邊');
+  ok(near(SP.restHeight([], [{ x: 100, y: 200, r: 20 }], 90, 40), 220) && SP.restHeight([], [{ x: 100, y: 200, r: 20 }], 130, 40) === 0, '浮空圓形也算支撐'); }
+ok(SP.polyDist([[0, 0], [10, 0], [10, 10], [0, 10]], 5, 5) === 0 && near(SP.polyDist([[0, 0], [10, 0], [10, 10], [0, 10]], 15, 5), 5), '點到多邊形的距離');
+
+// ── 玩家回報的情境：小方塊精準放進兩塊之間的夾縫 ──
+for (const slack of [6, 2, 0.5, 0]) {
+  const sim = newSim(); must(sim, blk('rect', 120), 80); must(sim, blk('rect', 120), 240 + slack);   // 中間的縫 ＝ 40 ＋ slack
+  const r = put(sim, blk('rect', 40), 200), b = body(sim, r.id);
+  ok(r.ok && near(b.y, H / 2, 1) && Math.abs(deg(b.a)) < 1, '縫寬 ' + (40 + slack) + 'px 放 40px 方塊：直直掉進縫底：' + JSON.stringify(r.fallen) + ' y=' + b.y.toFixed(1));
+  ok(sim.blocks.every(o => o.id === r.id || near(o.y, H / 2, 1)), '兩邊的方塊沒有被擠開');
 }
-console.log('隨機疊塔 60 局：共疊 ' + totalPlaced + ' 塊（平均 ' + (totalPlaced / 60).toFixed(1) + '），有 ' + stuck + ' 局最後沒地方放');
-ok(totalPlaced / 60 >= 6, '平均至少疊得上 6 塊（隨機選站得住的位置；遊戲不會一下子就無解）：' + (totalPlaced / 60).toFixed(1));
-// V1.27：傾倒動畫繞著下方方塊的角落頂點旋轉（支點不動），先轉開再掉下去
-{ const p0 = T.tipPose(0), p1 = T.tipPose(T.TIP_SPLIT), p2 = T.tipPose(1);
-  ok(p0.angle === 0 && p0.dy === 0, '起點姿勢不動');
-  ok(Math.abs(p1.angle - T.TIP_ANGLE) < 1e-9 && p1.dy === 0, '繞支點轉到 ' + T.TIP_ANGLE + '° 之前不會往下掉（還卡在角落上）');
-  ok(p2.angle > p1.angle && p2.dy > 100, '之後一邊轉一邊掉下去：' + JSON.stringify(p2));
-  let pa = -1, pd = -1; for (let k = 0; k <= 200; k++) { const p = T.tipPose(k / 200); ok(p.angle >= pa && p.dy >= pd, '角度與下落只增不減'); pa = p.angle; pd = p.dy; }
-  ok(T.tipPose(0.1).angle < T.tipPose(0.5).angle / 2, '一開始轉得慢（卡住的感覺），越轉越快');
-  // pivot 就是支撐範圍邊緣、在下方方塊頂面高度：長方形疊在較窄的長方形上、重心超出右邊緣
-  const base = { kind: 'rect', x0: 100, w: 100, y0: 0, h: 56, sup: [{ i: -1, a: 100, b: 200 }] };
-  const top = { kind: 'rect', x0: 160, w: 100, y0: 56, h: 56, sup: [{ i: 0, a: 160, b: 200 }] };
-  const r = T.checkTower([base, top]); ok(!r.ok && r.reason === 'tip' && r.dir === 1 && r.pivot.x === 200 && r.pivot.y === 56, '傾倒的支點＝下方方塊右上角（200, 56）：' + JSON.stringify(r.pivot));
-  const top2 = { kind: 'rect', x0: 40, w: 100, y0: 56, h: 56, sup: [{ i: 0, a: 100, b: 140 }] };
-  const r2 = T.checkTower([base, top2]); ok(!r2.ok && r2.dir === -1 && r2.pivot.x === 100 && r2.pivot.y === 56, '往左倒：支點＝下方方塊左上角（100, 56）');
-  const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_stackup.js'), 'utf8');
-  ok(src.indexOf("'translate(0 ' + ps.dy.toFixed(1) + ') rotate('") > 0, 'transform 順序：先旋轉、再往下平移（支點不會被帶走）'); }
-console.log(bad ? 'FAILED ' + bad + '（seed ' + seedOf(20261010) + '）' : 'ALL PASS');
+// 沒對準：歪著卡在縫裡也算成功
+for (const off of [8, 15, 22]) {
+  const sim = newSim(); must(sim, blk('rect', 120), 80); must(sim, blk('rect', 120), 246);
+  const r = put(sim, blk('rect', 40), 202 + off), b = body(sim, r.id);
+  ok(r.ok && Math.abs(deg(b.a)) > 20 && Math.abs(deg(b.a)) <= SP.CFG.ROT_NEW, '偏 ' + off + 'px：歪著卡住（' + deg(b.a).toFixed(0) + '°）算成功：' + JSON.stringify(r.fallen));
+}
+// 歪著架在高低兩塊上
+for (const dx of [0, 20]) {
+  const sim = newSim(); must(sim, blk('rect', 90), 80); must(sim, blk('rect', 90), 80); must(sim, blk('rect', 90), 240);
+  const r = put(sim, blk('rect', 150), 130 + dx), b = body(sim, r.id);
+  ok(r.ok && Math.abs(deg(b.a)) > 15, '架在高低兩塊上（' + deg(b.a).toFixed(0) + '°）算成功：' + JSON.stringify(r.fallen));
+}
+// ── 超出支撐 ──
+for (const [over, pass] of [[0, true], [30, true], [55, true], [66, false], [80, false], [100, false]]) {
+  const sim = newSim(); must(sim, blk('rect', 120), 150);
+  const r = put(sim, blk('rect', 120), 150 + over);
+  ok(r.ok === pass, '往右偏 ' + over + 'px（一半＝60）→ ' + (pass ? '站得住' : '掉下去') + '：' + JSON.stringify(r.fallen));
+  const sim2 = newSim(); must(sim2, blk('rect', 120), 220);
+  ok(put(sim2, blk('rect', 120), 220 - over).ok === pass, '往左偏 ' + over + 'px 一樣');
+}
+// 三角形尖端：滑落；地板上：成功
+{ const sim = newSim(); must(sim, blk('tri', 140), 150); const r = put(sim, blk('rect', 60), 200);
+  ok(!r.ok && r.fallen.length === 1 && ['tip', 'slide'].includes(r.fallen[0].reason), '放在三角形尖端上 → 滑落或翻倒：' + JSON.stringify(r.fallen)); }
+{ const sim = newSim(); must(sim, blk('rect', 100), 100); ok(put(sim, blk('rect', 100), 320).ok, '放在旁邊的地板上沒問題'); }
+for (const kind of ['rect', 'trap', 'tri']) { const sim = newSim(); ok(put(sim, blk(kind, 120), 100).ok, kind + ' 平放在地板上站得住'); }
+// 擦到邊緣翻到地板（另一邊是空的）
+{ const sim = newSim(); must(sim, blk('rect', 120), 80); ok(!put(sim, blk('rect', 60), 197).ok, '擦到邊緣翻下去 → 算掉了'); }
+// 把舊的塔撞倒 → collapse
+{ const sim = newSim(); must(sim, blk('rect', 60), 200); must(sim, blk('rect', 150), 180);                  // 上面這塊往右懸出，剛好靠中柱撐著
+  const r = put(sim, blk('rect', 70), 262);
+  ok(!r.ok && T.failReason(r) === 'collapse', '壓在懸出的那一端 → 上面那塊翻倒，判「塔倒了」：' + JSON.stringify(r.fallen)); }
+// 超過天花板
+{ const sim = newSim(H * 2 + 10); must(sim, blk('rect', 100), 100); must(sim, blk('rect', 100), 100); const r = put(sim, blk('rect', 100), 100);
+  ok(!r.ok && T.failReason(r) === 'ceiling', '超過天花板'); }
+
+// ── 穩定性：高塔不會自己慢慢漂移 ──
+{ const sim = newSim(2000); const ids = [];
+  for (let i = 0; i < 8; i++) ids.push(must(sim, blk('rect', 120 - i * 6), 120 + i * 6).id);
+  const before = ids.map(id => Object.assign({}, body(sim, id)));
+  for (let i = 0; i < 10; i++) put(sim, blk('rect', 30), 400 + (i % 2) * 20);
+  const moved = Math.max(...before.map(p => Math.hypot(body(sim, p.id).x - p.x, body(sim, p.id).y - p.y)));
+  ok(moved < 1, '在旁邊放 10 塊之後，原本的 8 層幾乎沒動（' + moved.toFixed(3) + 'px）');
+  ok(before.every((p, i) => near(p.y, H / 2 + i * H, 2.5)), '每一層疊在上一層上面、沒有陷進去'); }
+{ const sim = newSim(2000); let fails = 0; for (let i = 0; i < 12; i++) if (!put(sim, blk('rect', 100), 186 + (i % 2) * 4).ok) fails++;
+  ok(fails === 0, '一塊一塊疊 12 層都站得住'); }
+
+// ── 重播每一步得到一模一樣的盤面 ──
+{ const sim = newSim(); put(sim, blk('rect', 120), 150); put(sim, blk('tri', 90), 175); put(sim, blk('trap', 70), 230); put(sim, blk('rect', 40), 100);
+  const again = SP.replay(sim);
+  ok(JSON.stringify(again.snapshot()) === JSON.stringify(sim.snapshot()), '重播每一步的盤面跟原本完全相同'); }
+// ── 同樣的輸入一定得到同樣的結果；試算不改到原本的盤面 ──
+{ const sim = newSim(); must(sim, blk('rect', 120), 150); must(sim, blk('trap', 90), 165);
+  const snap = sim.snapshot(), s0 = JSON.stringify(snap);
+  const a = SP.trial(snap, blk('rect', 80), 170), b = SP.trial(snap, blk('rect', 80), 170);
+  ok(JSON.stringify(sim.snapshot()) === s0, '試算不改動原本的盤面');
+  ok(JSON.stringify(a.sim.snapshot()) === JSON.stringify(b.sim.snapshot()), '兩次試算結果一樣');
+  const r = put(sim, blk('rect', 80), 170);
+  ok(r.ok === a.result.ok && sim.blocks.every((o, i) => near(o.x, a.sim.blocks[i].x, 0.5) && near(o.y, a.sim.blocks[i].y, 0.5)), '穩定的位置：真的放下去跟試算差不到 0.5px'); }
+// 播放時裁掉「已經不動」的尾巴
+{ const f = []; for (let i = 0; i < 60; i++) f.push([[1, 10, Math.max(0, 100 - i * 5), 0]]); const n = SU.lastMoving(f, 8);
+  ok(n >= 20 && n <= 29, '播放只播到停下來後一小段：' + n); }
+
+// ── 出題 ──
+const SEED = seedOf(20261010), rnd = rng(SEED);
+const count = lv => { const c = { rect: 0, trap: 0, tri: 0 }; for (let i = 0; i < 3000; i++) c[T.makeBlock(lv, W, rnd).kind]++; return c; };
+ok(count(1).rect === 3000 && count(2).rect === 3000, '前 2 關只有長方形');
+ok(count(5).trap > 0 && count(5).tri === 0 && count(40).tri > 400 && count(40).trap > 600, '第 3 關起梯形、第 6 關起三角形，越後面越多');
+for (let i = 0; i < 2000; i++) { const b = T.makeBlock(1 + (i % 90), W, rnd); ok(b.w >= Math.round(W * T.W_MIN_RATIO) && b.w <= Math.round(W * T.W_MAX_RATIO) && b.h === H, '寬度範圍 ' + b.w); }
+
+// ── 自動玩家：用試算找得到的位置一直放，大部分能疊好幾塊（證明不是放哪裡都失敗） ──
+{ const counts = [];
+  for (let g = 0; g < 6; g++) {
+    const sim = newSim(); let n = 0;
+    for (let lv = 1; lv <= 30; lv++) {
+      const b = T.makeBlock(lv, W, rnd);
+      const top = sim.blocks.length ? sim.blocks.reduce((a, o) => (SP.topOf(o, T.TRAP_TOP) > SP.topOf(a, T.TRAP_TOP) ? o : a)).x : W / 2;
+      const x = SU.findSpot(sim, b, r => r.ok, top - b.w / 2, 8);
+      if (x == null) break;
+      const r = put(sim, b, x); if (!r.ok) { ok(false, '試算說可以、真的放卻失敗'); break; }
+      n++;
+    }
+    counts.push(n);
+  }
+  console.log('自動玩家疊了：' + counts.join('、') + ' 塊');
+  ok(counts.every(n => n >= 6) && Math.max(...counts) >= 10, '自動玩家每局至少疊 6 塊：' + counts.join(',')); }
+
+ok(T.failReason({ fallen: [{ reason: 'slide' }, { reason: 'collapse' }], ceiling: [] }) === 'collapse' && T.failReason({ fallen: [], ceiling: [3] }) === 'ceiling', '失敗原因');
+ok(T.rating(1) !== T.rating(6) && T.rating(6) !== T.rating(12) && T.rating(12) !== T.rating(20) && T.rating(20) !== T.rating(31), '評語分級');
+{ const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_stackup.js'), 'utf8');
+  ok(G.rule.indexOf('歪著') > 0 && G.rule.indexOf('物理') > 0 && G.rule.indexOf(T.TIME_S + ' 秒') > 0, '玩法說明：物理掉落、可以歪著、限時');
+  ok(src.indexOf('checkTower') < 0 && src.indexOf('SP.drop(mySim, block, f.x0(), {})') > 0, '實作：用物理引擎判定'); }
+console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

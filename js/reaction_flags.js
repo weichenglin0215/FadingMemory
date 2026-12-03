@@ -151,7 +151,8 @@
         /* 口令框：上面是口令文字，下緣是藍色的寬限時間橫條（V1.38.0）：口令一出現就從滿縮到空，縮完＝寬限結束 */
         var bubbleText = h('span', { 'class': 'flags-cmd__t', text: '準備…' });
         var graceFill = h('div', { 'class': 'flags-grace__fill' });
-        var bubble = h('div', { 'class': 'flags-cmd' }, [bubbleText, h('div', { 'class': 'flags-grace' }, [graceFill])]); field.appendChild(bubble);
+        var graceBox = h('div', { 'class': 'flags-grace' }, [graceFill]);  /* 寬限條的底色（紅色，最後會閃爍） */
+        var bubble = h('div', { 'class': 'flags-cmd' }, [bubbleText, graceBox]); field.appendChild(bubble);
         var person = drawPerson(field, W); person.svg.style.cssText = 'left:' + Math.round((W - person.svg.getAttribute('width')) / 2) + 'px;top:150px;';
         var info = h('div', { 'class': 'qz-note flags-info', text: '' }); field.appendChild(info);
         if (kit.once('flags.hint')) kit.hintOn(stage, null, { mode: 'hold', x: W * 0.25, y: H * 0.78, delay: 800, labelAbove: true, text: '按住＝舉旗，放開＝放下' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
@@ -189,7 +190,7 @@
             /* 換新口令的表演（要快）：口令框從左右兩邊交替滑進來＋閃一下黃色底＋「啵」一聲；寬限條重新從滿開始縮 */
             bubbleText.textContent = cmd.text;          /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             bubble.classList.remove('flags-cmd--inL', 'flags-cmd--inR'); void bubble.offsetWidth; bubble.classList.add(cmdNo % 2 ? 'flags-cmd--inL' : 'flags-cmd--inR');
-            graceFill.classList.remove('flags-grace__fill--run'); void graceFill.offsetWidth; graceFill.style.animationDuration = gr + 'ms'; graceFill.style.animationPlayState = 'running'; graceFill.classList.add('flags-grace__fill--run');
+            graceFill.classList.remove('flags-grace__fill--run'); graceBox.classList.remove('flags-grace--run'); void graceFill.offsetWidth; graceFill.style.animationDuration = gr + 'ms'; graceFill.style.animationPlayState = 'running'; graceBox.style.animationDuration = gr + 'ms'; graceBox.style.animationPlayState = 'running'; graceFill.classList.add('flags-grace__fill--run'); graceBox.classList.add('flags-grace--run');
             Sfx.play('pop');                            /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             api.after(gr, function () {                                                               /* ② 寬限結束：兩面旗都要符合 */
                 if (over || myGen !== gen) return;
@@ -202,7 +203,7 @@
         /* 這一局結束：算出成績並進入結算畫面 */
         function finish(kind, f) {
             if (over) return;
-            over = true; gen++; bubble.classList.add('flags-cmd--bad'); graceFill.style.animationPlayState = 'paused';
+            over = true; gen++; bubble.classList.add('flags-cmd--bad'); graceFill.style.animationPlayState = 'paused'; graceBox.style.animationPlayState = 'paused';
             var want = describeState(req), mine = describeState(actual);
             var why = kind === 'moved' ? (cmd && cmd.kind === 'keep' && performance.now() < graceEnd ? '口令是「' + cmd.text + '」，卻動了' + NAMES[f] + '！' : NAMES[f] + '動了，跟口令不一致！') : '寬限時間到了，' + NAMES[f] + '的狀態不對！';
             info.textContent = why;

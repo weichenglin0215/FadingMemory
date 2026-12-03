@@ -1305,6 +1305,7 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('clearer',      '越看越清楚', 'max', 0.0001, 1000),
     ('twobags',      '兩袋一樣重', 'max', 1, 30),
     ('stackup',      '重心疊疊樂', 'max', 1, 90),
+    ('floatstack',   '浮空疊疊樂', 'max', 1, 90),
     ('bridge',       '搭一座橋', 'max', 1, 90),
     ('halfcrowd',    '一半的人', 'max', 1, 90),
     ('catroad',      '貓咪走山路', 'max', 1, 600),

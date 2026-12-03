@@ -101,7 +101,7 @@ async function main() {
     if (s.watch) more = '（看的部分' + (Math.abs(s.watch.introSpeed - s.speed) > 0.01 ? '：開頭 ' + times(s.watch.intro) + ' 秒 ' + times(s.watch.introSpeed) + ' 倍速、移動 ' : ' ') + times(s.speed) + ' 倍速' + (s.clipStart > 0.05 ? '、從原始第 ' + s.clipStart.toFixed(1) + ' 秒起' : '、從頭看') + '；最後 ' + s.watch.tail.toFixed(1) + ' 秒原速）';
     else if (s.clipStart !== undefined) more = '（原始畫面第 ' + s.clipStart.toFixed(2) + ' 秒起' + (s.speed !== 1 ? '，' + s.speed + ' 倍速' : '') + '）';
     if (s.planned !== undefined) {
-      if (s.moves !== null) more += '　完整 ' + s.moves + ' 串';
+      if (typeof s.moves === 'number') more += '　完整 ' + s.moves + ' 串';   // 只有連續拖曳的段落才數「幾串」
       if (Math.abs(s.seconds - s.planned) > 0.15) more += '　長 ' + s.seconds.toFixed(1) + ' 秒（目標 ' + s.planned + ' 秒）';
     }
     console.log('  ' + s.at.toFixed(2).padStart(5) + ' 秒起 ' + s.id + more);
