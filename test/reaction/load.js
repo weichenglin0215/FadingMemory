@@ -22,6 +22,7 @@ require(ROOT + 'js/fillpath_core.js');     // 「填滿」系列（一筆填滿�
 require(ROOT + 'js/fillpath_bank.js');     // 填滿系列的題庫（window.FM_FILLPATH_BANK）
 require(ROOT + 'js/wirelink_bank.js');    // 接電線的題庫（window.FM_WIRELINK_BANK；V1.57.3.2）
 require(ROOT + 'js/numgrid_ui.js');       // 「數字方格」系列（連號長龍、拖曳湊十）的共用引擎與介面（Reaction.numGrid；Node 測試只用裡面的純函式）
+require(ROOT + 'js/numgrid_help.js');     // 數字方格系列的「操作說明」彈窗（V1.62；Node 測試只用劇本的純函式 demoPlan／demoState）
 global.planck = require(ROOT + 'vendor/planck.min.js');   // 2D 物理引擎 planck.js（重心疊疊樂、浮空疊疊樂用）
 require(ROOT + 'js/stack_core.js');        // 「疊方塊」系列的物理模擬（Reaction.stackPhys）
 require(ROOT + 'js/stack_ui.js');          // 「疊方塊」系列的畫面（Node 測試只用裡面的純函式）

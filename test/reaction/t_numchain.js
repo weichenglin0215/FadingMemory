@@ -1,7 +1,7 @@
 // 連號長龍（numchain）的純函式檢查：
 //   · 盤面大小隨關卡變大：第 1 關 5×7、第 20 關起 8×11（玩家指定）；連 n 格得 1＋2＋…＋n 分；數字高度是格子高度的 85%
-//   · 選方格：只有拖曳一種（拖到相鄰又差 1 的格子就接上、拖回上一格收回），手指一離開就計算；沒有「確定」「快速拖曳」，也沒有點選
-//   · 沒有「浮窗」勾選框了（V1.60 拿掉），盤面佔滿下方空間
+//   · 選方格：只用拖曳（拖到相鄰又差 1 的格子就接上、拖回上一格收回），沒有點選。V1.62 起兩種方式：單次拖曳（預設，手指一離開就計算）、多次拖曳（勾「可多次拖曳」，按「確定」才計算；詳細測試在 t_numdrag.js）
+//   · 沒有「浮窗」勾選框了（V1.60 拿掉）；V1.62 起格子高度是寬的 95%，盤面下面是控制列（❓、可多次拖曳、確定）
 //   · 收走之後：每一欄剩下的方格往下掉到底（collapse）、缺的格子補新方格（fillNew）；新方格最後停在哪一格，掉下來之前就知道
 //   · 推算法（fillNew／pickValue／potentialOf）：依「停下來之後四周的數字」挑新方格的數字；ASSIST_P／AIM_LEN／PICK_K／BREAK_P 隨關卡變難；
 //     任何時候盤面上都至少有一串 MIN_BEST_LEN 格可以拿
@@ -223,7 +223,7 @@ ok(T.bounce(0) === 0 && T.bounce(1) === 1 && T.bounce(1.5) === 1, 'bounce：起�
 // ── 評語、登記資料 ──
 ok(T.rating(25) !== T.rating(12) && T.rating(12) !== T.rating(6) && T.rating(6) !== T.rating(3) && T.rating(3) !== T.rating(0), '評語依關數分級');
 ok(G.id === 'numchain' && G.name === '連號長龍' && Array.from(G.name).length <= 5, '登記資料：代號 numchain、名稱「連號長龍」（≤5 字）');
-ok(/差 1/.test(G.rule) && /至少連 3 格/.test(G.rule) && /手指一離開/.test(G.rule) && /往下掉/.test(G.rule) && /不限拖曳次數/.test(G.rule) && /爆炸方格/.test(G.rule) && !/浮窗/.test(G.rule) && !/確定|快速拖曳|點一下|用點的/.test(G.rule) && (G.rule.match(/\*\*/g) || []).length % 2 === 0, '玩法說明：差 1、至少 3 格、手指一離開就收走、爆炸方格、往下掉補新的、不限拖曳次數，沒有提到確定／快速拖曳／點選，** 成對');
+ok(/差 1/.test(G.rule) && /至少連 3 格/.test(G.rule) && /不限拖曳次數/.test(G.rule) && /爆炸方格/.test(G.rule) && !/浮窗/.test(G.rule) && !/確定|快速拖曳|點一下|用點的/.test(G.rule) && (G.rule.match(/\*\*/g) || []).length % 2 === 0, '玩法說明：差 1、至少 3 格、爆炸方格、不限拖曳次數，沒有提到確定／快速拖曳／點選，** 成對');
 ok(G.score.better === 'max' && G.score.max === T.MAX_LEVEL, '成績：過幾關，越大越好');
 // ── 檔案接線 ──
 { const boot = fs.readFileSync(ROOT + 'js/boot.js', 'utf8'), menu = fs.readFileSync(ROOT + 'js/menu.js', 'utf8'), src = fs.readFileSync(ROOT + 'js/reaction_numchain.js', 'utf8'), ui = fs.readFileSync(ROOT + 'js/numgrid_ui.js', 'utf8');
@@ -232,10 +232,12 @@ ok(G.score.better === 'max' && G.score.max === T.MAX_LEVEL, '成績：過幾關�
   ok(fs.existsSync(ROOT + 'img/reaction/numchain.png'), '縮圖檔存在');
   ok(/api\.setInfo\(/.test(ui) && !/剩 '/.test(ui) && !/拖曳剩/.test(ui), '得分放在標題列右邊（setInfo），沒有「剩 X／X 次」');
   ok(!/drawBubble/.test(ui) && !/drawBubble/.test(src), '拖曳時盤面上沒有藍框白底的提示字（drawBubble 拿掉了）');
-  ok(!/type: 'checkbox'/.test(ui) && !/text: '浮窗'|text: '快速拖曳'|text: '確定'|numgrid-ok|numgrid-bar|numgrid-loupe/.test(ui), '介面最下方沒有任何勾選框或按鈕（浮窗、快速拖曳、確定都拿掉了）');
+  ok(/text: '❓'/.test(ui) && /type: 'checkbox'/.test(ui) && /text: '可多次拖曳'/.test(ui) && /text: '確定'/.test(ui) && !/text: '浮窗'|text: '快速拖曳'|numgrid-loupe/.test(ui), '盤面下面的控制列：❓、可多次拖曳、確定（浮窗、快速拖曳沒有放回來）');
   ok(/numgrid-scorebar/.test(ui) && /numgrid-score'/.test(ui) && /api\.top/.test(ui), '得分條（時間條下面）與放大的得分數字');
-  ok(/'pointerup', up/.test(ui) && /function up\(e\) \{[\s\S]{0,200}runCommit\(\);/.test(ui), '手指一離開就計算');
-  ok(!/numgrid-ok/.test(fs.readFileSync(ROOT + 'css/numgrid.css', 'utf8')), 'css 裡「確定」按鈕的樣式也拿掉了');
+  ok(/'pointerup', up/.test(ui) && /function up\(e\) \{[\s\S]{0,300}if \(!multi\) \{ runCommit\(\); return; \}/.test(ui), '單次拖曳（預設）：手指一離開就計算');
+  ok(/store\.get\(MODE_KEY, false\)/.test(ui) && /btnOk\.disabled = !multi/.test(ui), '預設是單次拖曳；沒勾「可多次拖曳」時「確定」不能按');
+  { const css = fs.readFileSync(ROOT + 'css/numgrid.css', 'utf8'); ok(/\.btn\.numgrid-ok \{/.test(css) && /\.numgrid-bar \{/.test(css) && /\.numgrid-check__box \{/.test(css) && /\.numgrid-howto__line--on \{/.test(css), 'css 有控制列、「確定」與操作說明的樣式');
+    const iu = boot.indexOf("'js/numgrid_ui.js'"), ih = boot.indexOf("'js/numgrid_help.js'"); ok(ih > iu && ih < boot.indexOf("'js/reaction_numchain.js'"), 'boot.js：numgrid_help.js 在共用介面之後、遊戲檔案之前載入'); }
   ok(/NG\.mount\(root, ctx/.test(src), '連號長龍把規則交給共用介面 NG.mount');
   const cssRaw = fs.readFileSync(ROOT + 'css/numgrid.css', 'utf8');
   ok(/\.numgrid-scorebar \{/.test(cssRaw) && /\.numgrid-scorebar__fill/.test(cssRaw) && /\.numgrid-score \{[^}]*color: var\(--c-orange\)/.test(cssRaw), '得分條與得分數字的 css（橘色）');

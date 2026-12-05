@@ -118,7 +118,7 @@ const NCB = (len, rr) => { const gr = G8, vals = Array.from({ length: gr.n }, ()
   for (let i = 0; i < 8; i++) { cells.push(i); vals[i] = i % 2 ? 6 : 4; }                          // 4、6、4、6…：每兩格一段，共 4 段（8 格）
   const st = S.newState({ gr, vals, level: 1 }); st.sel = cells.slice();
   const r = S.commit(st, rnd);
-  ok(r.ok && r.segs === 4 && r.gain === 40 && st.score === 40 && r.bomb && r.bomb.from === 7 && st.bombs.filter(Boolean).length === 1, '拖曳湊十：8 格 4 段 → 得 40 分、最後一格變成爆炸方格');
+  ok(r.ok && r.segs === 4 && r.gain === 36 && st.score === 36 && r.bomb && r.bomb.from === 7 && st.bombs.filter(Boolean).length === 1, '拖曳湊十：8 格 4 段 → 得 36 分、最後一格變成爆炸方格');
   const r5 = (() => { const v2 = Array.from({ length: gr.n }, () => 9), c2 = []; for (let i = 0; i < 6; i++) { c2.push(i); v2[i] = i % 2 ? 6 : 4; } const s2 = S.newState({ gr, vals: v2, level: 1 }); s2.sel = c2.slice(); return S.commit(s2, rnd); })();
   ok(r5.ok && r5.bomb === null, '拖曳湊十：6 格（沒超過）不產生'); }
 
@@ -126,7 +126,7 @@ const NCB = (len, rr) => { const gr = G8, vals = Array.from({ length: gr.n }, ()
 ok(T.blastScore(5, 4, 1) === 30 && T.chainScore(5) + T.blastScore(5, 4, 1) === 45 && T.chainScore(5) === 15, '玩家的例子（連號長龍）：5 格 1＋2＋3＋4＋5＝15，波及 4 格接著算 6＋7＋8＋9＝30，共 45');
 ok(T.blastScore(5, 4, 1) === T.chainScore(9) - T.chainScore(5), '＝連 9 格的分數減掉連 5 格的分數');
 ok(T.blastScore(5, 0, 1) === 0 && T.blastScore(5, 4, 0) === 0 && T.blastScore(5, 4, 0.5) === 15 && T.blastScore(3, 10, 1) === T.chainScore(13) - T.chainScore(3), 'BLAST_GAIN＝0 不計分、0.5 一半、沒有波及的格子不加分');
-ok(S.blastScore([3, 8, 5, 9], 1) === 25 && S.blastScore([3, 8, 5, 9], 0) === 0 && S.blastScore([], 1) === 0 && S.blastScore([3, 8, 5, 9], 0.5) === 13, '拖曳湊十：波及的方格照一般方格算（數字加起來）：3＋8＋5＋9＝25；0.5 → 13');
+ok(S.chainScore === T.chainScore && S.blastScore === T.blastScore, '拖曳湊十跟連號長龍用同一份算分（看格數）');
 // 兩款遊戲的 commit 實際算分（BLAST_GAIN 改成 0／0.5／1 各跑一次）：垂直爆炸方格在第 3 欄，這一串橫著經過它，波及同欄其餘 10 格
 { const mk = (M, vs, cells, bk) => { const gr = G8, vals = Array.from({ length: gr.n }, () => 9); cells.forEach((k, i) => { vals[k] = vs[i]; }); const st = M.newState({ gr, vals, level: 1 }); st.bombs[bk] = 'v'; st.sel = cells.slice(); return st; };
   const t0 = [T.BOMB_LEN, T.BOMB_BOTH_LEN, T.BLAST_GAIN], s0 = [S.BOMB_LEN, S.BOMB_BOTH_LEN, S.BLAST_GAIN];
@@ -134,9 +134,9 @@ ok(S.blastScore([3, 8, 5, 9], 1) === 25 && S.blastScore([3, 8, 5, 9], 0) === 0 &
   base.forEach(([gain, want]) => {
     T.setBlast(6, 12, gain); const st = mk(T, [1, 2, 1], [10, 11, 12], 11), r = T.commit(st, rnd);
     ok(r.ok && r.extra.length === 10 && r.gain === want && r.blastGain === want - 6 && st.score === want, '連號長龍 BLAST_GAIN＝' + gain + '：3 格 6 分、波及 10 格 → 共 ' + want + '（實際 ' + r.gain + '）'); });
-  [[0, 10], [1, 100], [0.5, 55]].forEach(([gain, want]) => {
+  [[0, 3], [1, 78], [0.5, 41]].forEach(([gain, want]) => {                              // 3 ＋ round(rate × (chainScore(12) − chainScore(2)))
     S.setBlast(6, 12, gain); const st = mk(S, [4, 6], [10, 11], 11), r = S.commit(st, rnd);
-    ok(r.ok && r.extra.length === 10 && r.gain === want && r.blastGain === want - 10 && st.score === want, '拖曳湊十 BLAST_GAIN＝' + gain + '：4＋6＝10 分、波及 10 格（每格 9）→ 共 ' + want + '（實際 ' + r.gain + '）'); });
+    ok(r.ok && r.extra.length === 10 && r.gain === want && r.blastGain === want - 3 && st.score === want, '拖曳湊十 BLAST_GAIN＝' + gain + '：2 格 3 分、波及 10 格 → 共 ' + want + '（實際 ' + r.gain + '）'); });
   T.setBlast.apply(null, t0); S.setBlast.apply(null, s0); }
 
 // ── blastTimes：引爆的時間表（光束一格一格往外衝）──

@@ -21,7 +21,7 @@
     'use strict';
 
     var ID = 'stamp';                                   /* 這款遊戲的代號：選單、成績、存檔、CSS class 前綴都用它 */
-    var SCORE = { better: 'min', decimals: 4, format: '{v} 公釐', label: '中心偏差', min: 0, max: 200 };  /* 成績規格：better（max＝越大越好、min＝越小越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
+    var SCORE = { st: [5, 4, 3, 2, 1, 0.5], better: 'min', decimals: 4, format: '{v} 公釐', label: '中心偏差', min: 0, max: 200 };  /* 成績規格：better（max＝越大越好、min＝越小越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
@@ -149,8 +149,10 @@
         var svg = kit.svg('svg', { 'class': 'stamp-svg', viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
         var full = { vx: 0, vy: 0, vw: W, vh: H };
         /* 紙張 */
-        kit.svg('rect', { x: -PAPER.w / 2, y: -PAPER.h / 2, width: PAPER.w, height: PAPER.h, rx: 6, 'class': 'stamp-paper',
-            transform: 'translate(' + PAPER.x + ' ' + PAPER.y + ') rotate(' + cfg.phi.toFixed(3) + ')' }, svg);
+        kit.svg('rect', {
+            x: -PAPER.w / 2, y: -PAPER.h / 2, width: PAPER.w, height: PAPER.h, rx: 6, 'class': 'stamp-paper',
+            transform: 'translate(' + PAPER.x + ' ' + PAPER.y + ') rotate(' + cfg.phi.toFixed(3) + ')'
+        }, svg);
         /* 紅框的四個角標（框外側） */
         var gF = kit.svg('g', { transform: 'translate(' + cfg.frame.x.toFixed(2) + ' ' + cfg.frame.y.toFixed(2) + ') rotate(' + cfg.phi.toFixed(3) + ')' }, svg);
         [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (sg) {
@@ -163,8 +165,10 @@
         var gS = kit.svg('g', {}, svg);
         var outerShape = heartShape(look.w), innerShape = heartShape(look.w * look.k2);
         function heartEl(shape, sty) {
-            return kit.svg('polygon', { points: pts2str(shape.pts), 'class': 'stamp-heart', fill: 'none', stroke: sty.color, 'stroke-width': sty.width,
-                'stroke-dasharray': sty.dash + ' ' + sty.gap }, gS);
+            return kit.svg('polygon', {
+                points: pts2str(shape.pts), 'class': 'stamp-heart', fill: 'none', stroke: sty.color, 'stroke-width': sty.width,
+                'stroke-dasharray': sty.dash + ' ' + sty.gap
+            }, gS);
         }
         var outerEl = heartEl(outerShape, look.outer);
         heartEl(innerShape, look.inner);
@@ -229,11 +233,13 @@
                     return kit.tweenViewBox(my, svg, full, { vx: c.x - vw / 2, vy: c.y - vh / 2, vw: vw, vh: vh }, 1100, kit.easeInOutCubic);
                 }).then(function () {
                     my.after(1700, function () {
-                        api.finish(mm, { score: score, lines: [
-                            mm > 0 ? '愛心中心比紅框中心' + (res.dx >= 0 ? '偏右 ' : '偏左 ') + offX.toFixed(4) + ' 公釐，' + (res.dy >= 0 ? '偏下 ' : '偏上 ') + offY.toFixed(4) + ' 公釐' : '兩個中心幾乎完全重合！',
-                            '（方向是順著歪斜的紙來看）',
-                            '只有一次機會，想拚更準就再挑戰一次'
-                        ] });
+                        api.finish(mm, {
+                            score: score, lines: [
+                                mm > 0 ? '愛心中心比紅框中心' + (res.dx >= 0 ? '偏右 ' : '偏左 ') + offX.toFixed(4) + ' 公釐，' + (res.dy >= 0 ? '偏下 ' : '偏上 ') + offY.toFixed(4) + ' 公釐' : '兩個中心幾乎完全重合！',
+                                '（方向是順著歪斜的紙來看）',
+                                '只有一次機會，想拚更準就再挑戰一次'
+                            ]
+                        });
                     });
                 });
             });

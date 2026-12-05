@@ -37,14 +37,14 @@
        （盤面大小、數字高度、掉落動畫、爆炸方格這些「兩款共用的介面參數」在 js/numgrid_ui.js） */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var TIME_S = [120, 600];                     /* 每關限時（秒）：第 1 關 → 到頂（不限拖曳次數，所以「目標分數」與「時間」一起決定難度） */
-    var TARGET = [300, 900];                     /* 過關的目標分數：第 1 關 → 到頂（越高越難；連 5 格 15 分、連 8 格 36 分、連 10 格 55 分；簡單關卡一串平均約 8～10 格、難的關卡約 4～5 格，可以拿這個估要收幾串） */
+    var TARGET = [300, 1500];                     /* 過關的目標分數：第 1 關 → 到頂（越高越難；連 5 格 15 分、連 8 格 36 分、連 10 格 55 分；簡單關卡一串平均約 8～10 格、難的關卡約 4～5 格，可以拿這個估要收幾串） */
     var MIN_CHAIN = 3;                          /* 一串至少連幾格才能收走 */
     /* ── 掉下來的新數字怎麼挑（推算法，說明見檔案開頭）──
        每個數字都是 [第 1 關, 到頂]，線性變化（PICK_K 會四捨五入成整數）。 */
-    var ASSIST_P = [0.9, 0.35];                 /* 用推算法挑數字的機率（其餘的新方格是 1～9 隨機）：越高，新方格越常剛好跟旁邊的數字差 1，越容易連出長串 */
-    var AIM_LEN = [9, 5];                       /* 推算法想讓玩家連到多長：挑「經過這一格最長能連幾格」最接近這個數字的數字（簡單的關卡設長，新掉下來的方格旁邊就容易連出高分） */
+    var ASSIST_P = [0.9, 0.33];                 /* 用推算法挑數字的機率（其餘的新方格是 1～9 隨機）：越高，新方格越常剛好跟旁邊的數字差 1，越容易連出長串 */
+    var AIM_LEN = [6, 9];                       /* 推算法想讓玩家連到多長：挑「經過這一格最長能連幾格」最接近這個數字的數字（簡單的關卡設長，新掉下來的方格旁邊就容易連出高分） */
     var PICK_K = [1, 3];                        /* 推算法在最接近 AIM_LEN 的前幾名裡隨機挑一個（1＝每次都挑最好的，越大越不準、越難預測） */
-    var BREAK_P = [0, 0.25];                    /* 反過來「搗蛋」的機率：新方格故意挑跟四周都不差 1 的數字（落地後就是孤立的死格子；越高越難） */
+    var BREAK_P = [0, 0.01];                    /* 反過來「搗蛋」的機率：新方格故意挑跟四周都不差 1 的數字（落地後就是孤立的死格子；越高越難） */
     var MIN_BEST_LEN = [6, 3];                  /* 盤面上至少保證有一串幾格的連號可以拿（太少會整個盤面沒路可走；最少 3） */
     var MAX_LEVEL = 90;                         /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var RUN_CAP = 20;                           /* 算「往外最長能接多長」時，最多算到幾格（再長不影響挑數字） */
@@ -57,10 +57,8 @@
     /* ═══ 純函式（不碰畫面，單元測試直接測）═══ */
     var gridOf = NG.gridOf, adjacent = NG.adjacent, neighbors = NG.neighbors, collapse = NG.collapse, growWalk = NG.growWalk;
 
-    /* 連 n 格的分數：1＋2＋…＋n */
-    function chainScore(n) { return n * (n + 1) / 2; }
-    /* 爆炸波及 m 格的得分（這一串是 n 格）：波及的格子接在這一串後面繼續算（第 n＋1 格得 n＋1 分、第 n＋2 格得 n＋2 分…），再乘上 rate（BLAST_GAIN：0＝不計分、1＝跟一般方格一樣）；四捨五入成整數 */
-    function blastScore(n, m, rate) { return m > 0 && rate > 0 ? Math.round(rate * (chainScore(n + m) - chainScore(n))) : 0; }  /* Math.round：四捨五入成整數 */
+    /* 算分跟拖曳湊十共用（js/numgrid_ui.js）：chainScore(n)＝連 n 格得 1＋2＋…＋n 分；blastScore(n, m, rate)＝爆炸波及 m 格再加幾分 */
+    var chainScore = NG.chainScore, blastScore = NG.blastScore;
 
     /* 第 level 關的各項難度（都是 [第 1 關, 到頂] 線性變化） */
     function ramp(level, pair) { return NG.ramp(level, pair, RAMP_LEVELS); }
@@ -259,9 +257,23 @@
         return '先找最長的那一串，再來一次！';
     }
 
+    /* 「操作說明」彈窗的示範（js/numgrid_help.js）：5×5 的盤面，路線 path 是左上到右下的 345432123（其他格子跟路線都不差 1，不會看錯） */
+    var DEMO = {
+        vals: [3, 4, 5, 8, 1,
+            7, 9, 4, 6, 8,
+            5, 7, 3, 2, 6,
+            8, 5, 9, 1, 8,
+            2, 7, 5, 2, 3],
+        path: [0, 1, 2, 7, 12, 13, 18, 23, 24],   /* 依拖的順序（格子編號＝列 × 5 ＋ 欄） */
+        fill: [6, 2, 8, 1, 7, 4, 9, 6, 2],        /* 收走之後補進來的新數字 */
+        gain: chainScore(9),                      /* 連 9 格得幾分 */
+        how: '每一步差 1'
+    };
+
     /* mount：選單按下這款遊戲時會呼叫它。把規則（spec）交給共用的介面 NG.mount（說明見 js/numgrid_ui.js 開頭）。 */
     function mount(root, ctx) {
         NG.mount(root, ctx, {
+            demo: DEMO,
             id: ID, G: G, maxLevel: MAX_LEVEL, rating: rating,
             makePuzzle: makePuzzle, newState: newState, timeMs: timeMs, canStep: canStep, commit: commit, hasMove: hasMove, goodBoard: goodBoard, rescue: rescue,
             logLine: function (q, level) { return '[連號長龍] 第 ' + level + ' 關：棋盤 ' + q.gr.w + '×' + q.gr.h + '、目標 ' + q.target + ' 分；限時 ' + timeMs(level) + ' ms；推算法 ' + JSON.stringify(fillParams(level)); },
@@ -281,7 +293,7 @@
     var G = {
         id: ID,
         name: '連號長龍',
-        rule: '方格裡每一格有一個 1～9 的數字。**手指從一格拖到上下左右相鄰的格子，每一步數字要剛好差 1**，例如 2、3、4、3、2；拖回上一格可以收回一格。**至少連 3 格，手指一離開就收走拿分**：連 n 格得 1＋2＋…＋n 分（3 格 6 分、4 格 10 分、5 格 15 分），越長越划算。收走的格子消失後，上面的方格會往下掉，最上面再掉下新的方格補滿。一串拖超過 ' + BOMB_LEN + ' 格，最後拖的那一格會變成爆炸方格（紅色花紋：直條紋清整欄、橫條紋清整列，超過 ' + BOMB_BOTH_LEN + ' 格是同心圓，欄列都清），之後的串包含它就會引爆，卡在下面的方格也能換掉' + (BLAST_GAIN > 0 ? '，被炸掉的方格還會加分' : '') + '。**不限拖曳次數，在時間內湊到目標分數**就過關。時間到就結束，看你能過幾關。',
+        rule: '**拖曳上下左右相鄰的格子，每格數字要剛好差 1**，例如 3、4、5、4、3、2、1；可往回拖曳收回一格。**至少連 3 格**：連 n 格得 1＋2＋…＋n 分（3 格 6 分、4 格 10 分、5 格 15 分），越長越高分。拖曳超過 ' + BOMB_LEN + ' 格，獲得直向或橫向爆炸方格。超過 ' + BOMB_BOTH_LEN + ' 格是同心圓的十字爆炸方格。下次拖曳包括爆炸方格可以引爆獲得高分。**不限拖曳次數，在時間內湊到目標分數**就過關。時間到就結束，看你能過幾關。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
@@ -290,7 +302,7 @@
             collapse: collapse, runFrom: runFrom, potentialOf: potentialOf, pickValue: pickValue, fillNew: fillNew, bestChain: bestChain, longestChain: longestChain, hasChain: hasChain,
             growWalk: growWalk, walkValues: walkValues, ensureChain: ensureChain, makePuzzle: makePuzzle, newState: newState, chainOrder: chainOrder, beginDrag: beginDrag, dragStep: dragStep,
             commit: commit, rating: rating, bounce: NG.bounce, planRemoval: NG.planRemoval, moveBombs: NG.moveBombs, bombKindFor: NG.bombKindFor, blastCells: NG.blastCells, emptyBombs: NG.emptyBombs,
-            blastTimes: NG.blastTimes, reshuffle: NG.reshuffle, keyframe: NG.keyframe, hasMove: hasMove, goodBoard: goodBoard, rescue: rescue, blastScore: blastScore,
+            blastTimes: NG.blastTimes, reshuffle: NG.reshuffle, keyframe: NG.keyframe, hasMove: hasMove, goodBoard: goodBoard, rescue: rescue, blastScore: blastScore, DEMO: DEMO,
             setBlast: function (len, both, gain) { BOMB_LEN = len; BOMB_BOTH_LEN = both; BLAST_GAIN = gain; },       /* 測試用：改這款的爆炸方格參數（正式遊戲不會呼叫） */
             RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, TARGET: TARGET, GRID_W: NG.GRID_W, GRID_H: NG.GRID_H, GRID_RAMP_LEVELS: NG.GRID_RAMP_LEVELS, MIN_CHAIN: MIN_CHAIN, DIAG: NG.DIAG,
             ASSIST_P: ASSIST_P, AIM_LEN: AIM_LEN, PICK_K: PICK_K, BREAK_P: BREAK_P, MIN_BEST_LEN: MIN_BEST_LEN, HIT: NG.HIT, DIGIT_H: NG.DIGIT_H, MAX_LEVEL: MAX_LEVEL,

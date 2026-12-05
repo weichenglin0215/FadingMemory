@@ -29,7 +29,7 @@
 
     /* 世界排行榜的成績規格（欄位說明見 js/leaderboard.js 開頭）；資料庫 MF_games 裡 tissue 那一列要一致
        （node test/leaderboard/gen_games_sql.cjs 會從這裡產生 insert，test/reaction/t_leaderboard.js 會檢查兩邊是否一致）。 */
-    var SCORE = { better: 'min', decimals: 4, format: '{v} 秒', label: '時間', min: 1.5, max: 600 };
+    var SCORE = { st: [10, 9.0, 8.0, 7.0, 6.0, 5.0], better: 'min', decimals: 4, format: '{v} 秒', label: '時間', min: 1.5, max: 600 };
     var h = UI.h;
     var kit = Reaction.kit;
 

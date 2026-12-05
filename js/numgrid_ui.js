@@ -2,14 +2,22 @@
    numgrid_ui.js — 「數字方格」系列遊戲的共用引擎與介面（連號長龍 numchain、拖曳湊十 sumten 共用；V1.57.4）
    樣式：css/numgrid.css（class 一律以「numgrid-」開頭）。掛在 Reaction.numGrid。
    ───────────────────────────────────────────────────────────────────
-   兩款遊戲的介面與操作完全一樣：一個 1～9 的數字方格盤面（第 1 關 5×7，第 20 關起 8×11），手指拖出一串方格，
-   一離開就計算：收得走就拿分，收走的格子消失、上面的方格往下掉、最上面掉下新的方格補滿（像 Candy Crush），
-   到時間內湊到目標分數就過關。**不一樣的只有規則**：什麼樣的一串算數、怎麼算分、掉下來的新數字怎麼挑——這些由各遊戲檔案
-   （js/reaction_numchain.js、js/reaction_sumten.js）用 spec 交給這裡；介面、拖曳、掉落動畫、爆炸方格、重新安排盤面都只在這個檔案寫一份。
+   兩款遊戲的介面與操作完全一樣：一個 1～9 的數字方格盤面（第 1 關 5×7，第 20 關起 8×11），手指拖出一串方格拿去計算：
+   收得走就拿分，收走的格子消失、上面的方格往下掉、最上面掉下新的方格補滿（像 Candy Crush），
+   到時間內湊到目標分數就過關。**不一樣的只有規則**：什麼樣的一串算數、掉下來的新數字怎麼挑——這些由各遊戲檔案
+   （js/reaction_numchain.js、js/reaction_sumten.js）用 spec 交給這裡；介面、拖曳、掉落動畫、爆炸方格、重新安排盤面、**算分**（chainScore／blastScore：看這一串幾格）都只在這個檔案寫一份。
    ───────────────────────────────────────────────────────────────────
-   · 怎麼選方格（只有這一種操作；以前的「確定」按鈕、「快速拖曳」勾選框、點選、「浮窗」勾選框都拿掉了）：
-       手指按在一格上開始一串，拖到相鄰的格子（要不要符合規則由 spec.canStep 決定）就接上去，拖回上一格＝收回一格；
-       **手指一離開就直接計算**：收得走就收走拿分，收不走挑選清掉。
+   · 怎麼選方格（V1.62 起兩種操作方式，由盤面下面控制列的「可多次拖曳」勾選框切換；以前的「快速拖曳」勾選框、點選、「浮窗」勾選框都拿掉了）：
+       手指按在一格上開始一串，拖到相鄰的格子（要不要符合規則由 spec.canStep 決定）就接上去，拖回上一格＝收回一格。
+       ①單次拖曳（預設，不勾）：**手指一離開就直接計算**，收得走就收走拿分，收不走挑選清掉；「確定」按鈕不能按。
+       ②多次拖曳（勾了）：手指放開不計算，挑到的一串留著，**起點與終點的格子畫黑白相間的粗虛線框閃爍**（2/3 時間出現、1/3 時間消失），
+         玩家可以慢慢看盤面，再從起點或終點的格子接著拖（從起點拖＝把整串反過來接在後面，所以「拖回上一格收回」一樣能用），
+         按右下角「確定」才計算。按在別的地方：目前只挑了 1 格就直接換成新的一格；挑了 2 格以上要「真的拖到下一格」才換成新的一串
+         （免得不小心點一下就把挑好的清掉）；按在這串中間的格子不理會。
+         「確定」時只是還不夠長（spec.commit 回傳 ok:false、fail 不是 true）：提醒但挑選留著；算失敗（fail:true）：閃紅、清掉。
+       勾選與否記在手機裡（MODE_KEY，兩款共用）。
+   · 盤面下面的控制列：左邊 ❓（打開操作說明）、中間「可多次拖曳」勾選框、右邊「確定」。每格的高度只有寬度的 CELL_ASPECT（95%），省下的高度放控制列。
+       按 ❓ 或改勾選框會打開「操作說明」彈窗（js/numgrid_help.js；上面是會動的示範盤面、下面是文字、「下一則」切換兩種方式），彈窗開著的時候倒數暫停。
    · 畫面配色（V1.60 起）：得分與「正確的解答」都用橘色——標題列右邊的「得分 X／目標」X 放大、橘色；時間條下面多一條橘色「得分條」（從左往右變長）；
        挑選（拖曳）中的格子橘底白字；收走時的「＋分數」橘字白框。其他東西避開橘色：時間到標出的格子改藍底、拖曳湊十的數字 5 改藍色。
        收不走而且規則說「這串算失敗」（spec.commit 回傳 fail: true，拖曳湊十）：那幾格閃紅一下、播答錯的音效。
@@ -18,7 +26,7 @@
        拖超過 BOMB_BOTH_LEN 格，變成「垂直＋水平」（十字：清掉整欄加整列）。底色加上紅色 BLAST_COLOR：垂直是直條紋、水平是橫條紋、十字是同心圓。
        之後只要有一串「包含」爆炸方格（照原本的規則收走），那一格就引爆：同欄／同列的方格全部跟著消失（波及的方格再有爆炸方格，一起連鎖引爆）。
        **BOMB_LEN、BOMB_BOTH_LEN、BLAST_GAIN 三個數字兩款遊戲各有自己的一份**（難度不同），寫在各遊戲檔案的參數區，這裡只負責執行：
-       波及的方格怎麼算分由各遊戲決定（BLAST_GAIN＝0 不計分；1＝接在這一串後面，照一般方格的算法繼續算）。
+       波及的方格接在這一串後面繼續算分（blastScore），算幾成由各遊戲的 BLAST_GAIN 決定（0 不計分；1＝跟一般方格一樣）。
    · 爆炸方格的演出（V1.60.1 起；時間全部用毫秒排好，不看畫面更新的快慢，所以每台手機看到的節奏一樣）：
        獲得——這一串的方格一格接一格飛向最後那一格，那一格「變身」：放大、彈回、白光一閃，紅色衝擊波、閃光星往外散、方向箭頭浮出來（播「bombmake」音效）；
          之後一直有紅色外框一明一滅、白色亮光掃過，讓玩家一眼找到它。
@@ -27,14 +35,15 @@
    · 重新安排盤面（V1.60.1 起）：每次方格掉完，檢查盤面上還有沒有能收走的一串（spec.hasMove）；沒有的話——
        跳出小彈窗「沒有可消除的方塊，重新安排盤面」→ 盤面上的方格全部往下掉出去 → 清空 → 原來的那些方格（數字、爆炸方格都不變，只換位置）重新從上面落下 → 落定後收掉彈窗。
        新盤面一定有能收走的一串（NG.reshuffle：先試很多種排法，挑合格的；實在排不出來才改幾個數字 spec.rescue）。重新安排花的時間會補回倒數的時間（SHUFFLE_PAUSE_TIME），不算在玩家頭上。
-   · 純函式（gridOf、collapse、fillNew、beginDrag／dragStep、bounce、bombKindFor、planRemoval、moveBombs、blastTimes、reshuffle、keyframe）不碰畫面，t_numchain.js、t_sumten.js、t_numbomb.js 直接測。
+   · 算分（兩款一樣；拖曳湊十 V1.62.0.2 起從「數字總和」改成看格數）：一串 n 格得 1＋2＋…＋n 分（chainScore），一次收越多格分數越高。
+   · 純函式（chainScore、blastScore、gridOf、collapse、fillNew、beginDrag／dragStep、multiPress／restartDrag／endCells／blinkOn、bounce、bombKindFor、planRemoval、moveBombs、blastTimes、reshuffle、keyframe）不碰畫面，t_numchain.js、t_sumten.js、t_numbomb.js、t_numdrag.js 直接測。
    ───────────────────────────────────────────────────────────────────
    spec（各遊戲交給 NG.mount 的規則）：
      id、G（遊戲物件）、maxLevel、rating(n)、logLine(q, level)（出題時印在主控台的一行）
      makePuzzle(level, rand) → q { vals, target, level, gr }；newState(q) → st { gr, vals, bombs, sel, score, done, level }；timeMs(level)
        （st.bombs[i]＝第 i 格是不是爆炸方格：null／'v'／'h'／'x'）
      canStep(st, last, k)：手指從 last 拖到相鄰的 k，這一步符合規則嗎（數字的限制；相鄰由這裡檢查）
-     commit(st, rand) → 手指離開時收走：{ ok:true, gain, blastGain, cells, oldVals, moves, fresh, extra, extraVals, fired, bomb } 或 { ok:false, reason, n, fail }（收不走一律清掉挑選；fail＝這串算失敗：另外閃紅＋答錯音效）；沒有挑選回傳 null
+     commit(st, rand) → 手指離開（多次拖曳是按「確定」）時收走：{ ok:true, gain, blastGain, cells, oldVals, moves, fresh, extra, extraVals, fired, bomb } 或 { ok:false, reason, n, fail }（收不走：單次拖曳一律清掉挑選；多次拖曳只有 fail 才清掉。fail＝這串算失敗：另外閃紅＋答錯音效）；沒有挑選回傳 null
        （extra＝被爆炸波及的格子、extraVals＝它們原本的數字、fired＝引爆的爆炸方格 [{ k, kind }]、bomb＝這次新產生的爆炸方格 { from, at, kind } 或 null；
         gain＝這次總共得幾分、blastGain＝其中被波及的方格貢獻的分數）
      hasMove(gr, vals)：這個盤面還有沒有能收走的一串（true／false）；goodBoard(gr, vals, level)（可省略）：這個盤面夠不夠好（重新安排時優先挑夠好的）；
@@ -43,6 +52,7 @@
      hint(st)（可省略）→ 第 1 關操作提示要指的格子（至少兩格）；沒給就用 best(st, 4)
      failMsg(r)：收不走的時候，標題列右邊暫時顯示的提醒（只拖到 1 格、又不算失敗時不顯示）；best(st, stopAt) → 盤面上目前最好的一串（格子編號陣列，提示／時間到標出來／測試用）
      hintText、failLines(st, q, shown) → 時間到的說明行、links(st) → 挑選的格子之間要連的線 [[a, b], …]
+     demo → 「操作說明」彈窗的示範資料 { vals（5×5＝25 個數字）, path（9 格、依拖的順序、前後相鄰）, fill（收走後補進來的 9 個數字）, gain（這一串得幾分）, how（一句這款遊戲的挑法） }
    ═══════════════════════════════════════════════════════════════════ */
 (function (global) {
     'use strict';
@@ -56,8 +66,20 @@
     var CELL_MAX = 90;                          /* 每格最大幾 px（盤面小的時候格子不要大得誇張） */
     var HIT = 0.84;                             /* 手指判定範圍：手指要落在格子中央這麼大的範圍內（佔格子邊長的比例）才算碰到這一格，避免斜著劃過轉角時誤碰旁邊的格子 */
     var DIGIT_H = 0.85;                         /* 數字的高度佔格子高度的比例（玩家指定 85%） */
+    var CELL_ASPECT = 0.95;                     /* 每格的高度 ÷ 寬度（玩家指定 95%：省下的高度給盤面下面的控制列） */
     var TOP_PAD = 4;                            /* 盤面上方至少留幾 px（跟得分條的距離） */
-    var BOTTOM_PAD = 8;                         /* 盤面下方至少留幾 px（V1.60 起下面不再有「浮窗」勾選框那一排，空間都給盤面） */
+    var BAR_GAP = 4;                            /* 盤面跟控制列之間至少留幾 px */
+    var BAR_H = 58;                             /* 控制列（❓、「可多次拖曳」、「確定」）的高度（px） */
+    var BOTTOM_PAD = 0;                         /* 控制列下面留幾 px */
+    /* ── 多次拖曳：起點與終點的黑白虛線框 ── */
+    var END_BLINK_MS = 900;                     /* 閃爍一個週期幾毫秒 */
+    var END_ON = 2 / 3;                         /* 一個週期裡框「出現」的比例（玩家指定：2/3 出現、1/3 消失） */
+    var END_LINE = 0.1;                         /* 框線粗細（佔格子寬度的比例） */
+    var END_DASH = 0.16;                        /* 黑白相間：每一段黑、每一段白各多長（佔格子寬度的比例） */
+    var END_DARK = '#000000';                   /* 虛線的黑色段 */
+    var END_LIGHT = '#FFFFFF';                  /* 虛線的白色段 */
+    var END_DIGIT = 0.76;                       /* 起點、終點那兩格的數字縮成幾倍大（讓出位置給虛線框；1＝不縮） */
+    var MODE_KEY = 'fm.reaction.numgrid.multi'; /* 手機裡記住「可多次拖曳」有沒有勾（兩款遊戲共用；沒記過＝不勾） */
     var BLAST_COLOR = 'rgb(255, 64, 64)';       /* 爆炸方格底色上的紅色（玩家指定 RGB 255,64,64）；爆炸的光束、衝擊波、碎片也用這個顏色 */
     var POP_MS = 150;                           /* 收走時，每一格縮小消失的時間（毫秒） */
     var POP_GAP_MS = 12;                        /* 收走時，一串裡相鄰兩格消失的時間差（毫秒，一格接一格） */
@@ -119,6 +141,13 @@
     function ramp(level, pair, maxLevel) { return kit.ramp(level, pair[0], pair[1], maxLevel); }
     function dimsFor(level) { return { w: Math.max(3, Math.round(ramp(level, GRID_W, GRID_RAMP_LEVELS))), h: Math.max(3, Math.round(ramp(level, GRID_H, GRID_RAMP_LEVELS))) }; }  /* Math.round：四捨五入成整數 */
     function gridFor(level) { var d = dimsFor(level); return gridOf(d.w, d.h); }
+
+    /* ── 算分（連號長龍、拖曳湊十共用）── */
+    /* 一串 n 格的分數：1＋2＋…＋n（3 格 6 分、4 格 10 分、8 格 36 分；分數長得比格數快，所以一次收越多格越划算） */
+    function chainScore(n) { return n * (n + 1) / 2; }
+    /* 爆炸波及 m 格的得分（這一串是 n 格）：波及的格子接在這一串後面繼續算（第 n＋1 格得 n＋1 分、第 n＋2 格得 n＋2 分…），
+       再乘上 rate（各遊戲的 BLAST_GAIN：0＝不計分、1＝跟一般方格一樣）；四捨五入成整數 */
+    function blastScore(n, m, rate) { return m > 0 && rate > 0 ? Math.round(rate * (chainScore(n + m) - chainScore(n))) : 0; }  /* Math.round：四捨五入成整數 */
 
     /* ── 收走、掉落 ──
        collapse(gr, vals, removed)：把 removed（要收走的格子編號）拿掉，每一欄剩下的方格往下掉到底。
@@ -192,6 +221,32 @@
         if (sel.indexOf(k) >= 0 || !adjacent(st.gr, last, k) || (canStep && !canStep(st, last, k))) return null;
         sel.push(k);
         return 'add';
+    }
+
+    /* ── 多次拖曳（勾了「可多次拖曳」，說明見檔案開頭）── */
+    /* 一串（sel）的起點與終點：沒有挑選回傳 []，只挑 1 格回傳 [那一格]，否則 [起點, 終點] */
+    function endCells(sel) { return sel.length > 1 ? [sel[0], sel[sel.length - 1]] : sel.slice(); }
+    /* 虛線框的閃爍：t＝框開始出現之後過了幾毫秒；一個週期（period）的前面 on 這個比例畫出來，其餘不畫 */
+    function blinkOn(t, period, on) { return ((t % period) + period) % period < period * on; }
+    /* 多次拖曳時手指按在第 k 格：
+         'extend' 按在終點或起點 → 接著拖（按在起點的話把整串反過來，讓起點變成「最後一格」，之後照 dragStep 接在後面／收回）；
+         'new'    目前沒有挑選、或只挑了 1 格 → 直接從這一格重新開始；
+         'pending' 按在別的地方、而且已經挑了 2 格以上 → 先留著舊的，等手指真的拖到下一格（restartDrag）才換掉；
+         'inside' 按在這串中間的格子 → 不理會 */
+    function multiPress(st, k) {
+        var sel = st.sel;
+        if (sel.length && k === sel[sel.length - 1]) return 'extend';
+        if (sel.length && k === sel[0]) { sel.reverse(); return 'extend'; }
+        if (sel.indexOf(k) >= 0) return 'inside';
+        if (sel.length <= 1) { st.sel = [k]; return 'new'; }
+        return 'pending';
+    }
+    /* 'pending' 之後：手指從 from 拖到第 k 格，這一步合規則的話，舊的挑選丟掉、換成 [from, k]（回傳 true）；不合規則什麼都不動 */
+    function restartDrag(st, from, k, canStep) {
+        var tmp = { gr: st.gr, vals: st.vals, sel: [from] };
+        if (dragStep(tmp, k, canStep) !== 'add') return false;
+        st.sel = tmp.sel;
+        return true;
     }
 
     /* ── 爆炸方格（說明見檔案開頭）──
@@ -321,6 +376,24 @@
     function easeIn(p) { return p * p; }                      /* 先慢後快 */
     function clamp01(p) { return p < 0 ? 0 : (p > 1 ? 1 : p); }
 
+    /* ── 遊戲盤面和「操作說明」示範盤面共用的畫法（兩邊長得一樣）── */
+    /* 圓角方塊的路徑（之後自己 fill／stroke／clip） */
+    function roundRect(ctx, x, y, w, hgt, r) {
+        ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + hgt - r);
+        ctx.quadraticCurveTo(x + w, y + hgt, x + w - r, y + hgt); ctx.lineTo(x + r, y + hgt); ctx.quadraticCurveTo(x, y + hgt, x, y + hgt - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+    }
+    /* 多次拖曳的起點、終點：在左上角 (x, y)、寬 w、高 hgt 的格子裡面畫一圈黑白相間的粗虛線框（先畫一圈白色實線，再用黑色虛線蓋上去，沒蓋到的地方就是白色那幾段） */
+    function endFrame(ctx, x, y, w, hgt) {
+        var lw = Math.max(2, w * END_LINE), pad = Math.max(1, w * 0.03) + lw / 2;
+        ctx.save();
+        ctx.lineWidth = lw; ctx.lineCap = 'butt';                   /* butt：線段兩端切平（前面畫連線用的是圓頭，圓頭會讓黑段變長、白段變短） */
+        roundRect(ctx, x + pad, y + pad, w - 2 * pad, hgt - 2 * pad, w * 0.1);
+        ctx.setLineDash([]); ctx.strokeStyle = END_LIGHT; ctx.stroke();                              /* 一圈白色實線 */
+        ctx.setLineDash([w * END_DASH, w * END_DASH]); ctx.strokeStyle = END_DARK; ctx.stroke();     /* setLineDash([實, 空])：黑色虛線蓋在白線上 */
+        ctx.restore();                                              /* restore：還原成畫之前的設定（虛線不會影響後面畫的東西） */
+    }
+
     /* ═══ 畫面與操作 ═══ */
     /* mount：選單按下這款遊戲時各遊戲檔案會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx, spec) {
@@ -349,6 +422,7 @@
 
     /* setup(api, spec)：每一關開始時呼叫一次，負責出題並把這一關的畫面建出來。 */
     function setup(api, spec) {
+        if (NG.help && NG.help.isOpen()) NG.help.close();   /* 上一次留著的「操作說明」彈窗先收掉（換關卡、重開一局時） */
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器；level：現在是第幾關 */
         var q = spec.makePuzzle(level, api.rand), st = spec.newState(q), GR = q.gr, over = false;
         if (!st.bombs) st.bombs = emptyBombs(GR.n);     /* 爆炸方格：沒有的話補一個空的 */
@@ -358,15 +432,19 @@
         var SB = scoreBarOf(api);                       /* 得分條要先放好，後面才量得到「剩下多高」給盤面 */
         if (SB) SB.fill.style.width = '0%';
 
-        /* 盤面大小：欄數、列數隨關卡變（第 1 關 5×7、第 20 關起 8×11），每格正方形；寬高都要放得下，取比較小的那個（盡量大）。
-           上方不留說明列（得分在標題列右邊、得分條在時間條下面），下方也不留東西：剩下的高度全給盤面，多出來的空白上下平分（盤面置中） */
+        /* 盤面大小：欄數、列數隨關卡變（第 1 關 5×7、第 20 關起 8×11），每格寬 cell、高 cellH（寬的 CELL_ASPECT＝95%）；寬高都要放得下，取比較小的那個（盡量大）。
+           上方不留說明列（得分在標題列右邊、得分條在時間條下面），最下面是控制列：剩下的高度全給盤面，多出來的空白上下平分（盤面置中） */
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
-        var cell = Math.floor(Math.min((W - 6) / GR.w, (H - TOP_PAD - BOTTOM_PAD) / GR.h, CELL_MAX)), BW = cell * GR.w, BH = cell * GR.h;
-        var bx = Math.round((W - BW) / 2), by = TOP_PAD + Math.floor(Math.max(0, H - TOP_PAD - BOTTOM_PAD - BH) / 2);
+        var avail = H - TOP_PAD - BAR_GAP - BAR_H - BOTTOM_PAD;          /* 盤面可以用的高度（扣掉下面的控制列） */
+        var cell = Math.floor(Math.min((W - 6) / GR.w, avail / (GR.h * CELL_ASPECT), CELL_MAX)), cellH = Math.floor(cell * CELL_ASPECT), BW = cell * GR.w, BH = cellH * GR.h;
+        var bx = Math.round((W - BW) / 2), by = TOP_PAD + Math.floor(Math.max(0, avail - BH) / 2);
         var cv = h('canvas', { 'class': 'numgrid-board' });
         cv.style.cssText = 'left:' + bx + 'px;top:' + by + 'px;width:' + BW + 'px;height:' + BH + 'px;';
         var DPR = Math.min(3, window.devicePixelRatio || 1);
         cv.width = Math.round(BW * DPR); cv.height = Math.round(BH * DPR);
+        /* 畫的時候一律當格子是邊長 cell 的正方形（下面所有的畫法、動畫都用同一套座標），整張畫布再直向壓成 KY 倍＝每格高 cellH。
+           VH：用「正方形座標」算的盤面高度（清畫面、整片泛紅光要用它，不能用 cv.height） */
+        var VH = GR.h * cell * DPR, KY = cv.height / VH;
         stage.appendChild(cv);                          /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var g = cv.getContext('2d');
 
@@ -389,14 +467,14 @@
            busyUntil＝掉完之前手指不能拖；shown＝時間到時標出的最好一串；msgTimer＝標題列右邊暫時換成提醒文字的計時器；shuf＝正在重新安排盤面（沒有就是 null） */
         var anim = {}, fx = [], shake = [], born = {}, looping = false, busyUntil = 0, shown = null, msgTimer = null, badFlash = null;   /* badFlash：{ cells（算失敗的格子）, until } */
         var shuf = null, shufId = 0, shakeCss = '', animT = 0, cd = null;     /* animT：這一個畫面的時間（爆炸方格待機閃光用） */
+        /* 操作：multi＝勾了「可多次拖曳」；pid＝正在拖的那根手指的編號（只認一根；null＝沒在拖）；lastPt＝手指上一個位置；
+           pending＝多次拖曳時按在別的地方、還沒拖到下一格的那一格（見 multiPress）；endT0＝虛線框從什麼時候開始閃；help＝開著的「操作說明」彈窗 */
+        var multi = !!global.UI.store.get(MODE_KEY, false), pid = null, lastPt = null, pending = null, endT0 = 0, help = null;
         function cx(i) { return (i % GR.w + 0.5) * cell * DPR; }
         function cyRow(r) { return (r + 0.5) * cell * DPR; }
         function rowOf(i) { return Math.floor(i / GR.w); }
-        function roundRect(ctx, x, y, w, hgt, r) {
-            ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + hgt - r);
-            ctx.quadraticCurveTo(x + w, y + hgt, x + w - r, y + hgt); ctx.lineTo(x + r, y + hgt); ctx.quadraticCurveTo(x, y + hgt, x, y + hgt - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
-            ctx.closePath();
-        }
+        /* 現在要不要畫起點、終點的虛線框：多次拖曳、手指放開著、而且有挑選 */
+        function hasEnds() { return multi && !over && pid == null && st.sel.length > 0; }
         /* 一般格子的數字字色：遊戲自己規定（spec.digitColor，拖曳湊十）；沒規定就是雙數紅字、單數深色（連號長龍） */
         var inkOf = spec.digitColor || function (v) { return v % 2 === 0 ? COL.even : COL.ink; };
         /* 第 i 格現在畫在第幾列（掉落中的格子，依動畫進度在 from 列到定位列之間；動畫播完就刪掉） */
@@ -467,7 +545,7 @@
         }
         /* 畫一格：ctx 的 (x, y) 是左上角、size 是邊長（畫布像素）、v 是數字、state 是 'sel'（挑選了，橘底）／'bad'（剛剛算失敗，紅底閃一下）／
            'hot'（時間到標出的，藍底）／空字串（一般）、bomb 是爆炸方格的種類（null／'v'／'h'／'x'；一般狀態才畫花紋與待機閃光） */
-        function drawCell(ctx, x, y, size, v, state, bomb) {
+        function drawCell(ctx, x, y, size, v, state, bomb, digitScale) {
             var pad = Math.max(1, Math.round(size * 0.03)), rr = size * 0.1;
             ctx.fillStyle = state === 'sel' ? COL.sel : (state === 'bad' ? COL.bad : (state === 'hot' ? COL.hot : COL.card));
             ctx.strokeStyle = COL.line; ctx.lineWidth = Math.max(1, DPR * 0.8);
@@ -475,7 +553,7 @@
             if (bomb && !state) drawBombPattern(ctx, x + pad, y + pad, size - 2 * pad, bomb, rr);
             var ink = state ? COL.on : inkOf(v);
             if (bomb && !state && ink === COL.even) ink = COL.ink;                       /* 紅色的雙數字落在紅色花紋上看不清楚：爆炸方格改深色 */
-            ctx.fillStyle = ink; ctx.font = '900 ' + Math.max(1, Math.round(fontPer * size / cell)) + 'px ' + FF;   /* 挑選中／失敗／標出的格子白字，其餘照 inkOf */
+            ctx.fillStyle = ink; ctx.font = '900 ' + Math.max(1, Math.round(fontPer * size / cell * (digitScale || 1))) + 'px ' + FF;   /* 挑選中／失敗／標出的格子白字，其餘照 inkOf */
             kit.drawGlyph(ctx, String(v), x + size / 2, y + size / 2);
             if (bomb && !state) drawBombGlow(ctx, x + pad, y + pad, size - 2 * pad, rr);
         }
@@ -633,7 +711,7 @@
                 });
                 g.globalAlpha = 1;
             } else if (f.kind === 'flash') {                  /* 整個盤面泛一下紅光 */
-                g.globalAlpha = f.a * (1 - pr) * (1 - pr); g.fillStyle = COL.blast; g.fillRect(0, 0, cv.width, cv.height); g.globalAlpha = 1;
+                g.globalAlpha = f.a * (1 - pr) * (1 - pr); g.fillStyle = COL.blast; g.fillRect(0, 0, cv.width, VH); g.globalAlpha = 1;
             } else {                                          /* 得分的數字：橘色字、白色外框，往上飄並淡出 */
                 g.globalAlpha = 1 - pr * pr; g.font = '900 ' + Math.round(c * (f.big ? 1 : 0.8)) + 'px ' + FF;
                 var gp = kit.glyphAnchor(g, f.text, f.x, f.y - pr * c * 1.6);
@@ -648,9 +726,11 @@
             var c = cell * DPR, t = now == null ? performance.now() : now, i;
             animT = t;
             applyShake(t);
-            g.clearRect(0, 0, cv.width, cv.height);
-            g.fillStyle = COL.back; g.fillRect(0, 0, cv.width, cv.height);
-            var states = stateMap(t), tops = [];
+            g.setTransform(1, 0, 0, KY, 0, 0);          /* setTransform：之後畫的東西直向壓成 KY 倍（正方形座標 → 95% 高的格子） */
+            g.clearRect(0, 0, cv.width, VH);
+            g.fillStyle = COL.back; g.fillRect(0, 0, cv.width, VH);
+            var states = stateMap(t), tops = [], ends = {};
+            if (hasEnds()) endCells(st.sel).forEach(function (k) { ends[k] = END_DIGIT; });     /* 多次拖曳的起點、終點：數字縮小一點 */
             if (!(shuf && shuf.phase === 'gap')) for (i = 0; i < GR.n; i++) {   /* 每一格：底、數字（掉落中的格子，依動畫進度畫在 from 列到定位列之間）；重新安排的空檔盤面是空的 */
                 var v = st.vals[i];
                 if (v == null) continue;
@@ -662,7 +742,7 @@
                 }
                 var kind = bombKindAt(i, t);
                 if (kind && !states[i]) { tops.push([i, row, v, kind]); continue; }     /* 爆炸方格最後畫（放大的時候蓋在鄰居上面） */
-                drawCell(g, (i % GR.w) * c, row * c, c, v, states[i] || '', kind);
+                drawCell(g, (i % GR.w) * c, row * c, c, v, states[i] || '', kind, ends[i]);
             }
             tops.forEach(function (o) {
                 var i2 = o[0], b = born[i2], u = b && t >= b.t0 ? (t - b.t0) / b.ms : -1, size = c * bombScale(i2, t);
@@ -677,12 +757,15 @@
                 links.forEach(function (l) { g.moveTo(cx(l[0]), cyRow(rowOf(l[0]))); g.lineTo(cx(l[1]), cyRow(rowOf(l[1]))); });
                 g.stroke(); g.globalAlpha = 1;
             }
+            if (hasEnds() && blinkOn(t - endT0, END_BLINK_MS, END_ON)) endCells(st.sel).forEach(function (k) {     /* 多次拖曳：起點、終點的黑白虛線框（提醒可以從這兩格接著拖） */
+                endFrame(g, (k % GR.w) * c, rowOf(k) * c, c, c);
+            });
             fx = fx.filter(function (f) { return t - f.t0 < f.ms; });
             fx.forEach(function (f) { drawFx(f, t); });
         }
         function hasAnim() { for (var k in anim) return true; return false; }     /* 還有沒有掉落中的格子 */
         function busyNow(now) { return fx.length || shake.length || shuf || hasAnim() || (badFlash && now < badFlash.until); }
-        /* 有動畫要播時，跑一個畫面更新迴圈，播完就停；盤面上有爆炸方格的時候，它的待機閃光也要一直更新（只剩閃光時降低更新次數省電） */
+        /* 有動畫要播時，跑一個畫面更新迴圈，播完就停；盤面上有爆炸方格的待機閃光、或多次拖曳的虛線框在閃的時候也要一直更新（只剩這些時降低更新次數省電） */
         function kick() {
             if (looping) return;
             looping = true;
@@ -690,7 +773,7 @@
             api.my.loop(function (now) {                   /* my.loop(函式)：每個畫面更新就執行一次函式；函式回傳 false 就停止 */
                 if (!busyNow(now) && now - lastPaint < IDLE_FRAME_MS) return;
                 lastPaint = now; paint(now);
-                if (!busyNow(now) && !hasBombs()) { if (badFlash) { badFlash = null; paint(now); } looping = false; return false; }
+                if (!busyNow(now) && !hasBombs() && !hasEnds()) { if (badFlash) { badFlash = null; paint(now); } looping = false; return false; }
             });
         }
         /* 在 at（performance.now 的時間點）播音效；arg＝音效的參數（bombhit 是第幾格）。用 Web Audio 的排程，時間很準 */
@@ -709,32 +792,48 @@
             msgTimer = api.after(1500, function () { msgTimer = null; api.setInfo(api.S.infoNode || ''); });
         }
 
+        /* ── 盤面下面的控制列：左邊 ❓（操作說明）、中間「可多次拖曳」勾選框、右邊「確定」（沒勾的時候不能按） ── */
+        var btnHelp = h('button', { 'class': 'numgrid-helpbtn', text: '❓', attrs: { type: 'button', 'aria-label': '操作說明' }, on: { click: function () { Sfx.play('click'); openHelp(); } } });
+        var chk = h('input', { 'class': 'numgrid-check__box', attrs: { type: 'checkbox' }, on: { change: function () { Sfx.play('click'); setMode(chk.checked); } } });
+        var btnOk = h('button', { 'class': 'btn btn--primary numgrid-ok', text: '確定', attrs: { type: 'button' } });
+        kit.onTap(btnOk, confirmPick);                  /* kit.onTap(元素, 函式)：手指一按下去（pointerdown）就執行 */
+        var bar = h('div', { 'class': 'numgrid-bar' }, [btnHelp, h('label', { 'class': 'numgrid-check' }, [chk, h('span', { text: '可多次拖曳' })]), btnOk]);
+        bar.style.height = BAR_H + 'px'; bar.style.bottom = BOTTOM_PAD + 'px';
+        stage.appendChild(bar);
+        function paintBar() { chk.checked = multi; btnOk.disabled = !multi; }
+        paintBar();
+
         paint(); refresh();
         cd = api.timer(spec.timeMs(level), function () { finish('time'); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
+        /* 第 k 格中心在舞台上的位置（px） */
+        function stageX(k) { return bx + (k % GR.w + 0.5) * cell; }
+        function stageY(k) { return by + (rowOf(k) + 0.5) * cellH; }
         if (level === 1 && kit.once(spec.id + '.hint')) {   /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
             var p0 = spec.hint ? spec.hint(st) : spec.best(st, 4);
-            if (p0.length >= 2) kit.hintOn(stage, null, { mode: 'drag', x: bx + cx(p0[0]) / DPR, y: by + cyRow(rowOf(p0[0])) / DPR, dx: (cx(p0[1]) - cx(p0[0])) / DPR, dy: (cyRow(rowOf(p0[1])) - cyRow(rowOf(p0[0]))) / DPR, delay: 500, text: spec.hintText });  /* 操作提示（手指圖示指出該怎麼拖） */
+            if (p0.length >= 2) kit.hintOn(stage, null, { mode: 'drag', x: stageX(p0[0]), y: stageY(p0[0]), dx: stageX(p0[1]) - stageX(p0[0]), dy: stageY(p0[1]) - stageY(p0[0]), delay: 500, text: spec.hintText });  /* 操作提示（手指圖示指出該怎麼拖） */
         }
 
-        var pid = null, lastPt = null;                  /* pid：正在拖的那根手指的編號（只認一根；null＝沒在拖）；lastPt：手指上一個位置 */
         /* 把舞台座標換算成格子編號（棋盤外、或沒落在格子中央 HIT 範圍內回傳 −1；loose＝true 時整格都算，按下去的那一下用） */
         function cellAt(x, y, loose) {
-            var px = x - bx, py = y - by, c = Math.floor(px / cell), r = Math.floor(py / cell);
+            var px = x - bx, py = y - by, c = Math.floor(px / cell), r = Math.floor(py / cellH);
             if (c < 0 || c >= GR.w || r < 0 || r >= GR.h) return -1;
             if (!loose) {
-                var lim = HIT * cell / 2;
-                if (Math.abs(px - (c + 0.5) * cell) > lim || Math.abs(py - (r + 0.5) * cell) > lim) return -1;
+                if (Math.abs(px - (c + 0.5) * cell) > HIT * cell / 2 || Math.abs(py - (r + 0.5) * cellH) > HIT * cellH / 2) return -1;
             }
             return r * GR.w + c;
         }
         /* 手指移動到 p：把「上一個位置到 p」切成小步（每步最多 1/4 格），一步一步呼叫 dragStep，手指移太快也不會跳過格子 */
         function feed(p) {
             if (over || api.over || pid == null) return;
-            var from = lastPt || p, dist = kit.dist(from.x, from.y, p.x, p.y), steps = Math.max(1, Math.ceil(dist / (cell / 4)));  /* Math.ceil：無條件進位成整數 */
+            var from = lastPt || p, dist = kit.dist(from.x, from.y, p.x, p.y), steps = Math.max(1, Math.ceil(dist / (cellH / 4)));  /* Math.ceil：無條件進位成整數 */
             var changed = false;
             for (var s = 1; s <= steps; s++) {
                 var k = cellAt(from.x + (p.x - from.x) * s / steps, from.y + (p.y - from.y) * s / steps);
                 if (k < 0) continue;
+                if (pending != null) {                    /* 多次拖曳、按在別的地方：拖到合規則的下一格，舊的挑選才換成這一串新的 */
+                    if (restartDrag(st, pending, k, spec.canStep)) { pending = null; Sfx.play('tick'); changed = true; }
+                    continue;
+                }
                 var act = dragStep(st, k, spec.canStep);
                 if (act) { Sfx.play(act === 'add' ? 'tick' : 'flip'); changed = true; }  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             }
@@ -742,30 +841,69 @@
             if (changed) paint();
         }
         stage.addEventListener('pointerdown', function (e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
-            if (over || api.over || pid != null || performance.now() < busyUntil) return;   /* 方格還在往下掉、或正在重新安排盤面：先不能拖 */
+            if (over || api.over || help || pid != null || performance.now() < busyUntil) return;   /* 方格還在往下掉、或正在重新安排盤面：先不能拖 */
             var p = kit.localPt(e, stage), k = cellAt(p.x, p.y, true);
             if (k < 0 || st.vals[k] == null) return;
             badFlash = null;                             /* 上一次失敗的紅色閃爍：開始新的一串就收掉 */
-            e.preventDefault(); pid = e.pointerId; lastPt = p;  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
+            e.preventDefault();                          /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
+            if (!multi) beginDrag(st, k);
+            else {
+                var how = multiPress(st, k);
+                if (how === 'inside') { say('從虛線框的格子接著拖'); paint(); return; }
+                pending = how === 'pending' ? k : null;
+            }
+            pid = e.pointerId; lastPt = p;
             try { stage.setPointerCapture(e.pointerId); } catch (err) { }  /* setPointerCapture：手指移出元素範圍後，仍然持續收到這個元素的移動事件（拖曳才不會中斷） */
-            beginDrag(st, k);
             Sfx.play('tick'); paint();
         });
         stage.addEventListener('pointermove', function (e) { if (pid === e.pointerId) feed(kit.localPt(e, stage)); });
-        /* 手指放開：馬上計算 */
+        /* 手指放開：單次拖曳馬上計算；多次拖曳留著挑選，起點、終點開始閃虛線框 */
         function up(e) {
             if (pid !== e.pointerId) return;
-            pid = null; lastPt = null;
+            var tapped = pending != null;                /* 按在別的地方、沒拖到下一格就放開：舊的挑選留著 */
+            pid = null; lastPt = null; pending = null;
             if (over || api.over) return;
-            runCommit();
+            if (!multi) { runCommit(); return; }
+            endT0 = performance.now();                   /* 虛線框從「出現」開始閃 */
+            if (tapped) say('重選請從新格子往外拖');
+            paint(); kick();
         }
         stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 
-        /* 計算：收得走就收走；收不走一律清掉挑選 */
+        /* 「確定」按鈕（只有勾了「可多次拖曳」才能按）：計算目前挑好的一串 */
+        function confirmPick() {
+            if (!multi || over || api.over || help || pid != null || performance.now() < busyUntil) return;
+            if (!st.sel.length) { say('請先拖曳挑選方格'); return; }
+            Sfx.play('click'); runCommit();
+        }
+        /* 換操作方式（勾或取消「可多次拖曳」）：記在手機裡、挑到一半的清掉、打開這一種方式的操作說明 */
+        function setMode(v) {
+            multi = !!v; global.UI.store.set(MODE_KEY, multi);
+            pid = null; lastPt = null; pending = null; badFlash = null; st.sel = [];
+            paintBar(); paint(); openHelp();
+        }
+        /* 打開「操作說明」彈窗（js/numgrid_help.js；先顯示目前這一種方式）。彈窗開著的時候倒數暫停（看說明不扣時間），關掉接著倒數 */
+        function openHelp() {
+            if (over || api.over || help || !NG.openHelp) return;
+            if (pid != null) { pid = null; lastPt = null; pending = null; if (!multi) st.sel = []; paint(); }     /* 另一根手指還在拖：這一次不算 */
+            if (cd && cd.pause) cd.pause();
+            help = NG.openHelp({
+                host: api.root, spec: spec, multi: multi, my: api.my,
+                onClose: function () {
+                    help = null;
+                    if (over || api.over) return;
+                    if (cd && cd.resume) cd.resume();
+                    endT0 = performance.now(); paint(); kick();
+                }
+            });
+        }
+
+        /* 計算：收得走就收走；收不走：單次拖曳一律清掉挑選；多次拖曳只有「算失敗」才清掉（只是還不夠長的話，挑選留著繼續拖） */
         function runCommit() {
             var n = st.sel.length, r = spec.commit(st, api.rand);
             if (!r) return;
             if (r.ok) { collect(r); return; }
+            if (multi && !r.fail) { say(spec.failMsg(r)); endT0 = performance.now(); paint(); kick(); return; }
             st.sel = [];
             if (r.fail) {                                 /* 規則說「這串算失敗」（拖曳湊十）：那幾格閃紅一下、播答錯音效 */
                 badFlash = { cells: r.cells.slice(), until: performance.now() + BAD_MS };
@@ -888,7 +1026,7 @@
             }
             var clearTotal = maxD + SHUFFLE_CLEAR_MS, fillTotal = fillD + FALL_MS;
             shuf = { id: id, phase: 'popup', pend: res, delay: delay, t0c: 0, el: showPopup() };
-            busyUntil = Infinity; st.sel = []; pid = null;
+            busyUntil = Infinity; st.sel = []; pid = null; pending = null;
             if (SHUFFLE_PAUSE_TIME && cd && cd.cut) cd.cut(-(SHUFFLE_POPUP_MS + clearTotal + SHUFFLE_GAP_MS + fillTotal + SHUFFLE_SETTLE_MS));    /* 這段時間補回倒數（cut 的負數＝加時間） */
             Sfx.play('shuffle'); paint(); kick();
             api.after(SHUFFLE_POPUP_MS, function () {                       /* ① 彈窗先停一下 → ② 盤面清空 */
@@ -929,7 +1067,8 @@
         /* 結束：kind ＝ 'ok'（達標）／'time'（時間到） */
         function finish(kind) {
             if (over || api.over) return;
-            over = true; pid = null;
+            over = true; pid = null; pending = null;
+            if (help) help.close();
             abortShuffle();
             if (kind === 'ok') {
                 kit.flash(stage, true, api.my);         /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
@@ -957,6 +1096,10 @@
         api.preview = function (n) { st.sel = spec.best(st, 0).slice(0, n); paint(); };
         /* 驗證／拍縮圖用：直接指定挑選的格子（依序） */
         api.select = function (cells) { st.sel = cells.slice(); paint(); };
+        /* 驗證用：目前的操作方式（true＝多次拖曳）、倒數還剩幾毫秒、盤面每格的寬高（舞台 px） */
+        api.multi = function () { return multi; };
+        api.timeLeft = function () { return cd ? cd.left() : 0; };
+        api.cellSize = function () { return { w: cell, h: cellH }; };
         /* 驗證用：檢查盤面卡住了嗎（卡住就開始重新安排，回傳 true）；看目前演出到哪裡：{ fx 動畫數, shake 震動數, bombs 盤面上爆炸方格數, shuf 重新安排的階段（沒有是空字串）, busy 手指能不能拖 } */
         api.checkStuck = checkStuck;
         api.fxInfo = function () { return { fx: fx.length, shake: shake.length, bombs: st.bombs.filter(Boolean).length, shuf: shuf ? shuf.phase : '', busy: performance.now() < busyUntil }; };
@@ -968,7 +1111,12 @@
     NG.SHUFFLE_PAUSE_TIME = SHUFFLE_PAUSE_TIME; NG.SHUFFLE_TRIES = SHUFFLE_TRIES;
     NG.gridOf = gridOf; NG.neighbors = neighbors; NG.adjacent = adjacent; NG.ramp = ramp; NG.dimsFor = dimsFor; NG.gridFor = gridFor;
     NG.collapse = collapse; NG.fillNew = fillNew; NG.growWalk = growWalk;
+    NG.chainScore = chainScore; NG.blastScore = blastScore;
     NG.beginDrag = beginDrag; NG.dragStep = dragStep;
+    NG.multiPress = multiPress; NG.restartDrag = restartDrag; NG.endCells = endCells; NG.blinkOn = blinkOn;
+    NG.roundRect = roundRect; NG.endFrame = endFrame;
+    NG.CELL_ASPECT = CELL_ASPECT; NG.BAR_H = BAR_H; NG.BAR_GAP = BAR_GAP; NG.TOP_PAD = TOP_PAD; NG.BOTTOM_PAD = BOTTOM_PAD;
+    NG.END_BLINK_MS = END_BLINK_MS; NG.END_DIGIT = END_DIGIT; NG.END_ON = END_ON; NG.MODE_KEY = MODE_KEY;
     NG.emptyBombs = emptyBombs; NG.bombKindFor = bombKindFor; NG.blastCells = blastCells; NG.planRemoval = planRemoval; NG.moveBombs = moveBombs;
     NG.blastTimes = blastTimes; NG.reshuffle = reshuffle; NG.keyframe = keyframe;
     NG.bounce = bounce;

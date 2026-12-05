@@ -9,7 +9,7 @@
 
 ### 👉 [立即開始玩](https://weichenglin0215.github.io/FadingMemory/) 👈
 
-目前版本 **V1.61.1.0**　｜　**195 款**小遊戲　｜　免安裝、免註冊　｜　[更新歷程與重點](GITHUB主要更新歷程.md)
+目前版本 **V1.62.0.2**　｜　**195 款**小遊戲　｜　免安裝、免註冊　｜　[更新歷程與重點](GITHUB主要更新歷程.md)
 
 </div>
 
@@ -490,7 +490,7 @@ css/games/reaction_<id>.css          ★ 每一款「秒反應」遊戲自己的
 css/sudoku_lib.css                     數獨系列（數獨4／6／9、夾心數獨）共用的盤面樣式（class 前綴 sudokulib-；js/sudoku_lib.js 的畫面零件用它）
 css/numpad_lib.css                     共用數字鍵盤的樣式（V1.42.0；class 前綴 numpad-；js/numpad_lib.js 用它）
 css/fillpath.css                       一筆填滿、多色填滿共用的盤面樣式（V1.57.3.0；class 前綴 fillpath-；js/fillpath_ui.js 用它）
-css/numgrid.css                        連號長龍、拖曳湊十共用的樣式（V1.57.4.0；class 前綴 numgrid-；js/numgrid_ui.js 用它）
+css/numgrid.css                        連號長龍、拖曳湊十共用的樣式（V1.57.4.0；class 前綴 numgrid-；js/numgrid_ui.js、js/numgrid_help.js 用它）
 css/waterflow.css                      水流特效的外框（停用、保留備用）
 js/boot.js                             版本檢查＋載入所有檔案
 js/stage.js                            舞台縮放核心（手機＝電腦畫面；V1.23.0 起多來源量可視高度、定時監看，iPad 不再縮在上半部）
@@ -528,7 +528,8 @@ css/identity.css                       上面那些彈窗的樣式（顏色、�
 js/similar_chars.js                    共用資料庫：長得很像的中文字（形近字，一組一行「字＋筆劃數」；對準才看到、手電筒猜圖、鏡中旋轉字、越看越清楚、刮刮樂推理、形形色色都從這裡取字）
 js/fillpath_core.js / fillpath_ui.js / fillpath_bank.js   一筆填滿、多色填滿共用：量題目的難度（站在人類立場走一遍）、解題器、依難度參數挑題、畫面與拖曳；題庫是離線搜尋產生的（test/reaction/gen_fillpath_bank.cjs，勿手改）
 js/wirelink_bank.js                    接電線的題庫（每題都只有 1 種解；test/reaction/gen_wirelink_bank.cjs 產生，勿手改）
-js/numgrid_ui.js                       數字方格系列（連號長龍、拖曳湊十）的共用引擎與介面（V1.57.4.0）：盤面、拖曳（手指一離開就計算）、得分條、掉落動畫、爆炸方格；各遊戲檔只寫規則（spec）
+js/numgrid_ui.js                       數字方格系列（連號長龍、拖曳湊十）的共用引擎與介面（V1.57.4.0）：盤面、拖曳（V1.62.0.0 起兩種：單次拖曳放開就計算、多次拖曳按「確定」才計算）、控制列、得分條、掉落動畫、爆炸方格；各遊戲檔只寫規則（spec）
+js/numgrid_help.js                     數字方格系列的「操作說明」彈窗（V1.62.0.0）：5×5 示範盤面的動畫（手指照劇本拖）、兩種拖法的說明、「下一則」；示範用的數字寫在各遊戲檔的 DEMO
 js/grade.js                            學歷階段（V1.57.4.0）：把成績換成小學～博士；結算彈窗、選單格子、強項雷達圖共用；分類階段（byCategory）由呼叫的人傳進分類與遊戲清單
 js/strengths.js                        「👑我的強項」彈窗：雷達圖（SVG）與分類清單，分類跟著 js/menu.js 的 GAME_TABS／GAME_CELLS 走
 js/ghostleg_core.js                    鬼腳圖的共用工具（GhostlegCore：蓋圖、走路線、找「＝」、畫棋盤；鬼腳圖、鬼腳圖減一 都用它，各自帶參數；鬼腳圖減一 的出題在自己的檔案）

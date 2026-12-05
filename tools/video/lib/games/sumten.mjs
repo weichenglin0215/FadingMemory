@@ -88,10 +88,10 @@ export function wrongExtension(vals, cols, rows, path, len, avoid, rng) {
 const STATE = `(function () {
   var a = Reaction.current.debug.api(), c = document.querySelector('.numgrid-board'), r = c.getBoundingClientRect();
   return { vals: a.game.vals.slice(), cols: a.info.gr.w, rows: a.info.gr.h, score: a.game.score, sel: a.game.sel.slice(), over: !!a.over, level: a.level,
-    left: r.left, top: r.top, width: r.width, height: r.height, cell: parseFloat(c.style.width) / a.info.gr.w };
+    left: r.left, top: r.top, width: r.width, height: r.height, cell: parseFloat(c.style.width) / a.info.gr.w, cellH: parseFloat(c.style.height) / a.info.gr.h };
 })()`;
 const read = take => take.b.evalJs(STATE);
-const xy = (s, k) => ({ x: s.left + (k % s.cols + 0.5) * s.cell, y: s.top + (Math.floor(k / s.cols) + 0.5) * s.cell });
+const xy = (s, k) => ({ x: s.left + (k % s.cols + 0.5) * s.cell, y: s.top + (Math.floor(k / s.cols) + 0.5) * s.cellH });   // 格子高是寬的 95%（V1.62）
 // [開頭, 結尾] → 依目前進度算出數值；單一數字就照用
 const ramped = (v, p) => Array.isArray(v) ? v[0] + (v[1] - v[0]) * Math.min(1, Math.max(0, p)) : v;
 

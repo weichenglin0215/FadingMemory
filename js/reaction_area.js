@@ -22,7 +22,7 @@
 
     var ID = 'area';                                    /* 這款遊戲的代號：選單、成績、存檔、CSS class 前綴都用它 */
     /* 世界排行榜成績規格（欄位說明見 js/leaderboard.js 開頭） */
-    var SCORE = { better: 'min', decimals: 4, format: '{v}%', label: '面積差', min: 0, max: 400 };  /* 成績規格：better（max＝越大越好、min＝越小越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
+    var SCORE = { st: [10, 7, 5, 3, 2, 1], better: 'min', decimals: 4, format: '{v}%', label: '面積差', min: 0, max: 400 };  /* 成績規格：better（max＝越大越好、min＝越小越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */

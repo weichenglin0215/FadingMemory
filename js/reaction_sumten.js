@@ -5,7 +5,9 @@
      · 累加到剛好 10 → 這一段完成，下一格從 0 重新累加；
      · 累加超過 10（例如 8＋9＝17）→ 失敗，後面不用再看；
      · 拖完的時候最後一段還沒滿 10（例如 6＋2＝8）→ 失敗。
-   **只要有任何一段不對就整串失敗、完全不計分**（前面已經湊成的 10 也不算）。至少要湊成一段。得分＝收走的數字總和（一段 10 分）。
+   **只要有任何一段不對就整串失敗、完全不計分**（前面已經湊成的 10 也不算）。至少要湊成一段。
+   **得分看這一串有幾格**（V1.62.0.2 起跟連號長龍一樣，js/numgrid_ui.js 的 chainScore）：n 格得 1＋2＋…＋n 分（2 格 3 分、4 格 10 分、8 格 36 分），
+   跟湊成幾段、總和多少無關，所以一次串越長越划算（以前是收走的數字總和，一段 10 分）。
    成功的例子：1＋2＋3＋4、4＋6、5＋5、1＋2＋3＋4＋4＋6（＝兩段）、5＋5＋3＋7、8＋2＋9＋1。
    失敗的例子：1＋2＋3、4＋5、1＋2＋3＋4＋6＋2（第二段只有 8）、5＋5＋3＋8（第二段 11）、8＋2＋9＋8（第二段 17）。
    （V1.57.5 玩家回饋改的規則：以前「超過頭的尾巴自動放棄」＋「藍底顯示算到哪裡」，玩家不用計算、把整盤手指掃過去就能拿高分。
@@ -41,18 +43,17 @@
        （盤面大小、浮窗、數字高度、掉落動畫這些「兩款共用的介面參數」在 js/numgrid_ui.js） */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var TIME_S = [120, 600];                     /* 每關限時（秒）：第 1 關 → 到頂（不限拖曳次數，所以「目標分數」與「時間」一起決定難度） */
-    var TARGET = [300, 900];                    /* 過關的目標分數：第 1 關 → 到頂（得分＝這一串的總和，10 分、20 分、30 分…；越高越難） */
+    var TARGET = [300, 1500];                    /* 過關的目標分數：第 1 關 → 到頂（越高越難；一串 2 格 3 分、4 格 10 分、6 格 21 分、8 格 36 分、10 格 55 分，可以拿這個估要收幾串） */
     var TEN = 10;                               /* 每一段要剛好湊成這個數字（玩家指定：10） */
     var MIN_CELLS = 2;                          /* 一串至少幾格（1 格最大才 9，湊不出 10，所以最少是 2） */
-    var LEN_BONUS = 0;                          /* 長度加分：一串每多一格（超過 2 格的部分）多得幾分（0＝得分就是總和，不管幾格） */
     var SEARCH_LEN = 12;                        /* 找「盤面上最好的一串」（時間到標出來、測試用）時，最多看幾格的串（再長搜尋會太慢） */
     var SEARCH_BUDGET = 60000;                  /* 找最好的一串時，最多搜幾步（超過就用目前找到最好的） */
     /* ── 掉下來的新數字怎麼挑（V1.57.5 重做，說明見檔案開頭）──
        有 [ ] 的數字都是 [第 1 關, 到頂]，線性變化（PICK_K、MIN_MOVES、ALT_MAX 會四捨五入成整數）。 */
-    var ASSIST_P = [0.9, 0.35];                 /* 用推算法挑數字的機率（其餘的新方格是隨機，但一樣要守禁止規則、一樣偏向盤面上比較少的數字） */
-    var AIM_CELLS = [2, 3.4];                   /* 推算法想讓玩家「幾格才湊得出 10」：2＝旁邊就有兩格湊十（簡單）；3～4＝要心算三、四個數字（難） */
+    var ASSIST_P = [0.9, 0.33];                 /* 用推算法挑數字的機率（其餘的新方格是隨機，但一樣要守禁止規則、一樣偏向盤面上比較少的數字） */
+    var AIM_CELLS = [6, 9];                   /* 推算法想讓玩家「幾格才湊得出 10」：2＝旁邊就有兩格湊十（簡單）；3～4＝要心算三、四個數字（難） */
     var PICK_K = [1, 3];                        /* 推算法在最接近 AIM_CELLS 的前幾名裡挑一個（1＝每次都挑最接近的，越大越不準、越難預測） */
-    var BREAK_P = [0, 0.4];                     /* 反過來「搗蛋」的機率：新方格故意挑「旁邊沒有任何鄰居能跟它兩格湊十」的數字（越高越難） */
+    var BREAK_P = [0, 0.01];                     /* 反過來「搗蛋」的機率：新方格故意挑「旁邊沒有任何鄰居能跟它兩格湊十」的數字（越高越難） */
     var SEG_MAX = 4;                            /* 推算法、保證有路可走時，考慮的「一段湊十」最長幾格 */
     var MIN_MOVES = [14, 6];                    /* 盤面上至少要有幾個不同的「一段湊十」（2～SEG_MAX 格的不同格子組合）；不夠就改幾格新方格補上 */
     var ALT_MAX = [3, 2];                       /* 「互補兩數交替」最長幾格（7、3、7＝3 格；2＝連 7、3、7 都不准）：超過的組合不准出現，避免 7373… 這種不用想的花樣 */
@@ -68,19 +69,15 @@
     /* ── 爆炸方格（這款遊戲自己的一份，跟連號長龍分開調；畫面怎麼演、怎麼引爆見 js/numgrid_ui.js 開頭）── */
     var BOMB_LEN = 10;                           /* 一串「超過」幾格，收走之後最後拖的那一格會變成爆炸方格（6＝拖 7 格起）；隨機是垂直（清整欄）或水平（清整列） */
     var BOMB_BOTH_LEN = 20;                     /* 一串「超過」幾格，變成「垂直＋水平」的十字爆炸方格（12＝拖 13 格起；要比 BOMB_LEN 大） */
-    var BLAST_GAIN = 1;                         /* 爆炸波及的方格怎麼算分：0＝不計分，只是清掉；1＝跟一般方格一樣（得分是收走的數字總和，波及的方格上的數字也加進來；例：這一串 20 分，波及 4 格是 3、8、5、9，再加 25，一共 45 分）；0.5＝只算一半 */
+    var BLAST_GAIN = 1;                         /* 爆炸波及的方格怎麼算分：0＝不計分，只是清掉；1＝跟一般方格一樣、接在這一串後面繼續算（例：這一串 5 格 1＋2＋3＋4＋5＝15 分，波及 4 格接著算 6＋7＋8＋9＝30 分，一共 45 分）；0.5＝只算一半 */
 
     /* ═══ 純函式（不碰畫面，單元測試直接測）═══ */
     var gridOf = NG.gridOf, adjacent = NG.adjacent, neighbors = NG.neighbors, collapse = NG.collapse;
+    /* 算分跟連號長龍共用（js/numgrid_ui.js）：chainScore(n)＝一串 n 格得 1＋2＋…＋n 分；blastScore(n, m, rate)＝爆炸波及 m 格再加幾分 */
+    var chainScore = NG.chainScore, blastScore = NG.blastScore;
 
     /* 數字 v 在盤面上的字色 */
     function digitColor(v) { return v < 5 ? COLOR_LOW : (v === 5 ? COLOR_FIVE : COLOR_HIGH); }
-
-    /* 一串（n 格、總和 sum）的得分：總和＋長度加分 */
-    function scoreOf(sum, n) { return sum + LEN_BONUS * Math.max(0, n - MIN_CELLS); }
-
-    /* 爆炸波及的方格（數字是 vals）的得分：跟一般收走的方格一樣算（數字總和＋長度加分），再乘上 rate（BLAST_GAIN：0＝不計分、1＝跟一般方格一樣）；四捨五入成整數 */
-    function blastScore(vals, rate) { return vals.length && rate > 0 ? Math.round(rate * (vals.reduce(function (a, v) { return a + v; }, 0) + LEN_BONUS * vals.length)) : 0; }  /* reduce：把陣列「累積」成一個值；Math.round：四捨五入成整數 */
 
     /* 第 level 關的各項難度（都是 [第 1 關, 到頂] 線性變化） */
     function ramp(level, pair) { return NG.ramp(level, pair, RAMP_LEVELS); }
@@ -263,28 +260,27 @@
         return changed;
     }
 
-    /* 找盤面上得分最高的一串（依規則累加、剛好完成整段的串；深度優先搜尋，最多 SEARCH_LEN 格）：回傳格子編號的陣列（沒有就是空陣列）；
+    /* 找盤面上得分最高（＝格數最多）的一串（依規則累加、剛好完成整段的串；深度優先搜尋，最多 SEARCH_LEN 格）：回傳格子編號的陣列（沒有就是空陣列）；
        stopAt（可省略）＝找到得分到這麼高就停。超過 10 的路直接不走，所以搜尋比「任意走」快很多 */
     function bestMove(gr, vals, stopAt, budget) {
         var best = [], bestScore = 0, left = budget || SEARCH_BUDGET, mark = {};
-        function go(path, run, sum) {
+        function go(path, run) {
             if (left-- <= 0 || (stopAt && bestScore >= stopAt)) return;
-            if (run === 0) { var sc = scoreOf(sum, path.length); if (sc > bestScore) { bestScore = sc; best = path.slice(); } }
+            if (run === 0) { var sc = chainScore(path.length); if (sc > bestScore) { bestScore = sc; best = path.slice(); } }
             if (path.length >= SEARCH_LEN) return;
             var last = path[path.length - 1], nb = gr.nb[last];
             for (var j = 0; j < nb.length; j++) {
                 var k = nb[j];
                 if (left <= 0 || (stopAt && bestScore >= stopAt)) return;
                 if (mark[k] || vals[k] == null || run + vals[k] > TEN) continue;
-                mark[k] = 1; path.push(k); go(path, run + vals[k] === TEN ? 0 : run + vals[k], sum + vals[k]); path.pop(); mark[k] = 0;
+                mark[k] = 1; path.push(k); go(path, run + vals[k] === TEN ? 0 : run + vals[k]); path.pop(); mark[k] = 0;
             }
         }
-        for (var i = 0; i < gr.n && left > 0 && !(stopAt && bestScore >= stopAt); i++) if (vals[i] != null) { mark = {}; mark[i] = 1; go([i], vals[i], vals[i]); }
+        for (var i = 0; i < gr.n && left > 0 && !(stopAt && bestScore >= stopAt); i++) if (vals[i] != null) { mark = {}; mark[i] = 1; go([i], vals[i]); }
         return best;
     }
-    /* 一串（格子編號）的總和與得分 */
-    function sumOf(vals, cells) { return cells.reduce(function (a, k) { return a + vals[k]; }, 0); }
-    function bestScore(gr, vals, budget) { var p = bestMove(gr, vals, 0, budget); return p.length ? scoreOf(sumOf(vals, p), p.length) : 0; }
+    /* 盤面上最好的一串能得幾分（沒有就是 0） */
+    function bestScore(gr, vals, budget) { return chainScore(bestMove(gr, vals, 0, budget).length); }
 
     /* 盤面上最長的「互補兩數交替」串有幾格（7373… 花樣的長度；測試與除錯用） */
     function longestAlt(gr, vals) {
@@ -321,7 +317,7 @@
     function beginDrag(st, k) { return NG.beginDrag(st, k); }
     function dragStep(st, k) { return NG.dragStep(st, k, canStep); }
 
-    /* 手指離開時：依規則判定（judge）。**拖的當下不能洩漏這串對不對**（玩家回饋：以前藍底／分數會提示、不用計算就能過關），挑選的格子一律同一種顏色。成功——整串收走、得分＝總和、其餘的方格往下掉、上面補新的方格（collapse＋fillNew），
+    /* 手指離開時：依規則判定（judge）。**拖的當下不能洩漏這串對不對**（玩家回饋：以前藍底／分數會提示、不用計算就能過關），挑選的格子一律同一種顏色。成功——整串收走、依格數得分（chainScore）、其餘的方格往下掉、上面補新的方格（collapse＋fillNew），
        盤面上的「一段湊十」太少就補幾個（ensureMoves）。
        成功回傳 { ok:true, n, sum, segs, gain（得幾分，含爆炸波及的）, blastGain（其中爆炸波及的方格貢獻的分數）, cells（這一串，拖的順序）, oldVals, moves, fresh, extra（被爆炸波及的格子）, extraVals, fired（引爆的爆炸方格）, bomb（新產生的爆炸方格或 null）}，挑選清空；
        不行回傳 { ok:false, reason:'short'（不到 2 格）／'over'／'under'／'path', fail（true＝這一串算失敗：介面會讓這幾格閃紅）, n, cells }（介面收不走一律清掉挑選）；沒有挑選就回傳 null */
@@ -334,7 +330,7 @@
         rand = rand || Math.random;
         var cells = sel.slice(), oldVals = cells.map(function (k) { return st.vals[k]; });
         var plan = NG.planRemoval(st.gr, st.bombs, cells, cells[cells.length - 1], rand, { len: BOMB_LEN, both: BOMB_BOTH_LEN });     /* 爆炸方格：這串裡有的會引爆（波及同欄／同列）；這串夠長，最後拖的那一格會變成新的爆炸方格（不拿掉） */
-        var extraVals = plan.extra.map(function (k) { return st.vals[k]; }), bg = blastScore(extraVals, BLAST_GAIN), gain = scoreOf(j.sum, cells.length) + bg;
+        var extraVals = plan.extra.map(function (k) { return st.vals[k]; }), bg = blastScore(cells.length, plan.extra.length, BLAST_GAIN), gain = chainScore(cells.length) + bg;
         var cz = collapse(st.gr, st.vals, plan.removed);
         fillNew(st.gr, cz.vals, cz.fresh, st.level, rand);
         var moved = cz.moves.filter(function (m) { return m.from !== m.to; }).map(function (m) { return m.to; });
@@ -357,9 +353,23 @@
         return '先找兩格剛好湊十的，再來一次！';
     }
 
+    /* 「操作說明」彈窗的示範（js/numgrid_help.js）：5×5 的盤面，路線 path 是左上到右下，三段各湊成 10：2＋5＋3、4＋1＋5、6＋2＋2 */
+    var DEMO = {
+        vals: [2, 5, 3, 8, 7,
+            9, 6, 4, 7, 9,
+            8, 3, 1, 5, 8,
+            7, 9, 3, 6, 7,
+            4, 8, 9, 2, 2],
+        path: [0, 1, 2, 7, 12, 13, 18, 23, 24],   /* 依拖的順序（格子編號＝列 × 5 ＋ 欄） */
+        fill: [6, 2, 8, 1, 7, 4, 9, 6, 2],        /* 收走之後補進來的新數字 */
+        gain: chainScore(9),                      /* 這一串 9 格得幾分 */
+        how: '照順序湊成 10'
+    };
+
     /* mount：選單按下這款遊戲時會呼叫它。把規則（spec）交給共用的介面 NG.mount（說明見 js/numgrid_ui.js 開頭）。 */
     function mount(root, ctx) {
         NG.mount(root, ctx, {
+            demo: DEMO,
             id: ID, G: G, maxLevel: MAX_LEVEL, rating: rating,
             makePuzzle: makePuzzle, newState: newState, timeMs: timeMs, canStep: canStep, commit: commit, digitColor: digitColor, hasMove: hasMove, goodBoard: goodBoard, rescue: rescue,
             logLine: function (q, level) { return '[拖曳湊十] 第 ' + level + ' 關：棋盤 ' + q.gr.w + '×' + q.gr.h + '、目標 ' + q.target + ' 分；限時 ' + timeMs(level) + ' ms；推算法 ' + JSON.stringify(fillParams(level)); },
@@ -373,7 +383,7 @@
             },
             hintText: '拖過的數字加起來是 10（例如 3＋7）',
             failLines: function (st, q, shown) {
-                var best = shown.length ? scoreOf(sumOf(st.vals, shown), shown.length) : 0;
+                var best = chainScore(shown.length);
                 return ['時間到，得分 ' + st.score + '／目標 ' + q.target, '收走了 ' + st.done + ' 串；盤面上最高還能拿 ' + best + ' 分（' + shown.length + ' 格）'];
             }
         });
@@ -383,18 +393,18 @@
     var G = {
         id: ID,
         name: '拖曳湊十',
-        rule: '方格裡每一格有一個 1～9 的數字。**手指從一格拖到上下左右相鄰的格子，照拖的順序一路累加，要剛好湊成一段一段的 10**：加到剛好 10 就從下一格重新加。例如 1＋2＋3＋4、5＋5＋3＋7 都成功。**手指一離開就直接計算**，拖回上一格可以收回一格。**只要有一段超過 10 或最後不到 10，整串失敗、完全不計分**，畫面不會告訴你對不對，要自己算。得分是收走的數字總和，收走後上面的方格會往下掉、最上面再掉下新的方格補滿。一串拖超過 ' + BOMB_LEN + ' 格，最後拖的那一格會變成爆炸方格（紅色花紋：直條紋清整欄、橫條紋清整列，超過 ' + BOMB_BOTH_LEN + ' 格是同心圓，欄列都清），之後的串包含它就會引爆，卡在下面的方格也能換掉' + (BLAST_GAIN > 0 ? '，被炸掉的方格還會加分' : '') + '。**不限拖曳次數，在時間內湊到目標分數**就過關，時間到就結束，看你能過幾關。',
+        rule: '**拖曳上下左右相鄰的格子，依照順序累加，要剛好湊成一段一段的 10**：加到剛好 10 就從下一格重新加。例如 **1＋2＋3＋4** 接 **7＋3** 接 **4＋3＋3** 都成功。可往回拖曳收回一格。**任一段超過 10 或不足 10，整串失敗完全不計分**，不提示錯誤段落，要自己算。連 n 格得 1＋2＋…＋n 分（3 格 6 分、4 格 10 分、5 格 15 分），越長越高分。。拖曳超過 ' + BOMB_LEN + ' 格，獲得直向或橫向爆炸方格。超過 ' + BOMB_BOTH_LEN + ' 格是同心圓的十字爆炸方格。下次拖曳包括爆炸方格可以引爆獲得高分。**不限拖曳次數，在時間內湊到目標分數**就過關，時間到就結束，看你能過幾關。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            gridOf: gridOf, neighbors: neighbors, adjacent: adjacent, scoreOf: scoreOf, ramp: ramp, targetFor: targetFor, timeMs: timeMs, dimsFor: NG.dimsFor, gridFor: NG.gridFor, fillParams: fillParams, minMovesFor: minMovesFor,
+            gridOf: gridOf, neighbors: neighbors, adjacent: adjacent, chainScore: chainScore, ramp: ramp, targetFor: targetFor, timeMs: timeMs, dimsFor: NG.dimsFor, gridFor: NG.gridFor, fillParams: fillParams, minMovesFor: minMovesFor,
             collapse: collapse, judge: judge, altRun: altRun, sameCount: sameCount, violation: violation, segLen: segLen, pickValue: pickValue, fillNew: fillNew, segments: segments, ensureMoves: ensureMoves, breakPatterns: breakPatterns, altGroup: altGroup, longestAlt: longestAlt,
-            bestMove: bestMove, bestScore: bestScore, sumOf: sumOf, makePuzzle: makePuzzle, newState: newState, beginDrag: beginDrag, dragStep: dragStep, digitColor: digitColor, COLOR_LOW: COLOR_LOW, COLOR_FIVE: COLOR_FIVE, COLOR_HIGH: COLOR_HIGH,
+            bestMove: bestMove, bestScore: bestScore, makePuzzle: makePuzzle, newState: newState, beginDrag: beginDrag, dragStep: dragStep, digitColor: digitColor, COLOR_LOW: COLOR_LOW, COLOR_FIVE: COLOR_FIVE, COLOR_HIGH: COLOR_HIGH,
             commit: commit, rating: rating, growWalk: NG.growWalk, planRemoval: NG.planRemoval, moveBombs: NG.moveBombs, bombKindFor: NG.bombKindFor, blastCells: NG.blastCells, emptyBombs: NG.emptyBombs,
-            blastTimes: NG.blastTimes, reshuffle: NG.reshuffle, keyframe: NG.keyframe, hasMove: hasMove, goodBoard: goodBoard, rescue: rescue, blastScore: blastScore,
+            blastTimes: NG.blastTimes, reshuffle: NG.reshuffle, keyframe: NG.keyframe, hasMove: hasMove, goodBoard: goodBoard, rescue: rescue, blastScore: blastScore, DEMO: DEMO,
             setBlast: function (len, both, gain) { BOMB_LEN = len; BOMB_BOTH_LEN = both; BLAST_GAIN = gain; },       /* 測試用：改這款的爆炸方格參數（正式遊戲不會呼叫） */
-            RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, TARGET: TARGET, TEN: TEN, MIN_CELLS: MIN_CELLS, LEN_BONUS: LEN_BONUS, SEARCH_LEN: SEARCH_LEN,
+            RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, TARGET: TARGET, TEN: TEN, MIN_CELLS: MIN_CELLS, SEARCH_LEN: SEARCH_LEN,
             ASSIST_P: ASSIST_P, AIM_CELLS: AIM_CELLS, PICK_K: PICK_K, BREAK_P: BREAK_P, SEG_MAX: SEG_MAX, MIN_MOVES: MIN_MOVES, ALT_MAX: ALT_MAX, ALT_HARD: ALT_HARD, SAME_MAX: SAME_MAX, BAL: BAL, MAX_LEVEL: MAX_LEVEL,
             DIGIT_H: NG.DIGIT_H, get BOMB_LEN() { return BOMB_LEN; }, get BOMB_BOTH_LEN() { return BOMB_BOTH_LEN; }, get BLAST_GAIN() { return BLAST_GAIN; }, BLAST_COLOR: NG.BLAST_COLOR
         }

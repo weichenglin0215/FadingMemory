@@ -77,10 +77,10 @@ ok(J('9+1+9+1+9+1').ok && J('9+1+9+1+9+1').sum === 30, '三段：9＋1 三次 �
   const before = st.vals.slice();
   st.sel = cells.slice(0, 5); r = T.commit(st, rnd); ok(!r.ok && r.reason === 'under' && r.fail === true && st.score === 0 && st.vals.join() === before.join(), '1＋2＋3＋4＋4：第二段只有 4 → 整串失敗（前面的 10 也不算），盤面不動、fail＝true');
   st.sel = cells.slice(0, 6); r = T.commit(st, rnd);
-  ok(r.ok && r.sum === 20 && r.segs === 2 && r.gain === 20 && st.score === 20 && st.done === 1 && st.sel.length === 0 && r.cells.join() === cells.join(), '1＋2＋3＋4＋4＋6 → 兩段、得 20 分、整串收走');
+  ok(r.ok && r.sum === 20 && r.segs === 2 && r.gain === 21 && st.score === 21 && st.done === 1 && st.sel.length === 0 && r.cells.join() === cells.join(), '1＋2＋3＋4＋4＋6 → 兩段、6 格得 21 分、整串收走');
   ok(st.vals.every(v => Number.isInteger(v) && v >= 1 && v <= 9) && r.fresh.length === 6 && r.moves.length === G5.n - 6, '缺的格子補上新數字');
   const m2 = mk([5, 5, 3, 8]); m2.st.sel = m2.cells.slice(); r = T.commit(m2.st, rnd); ok(!r.ok && r.reason === 'over' && r.fail && m2.st.score === 0, '5＋5＋3＋8 → 第二段超過 → 失敗，5＋5 也不算'); }
-ok(T.scoreOf(30, 5) === 30 + T.LEN_BONUS * 3 && T.scoreOf(10, 2) === 10, '得分＝總和（＋長度加分 LEN_BONUS＝' + T.LEN_BONUS + '）');
+ok(T.chainScore(2) === 3 && T.chainScore(4) === 10 && T.chainScore(8) === 36 && T.chainScore(0) === 0, '得分看格數：n 格得 1＋2＋…＋n（跟連號長龍一樣）');
 
 // ── 掉落（共用的 collapse）──
 for (const gr of [G5, G6, G8]) for (let t = 0; t < 40; t++) {
@@ -137,12 +137,12 @@ for (const gr of [G5, G6, G8]) for (let t = 0; t < 40; t++) {
 // ── 找最好的一串（依新規則）──
 { const gr = G8, empty = new Array(gr.n).fill(null);
   ok(T.bestMove(gr, empty).length === 0 && T.bestScore(gr, empty) === 0 && T.segments(gr, empty, 99).length === 0, '空盤面沒有任何一串');
-  const a = snake([4, 6, 3, 7, 4]); ok(T.bestScore(gr, a.vals) === 20, '4、6、3、7、4：最多兩段 20 分（尾巴的 4 湊不成段）');
+  const a = snake([4, 6, 3, 7, 4]); ok(T.bestScore(gr, a.vals) === 10, '4、6、3、7、4：最多兩段 4 格 10 分（尾巴的 4 湊不成段）');
   const b = snake([1, 9]); ok(T.bestMove(gr, b.vals).length === 2 && T.segments(gr, b.vals, 99).length === 1, '1、9：一段');
   for (let t = 0; t < 60; t++) {                          // 跟暴力解比一比
     const v = new Array(gr.n).fill(null); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) v[r * gr.w + c] = 1 + Math.floor(rnd() * 9);
     let best = 0, segKeys = new Set(); const cs = []; for (let i = 0; i < gr.n; i++) if (v[i] != null) cs.push(i);
-    const go = (p, mark) => { const j = T.judge(gr, v, p); if (j.ok) { best = Math.max(best, T.scoreOf(j.sum, p.length)); if (j.segs === 1 && p.length <= T.SEG_MAX) segKeys.add(p.slice().sort((x, y) => x - y).join()); } T.neighbors(gr, p[p.length - 1]).forEach(k => { if (!mark.has(k) && v[k] != null && p.length < T.SEARCH_LEN) { mark.add(k); p.push(k); go(p, mark); p.pop(); mark.delete(k); } }); };
+    const go = (p, mark) => { const j = T.judge(gr, v, p); if (j.ok) { best = Math.max(best, T.chainScore(p.length)); if (j.segs === 1 && p.length <= T.SEG_MAX) segKeys.add(p.slice().sort((x, y) => x - y).join()); } T.neighbors(gr, p[p.length - 1]).forEach(k => { if (!mark.has(k) && v[k] != null && p.length < T.SEARCH_LEN) { mark.add(k); p.push(k); go(p, mark); p.pop(); mark.delete(k); } }); };
     cs.forEach(s => go([s], new Set([s])));
     ok(T.bestScore(gr, v) === best, '最好的一串跟暴力解一樣（' + best + '）');
     ok(T.segments(gr, v, 999).length === segKeys.size, '「一段湊十」的個數跟暴力解一樣（' + segKeys.size + '）');
@@ -152,7 +152,7 @@ for (const gr of [G5, G6, G8]) for (let t = 0; t < 40; t++) {
 // ── 評語、登記資料 ──
 ok(T.rating(25) !== T.rating(12) && T.rating(12) !== T.rating(6) && T.rating(6) !== T.rating(3) && T.rating(3) !== T.rating(0), '評語依關數分級');
 ok(G.id === 'sumten' && G.name === '拖曳湊十', '登記資料：代號 sumten、名稱「拖曳湊十」');
-ok(/剛好湊成一段一段的 10/.test(G.rule) && /失敗/.test(G.rule) && /不會告訴你/.test(G.rule) && /手指一離開/.test(G.rule) && /爆炸方格/.test(G.rule) && !/浮窗/.test(G.rule) && !/確定|快速拖曳|點一下|用點的/.test(G.rule) && !/放棄、留在盤面上/.test(G.rule) && (G.rule.match(/\*\*/g) || []).length % 2 === 0, '玩法說明：照順序剛好湊成段、手指一離開就計算、失敗不計分、不提示、爆炸方格（沒有浮窗了）；沒有提到確定／快速拖曳／點選');
+ok(/剛好湊成一段一段的 10/.test(G.rule) && /失敗/.test(G.rule) && /不(會)?提示/.test(G.rule) && /連 n 格得 1＋2＋…＋n 分/.test(G.rule) && /爆炸方格/.test(G.rule) && !/浮窗/.test(G.rule) && !/確定|快速拖曳|點一下|用點的/.test(G.rule) && !/放棄、留在盤面上/.test(G.rule) && (G.rule.match(/\*\*/g) || []).length % 2 === 0, '玩法說明：照順序剛好湊成段、失敗不計分、不提示、看格數給分、爆炸方格（沒有浮窗了）；沒有提到確定／快速拖曳／點選');
 // ── 檔案接線 ──
 { const boot = fs.readFileSync(ROOT + 'js/boot.js', 'utf8'), menu = fs.readFileSync(ROOT + 'js/menu.js', 'utf8'), src = fs.readFileSync(ROOT + 'js/reaction_sumten.js', 'utf8'), ui = fs.readFileSync(ROOT + 'js/numgrid_ui.js', 'utf8');
   ok(boot.indexOf("'js/numgrid_ui.js'") < boot.indexOf("'js/reaction_sumten.js'") && boot.indexOf("'js/reaction_sumten.js'") > 0, 'boot.js：numgrid_ui.js 在 reaction_sumten.js 之前載入');

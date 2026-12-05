@@ -25,7 +25,7 @@
     'use strict';
 
     var ID = 'halfvol';                                 /* 這款遊戲的代號：選單、成績、存檔、CSS class 前綴都用它 */
-    var SCORE = { better: 'min', decimals: 4, format: '{v}%', label: '容量差', min: 0, max: 50 };  /* 成績規格：better（max＝越大越好、min＝越小越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
+    var SCORE = { st: [10.0, 8.0, 6.0, 4.0, 2.0, 1.0], better: 'min', decimals: 4, format: '{v}%', label: '容量差', min: 0, max: 50 };  /* 成績規格：better（max＝越大越好、min＝越小越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
@@ -212,11 +212,13 @@
                 msg.appendChild(h('div', { 'class': 'halfvol-msg__sub', text: '綠線＝真正的一半面積' }));
                 msg.classList.add('halfvol-msg--on');   /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 my.after(REVEAL_PAUSE_MS, function () {
-                    api.finish(real, { score: score, sign: sgn, lines: [
-                        '線以下的面積是 ' + below.toFixed(4) + '%（目標 50.0000%）',
-                        '真正的一半面積在 ' + (cfg.hs / VASE_H * 100).toFixed(4) + '% 高度，一半高度是 50.0000%',
-                        '只有一次機會，想拚更準就再挑戰一次'
-                    ] });
+                    api.finish(real, {
+                        score: score, sign: sgn, lines: [
+                            '線以下的面積是 ' + below.toFixed(4) + '%（目標 50.0000%）',
+                            '真正的一半面積在 ' + (cfg.hs / VASE_H * 100).toFixed(4) + '% 高度，一半高度是 50.0000%',
+                            '只有一次機會，想拚更準就再挑戰一次'
+                        ]
+                    });
                 });
             });
         }

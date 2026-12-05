@@ -26,7 +26,7 @@
 
     /* 世界排行榜的成績規格（欄位說明見 js/leaderboard.js 開頭）；資料庫 MF_games 裡 balloon 那一列要一致
        （node test/leaderboard/gen_games_sql.cjs 會從這裡產生 insert，test/reaction/t_leaderboard.js 會檢查兩邊是否一致）。 */
-    var SCORE = { better: 'max', decimals: 0, group: true, format: '{v}', label: '容量', min: 1, max: 130000 };
+    var SCORE = { st: [85000, 90000, 95000, 100000, 105000, 110000], better: 'max', decimals: 0, group: true, format: '{v}', label: '容量', min: 1, max: 130000 };
     var h = UI.h;
     var kit = Reaction.kit;
 

@@ -28,14 +28,14 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var MENU_N = [2, 6];                        /* 菜單上有幾種水果：第 1 關 → 到頂 */
-    var TOTAL = [8, 30];                        /* 這一關拋出的水果總數：第 1 關 → 到頂 */
-    var SPAWN_MS = [1100, 450];                 /* 每顆水果拋出的間隔（毫秒）：第 1 關 → 到頂 */
+    var TOTAL = [16, 128];                        /* 這一關拋出的水果總數：第 1 關 → 到頂 */
+    var SPAWN_MS = [1000, 330];                 /* 每顆水果拋出的間隔（毫秒）：第 1 關 → 到頂 */
     var VIEW_S = 3;                             /* 看菜單的時間（秒） */
-    var MENU_FRAC = 0.55;                       /* 拋出的水果裡，菜單上的佔幾成 */
+    var MENU_FRAC = 0.6;                       /* 拋出的水果裡，菜單上的佔幾成 */
     var PARTNER_FRAC = 0.7;                     /* 誘餌裡，「菜單水果的夥伴（長得像）」佔幾成 */
     var LEAD_MS = 900;                          /* 菜單收起之後，多久拋第一顆 */
     var BOTTOM = 1.1, EXIT = 1.14;              /* 拋出的起點（畫面高度的倍數，1＝畫面下緣）、掉到這裡算落地 */
-    var APEX = [0.2, 0.5];                      /* 最高點（畫面高度的倍數，0＝畫面上緣） */
+    var APEX = [0.1, 0.2];                      /* 最高點（畫面高度的倍數，0＝畫面上緣） */
     var T_APEX = [0.8, 1.0];                    /* 從拋出到最高點的時間（秒） */
     var X_RANGE = [0.14, 0.86];                 /* 水果的橫向位置（畫面寬度的倍數） */
     var FRUIT_PX = 132;                         /* 拋出去的水果的大小（px）：V1.55.0 放大成 200%（原本 66） */
@@ -43,11 +43,12 @@
     var HIT_EXTRA = 8;                          /* 切到的判定半徑比水果多幾 px（比較好切） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var FRUITS = [                                  /* 水果清單：id 給程式用、name 是中文名稱、pair 是容易看錯的另一種水果（沒有就是 null） */
-        { id: 'orange', name: '柳丁', pair: 'tangerine' }, { id: 'tangerine', name: '橘子', pair: 'orange' },
-        { id: 'lemon', name: '檸檬', pair: 'lime' }, { id: 'lime', name: '萊姆', pair: 'lemon' },
+        { id: 'orange', name: '橘子', pair: 'tangerine' }, { id: 'tangerine', name: '扁柳丁', pair: 'orange' },
+        { id: 'lemon', name: '黃檸檬', pair: 'lime' }, { id: 'lime', name: '綠萊姆', pair: 'lemon' },
         { id: 'apple', name: '蘋果', pair: 'tomato' }, { id: 'tomato', name: '番茄', pair: 'apple' },
         { id: 'grape', name: '葡萄', pair: 'blueberry' }, { id: 'blueberry', name: '藍莓', pair: 'grape' },
-        { id: 'banana', name: '香蕉', pair: null }, { id: 'watermelon', name: '西瓜', pair: null }, { id: 'pear', name: '梨子', pair: null }, { id: 'strawberry', name: '草莓', pair: null }
+        { id: 'banana', name: '香蕉', pair: null }, { id: 'watermelon', name: '西瓜', pair: null },
+        { id: 'pear', name: '梨子', pair: null }, { id: 'strawberry', name: '草莓', pair: null }
     ];
     var PAIRS = [['orange', 'tangerine'], ['lemon', 'lime'], ['apple', 'tomato'], ['grape', 'blueberry']], SINGLES = ['banana', 'watermelon', 'pear', 'strawberry'];  /* PAIRS：容易看錯的成對水果（柳丁／橘子、檸檬／萊姆、蘋果／番茄、葡萄／藍莓）；SINGLES：沒有配對的水果 */
 

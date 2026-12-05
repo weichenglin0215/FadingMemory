@@ -561,12 +561,15 @@
     /* kit.countdown(my, bar, ms, onTimeout, onTick)：開始一段倒數——時間條（bar，kit.timebar 的回傳物件）跑起來，ms 毫秒後呼叫 onTimeout（時間條停在整條紅色）。
        my：kit.round()（這一局作廢時計時器一起清掉）。時間條用 rAF 更新，另外用 setTimeout 保底（分頁在背景時 rAF 會被暫停，沒有保底就卡死）。
        onTick（選填）：倒數期間每個畫面更新呼叫一次 onTick(剩幾毫秒)，例如拿來更新「剩 N 秒」的文字。
-       回傳 { total, left()（剩幾毫秒）, cut(d)（扣掉 d 毫秒的剩餘時間，例如選錯罰時）, stop()（停掉倒數，不會再呼叫 onTimeout；時間條停在原地不再閃） }。
+       回傳 { total, left()（剩幾毫秒）, cut(d)（扣掉 d 毫秒的剩餘時間，例如選錯罰時）, pause()（暫停倒數，例如玩家打開操作說明時）, resume()（接著倒數，暫停的時間不算）,
+       stop()（停掉倒數，不會再呼叫 onTimeout；時間條停在原地不再閃） }。
        kit.run 的 api.timer 就是用它；自己寫 round 的遊戲直接呼叫它。同一個時間條同一時間只開一個倒數。 */
     kit.timeScale = 1;                                  /* 測試用：把所有倒數的時間乘上這個倍率（例如 0.01＝縮短成百分之一，不用真的等好幾分鐘就能驗證「時間到」）；正式遊戲永遠是 1 */
     kit.countdown = function (my, bar, ms, onTimeout, onTick) {
         ms = ms * (kit.timeScale > 0 ? kit.timeScale : 1);
         var t0 = performance.now(), tm = null, loop = null, over = false;  /* performance.now()：高精度的時間（毫秒），計時用 */
+        var pausedAt = null;                            /* 暫停中的話＝按下暫停的時間點；沒暫停是 null */
+        function elapsed() { return (pausedAt == null ? performance.now() : pausedAt) - t0; }   /* 已經用掉幾毫秒（暫停中就停在暫停那一刻） */
         bar.set(1);
         function arm(wait) {
             tm = my.after(wait, function () {
@@ -577,16 +580,38 @@
                 onTimeout();
             });
         }
+        function run() {
+            loop = my.loop(function () {                /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+                bar.set(1 - elapsed() / ms);
+                if (onTick) onTick(Math.max(0, ms - elapsed()));
+            });
+        }
         arm(ms);
-        loop = my.loop(function () {                    /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-            bar.set(1 - (performance.now() - t0) / ms);
-            if (onTick) onTick(Math.max(0, ms - (performance.now() - t0)));
-        });
+        run();
         if (onTick) onTick(ms);
         return {
             total: ms,
-            left: function () { return Math.max(0, ms - (performance.now() - t0)); },
-            cut: function (d) { if (tm == null) return; my.cancel(tm); ms -= d; arm(Math.max(0, ms - (performance.now() - t0))); },
+            left: function () { return Math.max(0, ms - elapsed()); },
+            cut: function (d) {
+                if (over) return;
+                if (pausedAt != null) { ms -= d; bar.set(1 - elapsed() / ms); return; }     /* 暫停中：只改總時間，恢復倒數時照新的時間排 */
+                if (tm == null) return;
+                my.cancel(tm); ms -= d; arm(Math.max(0, ms - elapsed()));
+            },
+            pause: function () {
+                if (over || pausedAt != null || tm == null) return;
+                pausedAt = performance.now();
+                my.cancel(tm); tm = null;
+                if (loop) { loop.stop(); loop = null; }
+                bar.hold();                              /* 時間條停在原地、不閃 */
+            },
+            resume: function () {
+                if (over || pausedAt == null) return;
+                t0 += performance.now() - pausedAt;      /* 暫停掉的這一段不算 */
+                pausedAt = null;
+                arm(Math.max(0, ms - elapsed()));
+                run();
+            },
             stop: function () {
                 over = true;
                 if (tm != null) { my.cancel(tm); tm = null; }
