@@ -18,7 +18,7 @@ ok(T.DIFF_MAX === Math.floor(T.TILT_MAX / T.TILT_PER_UNIT), '力矩差上限 = �
 
 // ── 動物的大小：越重越大（線性） ──
 for (let w = 1; w <= 9; w++) ok(T.sizeOf(w) === T.SIZE_BASE + T.SIZE_STEP * w && (w === 1 || T.sizeOf(w) > T.sizeOf(w - 1)), '動物大小跟著重量放大：重 ' + w + ' → ' + T.sizeOf(w) + ' px');
-ok(T.sizeOf(9) / T.sizeOf(1) > 2 && T.sizeOf(9) <= 68, '最重的明顯比最輕的大（> 2 倍），也不會大到放不下：' + T.sizeOf(1) + ' → ' + T.sizeOf(9));
+ok(T.sizeOf(1) >= 2 * 27 && T.sizeOf(9) / T.sizeOf(1) > 1.5 && T.sizeOf(9) <= 110, '動物放大（V1.63.1.0）：最輕的至少是原本 27px 的 200%（≥ 54px），最重的也明顯比最輕的大（> 1.5 倍），又不會大到超出舞台（≤ 110px）：' + T.sizeOf(1) + ' → ' + T.sizeOf(9));
 
 // ── 力矩、傾斜角 ──
 ok(JSON.stringify(T.torqueOf([2, 3, 1], [-2, -1, 3])) === '{"l":7,"r":3,"net":-4}' && JSON.stringify(T.torqueOf([2, 3, 1], [-2, 0, 3])) === '{"l":4,"r":3,"net":-1}', 'torqueOf：重量×格數，左邊 2×2＋3×1＝7、右邊 1×3＝3；被拿在手上的（0）不算');
@@ -121,11 +121,57 @@ function simulate(a0, tgt, ms) {
 { const r = simulate(0, -12, 3000); ok(Math.abs(r.a + 12) < 0.01, '往另一個目標也收斂'); }
 // 程式裡的接線
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_seesaw.js'), css = rd('../../css/games/reaction_seesaw.css').split(/\s+/).join(' '), boot = rd('../../js/boot.js');
-  ok(/api\.fail\(\{ delay: 3400/.test(src) && /seesaw-an--move/.test(src) && /seesaw-ghost/.test(src), '失敗停格 3 秒以上、標出該換座位的動物與目標座位');
-  ok(/\.seesaw-an--move \{[^}]*var\(--c-ok/.test(css) && /\.seesaw-board \{[^}]*var\(--sea-plank\)/.test(css) && /\.seesaw-ghost \{[^}]*var\(--c-ok\)/.test(css) && /\.seesaw-aim \{[^}]*var\(--c-orange\)/.test(css), '綠框、虛線圓圈、木板用 CSS 變數');
+  ok(/api\.fail\(\{ delay: FAIL_MS/.test(src) && T.FAIL_MS >= 3000 && /seesaw-an--wrong/.test(src) && /seesaw-answer/.test(src) && !/seesaw-ghost|seesaw-an--move/.test(src), '失敗停格 3 秒以上、放錯的動物圍上紅圈、蹺蹺板下方畫出「正確放法」（舊的綠框與虛線圓圈已拿掉）');
+  ok(/\.seesaw-an--wrong \{[^}]*var\(--c-red/.test(css) && /\.seesaw-board \{[^}]*var\(--sea-plank\)/.test(css) && /\.seesaw-aim \{[^}]*var\(--c-orange\)/.test(css) && !/seesaw-ghost|seesaw-an--move/.test(css), '紅圈、虛線圓圈、木板用 CSS 變數（舊的綠框與 ghost 樣式已拿掉）');
+  ok(/\.seesaw-badge \{[^}]*min-width: 56px[^}]*height: 56px[^}]*font-size: calc\(var\(--fs-xs\) \* 2\)/.test(css), '重量數字圓圈放大成 200%：直徑 56px（原 28px）、字 --fs-xs 的 2 倍');
+  ok(/\.seesaw-answer__box \{[^}]*transform-origin: 0 0/.test(css) && /\.seesaw-answer \{[^}]*animation/.test(css), '失敗後下方的縮小蹺蹺板有樣式（以左上角縮小、浮現動畫）');
+  ok(/steps: true/.test(src) && /api\.steps\(limit, limit\)/.test(src) && /api\.stepsLeft\(limit - used\)/.test(src), '換座位有次數上限：mount 開步數橫條、setup 設總次數、每換一次少一格');
+  ok(/used >= limit/.test(src) && /reveal\('moves'\)/.test(src) && /reveal\('time'\)/.test(src), '次數用完（還沒平衡）與時間到，都走同一個失敗揭曉');
+  ok(/次數/.test(G.rule) && /紅圈/.test(G.rule), '玩法說明提到換座位的次數與失敗時的紅圈');
   ok(!/stage\.addEventListener/.test(src), '事件監聽放在這一關專用的容器上（不在共用的 stage 上，免得換關後累積）');
   ok(/board\.isConnected/.test(src), '換關後彈簧迴圈會自己停');
   ok(/style\.width = el\.style\.height = sz/.test(src) && /sizeOf\(weights\[i\]\)/.test(src), '動物的大小依重量設定');
   ok(boot.indexOf("'js/reaction_seesaw.js'") > 0 && /傾斜/.test(G.rule) && /越大越重/.test(G.rule) && /離支點越遠/.test(G.rule), 'boot.js 有載入、玩法說明提到越大越重與離支點越遠'); }
 ok(T.rating(2) !== T.rating(5) && T.rating(5) !== T.rating(10) && T.rating(10) !== T.rating(20) && T.rating(20) !== T.rating(30), '評語分級');
+// ── 換座位次數上限（V1.63.1.0）──
+{
+  // 公式：ceil(最少要換的隻數 × 倍數 ＋ 加碼)，第 1 關寬鬆、到頂較緊、一定不少於最少要換的隻數
+  ok(T.moveLimit(1, 1) === Math.ceil(1 * T.MOVE_MULT[0] + T.MOVE_EXTRA[0]), '第 1 關最少換 1 隻：上限 ' + T.moveLimit(1, 1));
+  ok(T.moveLimit(T.RAMP_LEVELS, 2) === Math.ceil(2 * T.MOVE_MULT[1] + T.MOVE_EXTRA[1]) && T.moveLimit(T.RAMP_LEVELS, 4) === Math.ceil(4 * T.MOVE_MULT[1] + T.MOVE_EXTRA[1]), '到頂：最少換 2 隻上限 ' + T.moveLimit(T.RAMP_LEVELS, 2) + '、換 4 隻上限 ' + T.moveLimit(T.RAMP_LEVELS, 4));
+  ok(T.moveLimit(999, 3) === T.moveLimit(T.RAMP_LEVELS, 3), '超過難度到頂的關卡，上限不再變');
+  for (let k = 1; k <= 6; k++) for (const lv of [1, 5, 10, 20, 30, 60, 90]) ok(T.moveLimit(lv, k) >= k && Number.isInteger(T.moveLimit(lv, k)), '上限一定不少於最少要換的隻數（第 ' + lv + ' 關、k=' + k + '）：' + T.moveLimit(lv, k));
+  for (let k = 1; k <= 6; k++) for (let lv = 2; lv <= 40; lv++) ok(T.moveLimit(lv, k) <= T.moveLimit(lv - 1, k), '越後面上限越緊（不會變鬆）：k=' + k + ' 第 ' + lv + ' 關');
+  for (let k = 1; k <= 5; k++) ok(T.moveLimit(1, k) < T.moveLimit(1, k + 1) && T.moveLimit(30, k) < T.moveLimit(30, k + 1), '要換的隻數越多，上限越大：k=' + k);
+  // 出題後：每一題的上限都不少於它的最少換位數
+  for (let i = 0; i < 300; i++) { const lv = 1 + (i % 45), q = T.makeLevel(lv, rnd); ok(T.moveLimit(lv, q.best.moves) >= q.best.moves, '第 ' + lv + ' 關這題上限 ' + T.moveLimit(lv, q.best.moves) + ' ≥ 最少換 ' + q.best.moves); }
+}
+
+// ── 失敗揭曉：把平衡放法配給每隻動物（同重量視為一樣，沒放錯的維持原座位）──
+{
+  const MT = T.matchTargets;
+  // 手工：兩隻 3（一在左 1、一在右 2）、一隻 1（左 3）。平衡放法 best 裡 3 該坐 {-1, 2}、1 該坐 {-3}：兩隻 3 互換位置不算放錯
+  { const r = MT([3, 3, 1], [2, -1, -3], [-1, 2, -3]); ok(r.wrong.every(w => !w) && r.target.join() === '2,-1,-3', '同重量互換座位不算放錯：' + JSON.stringify(r)); }
+  // 手工：一隻 3 在 1、一隻 3 在 4（平衡要 {1, 2}）：在 1 的沒錯、在 4 的要去 2
+  { const r = MT([3, 3, 1], [1, 4, -3], [1, 2, -3]); ok(r.wrong.join() === 'false,true,false' && r.target.join() === '1,2,-3', '一隻對、一隻錯：對的維持、錯的分到剩下的座位：' + JSON.stringify(r)); }
+  // 手工：全都錯
+  { const r = MT([2, 5], [-1, 1], [3, -2]); ok(r.wrong.join() === 'true,true' && r.target.join() === '3,-2', '全錯：各自分到自己重量的座位'); }
+  // 隨機：跟 solve 的結果互相驗證
+  let checked = 0;
+  for (let i = 0; i < 400; i++) {
+    const n = 3 + Math.floor(rnd() * 5), S = 4, W = 2 + Math.floor(rnd() * 8), np = Math.floor(rnd() * 3);
+    const all = []; for (let s = -S; s <= S; s++) if (s) all.push(s);
+    const sh = all.slice().sort(() => rnd() - 0.5), w = [], pos = [], fp = [];
+    for (let k = 0; k < n; k++) { w.push(1 + Math.floor(rnd() * W)); pos.push(sh[k]); fp.push(k < np ? sh[k] : 0); }
+    const sol = T.solve(w, fp, pos, S, 1e9);
+    if (!sol.best) continue;
+    checked++;
+    const r = MT(w, pos, sol.best);
+    ok(r.wrong.filter(Boolean).length === sol.moves, '放錯的隻數 ＝ solve 說的最少要換幾隻：' + r.wrong.filter(Boolean).length + '／' + sol.moves);
+    ok(T.torqueOf(w, r.target).net === 0 && new Set(r.target).size === n && r.target.every(s => s !== 0 && Math.abs(s) <= S), '配好的座位：力矩平衡、座位不重複、都在板上');
+    ok(r.wrong.every((x, k) => x || r.target[k] === pos[k]) && r.wrong.every((x, k) => !fp[k] || (!x && r.target[k] === pos[k])), '沒放錯的維持原座位、被固定的動物不會被標錯');
+    const bw = {}, tw = {}; w.forEach((x, k) => { (bw[x] = bw[x] || []).push(sol.best[k]); (tw[x] = tw[x] || []).push(r.target[k]); });
+    ok(Object.keys(bw).every(x => bw[x].slice().sort((a, b) => a - b).join() === tw[x].slice().sort((a, b) => a - b).join()), '每個重量分到的座位集合，跟平衡放法一樣');
+  }
+  ok(checked > 200, '隨機比對了 ' + checked + ' 題');
+}
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

@@ -9,6 +9,8 @@
      被別人超越（世界前 30 名），會自動跳出「阿嬤都比你厲害」彈窗（彈窗公版 Dlg.open，見下面 checkPopup）。
    · V1.39.0：每次都跳「阿嬤都比你厲害」太有壓力又單調，改成三種輪流：阿嬤都比你厲害／來都來了，快開一局（沒玩過、很久沒玩的）／
      從從容容、游刃有餘（最擅長的）。本機記錄玩過哪些遊戲與日期（js/plays.js）。
+   · V1.63.1.0（玩家意見）：推薦彈窗下方多一顆「下一則」，可以接著看其他種類的推薦；再新增兩種：最新遊戲（剛上架、剛改版的）、
+     玩家最愛（五星評價次數多又平均高的前六款）。共五種輪流，細節見下面「打開『選一個想玩的遊戲』時輪流跳出的推薦彈窗」。
    · 選主軸：quiz.html?theme=<id>（js/quiz_gen.js 的 QuizGen.session() 已支援）。
    · 選遊戲：reaction.html?game=<id>（js/reaction.js 讀這個參數指定要玩哪一個）。
    · 遊戲頁左上角的「返回」會回到 index.html?games=1：進選單就直接打開遊戲列表（玩家通常是想換一款），不用再按「秒反應」。 */
@@ -261,6 +263,64 @@
     var gameById = {};
     GAME_CELLS.forEach(function (c) { gameById[c.id] = c; });  /* forEach：對陣列的每個元素各做一次 */
 
+    /* ═══ 「最新遊戲」推薦彈窗用的清單（V1.63.1.0）═══
+       推薦彈窗的第四種「最新遊戲」要知道「哪些遊戲剛上架、哪些剛改版」，程式沒辦法自己猜（GAME_CELLS 的順序不是上架順序），
+       所以人工維護這一份清單。★以後每次發佈新版，在最上面補幾行就好（越新越上面；日期是發佈日，格式 'YYYY-MM-DD'）：
+         · kind: 'new'  新增的遊戲：從上架那天起 NEW_DAYS 天內算「新上架」；
+         · kind: 'upd'  有明顯改版的遊戲（玩法、難度、畫面有玩家看得出來的改變；只修小錯誤、改文字不用寫）：UPD_DAYS 天內算「改版了」；
+         · ver  是哪一版（只是備忘，程式不讀）。
+       同一款遊戲同一種 kind 只要留最近一次；一款遊戲同時有 new 與 upd 時，在 NEW_DAYS 內以「新上架」為準。
+       超過天數的紀錄不會再顯示，清單裡可以留著（不用刪）；兩種都過期了，這一種推薦彈窗就整個不跳（沒有東西可推薦）。
+       清單裡的 id 一定要是 GAME_CELLS 裡有的遊戲（test/reaction/t_plays.js 會檢查，日期格式、由新到舊也會檢查）。 */
+    var NEW_DAYS = 30;           /* 上架幾天內算「新上架」 */
+    var UPD_DAYS = 14;           /* 改版幾天內算「改版了」 */
+    var NEW_MAX = 3;             /* 一次最多放幾款「新上架」（其餘名額給改版；改版的不夠，才用更多新上架補滿） */
+    var NEWEST = [
+        { id: 'seesaw', kind: 'upd', date: '2026-12-06', ver: 'V1.63.1.0' },
+        { id: 'area', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'bread', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'ordercut', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'dough', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'bounce', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'pinwheel', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'setclock', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'mirror', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'catroad', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'candy', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'stackup', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'swipecopy', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'shapegrid', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'halfcrowd', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'slicechar', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'price', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'milktea', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'paint', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'cake', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'beans', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'spot', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'huesort', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'colorrecall', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'matchcolor', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
+        { id: 'numchain', kind: 'upd', date: '2026-12-05', ver: 'V1.62.0.2' },
+        { id: 'sumten', kind: 'upd', date: '2026-12-05', ver: 'V1.62.0.2' },
+        { id: 'curves', kind: 'upd', date: '2026-12-03', ver: 'V1.61.1.0' },
+        { id: 'floatstack', kind: 'new', date: '2026-12-03', ver: 'V1.60.0.0' },
+        { id: 'twobags', kind: 'upd', date: '2026-12-03', ver: 'V1.60.0.0' },
+        { id: 'tapback', kind: 'upd', date: '2026-12-03', ver: 'V1.60.0.0' },
+        { id: 'flags', kind: 'upd', date: '2026-12-03', ver: 'V1.60.0.0' },
+        { id: 'rainbow', kind: 'upd', date: '2026-11-29', ver: 'V1.59.0.0' },
+        { id: 'takuzu', kind: 'upd', date: '2026-11-29', ver: 'V1.59.0.0' },
+        { id: 'farpair', kind: 'upd', date: '2026-11-29', ver: 'V1.59.0.0' },
+        { id: 'tearcal', kind: 'upd', date: '2026-11-29', ver: 'V1.59.0.0' },
+        { id: 'numchain', kind: 'new', date: '2026-11-20', ver: 'V1.57.4.0' },
+        { id: 'sumten', kind: 'new', date: '2026-11-20', ver: 'V1.57.4.0' },
+        { id: 'blockfill', kind: 'new', date: '2026-11-19', ver: 'V1.57.3.2' },
+        { id: 'multifill', kind: 'new', date: '2026-11-19', ver: 'V1.57.3.2' },
+        { id: 'flipcent', kind: 'new', date: '2026-11-13', ver: 'V1.57.1.0' },
+        { id: 'flip3cent', kind: 'new', date: '2026-11-13', ver: 'V1.57.1.0' },
+        { id: 'blinkchar', kind: 'new', date: '2026-11-13', ver: 'V1.57.1.0' }
+    ];
+
     /* function 是「函式」：把一段會重複使用的程式取個名字。soonCell 負責做出一個「構想中」的灰色格子。 */
     /* 「構想中」佔位格（主軸彈窗用）：cls 參數是 'theme'，拼出對應的 class 名稱（theme-cell--soon），
        disabled 屬性讓這個按鈕看起來能按、但實際點不了也不會有 hover/active 效果。 */
@@ -463,15 +523,23 @@
         return cell;
     }
 
-    /* ═══ 打開「選一個想玩的遊戲」時輪流跳出的推薦彈窗（V1.25.0 起「阿嬤都比你厲害」；V1.39.0 起三種輪流）═══
-       以前每次打開（包括從遊戲「返回」）只要被超越就跳「阿嬤都比你厲害」，玩家覺得壓力大又單調；現在三種輪流：
+    /* ═══ 打開「選一個想玩的遊戲」時輪流跳出的推薦彈窗（V1.25.0 起「阿嬤都比你厲害」；V1.39.0 起三種輪流；V1.63.1.0 起五種＋「下一則」）═══
+       以前每次打開（包括從遊戲「返回」）只要被超越就跳「阿嬤都比你厲害」，玩家覺得壓力大又單調；現在五種輪流（前三種是 V1.39.0 的，後兩種是 V1.63.1.0 加的）：
          · grandma 「阿嬤都比你厲害」：在世界排行榜被別人超越的遊戲（Leaderboard.overtaken → 資料庫 MF_get_overtaken；
            有人在他創下（或刷新）紀錄「之後」才排到他前面，兩人都在前 30 名；他創紀錄時就已經比他好的人不算），格子加 💔 與目前名次；
          · comeon  「來都來了，快開一局」：沒玩過的遊戲、或很久（FMPlays.STALE_DAYS 天）沒玩的遊戲（js/plays.js 的本機紀錄，不連網）；
-         · master  「從從容容、游刃有餘」：最擅長的遊戲（世界名次最前面的，不夠用玩最多局的補；名次來自 MF_get_my_ranks，沒登入就只看局數）。
+         · master  「從從容容、游刃有餘」：最擅長的遊戲（世界名次最前面的，不夠用玩最多局的補；名次來自 MF_get_my_ranks，沒登入就只看局數）；
+         · newest  「最新遊戲」：剛上架（NEW_DAYS 天內）與剛改版（UPD_DAYS 天內）的遊戲，資料來自上面人工維護的 NEWEST 清單（newestItems）；
+         · fav     「玩家最愛」：所有玩家五星評價的前六款（favItems）。★不新增資料庫函式：直接用五星評價已經在抓的「每款遊戲的平均星數與次數」
+                   （Rating.loadStats → MF_get_ratings，3 小時快取），所以不用重跑 SQL。評價次數太少（FAV_MIN_CNT 以下）的不列入，
+                   排名用「貝氏平均」：先把每款遊戲的平均往「全體平均」拉一點（等於多送 FAV_PRIOR 個全體平均的評價），
+                   再比大小——這樣「3 個人給 5 顆星」不會贏過「100 個人平均 4.6 顆星」，次數多又平均高的才排前面。
        輪流規則：從「上一次跳出的那種」的下一種開始（沒有紀錄就從 comeon 開始，對新玩家比較友善），沒有資料的種類（例如沒被超越、
-       還沒玩過幾局）就跳過換下一種，三種都沒有就不跳。上一次跳出哪一種存在 localStorage（fm.menu.popup）。
-       三種版面完全一樣（3 欄最多 2 排共 6 款；每一格跟選單的格子一樣：縮圖、名稱、平均星數，外加右上角的表情與縮圖下緣的標籤），點格子直接進那款遊戲。
+       還沒玩過幾局）就跳過換下一種，五種都沒有就不跳。上一次跳出哪一種存在 localStorage（fm.menu.popup）。
+       彈窗最下面除了「關閉」，還有「下一則」：換成輪流順序裡的下一種有資料的推薦（最後一種之後繞回第一種；這次開著的期間查過的種類不重查，
+       需要連網的那種查的時候按鈕會顯示「讀取中…」）；其他種類都沒有資料就提示「沒有其他推薦了」。看過的那一種會記成「上一次跳出的」，
+       所以下次打開選單，會接在玩家最後看到的那一則後面。
+       五種版面完全一樣（3 欄最多 2 排共 6 款；每一格跟選單的格子一樣：縮圖、名稱、平均星數，外加右上角的表情與縮圖下緣的標籤），點格子直接進那款遊戲。
        · 阿嬤那種需要連網（只有登入的玩家才會連，結果存 60 秒，頁面一打開就先在背景抓好）；打開選單之後 POPUP_WAIT_MS 內還沒決定要跳什麼
          （網路很慢）就這次不跳，免得玩家已經在滑選單時突然被打斷。 */
     var GRANDMA_MAX = 6;
@@ -480,13 +548,19 @@
     var GRANDMA_WAIT_MS = POPUP_WAIT_MS;     /* 舊名稱（V1.25.0），保留給舊的呼叫與測試 */
     var POPUP_DELAY_MS = 350;        /* 選單先出現一下下再跳彈窗，玩家才看得出是「選單上又跳出來的通知」 */
     var POPUP_KEY = 'fm.menu.popup'; /* 上一次跳出的是哪一種 */
-    var POPUP_ORDER = ['comeon', 'grandma', 'master'];
+    var POPUP_ORDER = ['comeon', 'grandma', 'master', 'newest', 'fav'];    /* 新增的種類接在後面，已經存了「上一次跳出哪一種」的玩家，下次照樣接在它後面 */
     var POPUP_META = {
         grandma: { cls: 'dlg--grandma', title: '阿嬤都比你厲害', sub: '有人超越你了，點一款搶回來！' },
         comeon: { cls: 'dlg--grandma dlg--comeon', title: '來都來了，快開一局', sub: '你還沒玩過或好久沒玩了！' },
-        master: { cls: 'dlg--grandma dlg--master', title: '從從容容、游刃有餘', sub: '這幾款是你的拿手好戲，再來一局！' }
+        master: { cls: 'dlg--grandma dlg--master', title: '從從容容、游刃有餘', sub: '這幾款是你的拿手好戲，再來一局！' },
+        newest: { cls: 'dlg--grandma dlg--newest', title: '最新遊戲', sub: '剛上架、剛改版的遊戲，快來試試！' },
+        fav: { cls: 'dlg--grandma dlg--fav', title: '玩家最愛', sub: '大家五顆星評價最多、最高的遊戲！' }
     };
+    var FAV_MIN_CNT = 3;             /* 「玩家最愛」：評價次數至少幾次才列入（只有一兩個人評，不算數） */
+    var FAV_MIN_GAMES = 3;           /* 「玩家最愛」：至少要有幾款遊戲符合，不夠就不跳（跟「從從容容」一樣湊不到 3 款不推薦） */
+    var FAV_PRIOR = 5;               /* 貝氏平均的「先驗評價數」：每款遊戲都當作多收到這麼多個「全體平均」的評價，數字越大越看重評價次數 */
     var popupCtl = null;             /* 開著的彈窗（Dlg.open 的控制物件）；null＝沒開 */
+    var popupPool = {};              /* 這次打開選單期間已經查過的種類：{ 種類: Promise<格子陣列> }，按「下一則」繞回來時不用重查（checkPopup 開頭清空） */
     var popupToken = 0;              /* 每次打開／關閉選單都 +1：網路回來時如果號碼不一樣，代表選單已經關掉或重開過，不要再跳 */
 
     /* 資料庫回傳的清單 → 要顯示的格子：只留選單裡有的遊戲、不重複、名次至少第 2、最多 GRANDMA_MAX 款、順序不變（純函式，t_menu.js 測試） */
@@ -521,6 +595,57 @@
             .map(function (x) { return { cell: gameById[x.id], rank: x.rank, n: x.n }; });
     }
 
+    /* 「最新遊戲」的格子：[{ cell, kind: 'new'｜'upd', days（幾天前）, ver }]（依 NEWEST 清單，見上面的說明）。
+       挑法：「新上架」（NEW_DAYS 天內）越新越優先、最多 NEW_MAX 款；剩下的名額給「改版了」（UPD_DAYS 天內）越新越優先；
+       同一天的順序用亂數打散（一次改版很多款時，每次打開看到不同的幾款）；改版的不夠，就用更多新上架補滿，最多 POPUP_MAX 款，新上架的排前面。
+       opts：today（今天的日期 'YYYY-MM-DD'）、rand（亂數函式）、list（清單，預設 NEWEST）——都是測試用。純函式（要 FMPlays 算日期）。 */
+    function newestItems(opts) {
+        if (!window.FMPlays) return [];
+        opts = opts || {};
+        var today = opts.today || FMPlays.localDay(), rand = opts.rand || Math.random, list = opts.list || NEWEST;
+        /* 某一種 kind 在 maxDays 天內的紀錄：先洗牌（同一天的順序才是亂的），再依「幾天前」由近到遠排（同天保持洗牌後的順序），同一款只留最近的一筆 */
+        function pool(kind, maxDays) {
+            var rows = [];
+            FMPlays.shuffle(list, rand).forEach(function (e, i) {
+                var days = FMPlays.daysBetween(e && e.date, today);
+                if (!e || e.kind !== kind || !gameById[e.id] || !(days >= 0 && days <= maxDays)) return;
+                rows.push({ cell: gameById[e.id], kind: kind, days: days, ver: e.ver, i: i });
+            });
+            rows.sort(function (a, b) { return a.days - b.days || a.i - b.i; });  /* sort：排序；回傳負數代表 a 排前面 */
+            var seen = {};
+            return rows.filter(function (r) { if (seen[r.cell.id]) return false; seen[r.cell.id] = true; return true; });
+        }
+        var news = pool('new', NEW_DAYS), isNew = {};
+        news.forEach(function (r) { isNew[r.cell.id] = true; });
+        var upds = pool('upd', UPD_DAYS).filter(function (r) { return !isNew[r.cell.id]; });
+        var nNew = Math.min(news.length, Math.max(NEW_MAX, POPUP_MAX - upds.length));
+        var out = news.slice(0, nNew);
+        out = out.concat(upds.slice(0, POPUP_MAX - out.length));
+        return out.map(function (r) { return { cell: r.cell, kind: r.kind, days: r.days, ver: r.ver }; });
+    }
+
+    /* 「玩家最愛」的格子：[{ cell, avg 平均星數, cnt 評價次數, rank 第幾名 }]，最多 POPUP_MAX 款。
+       stats：{ 遊戲id: [平均星數, 評價次數] }（Rating.stats()／Rating.loadStats() 的格式）；不給就讀手機裡的快取。
+       評價次數不到 FAV_MIN_CNT 的、選單裡沒有的遊戲不列入；符合的不到 FAV_MIN_GAMES 款，整個不推薦（回傳 []）。
+       排名依「貝氏平均」：(次數×平均 ＋ FAV_PRIOR×全體平均) ÷ (次數 ＋ FAV_PRIOR)，一樣高時次數多的在前、再一樣平均高的在前。純函式 */
+    function favItems(stats) {
+        if (stats === undefined) stats = window.Rating ? Rating.stats() : {};
+        var rows = [], sumStars = 0, sumCnt = 0;
+        Object.keys(stats || {}).forEach(function (id) {
+            var v = stats[id], a = Number(v && v[0]), n = Number(v && v[1]);
+            if (!gameById[id] || !(a >= 1 && a <= 5) || !(n >= FAV_MIN_CNT)) return;
+            rows.push({ cell: gameById[id], avg: a, cnt: n });
+            sumStars += a * n; sumCnt += n;
+        });
+        if (rows.length < FAV_MIN_GAMES) return [];
+        var all = sumStars / sumCnt;
+        rows.forEach(function (r) { r.score = Math.round((r.cnt * r.avg + FAV_PRIOR * all) / (r.cnt + FAV_PRIOR) * 1e9) / 1e9; });   /* 四捨五入到小數 9 位：平均一樣時分數理論上相等，不要讓浮點誤差（1e-15）蓋過「次數多的在前」 */
+        rows.sort(function (a, b) {
+            return (b.score - a.score) || (b.cnt - a.cnt) || (b.avg - a.avg) || (a.cell.id < b.cell.id ? -1 : 1);
+        });
+        return rows.slice(0, POPUP_MAX).map(function (r, i) { return { cell: r.cell, avg: r.avg, cnt: r.cnt, rank: i + 1 }; });
+    }
+
     /* 這次要依序試哪幾種：從「上一次跳出的那種」的下一種開始，繞一圈（沒有紀錄或不認得就從第一種 comeon 開始）。純函式 */
     function popupOrder(last) {
         var i = POPUP_ORDER.indexOf(last), out = [];
@@ -539,7 +664,8 @@
     }
 
     /* 一格：跟選單的格子同一個做法（gameCell），再疊上右上角的表情與縮圖下緣的標籤。
-       grandma：💔＋第 N 名（黑字白框）；comeon：🆕沒玩過／💤 N 天沒玩；master：👑（第 1 名）／😎＋第 N 名，沒有名次的顯示玩過幾局 */
+       grandma：💔＋第 N 名（黑字白框）；comeon：🆕沒玩過／💤 N 天沒玩；master：👑（第 1 名）／😎＋第 N 名，沒有名次的顯示玩過幾局；
+       newest：✨新上架／🔧改版了；fav：🏆（第 1 名）／❤️＋平均星數（第幾名與評價次數寫在 aria-label） */
     function popupCell(kind, it) {
         var cell = gameCell(it.cell), emoji, badge, say;
         if (kind === 'grandma') {
@@ -548,6 +674,13 @@
             var isNew = it.kind === 'new';
             emoji = isNew ? '🆕' : '💤';
             badge = tagBadge(isNew ? '沒玩過' : it.days + '天沒玩'); say = isNew ? '你還沒玩過' : '你已經 ' + it.days + ' 天沒玩了';
+        } else if (kind === 'newest') {
+            var fresh = it.kind === 'new', ago = it.days === 0 ? '今天' : it.days + ' 天前';
+            emoji = fresh ? '✨' : '🔧';
+            badge = tagBadge(fresh ? '新上架' : '改版了'); say = ago + (fresh ? '新上架' : '改版');
+        } else if (kind === 'fav') {
+            emoji = it.rank === 1 ? '🏆' : '❤️';
+            badge = tagBadge('★' + it.avg.toFixed(1)); say = '玩家最愛第 ' + it.rank + ' 名，平均 ' + it.avg.toFixed(1) + ' 顆星，' + it.cnt + ' 次評價';
         } else {
             emoji = it.rank === 1 ? '👑' : '😎';
             badge = it.rank ? rankBadge(it.rank) : tagBadge('玩過' + it.n + '局'); say = it.rank ? '你是世界第 ' + it.rank + ' 名' : '你玩過 ' + it.n + ' 局';
@@ -564,15 +697,48 @@
         if (popupCtl) popupCtl.close();
     }
 
+    /* 跳出某一種推薦彈窗。下面兩顆按鈕：「下一則」（換成下一種有資料的推薦，彈窗不關掉重開一個同樣位置的）、「關閉」。
+       換成別種時是先把這個彈窗關掉、馬上開新的（同一個畫面更新裡完成，玩家看不出閃爍）；popupToken 不動（那是「選單關掉了」才加的）。 */
     function showPopup(kind, items) {
-        var m = POPUP_META[kind];
+        var m = POPUP_META[kind], busy = false;
         UI.store.set(POPUP_KEY, kind);
+        popupPool[kind] = Promise.resolve(items);
         popupCtl = Dlg.open({
             cls: m.cls, title: m.title, sub: m.sub,
             children: [h('div', { 'class': 'gm-grid' }, items.map(function (it) { return popupCell(kind, it); }))],
-            buttons: [{ text: '關閉', kind: 'line', cls: 'btn--sm' }],
+            btnRow: true,
+            buttons: [
+                { text: '下一則', kind: 'sky', cls: 'btn--sm popup-next', keep: true, onClick: function (ctl, btn) { goNext(ctl, btn); } },
+                { text: '關閉', kind: 'line', cls: 'btn--sm' }
+            ],
             onClose: function () { popupCtl = null; }
         });
+
+        /* 「下一則」：依輪流順序，從這一種的下一種開始，找第一個有資料的；要連網的可能要等一下（按鈕顯示「讀取中…」，期間不能再按） */
+        function goNext(ctl, btn) {
+            if (busy) return;
+            busy = true;
+            var token = popupToken;
+            btn.disabled = true;
+            btn.textContent = '讀取中…';
+            var rest = popupOrder(kind).slice(0, POPUP_ORDER.length - 1);   /* popupOrder 繞一圈、最後一個是自己，其他種類才是要找的 */
+            (function tryAt(i) {
+                if (i >= rest.length) {
+                    busy = false;
+                    btn.textContent = '沒有其他推薦了';                       /* 這次開著的期間不會再有別的可看（資料不會自己冒出來），按鈕就停用 */
+                    if (window.Dlg && Dlg.toast) Dlg.toast('目前沒有其他推薦了');
+                    return;
+                }
+                var k = rest[i];
+                if (!popupPool[k]) popupPool[k] = popupItems(k, POPUP_WAIT_MS);
+                popupPool[k].then(function (found) {
+                    if (token !== popupToken || !ctl.isOpen()) return;       /* 等的時候選單被關了、或玩家按了「關閉」：不用換了 */
+                    if (!found.length) { tryAt(i + 1); return; }
+                    ctl.close();
+                    showPopup(k, found);
+                });
+            })(0);
+        }
     }
 
     /* 等 promise，最多等 ms 毫秒（逾時、失敗都當作「沒有資料」回傳 []） */
@@ -592,6 +758,12 @@
             return within(Leaderboard.overtaken().then(grandmaItems), ms);
         }
         if (kind === 'comeon') return Promise.resolve(comeonItems());
+        if (kind === 'newest') return Promise.resolve(newestItems());
+        if (kind === 'fav') {
+            if (!window.Rating || !Rating.loadStats) return Promise.resolve([]);
+            /* 平均星數頁面打開一下子就在背景抓好了（3 小時快取），通常馬上就有；沒有才等網路 */
+            return within(Rating.loadStats().then(function (s) { return favItems(s); }), ms);
+        }
         if (kind === 'master') {
             var lb = window.Leaderboard;
             if (!lb || !lb.myRanks) return Promise.resolve(masterItems(null));
@@ -607,6 +779,7 @@
     function checkPopup() {
         if (!window.Dlg) return;
         closePopup();
+        popupPool = {};
         var token = popupToken, t0 = Date.now(), kinds = popupOrder(UI.store.get(POPUP_KEY, null));  /* Date.now()：現在的時間（毫秒），拿來算「經過了多久」 */
         (function tryAt(i) {
             if (i >= kinds.length || token !== popupToken || gameDlg.hidden) return;
@@ -848,7 +1021,8 @@
         GAME_CELLS: GAME_CELLS, GAME_TABS: GAME_TABS, THEME_CELLS: THEME_CELLS, tabGames: tabGames, searchGames: searchGames, RECENT_MAX: RECENT_MAX,
         gameById: gameById, recentIds: recentIds, pickGame: pickGame,
         grandmaItems: grandmaItems, GRANDMA_MAX: GRANDMA_MAX, medalMap: medalMap, MEDAL_MAX: MEDAL_MAX, rankMap: rankMap, RANK_MAX: RANK_MAX, badgeOf: badgeOf,
-        comeonItems: comeonItems, masterItems: masterItems, popupOrder: popupOrder, POPUP_ORDER: POPUP_ORDER, POPUP_META: POPUP_META, POPUP_MAX: POPUP_MAX, POPUP_WAIT_MS: POPUP_WAIT_MS,
+        comeonItems: comeonItems, masterItems: masterItems, newestItems: newestItems, favItems: favItems, popupOrder: popupOrder,
+        NEWEST: NEWEST, NEW_DAYS: NEW_DAYS, UPD_DAYS: UPD_DAYS, NEW_MAX: NEW_MAX, FAV_MIN_CNT: FAV_MIN_CNT, FAV_MIN_GAMES: FAV_MIN_GAMES, FAV_PRIOR: FAV_PRIOR, POPUP_ORDER: POPUP_ORDER, POPUP_META: POPUP_META, POPUP_MAX: POPUP_MAX, POPUP_WAIT_MS: POPUP_WAIT_MS,
         keys: { last: LAST_GAME_KEY, recent: RECENT_KEY, tab: TAB_KEY, popup: POPUP_KEY }
     };
 

@@ -17,8 +17,15 @@
      會平衡的放法上限 40 → 3 種（MAX_SOLS）、最少要換座位的隻數 1 → 2（MOVES_MIN）、限時 60 → 30 秒（TIME_S）。
    · 操作：把動物拖到板子上，放開時會**吸附到最近的座位**；放在別隻動物的座位上＝兩隻換位置（被固定的動物不能換）；放到板子外面＝回到原來的座位。
      拿起一隻動物，板子馬上重新計算、跟著傾斜，所以看傾斜角變了多少，就知道那隻的力矩是多少。
-   · 過關：所有動物都坐在板上（沒有被拿在手上）、兩邊力矩一樣、板子靜止，就過關；動物們都笑了。限時內沒平衡：標出該換座位的動物，
-     並在目標座位畫出虛線圓圈，指出一種可以平衡的放法。
+   · 過關：所有動物都坐在板上（沒有被拿在手上）、兩邊力矩一樣、板子靜止，就過關；動物們都笑了。
+   · 失敗（V1.63.1.0 改）：時間到、或換座位的次數用完還沒平衡 → 動物**全部留在玩家放的位置**，放錯座位的動物用**紅色圓圈**框起來，
+     蹺蹺板**下方**再畫出一個縮小的「正確放法」（平衡的那種：同重量的動物視為一樣，沒放錯的動物維持原座位，只有放錯的才換位置）。
+   · 換座位有次數上限（V1.63.1.0 新增，玩家意見：避免不經思考亂換）：每關最多換「最少要換的隻數 × MOVE_MULT ＋ MOVE_EXTRA」次（無條件進位，
+     第 1 關寬鬆、越後面越緊；一定不少於「最少要換的隻數」，所以一定做得到）。拖起來又放回原座位不算；一次換位（兩隻互換）算 1 次。
+     畫面最上方的步數橫條（橘白相間，每次一格）顯示還剩幾次，次數用完而且還沒平衡就失敗；最後一次剛好換平衡了，照樣過關。
+   · 動物與數字圓圈放大（V1.63.1.0，玩家意見）：重量圓圈的直徑 28 → 56px、字 22 → 44px；動物輕的（重 1）27 → 54px 剛好是 200%，
+     重的放大比較少（重 9：67 → 102px）——真的全部 200% 的話，重 9 會變成 134px，比兩個座位間距（約 52px）寬兩倍多，
+     板子兩端的座位會超出舞台邊緣，所以只放大到 SIZE_BASE／SIZE_STEP 設定的程度（想要全部 200% 就改成 44／10）。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
     /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
@@ -44,7 +51,11 @@
     var TIME_S = [60, 30];                      /* 每關限時（秒）：第 1 關 → 到頂 */
     var TILT_PER_UNIT = 1.5, TILT_MAX = 36;     /* 力矩差每 1 單位，蹺蹺板傾斜幾度；最多傾斜幾度 */
     var DIFF_MAX = Math.floor(TILT_MAX / TILT_PER_UNIT);      /* 初始力矩差上限（再大傾斜角就卡在上限、量不出來） */
-    var SIZE_BASE = 22, SIZE_STEP = 5;          /* 動物的大小（px）＝ SIZE_BASE ＋ SIZE_STEP × 重量：越重越大（重 1 ＝ 27px、重 9 ＝ 67px，差 2.5 倍；實測 4px 一階時，重 3 和重 5 看起來幾乎一樣大，而且動物的圖有留白，畫出來比方框小） */
+    var SIZE_BASE = 48, SIZE_STEP = 6;          /* 動物的大小（px）＝ SIZE_BASE ＋ SIZE_STEP × 重量：越重越大（重 1 ＝ 54px、重 9 ＝ 102px；V1.63.1.0 放大，原本是 22／5＝27～67px；實測一階只差 4px 時，重 3 和重 5 看起來幾乎一樣大，而且動物的圖有留白，畫出來比方框小。要全部放大 200% 就改成 44／10，但重的會超出舞台） */
+    var MOVE_MULT = [2, 1.5];                   /* 換座位次數上限的倍數：第 1 關 → 到頂。上限 ＝ 無條件進位（最少要換的隻數 × 倍數 ＋ MOVE_EXTRA） */
+    var MOVE_EXTRA = [3, 1];                    /* 換座位次數上限的固定加碼：第 1 關 → 到頂（第 1 關最少只要換 1 隻，上限 1×2＋3 ＝ 5 次；到頂最少要換 2～4 隻，上限 4～7 次） */
+    var FAIL_MS = 5000;                         /* 失敗之後停多久才進結算畫面（毫秒）：要讓玩家看紅圈與下方的正確放法 */
+    var ANSWER_SCALE = 0.6;                     /* 失敗時，蹺蹺板下方「正確放法」縮小成幾倍（板子寬 × 這個數） */
     var SPRING = { omega: 9, zeta: 0.5 };       /* 蹺蹺板傾斜的彈簧動畫：角頻率、阻尼比（小於 1 會有一點彈跳） */
     var SETTLE_MS = 350;                        /* 平衡之後要靜止多久才算過關 */
     var SOLVE_CAP = 400;                        /* 數「會平衡的放法」時，數到這麼多就停（超過上限的題目不要，不用數更多） */
@@ -65,6 +76,25 @@
     function timeMs(level) { return Math.round(kit.ramp(level, TIME_S[0], TIME_S[1], RAMP_LEVELS) * 1000); }  /* Math.round：四捨五入成整數 */
     /* 動物的大小（px）：越重越大 */
     function sizeOf(weight) { return SIZE_BASE + SIZE_STEP * weight; }
+    /* 這一關最多可以換幾次座位：k 是「最少要換幾隻的座位」（q.best.moves）。k × 倍數 ＋ 加碼，無條件進位（減掉一點點誤差，免得 4.0000000001 被進成 5），
+       而且一定不少於 k——每次換位至少讓一隻坐到對的座位，所以 k 次一定做得完，題目不會因為次數不夠而無解 */
+    function moveLimit(level, k) {
+        return Math.max(k, Math.ceil(k * kit.ramp(level, MOVE_MULT[0], MOVE_MULT[1], RAMP_LEVELS) + kit.ramp(level, MOVE_EXTRA[0], MOVE_EXTRA[1], RAMP_LEVELS) - 1e-9));
+    }
+    /* 失敗時，把 solve 找出來的平衡放法（best）配給每隻動物：重量一樣的動物長得一樣、力道也一樣，所以
+       「現在坐的座位剛好是平衡放法裡這個重量該有的座位」的動物算放對了、維持原座位；沒放對的動物，再依序分到剩下的座位。
+       回傳 { target（每隻動物該坐的座位）, wrong（每隻是不是放錯了） }，wrong 為 true 的隻數就是 solve 說的「最少要換幾隻」。純函式 */
+    function matchTargets(weights, pos, best) {
+        var left = {}, target = [], wrong = [], i;
+        for (i = 0; i < weights.length; i++) (left[weights[i]] = left[weights[i]] || []).push(best[i]);   /* left[重量]：這個重量在平衡放法裡還沒有動物認領的座位 */
+        for (i = 0; i < weights.length; i++) {
+            var at = left[weights[i]].indexOf(pos[i]);
+            wrong[i] = at < 0;
+            if (at >= 0) { left[weights[i]].splice(at, 1); target[i] = pos[i]; }
+        }
+        for (i = 0; i < weights.length; i++) if (wrong[i]) target[i] = left[weights[i]].shift();
+        return { target: target, wrong: wrong };
+    }
     /* 兩邊的力矩：pos[i] 是座位（左邊 −S～−1、右邊 1～S，離支點的格數；0＝被拿在手上，不算）。
        回傳 { l（左邊 重量×格數 的總和）, r（右邊的）, net（右 − 左；大於 0 ＝右邊下沉）} */
     function torqueOf(weights, pos) {
@@ -165,6 +195,7 @@
     function mount(root, ctx) {
         kit.run(root, ctx, {
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 5, stageClass: 'seesaw-stage',
+            steps: true,                                /* 換座位有次數上限：時間橫條下面多一條步數倒數橫條（V1.63.1.0，見 kit.stepbar；setup 裡用 api.steps 設定總次數） */
             numText: function (v) { return v + ' 關'; },
             rating: rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
@@ -199,11 +230,12 @@
     function setup(api) {
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
         var q = makeLevel(level, api.rand), n = q.n, weights = q.weights, pos = q.pos.slice(), S = q.S;
+        var limit = moveLimit(level, q.best.moves), used = 0;   /* limit：這一關最多可以換幾次座位；used：已經換了幾次 */
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        console.log('[蹺蹺板比重] 第 ' + level + ' 關：' + n + ' 隻動物 ' + q.kinds.map(function (k, i) { return SPECIES[k].name + weights[i] + '@' + pos[i] + (q.fixed[i] ? '（固定）' : ''); }).join('、') + '；初始力矩 左 ' + torqueOf(weights, pos).l + '／右 ' + torqueOf(weights, pos).r + '（差 ' + q.net + '）；' + q.sols + ' 種平衡放法，最少換 ' + q.best.moves + ' 隻；限時 ' + timeMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[蹺蹺板比重] 第 ' + level + ' 關：' + n + ' 隻動物 ' + q.kinds.map(function (k, i) { return SPECIES[k].name + weights[i] + '@' + pos[i] + (q.fixed[i] ? '（固定）' : ''); }).join('、') + '；初始力矩 左 ' + torqueOf(weights, pos).l + '／右 ' + torqueOf(weights, pos).r + '（差 ' + q.net + '）；' + q.sols + ' 種平衡放法，最少換 ' + q.best.moves + ' 隻；限時 ' + timeMs(level) + ' ms；最多換 ' + limit + ' 次座位');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'seesaw-field' });                  /* 這一關專用的容器：所有東西和事件監聽都放在裡面，換關時整個丟掉 */
-        var W = stage.clientWidth || 472, PL = Math.min(W - 12, 460), PX = W / 2, PY = 380, HALF = PL / 2, DS = (HALF - 20) / S;          /* DS：相鄰座位的間距（px） */
+        var W = stage.clientWidth || 472, PL = Math.min(W - 12, 460), PX = W / 2, PY = 360, HALF = PL / 2, DS = (HALF - 38) / S;          /* DS：相鄰座位的間距（px） */
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         field.appendChild(h('div', { 'class': 'qz-note seesaw-tip', text: '動物越大越重；座位離支點越遠，壓得越用力（重量×格數）' }));
         var pivot = h('div', { 'class': 'seesaw-pivot' });
@@ -212,28 +244,42 @@
         var board = h('div', { 'class': 'seesaw-board' });  /* board：盤面（所有格子都放在裡面） */
         board.style.cssText = 'left:' + (PX - HALF) + 'px;top:' + (PY - 8) + 'px;width:' + PL + 'px;';
         field.appendChild(board);
-        /* 座位的刻度：每個座位一個小刻痕，下面寫著離支點幾格 */
-        for (var sl = -S; sl <= S; sl++) {
-            if (!sl) continue;
-            var tick = h('div', { 'class': 'seesaw-slot', text: String(Math.abs(sl)) });
-            tick.style.left = (HALF + sl * DS - 14) + 'px';
-            board.appendChild(tick);
+        /* 座位的刻度：每個座位一個小刻痕，下面寫著離支點幾格（主畫面的木板與失敗後下方「正確放法」的木板都要畫） */
+        function addTicks(parent) {
+            for (var sl = -S; sl <= S; sl++) {
+                if (!sl) continue;
+                var tick = h('div', { 'class': 'seesaw-slot', text: String(Math.abs(sl)) });
+                tick.style.left = (HALF + sl * DS - 14) + 'px';
+                parent.appendChild(tick);
+            }
         }
+        addTicks(board);
         var aim = h('div', { 'class': 'seesaw-aim' });                       /* 拖曳時，標出「放開會坐到哪個座位」的虛線圓圈 */
         aim.style.display = 'none'; board.appendChild(aim);
         var info = h('div', { 'class': 'qz-note seesaw-info', text: '' });
-        info.style.top = (PY + 128) + 'px';
+        info.style.top = (PY + 104) + 'px';
         field.appendChild(info);
+        /* 板子下面的一行字：玩的時候顯示「還能換 N 次座位」（同時更新最上方的步數橫條）；過關、失敗時換成別的話 */
+        function showLeft() {
+            info.textContent = '還能換 ' + (limit - used) + ' 次座位';
+            info.classList.toggle('seesaw-info--low', limit - used <= 1);   /* 只剩最後一次：字變紅色提醒 */
+        }
+        showLeft();
+        api.steps(limit, limit);
 
-        /* 動物們 */
-        var els = [];
-        q.kinds.forEach(function (k, i) {
-            var sp = SPECIES[k], el = h('div', { 'class': 'seesaw-an seesaw-an--' + sp.id + (q.fixed[i] ? ' seesaw-an--pin' : '') }), sz = sizeOf(weights[i]);
+        /* 動物們：makeAnimal 做出第 i 隻（身體＋重量圓圈；被固定的有虛線框，withTag 為 true 時再多一個「固定」小標籤）。主畫面與失敗後的「正確放法」都用它 */
+        function makeAnimal(i, withTag) {
+            var sp = SPECIES[q.kinds[i]], el = h('div', { 'class': 'seesaw-an seesaw-an--' + sp.id + (q.fixed[i] ? ' seesaw-an--pin' : '') }), sz = sizeOf(weights[i]);
             el.style.width = el.style.height = sz + 'px';
-            el.setAttribute('data-i', String(i));                                 /* 第幾隻（測試用） */
             el.appendChild(animalSvg(sp.id));
             el.appendChild(h('div', { 'class': 'seesaw-badge', text: String(weights[i]) }));
-            if (q.fixed[i]) el.appendChild(h('div', { 'class': 'seesaw-pintag', text: '固定' }));
+            if (withTag && q.fixed[i]) el.appendChild(h('div', { 'class': 'seesaw-pintag', text: '固定' }));
+            return el;
+        }
+        var els = [];
+        q.kinds.forEach(function (k, i) {
+            var el = makeAnimal(i, true);
+            el.setAttribute('data-i', String(i));                                 /* 第幾隻（測試用） */
             els.push(el);
             if (!q.fixed[i]) kit.onTap(el, function (e) { startDrag(i, e); });  /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
         });
@@ -285,7 +331,7 @@
             aim.style.display = ''; aim.style.width = aim.style.height = sz + 'px'; aim.style.left = (HALF + s * DS - sz / 2) + 'px';
         }
         function startDrag(i, e) {
-            if (drag || over || won) return;
+            if (drag || over || won || used >= limit) return;                     /* 換座位的次數用完了：不能再拿（等著判定過關或失敗） */
             var p = kit.localPt(e, field);
             try { field.setPointerCapture(e.pointerId); } catch (err) { }  /* setPointerCapture：手指移出元素範圍後，仍然持續收到這個元素的移動事件（拖曳才不會中斷） */
             drag = { i: i, id: e.pointerId };
@@ -293,7 +339,6 @@
             var el = els[i]; field.appendChild(el); el.classList.add('seesaw-an--held'); el.style.zIndex = '90';  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             moveHeld(p);
             seat();
-            info.textContent = '';                      /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
         }
         function moveHeld(p) {
             var el = els[drag.i], sz = sizeOf(weights[drag.i]);
@@ -313,7 +358,7 @@
             if (!drag || e.pointerId !== drag.id) return;
             var i = drag.i, p = kit.localPt(e, field), el = els[i];
             drag = null; held = -1; el.classList.remove('seesaw-an--held'); el.style.top = ''; el.style.bottom = ''; aim.style.display = 'none';
-            var s = slotAt(p), dest = lastPos[i];                                                       /* 放到板子外面：回到原來的座位 */
+            var s = slotAt(p), dest = lastPos[i], from = lastPos[i];                                   /* 放到板子外面：回到原來的座位；from：拿起來之前坐的座位 */
             if (s) {
                 var want = freeSlotFor(s, i), who = -1;
                 for (var k = 0; k < n; k++) if (k !== i && pos[k] === want) who = k;
@@ -324,6 +369,12 @@
             seat();
             if (s) { el.classList.remove('seesaw-an--drop'); void el.offsetWidth; el.classList.add('seesaw-an--drop'); }                 /* 坐上去有一點彈跳 */
             Sfx.play('pop');                            /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+            if (dest !== from) {                                                                        /* 真的換了座位才算一次（拿起來又放回原位不算；兩隻互換也只算 1 次） */
+                used++;
+                api.stepsLeft(limit - used);                                                            /* 最上方的步數橫條少一格 */
+                showLeft();
+                if (used >= limit && torqueOf(weights, pos).net !== 0) reveal('moves');                 /* 最後一次也沒換平衡：失敗（剛好換平衡了就不用管，等判定過關） */
+            }
         }
         field.addEventListener('pointerup', drop);
         field.addEventListener('pointercancel', drop);
@@ -337,27 +388,58 @@
             kit.flash(stage, true, api.my);             /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             api.pass({ delay: 1800 });                  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
         }
-        /* 時間到：算失敗（api.fail），通常會把正確答案亮出來 */
-        function timeout() {
-            if (won || api.over) return;
+        /* 失敗（reason：'time' 時間到、'moves' 換座位的次數用完）：動物全部留在玩家放的位置，放錯座位的用紅色圓圈框起來，
+           蹺蹺板下方再畫一個縮小的「正確放法」（見 showAnswer），然後呼叫 api.fail 進結算 */
+        function reveal(reason) {
+            if (won || api.over || over) return;
             over = true;
             if (drag) { var i0 = drag.i; drag = null; held = -1; els[i0].classList.remove('seesaw-an--held'); els[i0].style.top = ''; els[i0].style.bottom = ''; aim.style.display = 'none'; pos[i0] = lastPos[i0] || 1; }
             seat();
-            /* 指出一種平衡的放法：從現在的座位找最近的平衡放法，該換座位的動物圍上綠框，目標座位畫虛線圓圈 */
-            var fixedPos = q.fixed.map(function (f, i) { return f ? pos[i] : 0; }), sol = solve(weights, fixedPos, pos, S, SOLVE_CAP);
-            if (sol.best) {
+            /* 找一種平衡的放法（從現在的座位找換最少隻的），再把「該去的座位」配給每隻動物；同重量的動物沒放錯就維持原座位 */
+            var fixedPos = q.fixed.map(function (f, i) { return f ? pos[i] : 0; }), sol = solve(weights, fixedPos, pos, S, SOLVE_CAP), m = sol.best ? matchTargets(weights, pos, sol.best) : null;
+            var names = [];
+            if (m) {
                 for (var i = 0; i < n; i++) {
-                    if (sol.best[i] === pos[i]) continue;
-                    els[i].classList.add('seesaw-an--move');
-                    var sz = sizeOf(weights[i]), ghost = h('div', { 'class': 'seesaw-ghost', text: String(weights[i]) });
-                    ghost.style.width = ghost.style.height = sz + 'px'; ghost.style.left = (HALF + sol.best[i] * DS - sz / 2) + 'px';
-                    board.appendChild(ghost);
+                    if (!m.wrong[i]) continue;
+                    els[i].classList.add('seesaw-an--wrong');                                              /* 紅色圓圈：這隻放錯座位了 */
+                    names.push(SPECIES[q.kinds[i]].name + '（重 ' + weights[i] + '）→ ' + (m.target[i] < 0 ? '左 ' : '右 ') + Math.abs(m.target[i]) + ' 格');
                 }
+                showAnswer(m.target);
             }
-            var names = sol.best ? sol.best.map(function (s, i) { return s !== pos[i] ? SPECIES[q.kinds[i]].name + '（重 ' + weights[i] + '）→ ' + (s < 0 ? '左 ' : '右 ') + Math.abs(s) + ' 格' : ''; }).filter(Boolean).join('、') : '';
-            info.textContent = sol.best ? '時間到！綠框的動物搬到虛線圓圈就平衡了' : '時間到！';
+            info.classList.remove('seesaw-info--low');
+            info.textContent = (reason === 'moves' ? '次數用完了！' : '時間到！') + (m ? '紅圈的動物放錯了' : '');
             kit.flash(stage, false, api.my);
-            api.fail({ delay: 3400, lines: ['時間到！蹺蹺板還沒平衡', sol.best ? '一種平衡的放法：' + names : ''] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+            api.fail({ delay: FAIL_MS, lines: [reason === 'moves' ? '換座位的次數用完了，蹺蹺板還沒平衡' : '時間到！蹺蹺板還沒平衡', names.length ? '一種平衡的放法：' + names.join('、') : ''] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+        }
+        function timeout() { reveal('time'); }                                                      /* 時間到 */
+        /* 失敗後蹺蹺板下方的「正確放法」：縮小的蹺蹺板（平放、有支點與座位刻度），動物坐在 target[i] 座位（跟主畫面同樣的動物與重量圓圈） */
+        function showAnswer(target) {
+            var maxSz = 0, i;
+            for (i = 0; i < n; i++) maxSz = Math.max(maxSz, sizeOf(weights[i]));
+            var boardTop = maxSz + 40, fullH = boardTop + 78;                                           /* 還沒縮小時的高度：上面放最大的動物＋重量圓圈，下面放座位刻度與支點 */
+            var view = h('div', { 'class': 'seesaw-answer' });
+            view.style.top = (PY + 144) + 'px';                                                       /* 整個寬度（左右各留 0）置中，標題字才不會被縮小後的板寬擠成好幾行 */
+            view.appendChild(h('div', { 'class': 'seesaw-answer__cap', text: '正確的放法：兩邊力道都是 ' + torqueOf(weights, target).l }));
+            var hold = h('div', { 'class': 'seesaw-answer__hold' });
+            hold.style.width = Math.round(PL * ANSWER_SCALE) + 'px'; hold.style.height = Math.round(fullH * ANSWER_SCALE) + 'px';
+            var box = h('div', { 'class': 'seesaw-answer__box' });                                        /* 用 scale 整個縮小（裡面照原尺寸畫） */
+            box.style.cssText = 'width:' + PL + 'px;height:' + fullH + 'px;transform:scale(' + ANSWER_SCALE + ');';
+            var mpivot = h('div', { 'class': 'seesaw-pivot' });
+            mpivot.style.cssText = 'left:' + (HALF - 40) + 'px;top:' + (boardTop + 14) + 'px;';
+            box.appendChild(mpivot);
+            var mboard = h('div', { 'class': 'seesaw-board' });
+            mboard.style.cssText = 'left:0;top:' + boardTop + 'px;width:' + PL + 'px;';
+            box.appendChild(mboard);
+            addTicks(mboard);
+            for (i = 0; i < n; i++) {
+                var el = makeAnimal(i, false), sz = sizeOf(weights[i]);
+                el.style.left = (HALF + target[i] * DS - sz / 2) + 'px';
+                el.style.zIndex = String(60 - weights[i]);
+                mboard.appendChild(el);
+            }
+            hold.appendChild(box);
+            view.appendChild(hold);
+            field.appendChild(view);
         }
         /* 驗證用：api.solve 照最近的一種平衡放法坐好；api.wrong 直接當作時間到 */
         api.solve = function () { for (var i = 0; i < n; i++) { pos[i] = q.best.best[i]; lastPos[i] = pos[i]; } seat(); };
@@ -368,13 +450,14 @@
     var G = {
         id: ID,
         name: '蹺蹺板比重',
-        rule: '蹺蹺板上一開始就坐著幾隻動物，板子是歪的。**動物越大越重**（身上的數字是重量），**座位離支點越遠，壓得越用力**：每隻動物的力道＝重量×離支點的格數。**把動物拖到合適的座位，讓兩邊的力道加起來一樣**，蹺蹺板就平衡了。放在別隻動物的座位上會換位置，帶「固定」的動物不能動。拿起一隻動物，板子會跟著傾斜，看傾斜角變了多少，就知道那隻的力道。在時間內讓蹺蹺板平衡就過關，看你能過幾關。越後面，動物越多、越重、座位越擠！',
+        rule: '蹺蹺板上一開始就坐著幾隻動物，板子是歪的。**動物越大越重**（身上的數字是重量），**座位離支點越遠，壓得越用力**：每隻動物的力道＝重量×離支點的格數。**把動物拖到合適的座位，讓兩邊的力道加起來一樣**，蹺蹺板就平衡了。放在別隻動物的座位上會換位置，帶「固定」的動物不能動。拿起一隻動物，板子會跟著傾斜，看傾斜角變了多少，就知道那隻的力道。**換座位的次數有限**（上方橘色格子是剩下的次數，拿起來又放回原位不算），不要亂換。在時間與次數內讓蹺蹺板平衡就過關，看你能過幾關。失敗時，放錯的動物會被紅圈圈起來，下方會顯示正確的放法。越後面，動物越多、越重、座位越擠！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             nFor: nFor, weightMaxFor: weightMaxFor, slotsFor: slotsFor, pinnedFor: pinnedFor, movesRange: movesRange, maxSolsFor: maxSolsFor, timeMs: timeMs, sizeOf: sizeOf, torqueOf: torqueOf, angleFor: angleFor, solve: solve,
-            nearestSlot: nearestSlot, freeSlotNear: freeSlotNear, makeLevel: makeLevel, rating: rating,
+            nearestSlot: nearestSlot, freeSlotNear: freeSlotNear, makeLevel: makeLevel, rating: rating, moveLimit: moveLimit, matchTargets: matchTargets,
+            MOVE_MULT: MOVE_MULT, MOVE_EXTRA: MOVE_EXTRA, FAIL_MS: FAIL_MS, ANSWER_SCALE: ANSWER_SCALE,
             RAMP_LEVELS: RAMP_LEVELS, ANIMALS: ANIMALS, WEIGHT_MAX: WEIGHT_MAX, SLOTS: SLOTS, PINNED: PINNED, PIN_FROM: PIN_FROM, MOVES: MOVES, MOVES_MIN: MOVES_MIN, MAX_SOLS: MAX_SOLS, TIME_S: TIME_S,
             TILT_PER_UNIT: TILT_PER_UNIT, TILT_MAX: TILT_MAX, DIFF_MAX: DIFF_MAX, SIZE_BASE: SIZE_BASE, SIZE_STEP: SIZE_STEP, SPRING: SPRING, SETTLE_MS: SETTLE_MS, SOLVE_CAP: SOLVE_CAP, SPECIES: SPECIES, MAX_LEVEL: MAX_LEVEL
         }

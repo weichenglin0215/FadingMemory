@@ -4,7 +4,8 @@
 //   · 「來都來了」suggestFresh：沒玩過的優先（隨機）、很久沒玩的補（最久的在前）、至少留名額給很久沒玩的、不夠就互補
 //   · 「從從容容」suggestMaster：世界名次最前面的、不夠用玩最多局的補、湊不到 3 款就不推薦
 //   · 回報佇列：完成一局排一筆（台灣日期＋遊戲）、批次送 MF_log_plays、成功才扣掉送出去的次數、失敗保留並冷卻、太舊的丟掉、404 隔很久再試
-//   · 彈窗輪流：popupOrder 從上一種的下一種開始；頁面接線（boot.js 載入清單、reaction.js 偵測結算與按下開始挑戰）
+//   · 彈窗輪流：popupOrder 從上一種的下一種開始（V1.63.1.0 起五種：多了「最新遊戲」newest、「玩家最愛」fav）；頁面接線（boot.js 載入清單、reaction.js 偵測結算與按下開始挑戰）
+//   · 最新遊戲 newestItems：NEWEST 清單的格式與順序、新上架／改版的天數窗、挑法（新上架優先、改版隨機、不夠互補）；玩家最愛 favItems：貝氏平均排名、最少評價次數、壞資料
 const fs = require('fs');
 const path = require('path');
 const { game } = require('./load.js');                  // 設定好 window／UI／Sfx
@@ -235,13 +236,16 @@ const seeded = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 +
   // ═══ 7. 三種彈窗輪流（menu.js）═══
   {
     const O = M.POPUP_ORDER;
-    ok(O.join() === 'comeon,grandma,master', '輪流順序：來都來了 → 阿嬤 → 從從容容');
-    ok(M.popupOrder(null).join() === 'comeon,grandma,master' && M.popupOrder('zzz').join() === 'comeon,grandma,master' && M.popupOrder(undefined)[0] === 'comeon', '沒有紀錄（新玩家）從「來都來了」開始');
-    ok(M.popupOrder('comeon').join() === 'grandma,master,comeon' && M.popupOrder('grandma').join() === 'master,comeon,grandma' && M.popupOrder('master').join() === 'comeon,grandma,master', '從上一種的下一種開始、繞一圈');
-    ok(M.popupOrder('grandma').length === 3 && new Set(M.popupOrder('master')).size === 3, '每次三種都試得到');
+    ok(O.join() === 'comeon,grandma,master,newest,fav', '輪流順序：來都來了 → 阿嬤 → 從從容容 → 最新遊戲 → 玩家最愛（新的接在後面，舊玩家存的「上一次」照樣接得上）');
+    ok(M.popupOrder(null).join() === O.join() && M.popupOrder('zzz').join() === O.join() && M.popupOrder(undefined)[0] === 'comeon', '沒有紀錄（新玩家）從「來都來了」開始');
+    ok(M.popupOrder('comeon').join() === 'grandma,master,newest,fav,comeon' && M.popupOrder('grandma').join() === 'master,newest,fav,comeon,grandma' && M.popupOrder('master').join() === 'newest,fav,comeon,grandma,master', '從上一種的下一種開始、繞一圈');
+    ok(M.popupOrder('fav').join() === 'comeon,grandma,master,newest,fav' && M.popupOrder('newest').join() === 'fav,comeon,grandma,master,newest', '最後一種之後繞回第一種');
+    ok(M.popupOrder('grandma').length === 5 && new Set(M.popupOrder('master')).size === 5, '每次五種都試得到');
+    ok(O.every(k => M.popupOrder(k)[M.popupOrder(k).length - 1] === k), '「下一則」用 popupOrder(目前這種) 去掉最後一個（自己）就是其他種類的順序');
     const meta = M.POPUP_META;
-    ok(meta.grandma.title === '阿嬤都比你厲害' && meta.comeon.title === '來都來了，快開一局' && meta.master.title === '從從容容、游刃有餘', '三個標題');
-    ok(Object.keys(meta).every(k => /dlg--grandma/.test(meta[k].cls) && meta[k].sub.length > 5), '三種共用 .dlg--grandma 的版面與層級');
+    ok(meta.grandma.title === '阿嬤都比你厲害' && meta.comeon.title === '來都來了，快開一局' && meta.master.title === '從從容容、游刃有餘' && meta.newest.title === '最新遊戲' && meta.fav.title === '玩家最愛', '五個標題');
+    ok(Object.keys(meta).sort().join() === O.slice().sort().join(), '每一種都有標題與樣式');
+    ok(Object.keys(meta).every(k => /dlg--grandma/.test(meta[k].cls) && meta[k].sub.length > 5), '五種共用 .dlg--grandma 的版面與層級');
     // comeonItems／masterItems 回傳選單裡的格子
     reset();
     const ci = M.comeonItems({}, { today: '2026-10-30', rand: seeded(5) });
@@ -253,6 +257,84 @@ const seeded = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 +
     const mi = M.masterItems([{ game_id: 'spot', rank: 1 }, { game_id: 'speed', rank: 2 }, { game_id: 'drop', rank: 9 }, { game_id: 'nope', rank: 1 }], {});
     ok(mi.length === 3 && mi[0].cell.id === 'spot' && mi[0].rank === 1 && mi[2].rank === 9, 'masterItems：依名次、帶名次');
     ok(M.masterItems(null, {}).length === 0, '沒名次也沒玩過：不推薦');
+
+    // ── 最新遊戲 newestItems（V1.63.1.0）──
+    const NW = M.NEWEST, today0 = '2026-12-06', vdate = JSON.parse(rd('version.json')).date;
+    ok(Array.isArray(NW) && NW.length >= 10, 'NEWEST 清單有 ' + NW.length + ' 筆');
+    ok(NW.every(e => M.gameById[e.id]), 'NEWEST 裡的 id 都是選單裡有的遊戲：' + NW.filter(e => !M.gameById[e.id]).map(e => e.id));
+    ok(NW.every(e => e.kind === 'new' || e.kind === 'upd'), 'kind 只有 new（新上架）與 upd（改版）');
+    ok(NW.every(e => /^\d{4}-\d{2}-\d{2}$/.test(e.date) && !isNaN(P.daysBetween(e.date, e.date))), '日期格式 YYYY-MM-DD：' + NW.filter(e => !/^\d{4}-\d{2}-\d{2}$/.test(e.date)).map(e => e.id));
+    ok(NW.every(e => /^V\d+(\.\d+){1,3}$/.test(e.ver)), 'ver 是版本號（只是備忘）');
+    ok(NW.every((e, k) => k === 0 || e.date <= NW[k - 1].date), 'NEWEST 由新到舊排（發佈新版時在最上面補）');
+    ok(NW.every(e => e.date <= vdate), 'NEWEST 沒有比 version.json（' + vdate + '）還新的日期：' + NW.filter(e => e.date > vdate).map(e => e.id));
+    ok(new Set(NW.map(e => e.id + '|' + e.kind)).size === NW.length, '同一款遊戲同一種 kind 只留一筆');
+    ok(M.NEW_DAYS > M.UPD_DAYS && M.NEW_MAX >= 1 && M.NEW_MAX < M.POPUP_MAX, '天數與名額：新上架留比較久（' + M.NEW_DAYS + ' 天 > ' + M.UPD_DAYS + ' 天）、新上架最多 ' + M.NEW_MAX + ' 款');
+    const daysAgo = e => P.daysBetween(e.date, today0);
+    const nw1 = M.newestItems({ today: today0, rand: seeded(1) });
+    ok(nw1.length === M.POPUP_MAX && nw1.every(x => x.cell === M.gameById[x.cell.id]), 'newestItems：' + nw1.length + ' 款，用選單同一份遊戲資料');
+    ok(new Set(nw1.map(x => x.cell.id)).size === nw1.length, '不重複');
+    ok(nw1.slice(0, M.NEW_MAX).every(x => x.kind === 'new') && nw1.slice(M.NEW_MAX).every(x => x.kind === 'upd'), '新上架的排前面（最多 ' + M.NEW_MAX + ' 款），其餘是改版的');
+    ok(nw1.every(x => x.kind === 'new' ? x.days <= M.NEW_DAYS : x.days <= M.UPD_DAYS), '都在天數窗以內（新上架 ' + M.NEW_DAYS + ' 天、改版 ' + M.UPD_DAYS + ' 天）：' + nw1.map(x => x.cell.id + ':' + x.days));
+    ok(nw1.slice(0, M.NEW_MAX).map(x => x.cell.id).sort().join() === ['floatstack', 'numchain', 'sumten'].sort().join(), '新上架挑最新的三款（浮空疊疊樂 12-03、連號長龍／拖曳湊十 11-20）：' + nw1.slice(0, 3).map(x => x.cell.id));
+    ok(nw1.every(x => x.days === P.daysBetween(NW.filter(e => e.id === x.cell.id && e.kind === x.kind)[0].date, today0)), 'days 是「幾天前」');
+    const nw1b = M.newestItems({ today: today0, rand: seeded(1) });
+    ok(JSON.stringify(nw1.map(x => x.cell.id)) === JSON.stringify(nw1b.map(x => x.cell.id)), '同一組亂數 → 結果一樣（可重現）');
+    const seen = new Set(); for (let s = 1; s <= 30; s++) M.newestItems({ today: today0, rand: seeded(s) }).forEach(x => { if (x.kind === 'upd') seen.add(x.cell.id); });
+    ok(seen.size > 12, '改版的那幾款每次不一樣（30 次共出現 ' + seen.size + ' 款不同的，同一天改版很多款時才會輪到不同的）');
+    ok(M.newestItems({ today: '2027-03-01' }).length === 0, '過了很久都沒新版：沒有東西可推薦（回傳 []，這種彈窗就不跳）');
+    ok(M.newestItems({ today: '2026-10-01' }).length === 0, '日期比清單最舊的還早：還沒上架的不算');
+    const lateNew = M.newestItems({ today: '2026-12-20', rand: seeded(2) });
+    ok(lateNew.length > 0 && lateNew.every(x => x.kind === 'new' ? x.days <= M.NEW_DAYS : x.days <= M.UPD_DAYS) && lateNew.every(x => x.days >= 0), '半個月後：新上架的還在（' + lateNew.map(x => x.cell.id + ':' + x.kind + x.days) + '）');
+    // 注入清單：各種組合
+    const L1 = (kind, k, date) => ({ id: ids[k], kind, date: date || '2026-12-05', ver: 'V1.0.0.0' });
+    ok(M.newestItems({ today: '2026-12-06', list: [] }).length === 0 && M.newestItems({ today: '2026-12-06', list: [null, { id: 'nope', kind: 'new', date: '2026-12-05' }, { id: ids[0], kind: 'zzz', date: '2026-12-05' }, { id: ids[1], kind: 'new', date: 'bad' }] }).length === 0, '壞資料（沒有這款遊戲、kind 不認得、日期壞掉）丟掉');
+    ok(M.newestItems({ today: '2026-12-06', list: [L1('new', 0, '2026-12-07')] }).length === 0, '未來的日期不算');
+    const tenNew = Array.from({ length: 10 }, (_, k) => L1('new', k, '2026-12-0' + (1 + k % 5)));
+    const r10 = M.newestItems({ today: '2026-12-06', list: tenNew, rand: seeded(3) });
+    ok(r10.length === 6 && r10.every(x => x.kind === 'new'), '改版的沒有 → 用更多新上架補滿 6 款');
+    const mix = tenNew.slice(0, 5).concat(Array.from({ length: 2 }, (_, k) => L1('upd', 10 + k)));
+    const rmix = M.newestItems({ today: '2026-12-06', list: mix, rand: seeded(3) });
+    ok(rmix.length === 6 && rmix.filter(x => x.kind === 'upd').length === 2 && rmix.filter(x => x.kind === 'new').length === 4, '5 款新上架＋2 款改版 → 改版 2 款全放、新上架補到 6 款：' + rmix.map(x => x.kind));
+    const rfew = M.newestItems({ today: '2026-12-06', list: [L1('new', 0), L1('upd', 1)], rand: seeded(3) });
+    ok(rfew.length === 2 && rfew[0].kind === 'new' && rfew[1].kind === 'upd', '只有 2 款就放 2 款');
+    const rdup = M.newestItems({ today: '2026-12-06', list: [L1('upd', 0, '2026-12-06'), L1('new', 0, '2026-12-01'), L1('new', 0, '2026-11-20'), L1('upd', 1)], rand: seeded(3) });
+    ok(rdup.length === 2 && rdup.filter(x => x.cell.id === ids[0]).length === 1 && rdup.find(x => x.cell.id === ids[0]).kind === 'new' && rdup.find(x => x.cell.id === ids[0]).days === 5, '同一款又新上架又改版：只出現一次、算新上架、取最近一筆：' + JSON.stringify(rdup.map(x => [x.cell.id, x.kind, x.days])));
+    const sameDay = Array.from({ length: 12 }, (_, k) => L1('upd', k, '2026-12-06')), picks = new Set();
+    for (let s = 1; s <= 40; s++) M.newestItems({ today: '2026-12-06', list: sameDay, rand: seeded(s) }).forEach(x => picks.add(x.cell.id));
+    ok(picks.size === 12, '同一天改版 12 款：40 次下來每一款都有機會被挑到（' + picks.size + '）');
+    const older = [L1('upd', 0, '2026-12-01'), L1('upd', 1, '2026-12-05'), L1('upd', 2, '2026-12-03')];
+    ok(M.newestItems({ today: '2026-12-06', list: older, rand: seeded(5) }).map(x => x.cell.id).join() === [ids[1], ids[2], ids[0]].join(), '改版的越新越前面');
+    delete global.FMPlays; ok(M.newestItems({ today: today0 }).length === 0, '沒有 FMPlays（算不了日期）→ 不推薦、不丟例外'); global.FMPlays = P;
+
+    // ── 玩家最愛 favItems（V1.63.1.0）──
+    const st = (m) => { const o = {}; Object.keys(m).forEach(k => { o[ids[Number(k)]] = m[k]; }); return o; };
+    ok(M.FAV_MIN_CNT >= 2 && M.FAV_MIN_GAMES >= 3 && M.FAV_PRIOR > 0, '參數：至少 ' + M.FAV_MIN_CNT + ' 次評價才列入、至少 ' + M.FAV_MIN_GAMES + ' 款才跳、先驗 ' + M.FAV_PRIOR);
+    ok(M.favItems({}).length === 0 && M.favItems(null).length === 0 && M.favItems([]).length === 0 && M.favItems('x').length === 0, '沒資料／壞資料：回傳 []');
+    ok(M.favItems(st({ 0: [5, 50], 1: [4.9, 40] })).length === 0, '符合條件的不到 ' + M.FAV_MIN_GAMES + ' 款：不推薦');
+    // 次數多又平均高的在前；3 個人給 5 顆星，不會贏過 100 個人平均 4.6
+    const s1 = st({ 0: [4.6, 100], 1: [5, 3], 2: [4.2, 80], 3: [3.0, 60], 4: [4.8, 30], 5: [4.4, 10], 6: [4.5, 2], 7: [4.1, 25] });
+    const f1 = M.favItems(s1);
+    ok(f1.length === 6 && f1.every((x, k) => x.rank === k + 1 && x.cell === M.gameById[x.cell.id]), 'favItems：最多 6 款、依序編名次、用選單同一份遊戲資料');
+    ok(!f1.some(x => x.cell.id === ids[6]), '評價只有 2 次的不列入（少於 ' + M.FAV_MIN_CNT + ' 次）');
+    ok(f1[0].cell.id === ids[4] && f1[1].cell.id === ids[0], '平均 4.8（30 次）第一、平均 4.6（100 次）第二：' + f1.map(x => x.cell.id.slice(0, 4) + x.avg + '×' + x.cnt));
+    ok(f1.findIndex(x => x.cell.id === ids[1]) > f1.findIndex(x => x.cell.id === ids[0]), '3 個人給 5 顆星，排在 100 個人平均 4.6 的後面');
+    ok(!f1.some(x => x.cell.id === ids[3]), '平均最低的（3.0 顆星、60 次）被擠出前 6 名：次數多也沒用');
+    ok(f1.every(x => x.avg >= 1 && x.avg <= 5 && x.cnt >= M.FAV_MIN_CNT), '每一格都帶平均星數與評價次數');
+    // 獨立算一次貝氏平均驗證排序
+    { const rows = Object.keys(s1).filter(id => s1[id][1] >= M.FAV_MIN_CNT).map(id => ({ id, a: s1[id][0], n: s1[id][1] }));
+      const C = rows.reduce((t, r) => t + r.a * r.n, 0) / rows.reduce((t, r) => t + r.n, 0);
+      const exp = rows.map(r => ({ id: r.id, s: (r.n * r.a + M.FAV_PRIOR * C) / (r.n + M.FAV_PRIOR) })).sort((x, y) => y.s - x.s).slice(0, 6).map(r => r.id);
+      ok(f1.map(x => x.cell.id).join() === exp.join(), '排名＝獨立算的貝氏平均：' + exp.map(e => e.slice(0, 4)).join()); }
+    // 同分：次數多的在前；再同分平均高的在前
+    const f2 = M.favItems(st({ 0: [4.5, 10], 1: [4.5, 30], 2: [4.5, 20], 3: [4.5, 5] }));
+    ok(f2.map(x => x.cell.id).join() === [ids[1], ids[2], ids[0], ids[3]].join(), '平均一樣：評價次數多的在前（' + f2.map(x => x.cnt) + '）');
+    ok(M.favItems(st({ 0: [4.5, 10], 1: [4.4, 10], 2: [4.3, 10] })).map(x => x.cell.id).join() === [ids[0], ids[1], ids[2]].join(), '次數一樣：平均高的在前');
+    // 壞資料夾在中間：丟掉，不影響其他
+    const bad2 = st({ 0: [4.5, 10], 1: [4.4, 10], 2: [4.3, 10] }); bad2.nope = [5, 99]; bad2[ids[3]] = [9, 10]; bad2[ids[4]] = ['x', 10]; bad2[ids[5]] = [4, 'y']; bad2[ids[6]] = null; bad2[ids[7]] = [0.5, 10];
+    ok(M.favItems(bad2).length === 3, '不在選單的遊戲、平均超出 1～5、不是數字、空值：丟掉（剩 ' + M.favItems(bad2).length + ' 款）');
+    // 不給參數：讀手機裡的快取（Rating.stats）；沒有 Rating 就當沒資料
+    ok(M.favItems().length === 0, '不給參數且沒有 Rating：回傳 []');
+
   }
 
   // ═══ 8. 頁面接線（原始碼檢查）═══
@@ -267,6 +349,10 @@ const seeded = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 +
     ok(/popupOrder\(UI\.store\.get\(POPUP_KEY, null\)\)/.test(menu) && /UI\.store\.set\(POPUP_KEY, kind\)/.test(menu), 'menu.js：依上一次跳出的種類輪流、跳出時記下來');
     ok(!/checkGrandma|closeGrandma/.test(menu), 'menu.js：舊的 checkGrandma／closeGrandma 已經換成 checkPopup／closePopup');
     ok(/\.dlg--comeon \.dlg__title/.test(css) && /\.dlg--master \.dlg__title/.test(css) && /\.game-cell__rank--tag b/.test(css), 'menu.css：兩種新彈窗的標題色與文字標籤');
+    ok(/\.dlg--newest \.dlg__title/.test(css) && /\.dlg--fav \.dlg__title/.test(css), 'menu.css：兩種新彈窗（最新遊戲、玩家最愛）的標題色');
+    ok(/text: '下一則'[^}]*keep: true/.test(menu) && /btnRow: true/.test(menu) && /text: '關閉'/.test(menu), 'menu.js：彈窗下方有「下一則」（按了不關閉）與「關閉」，左右並排');
+    ok(/popupOrder\(kind\)\.slice\(0, POPUP_ORDER\.length - 1\)/.test(menu) && /popupPool\[k\]/.test(menu) && /popupPool = \{\}/.test(menu), 'menu.js：「下一則」依輪流順序找下一種有資料的、查過的不重查、重開選單時清空');
+    ok(/Rating\.loadStats\(\)\.then\(function \(s\) \{ return favItems\(s\); \}\)/.test(menu) && !/MF_get_favorites|MF_get_top_rated/.test(menu), 'menu.js：玩家最愛用五星評價已經在抓的平均與次數（Rating.loadStats），不新增資料庫函式');
     ok(/js\/plays\.js/.test(sw), 'sw.js：離線清單有 plays.js');
   }
 

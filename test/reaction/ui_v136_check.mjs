@@ -173,7 +173,9 @@ const T = {
     ok((await count('.seesaw-pintag')) === q2.fixed.filter(Boolean).length, '固定的動物有「固定」標籤');
     await shot('seesaw_4_pinned');
     await cdp.evalJs('Reaction.current.debug.wrong(); 1'); await sleep(900);
-    ok((await count('.seesaw-ghost')) > 0 && (await count('.seesaw-an--move')) > 0, '時間到：標出該換座位的動物與目標座位的虛線圓圈');
+    // V1.63.1.0：失敗時動物留在原位，放錯的用紅圈框起來，蹺蹺板下方另外畫出縮小的「正確放法」（舊的綠框與虛線圓圈已拿掉）
+    ok((await count('.seesaw-an--wrong')) > 0 && (await count('.seesaw-ghost')) === 0 && (await count('.seesaw-an--move')) === 0, '時間到：放錯座位的動物有紅圈（舊的綠框、虛線圓圈已拿掉）');
+    ok((await count('.seesaw-answer .seesaw-an')) === q2.n && (await count('.seesaw-answer .seesaw-board')) === 1, '時間到：蹺蹺板下方有縮小的「正確放法」（' + q2.n + ' 隻動物）');
     await shot('seesaw_5_timeout');
   },
 

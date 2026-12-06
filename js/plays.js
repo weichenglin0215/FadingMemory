@@ -231,6 +231,7 @@
     Plays.localDay = localDay;
     Plays.taipeiDay = taipeiDay;
     Plays.daysBetween = daysBetween;
+    Plays.shuffle = shuffle;             /* js/menu.js 的「最新遊戲」推薦用（同一天改版很多款時隨機挑） */
     Plays.test = {
         KEY: KEY, KEY_BOOT: KEY_BOOT, KEY_Q: KEY_Q, shuffle: shuffle, state: state, readQ: readQ, queueAdd: queueAdd,
         Q_MAX_KEYS: Q_MAX_KEYS, Q_MAX_AGE_DAYS: Q_MAX_AGE_DAYS, BATCH_MAX: BATCH_MAX, MISSING_RETRY_MS: MISSING_RETRY_MS, RETRY_MS: RETRY_MS
