@@ -285,7 +285,7 @@
             plays: [[0, 0], [1, 0.07], [2, 0.14], [3, 0.21], [4, 0.28], [5, 0.35], [6, 0.42], [7, 0.49]]
         },
         { kind: 'play', name: 'shuffle', call: "Sfx.play('shuffle')", desc: '沒有可消除的方塊、重新安排盤面（三個往下的短音）' },
-        { kind: 'bgm', name: 'result', call: "Sfx.bgm('result') ／ Sfx.stopBgm()", desc: '結算背景音樂（4 小節歡樂循環；點一下開始，再點一下停止）' },
+        { kind: 'bgm', name: 'result', call: "Sfx.bgm('result') ／ Sfx.stopBgm()", desc: '結算背景音樂（4 小節歡樂循環，約 36 秒後自動停；點一下開始，再點一下停止）' },
         { kind: 'hold', start: 'inflateStart', stop: 'inflateStop', call: 'Sfx.inflateStart() ／ Sfx.inflateStop()', desc: '吹氣球的長音（音高一路往上；點一下開始，再點一下停止）' },
         { kind: 'hold', start: 'pourStart', stop: 'pourStop', call: 'Sfx.pourStart() ／ Sfx.pourStop()', desc: '倒水的嘩啦聲（點一下開始，再點一下停止）' }
     ];
@@ -307,12 +307,19 @@
     /* 低音：各小節的根音 */
     var BASS = [48, 45, 41, 43, 48, 45, 41, 45];                /* 各小節的根音 */
     var bgmTimer = null, bgmName = null, bgmNext = 0, bgmBar = 0, bgmGain = null;
+    var BGM_MAX_BARS = 16;               /* 結算音樂最多播幾小節：一輪 8 小節約 18 秒，16 小節＝兩輪約 36 秒（省電，V1.64.0.0） */
 
     /* 排程背景音樂：每 80ms 檢查一次，把接下來 0.25 秒內要播的音符先排進去（Web Audio 的時間很精準，所以提前排好，播放才不會卡頓） */
     function bgmSchedule() {
         var c = ctx;
         if (!c || !bgmName || !bgmGain) return;
-        while (bgmNext < c.currentTime + 0.25) {
+        /* 省電（V1.64.0.0）：結算音樂只播 BGM_MAX_BARS 小節（完整兩輪），最後一小節播完就停，聲音系統閒置 20 秒後休眠。
+           原本會一直循環到玩家離開結算畫面：手機放著不動，喇叭與音訊晶片就一直在工作 */
+        if (bgmBar >= BGM_MAX_BARS) {
+            if (c.currentTime >= bgmNext) Sfx.stopBgm();
+            return;
+        }
+        while (bgmNext < c.currentTime + 0.25 && bgmBar < BGM_MAX_BARS) {
             var bar = bgmBar % 8;
             for (var i = 0; i < 8; i++) {
                 var t = bgmNext + i * STEP;

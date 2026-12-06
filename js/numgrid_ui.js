@@ -440,7 +440,7 @@
         var bx = Math.round((W - BW) / 2), by = TOP_PAD + Math.floor(Math.max(0, avail - BH) / 2);
         var cv = h('canvas', { 'class': 'numgrid-board' });
         cv.style.cssText = 'left:' + bx + 'px;top:' + by + 'px;width:' + BW + 'px;height:' + BH + 'px;';
-        var DPR = Math.min(3, window.devicePixelRatio || 1);
+        var DPR = Reaction.kit.canvasDpr(3);              /* 畫布解析度倍率＝螢幕像素密度 × 舞台縮放倍率（剛好跟螢幕一樣細，不多畫；V1.64.0.0 省電） */
         cv.width = Math.round(BW * DPR); cv.height = Math.round(BH * DPR);
         /* 畫的時候一律當格子是邊長 cell 的正方形（下面所有的畫法、動畫都用同一套座標），整張畫布再直向壓成 KY 倍＝每格高 cellH。
            VH：用「正方形座標」算的盤面高度（清畫面、整片泛紅光要用它，不能用 cv.height） */

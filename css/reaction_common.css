@@ -1082,6 +1082,14 @@
     /* 內縮（padding，內容跟邊框的距離）：上 0、左右 主題變數、下 --sp-2 */
 }
 
+/* 省電（V1.64.0.0）：結算卡片蓋住遊戲畫面一下子之後，<html> 會加上 rx-frozen（js/reaction_kit.js 的 kit.freeze），
+   遊戲畫面裡所有 CSS 動畫（閃爍、提示手指、輸送帶…）先暫停，不用每秒畫 60 張看不到的畫面；
+   :not(.dlg):not(.dlg *)＝結算卡片（彈窗 .dlg）和它裡面的東西除外，卡片本身的動畫照常。卡片拿掉就恢復。 */
+html.rx-frozen #screen *:not(.dlg):not(.dlg *) {
+    animation-play-state: paused !important;
+    /* 動畫暫停在目前的樣子（!important：蓋過各遊戲自己寫的 animation 設定） */
+}
+
 /* ═══ END（新款 CSS 加在這一行之前）═══ */
 
 /* ═══ END（新款 CSS 加在這一行之前）═══ */

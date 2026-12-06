@@ -303,8 +303,12 @@
             var tri = h('div', { 'class': 'drop-tri' });
             tri.style.width = triW + 'px';
             tri.style.height = triH + 'px';
-            tri.style.left = triLeft + 'px';
-            tri.style.top = triStartTop + 'px';
+            /* 省電（V1.64.0.0）：三角形的位置改用 transform: translate 移動，不改 left／top——
+               改 left／top 每個畫面都要重新排版整個遊戲區，transform 只要把已經畫好的三角形「搬過去」 */
+            tri.style.left = '0px';
+            tri.style.top = '0px';
+            function placeTri(x, y) { tri.style.transform = 'translate(' + x + 'px,' + y + 'px)'; }
+            placeTri(triLeft, triStartTop);
             field.appendChild(tri);
 
             var dropBtn = h('button', { 'class': 'btn btn--primary drop-btn', text: '落下' });
@@ -358,7 +362,7 @@
                 triLeft += dir * speed * dt;
                 if (triLeft < 0) { triLeft = 0; dir = 1; }
                 if (triLeft > maxTriLeft) { triLeft = maxTriLeft; dir = -1; }
-                tri.style.left = triLeft + 'px';
+                placeTri(triLeft, triStartTop);
                 if (idle) raf = requestAnimationFrame(idleLoop);
             }
 
@@ -394,8 +398,7 @@
                 var outcome = computeOutcome(finalLeft);
 
                 if (REDUCED) {
-                    tri.style.left = finalLeft + 'px';
-                    tri.style.top = triTargetTop + 'px';
+                    placeTri(finalLeft, triTargetTop);
                     onLand(outcome, finalLeft);
                     return;
                 }
@@ -413,8 +416,7 @@
                 function land() {
                     if (landed) return;
                     landed = true;
-                    tri.style.left = finalLeft + 'px';
-                    tri.style.top = triTargetTop + 'px';
+                    placeTri(finalLeft, triTargetTop);
                     onLand(outcome, finalLeft);
                 }
 
@@ -425,8 +427,7 @@
                     var p = el / FALL_MS;
                     /* 重力自由落下：位置 ∝ 時間平方，越落越快 */
                     /* 重力自由落下：位置 ∝ 時間平方，一開始慢、越落越快，不是等速被丟出去 */
-                    tri.style.top = (triStartTop + (triTargetTop - triStartTop) * p * p) + 'px';
-                    tri.style.left = bouncePos(startLeft, dir0, speed0, el, maxTriLeft) + 'px';
+                    placeTri(bouncePos(startLeft, dir0, speed0, el, maxTriLeft), triStartTop + (triTargetTop - triStartTop) * p * p);
                     if (el < FALL_MS) requestAnimationFrame(frame);
                     else land();
                 }

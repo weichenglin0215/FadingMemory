@@ -122,7 +122,7 @@
         var scoreNum = h('span', { 'class': 'numgrid-score', text: '0' });
         var cv = h('canvas', { 'class': 'numgrid-demo__board' });
         cv.style.width = BW + 'px'; cv.style.height = BH + 'px';
-        var DPR = Math.min(3, window.devicePixelRatio || 1);
+        var DPR = Reaction.kit.canvasDpr(3);              /* 畫布解析度倍率＝螢幕像素密度 × 舞台縮放倍率（剛好跟螢幕一樣細，不多畫；V1.64.0.0 省電） */
         cv.width = Math.round(BW * DPR); cv.height = Math.round(BH * DPR);
         var chk = h('input', { 'class': 'numgrid-check__box', attrs: { type: 'checkbox', tabindex: '-1', 'aria-hidden': 'true' } });
         var okBtn = h('div', { 'class': 'btn btn--primary numgrid-ok', text: '確定' });

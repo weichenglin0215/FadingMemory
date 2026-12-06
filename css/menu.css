@@ -803,7 +803,7 @@
     font-size: var(--gm-heart-fs);                      /* 字級：主題變數 --gm-heart-fs */
     line-height: 1;                                     /* 行高：1（文字每一行佔的高度） */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
-    animation: gm-beat 1.3s ease-in-out infinite;       /* 播放動畫（名稱、時間、緩動、次數）：gm-beat 1.3s ease-in-out infinite */
+    animation: gm-beat 1.3s ease-in-out 4;              /* 跳 4 下就停（約 5 秒；原本 infinite 一直跳，彈窗開著時手機每秒要畫 60 張，V1.64.0.0 省電） */
 }
 
 /* 動畫 gm-beat：定義動畫每個階段（from→to 或百分比）的樣子，由 animation 屬性呼叫 */

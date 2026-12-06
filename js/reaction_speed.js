@@ -55,6 +55,7 @@
         Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
         /* raf：保存 requestAnimationFrame 的編號，之後才能取消 */
         var raf = null;
+        var slowT = null;                               /* 數字消失之後改用的慢速計時器（每 0.1 秒一次）的編號 */
 
         /* round：開一局 */
         function round() {
@@ -80,15 +81,22 @@
                opacityAt() 讓數字在 4.0000 秒～3.0000 秒之間慢慢變透明，跨過 3.0000 秒就完全透明
                （textContent 也清成空字串，數字不再佔著畫面）。 */
             /* tick：每個畫面更新時呼叫，更新倒數數字 */
+            var shownText = null, shownOp = null;       /* 上一次寫到畫面上的文字與透明度（一樣就不再寫，V1.64.0.0 省電） */
             function tick(now) {
                 var el = now - t0;
                 var remain = Math.max(0, TOTAL - el);
                 var op = opacityAt(remain);
-                num.textContent = op > 0 ? sec(remain) : '';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                num.style.opacity = op.toFixed(3);
+                var txt = op > 0 ? sec(remain) : '', ops = op.toFixed(3);
+                /* 數字消失之後（透明度 0、文字清空），畫面就不會再變：值沒變就不寫，瀏覽器不用每個畫面重畫一次同樣的東西 */
+                if (txt !== shownText) { num.textContent = txt; shownText = txt; }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                if (ops !== shownOp) { num.style.opacity = ops; shownOp = ops; }
                 if (countVisible(remain)) count.classList.add('is-on');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-                /* requestAnimationFrame(tick)：請瀏覽器在下一個畫面更新時再呼叫 tick，形成持續更新的迴圈 */
-                if (!clicked) raf = requestAnimationFrame(tick);  /* requestAnimationFrame：請瀏覽器在下一次畫面更新前呼叫函式（做動畫用，約每秒 60 次） */
+                /* requestAnimationFrame(tick)：請瀏覽器在下一個畫面更新時再呼叫 tick，形成持續更新的迴圈。
+                   數字消失之後只剩「按的時候算時間」要做，不用再每個畫面更新：改成每 0.1 秒看一次（只為了把狀態維持住，省電） */
+                if (!clicked) {
+                    if (txt === '' && countVisible(remain)) slowT = setTimeout(function () { tick(performance.now()); }, 100);  /* performance.now()：高精度的時間（毫秒） */
+                    else raf = requestAnimationFrame(tick);  /* requestAnimationFrame：請瀏覽器在下一次畫面更新前呼叫函式（做動畫用，約每秒 60 次） */
+                }
             }
             raf = requestAnimationFrame(tick);
 
@@ -103,6 +111,7 @@
                 clicked = true;
                 if (window.Sfx) Sfx.play('click');      /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 cancelAnimationFrame(raf);
+                clearTimeout(slowT);
                 /* 算出差了幾毫秒：現在時間 − 開始時間 − 總長度（正＝慢了，負＝快了）。
                    不再四捨五入成整數毫秒——保留到 0.1 毫秒，成績才有 4 位小數（秒）可以用 */
                 finish(performance.now() - t0 - TOTAL);

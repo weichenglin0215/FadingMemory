@@ -151,6 +151,39 @@
        每一款遊戲的 round() 開頭 new 一個 kit.round()，所有計時器、迴圈都從它身上排；
        重開一局時呼叫舊的 dispose()，這一局排過的東西全部作廢（計時器清掉、迴圈停掉、
        還沒完成的 Promise 永遠不會 resolve，所以接在後面的 .then 也不會再執行）。 */
+    /* ═══ 省電：凍結背後的遊戲畫面（V1.64.0.0，玩家意見：玩一小時多耗掉一半電力）═══
+       為什麼：一局結束、結算卡片蓋在遊戲畫面上時，背後的遊戲其實已經不用動了，
+       但很多遊戲的動畫迴圈（球在跑、風車在轉、提示手指在點）還是每秒畫 60 張；玩家停在結算畫面看成績、看排行榜、
+       或把手機放著，手機就一直全速在畫一個看不到、也不需要動的畫面。
+       做法：kit.freeze(true) 之後
+         · 每一局的 r.loop 迴圈跑到下一個畫面時就「停在原地」（記在 parked 裡，不再要求下一個畫面）；
+         · <html> 加上 class「rx-frozen」，css/reaction_common.css 讓遊戲畫面裡所有 CSS 動畫暫停（結算卡片本身的動畫不受影響）。
+       kit.freeze(false) 解凍：停住的迴圈從下一個畫面接著跑、CSS 動畫繼續。
+       誰呼叫：js/reaction.js 看到結算卡片出現（過一下子）就凍結、卡片被拿掉（再挑戰一次、下一關）就解凍。 */
+    var frozen = false, parked = [];
+    kit.freeze = function (on) {
+        on = !!on;
+        if (on === frozen) return;
+        frozen = on;
+        if (global.document && document.documentElement) document.documentElement.classList.toggle('rx-frozen', on);  /* classList.toggle(名稱, 是否)：true 加上、false 拿掉 */
+        if (!on) {
+            var p = parked;
+            parked = [];
+            p.forEach(function (f) { f(); });           /* forEach：對陣列的每個元素各做一次 */
+        }
+    };
+    kit.isFrozen = function () { return frozen; };
+
+    /* 畫布（canvas）的解析度倍率：1 個舞台 px 要用幾個畫布像素（V1.64.0.0 省電）。
+       舞台（500×850）整個用 CSS 縮放貼到螢幕上（iPhone 13 是 0.78 倍），所以畫布要的像素＝螢幕像素密度 × 舞台縮放倍率；
+       原本只乘螢幕像素密度（iPhone 是 3），畫布比螢幕真正看得到的還細 1.3 倍、像素多 1.6 倍，每畫一次就多做六成白工。
+       max：倍率上限（預設 3）；最少是 1（舞台縮得很小的時候，畫布也不要比舞台 px 還粗）。 */
+    kit.canvasDpr = function (max) {
+        var d = global.devicePixelRatio || 1;
+        var s = global.Stage && Stage.rect ? Stage.rect().scale : 1;
+        return Math.min(max || 3, Math.max(1, d * (s > 0 ? s : 1)));
+    };
+
     /* r：這一局的管家物件：dead 是否已作廢、timers 排過的計時器、rafs 動畫迴圈、hooks 作廢時要做的事 */
     kit.round = function () {
         var r = { dead: false, timers: [], rafs: {}, hooks: [] };
@@ -174,8 +207,12 @@
            避免分頁從背景回來時一次吃到很大的 dt 讓東西瞬間飛走。 */
         r.loop = function (fn) {
             var last = null, my = ++rafSeq, handle = { stopped: false };
+            /* 省電（V1.64.0.0）：畫面被「凍結」時（結算卡片蓋住遊戲，見下面的 kit.freeze），這個迴圈先停在這裡、不再要下一個畫面；
+               解凍時 resume 會被呼叫，從下一個畫面接著跑（last 清掉，dt 從 16 毫秒重新算，東西不會瞬間跳一大段） */
+            function resume() { last = null; r.rafs[my] = global.requestAnimationFrame(frame); }
             function frame(now) {
                 if (r.dead || handle.stopped) { delete r.rafs[my]; return; }
+                if (frozen) { parked.push(resume); return; }
                 var dt = last == null ? 16 : Math.min(50, now - last);
                 last = now;
                 if (fn(now, dt) === false) { handle.stopped = true; delete r.rafs[my]; return; }

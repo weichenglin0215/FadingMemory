@@ -354,7 +354,7 @@
     clip-path: inset(0 round var(--r-md));              /* 裁成指定形狀：inset(0 round var(--r-md)) */
     background: linear-gradient(105deg, transparent 38%, var(--lb-shine) 50%, transparent 62%);  /* 漸層背景 */
     transform: translateX(-120%);                       /* 變形：水平移動 -120% */
-    animation: lb-shine 3.4s ease-in-out infinite;      /* 播放動畫（名稱、時間、緩動、次數）：lb-shine 3.4s ease-in-out infinite */
+    animation: lb-shine 3.4s ease-in-out 3;             /* 流光掃過 3 次就停（約 10 秒；原本 infinite 一直掃，V1.64.0.0 省電） */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
 
@@ -449,7 +449,7 @@
     border: 5px solid var(--c-on-accent);               /* 邊框（粗細、線型、顏色）：5px solid 主題變數 --c-on-accent */
     font-size: 68px;                                    /* 字級：68px */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    animation: lb-bounce 1.3s ease-in-out infinite;     /* 播放動畫（名稱、時間、緩動、次數）：lb-bounce 1.3s ease-in-out infinite */
+    animation: lb-bounce 1.3s ease-in-out 4;            /* 彈 4 下就停（約 5 秒；原本 infinite 一直彈，V1.64.0.0 省電） */
 }
 
 /* 「lb-cg__badge」的「r1」變化版的樣式 */

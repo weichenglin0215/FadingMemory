@@ -27,6 +27,10 @@
     var game;
     /* hasBoard：這款遊戲有沒有接上世界排行榜（進場時決定） */
     var hasBoard = false;
+    /* 省電（V1.64.0.0）：結算卡片出現後，過多少毫秒凍結背後的遊戲畫面（見下面的 watchResults 與 kit.freeze）。
+       一般的結算卡片 1.5 秒（收尾動畫都跑完了）；貼邊的結算卡片（背後有「放大揭曉」要看）5 秒。 */
+    var FREEZE_MS = 1500;
+    var FREEZE_DOCK_MS = 5000;
 
     /* 這個函式本身存在的理由：各遊戲模組（reaction_drop.js 等）拿到的 ctx 物件
        只看得到 ctx.setMeta，看不到、也不需要知道 barMeta 這個 DOM 元素變數本身
@@ -62,6 +66,7 @@
         if (!window.MutationObserver) return;
         var showing = null;
         var bgmTimer = null;
+        var freezeTimer = null;                         /* 結算卡片出現後，過多久凍結背後的遊戲畫面（省電） */
         /* 讓排行榜（js/leaderboard.js）知道「現在畫面上有沒有結算卡片」：
            沒有就代表玩家已經開始下一局，進榜的恭喜不要用大彈窗打斷他 */
         Reaction.resultShowing = function () { return !!showing; };
@@ -81,12 +86,20 @@
                     if (!el.getAttribute || el.getAttribute('data-bgm') !== '0') {
                         bgmTimer = setTimeout(function () { if (showing) Sfx.bgm('result'); }, 1100);  /* setTimeout(函式, 毫秒)：過一段時間後執行一次函式 */
                     }
+                    /* 省電（V1.64.0.0）：結算卡片出現一下子之後，凍結背後的遊戲畫面（動畫迴圈與 CSS 動畫都暫停，見 kit.freeze）。
+                       先等 FREEZE_MS，讓收尾的動畫（球落地、答案亮起來）跑完；
+                       貼邊的結算卡片（dock，背後要讓玩家看「放大揭曉」）等久一點 FREEZE_DOCK_MS。 */
+                    clearTimeout(freezeTimer);
+                    var docked = !!(el.closest && el.closest('.dlg--dock'));
+                    freezeTimer = setTimeout(function () { if (showing && Reaction.kit) Reaction.kit.freeze(true); }, docked ? FREEZE_DOCK_MS : FREEZE_MS);
                 });
                 Array.prototype.forEach.call(m.removedNodes, function (n) {
                     if (showing && findResult(n)) {
                         showing = null;
                         clearTimeout(bgmTimer);
                         Sfx.stopBgm();
+                        clearTimeout(freezeTimer);
+                        if (Reaction.kit) Reaction.kit.freeze(false);   /* 卡片拿掉了（再挑戰一次、下一關）：解凍 */
                     }
                 });
             });
