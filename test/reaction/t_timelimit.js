@@ -77,7 +77,7 @@ const EXEMPT = {
 // 有「步數（次數）限制」的遊戲：要有步數倒數橫條（steps: true／kit.top 的 steps）
 const STEP_LIMITED = ['flipten', 'flipcent', 'flip3cent', 'followme', 'paint', 'ghostleg', 'ghostleg2'];
 
-const MARK = /\.timer\(|kit\.countdown\(|\btimeSec:|\btimeMs\b|noTimer:\s*true|\.time\.set\(/;      // .time.set(：自己用 my.after／my.loop 驅動時間橫條（幾顆糖、E 視力檢查、切蔥花）
+const MARK = /\.timer\(|kit\.countdown\(|\btimeSec:|\btimeMs\b|noTimer:\s*true|\.time\.set\(|kit\.barRun\(/;      // .time.set(／kit.barRun(：自己用 my.after 排超時、另外驅動時間橫條（幾顆糖、E 視力檢查、切蔥花）
 const noMark = [];
 for (const f of files) {
   const id = f.replace(/^reaction_|\.js$/g, '');

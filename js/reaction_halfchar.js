@@ -404,9 +404,9 @@
                 try { console.info('[半邊字] 第 ' + q + ' 題：答案「' + E.a + '」；遮片 ' + M.shape + '，空隙 ' + (M.open * 100).toFixed(0) + '%，轉速 ' + M.speed.toFixed(0) + ' 度／秒（' + (M.dir > 0 ? '順' : '逆') + '時針）' + (M.colorful ? '，五彩繽紛' : '') + (M.n ? '，' + M.n + '×' + M.n + ' 宮格（' + M.cat + '）' : '') + '；選項 ' + O.options.join('、') + '；限時 ' + timeFor(q).toFixed(1) + ' 秒'); } catch (e) { }
                 var lim = timeFor(q) * 1000;
                 draw(0, true);
-                /* kit.countdown：時間橫條由左向右增長；每個畫面更新遮片轉一點（onTick）；時間到：judge(-1) 代表沒有選 */
+                /* kit.countdown：時間橫條由左向右增長；每個畫面更新遮片轉一點（onTick，最後的 true＝每個畫面都要更新，遮片才轉得順）；時間到：judge(-1) 代表沒有選 */
                 cd = kit.countdown(my, T.time, lim, function () { if (id === qid && state === 'ask') judge(-1); },
-                    function (left) { if (id === qid && state === 'ask') draw((lim - left) / 1000, true); });
+                    function (left) { if (id === qid && state === 'ask') draw((lim - left) / 1000, true); }, true);
             }
 
             /* 判定：i 是玩家選的第幾個（−1＝超時） */

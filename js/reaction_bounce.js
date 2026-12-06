@@ -18,6 +18,10 @@
    · 物理：固定步長 1/240 秒、重力 G、珠子與釘子（圓對圓）及左右牆的彈性碰撞（恢復係數 E_PEG／E_WALL）。
      整條路線在出題時就**預先模擬完**，存成取樣點；畫面只是依時間查表播放，所以答案在珠子落下前就確定，
      不受影格率影響。落點＝珠子中心越過分隔線頂端 (BH − SLOT_H) 時的 x 屬於哪個收集口。
+   · 分隔板有兩個撞擊判定：原本的「中心越過分隔線頂端就算掉進那一格」之外，分隔線頂端本身也是一個圓形撞擊點（DIV_R）——
+     玩家意見：只有前者的話，珠子看起來已經撞上直立隔板卻沒有彈開，撞擊點比看到的低。
+   · 釘子提示（降低低關卡的難度）：珠子碰到釘子的那一刻，釘子上閃一下綠色圓點，畫在簾子上面（被蓋住的釘子也看得到）。
+     第 1～5 關每一排都會閃；之後每 HIT_ROW_EVERY 關，最下面多一排不閃（第 6 關起最下面 1 排、第 11 關起 2 排、第 16 關起 3 排……）。
    · 為了不會卡住：珠子若幾乎沒有往下掉，就給一個朝檯面中央的推力。最左最右的釘子離牆只有 32px，珠子可能
      「靠著牆停在釘子頂端」（夾在牆和釘子之間），要約 100 px/秒以上的水平速度才爬得過釘子頂，所以這種情況
      每 0.25 秒檢查、直接推 130 px/秒（一般卡住還是每 0.5 秒推 70 px/秒；只推 70 的話夾住的珠子永遠推不動）。
@@ -33,7 +37,7 @@
         ① 第一段：只畫到 tSee 為止的軌跡（藍色實線）、珠子停在那裡，並用閃爍的虛線圈與「最後看到」標出玩家看見的最後位置，停 REVEAL_SEEN_MS；
         ② 第二段：從那個位置開始用 REVEAL_SPEED 倍的慢動作播到落進收集口（橘色虛線軌跡），總長 REVEAL_MIN_MS～REVEAL_MAX_MS（比以前長很多）；
         虛線圈一直留到下一關，所以看得出「最後看到的位置」與「最後落點」差多遠。
-   · 成績＝通過的關數（越大越好）。
+   · 成績＝通過的關數（越大越好）。失敗後可以「從失敗關卡 − 5 繼續」（玩家意見：原本只能從第 1 關重來，沒有關卡優待）。
    ═══════════════════════════════════════════════════════════════════ */
 
 /* （檔案結構說明見 js/reaction_sticks.js 開頭的「新手導讀」） */
@@ -57,6 +61,7 @@
     /* 珠子半徑：直徑是收集口寬度的 80% */
     var BALL_R = 0.35 * W;                       /* 珠子半徑（占收集口寬度的比例：0.35 → 直徑＝收集口寬度的 70%）*/
     var PEG_R = 4;                                  /* 釘子的半徑（px） */
+    var DIV_R = 2;                                  /* 直立隔板頂端那個撞擊點的半徑（px，＝隔板線條粗細的一半） */
     /* 釘子列距 52px、第一列的 y、共 8 列 */
     var ROW_GAP = 52, ROW0_Y = 70, ROWS = 8;
     var SLOT_H = 60, LEAD_BALLS = 1.5;              /* SLOT_H：下方收集口的高度（px）；LEAD_BALLS：簾子除了蓋住收集口，再多蓋「幾顆珠子的高度」的倍數（簾子高度＝SLOT_H ＋ LEAD_BALLS × 基數 × 珠子半徑） */
@@ -79,6 +84,10 @@
     /* 防卡住的推力：NUDGE_V＝一般卡住時的推力（px/秒）；夾在牆和邊上那根釘子之間時，每 WALL_STEPS 步（60 步＝0.25 秒）檢查一次，推 NUDGE_WALL px/秒 */
     var TIME_S = 45;                            /* 珠子掉完之後，猜哪一個收集口的時間限制（秒，V1.58.0，給得很寬裕）：時間到就算猜錯 */
     var NUDGE_V = 70, NUDGE_WALL = 130, WALL_STEPS = 60;
+    /* 釘子提示：碰到時閃綠點 */
+    var HIT_ROW_EVERY = 5;                      /* 每過幾關，最下面多一排釘子不再閃（前 HIT_ROW_EVERY 關每一排都閃） */
+    var HIT_FLASH_S = 0.18;                     /* 珠子離開之後綠點再亮多久（秒）：碰撞只有一瞬間，不多亮一下眼睛看不到 */
+    var HIT_DOT_R = 9;                          /* 綠點的半徑（px） */
     var NEXT_OK_MS = 1800;                      /* 猜中之後多久進下一關 */
     var NEXT_FAIL_MS = 2600;                    /* 猜錯之後多久出結算（讓玩家看清楚珠子怎麼走的）；從揭曉動畫播完開始算 */
     var REST_Y = BH - 26;                       /* 珠子最後停在收集口裡的 y 座標（珠子底緣離檯面下緣 3.6px，等於「碰到下緣」） */
@@ -112,13 +121,36 @@
     }
     /* PEGS 是釘子的資料，程式一載入就先算好 */
     var PEGS = makePegs();
+    /* 直立隔板頂端的撞擊點：每一條分隔線一個（x = k × W、y = DIV_Y），只用來撞，不畫圓點、也不會閃綠光 */
+    var DIV_TOPS = (function () { var a = []; for (var k = 1; k < SLOTS; k++) a.push({ x: k * W, y: DIV_Y }); return a; })();
+    /* 第 level 關，從上面數下來有幾排釘子會閃綠點（0 代表全部不閃） */
+    function flashRows(level) { return Math.max(0, ROWS - Math.floor((Math.max(1, level) - 1) / HIT_ROW_EVERY)); }
+    /* 在時間 t（秒）有哪些釘子要亮著：回傳釘子編號陣列。hits 是模擬時記下的碰撞時段 [{ i 釘子編號, t0 開始碰到, t1 最後碰到 }] */
+    function activeHits(sim, t, level) {
+        var rows = flashRows(level), out = [];
+        sim.hits.forEach(function (h2) { if (t >= h2.t0 && t < h2.t1 + HIT_FLASH_S && PEGS[h2.i].row < rows) out.push(h2.i); });
+        return out;
+    }
     /* 物理模擬：從 (x0, 最上方) 開始，用固定時間步長一步一步算珠子的位置，記錄每一步，直到越過分隔線。
        level：第幾關（決定簾子上緣在哪，用來算「整顆珠子被簾子蓋住」的時間；不傳就當第 1 關） */
     /* 模擬一顆珠子：回傳 { xs, ys（每 DT 一個取樣點）, slot, tCross（越過分隔線的時間，秒）, tHide（整顆珠子被簾子蓋住的時間）,
-       tSee（珠子最後一次「整顆都在簾子上緣之上」的時間＝玩家看到的最後位置，揭曉的分界點）, steps } */
+       tSee（珠子最後一次「整顆都在簾子上緣之上」的時間＝玩家看到的最後位置，揭曉的分界點）, steps, hits（碰到釘子的時段） } */
     function simulate(x0, vx0, g, level) {
         var cy = curtainY(level || 1);
         var x = x0, y = BALL_R + 4, vx = vx0, vy = 0, xs = [x], ys = [y], t = 0, yMark = y, yMarkW = y, tHide = null, tSee = 0, tCross = null, nudged = 0;
+        var hits = [], lastHit = {};                    /* hits：碰到釘子的時段；lastHit[釘子編號]＝這根釘子最近一筆在 hits 裡的位置（連續碰著就延長同一筆） */
+        /* 珠子撞上一個圓形撞擊點（中心 p、半徑 r）：重疊就把珠子推出去，正在靠近的話讓速度沿碰撞方向反彈。回傳有沒有碰到 */
+        function bump(p, r) {
+            if (Math.abs(p.y - y) > BALL_R + r + 2) return false;  /* Math.abs：取絕對值（去掉負號） */
+            var dx = x - p.x, dy = y - p.y, d2 = dx * dx + dy * dy, rr = BALL_R + r;
+            if (d2 >= rr * rr) return false;
+            var d = Math.sqrt(d2) || 1e-6, nx = dx / d, ny = dy / d;  /* Math.sqrt：開根號（算兩點距離時常用：勾股定理） */
+            x = p.x + nx * rr; y = p.y + ny * rr;
+            /* vn 是速度在碰撞方向上的分量；vn < 0 表示正在靠近，才需要反彈 */
+            var vn = vx * nx + vy * ny;
+            if (vn < 0) { vx -= (1 + E_PEG) * vn * nx; vy -= (1 + E_PEG) * vn * ny; }
+            return true;
+        }
         /* vy（垂直速度）每步加 g×DT（重力加速度）；位置每步加 速度×DT */
         var maxSteps = Math.round(MAX_SIM_S / DT);      /* Math.round：四捨五入成整數 */
         for (var step = 0; step < maxSteps; step++) {
@@ -131,17 +163,13 @@
             /* 釘子碰撞：只檢查附近的釘子；兩圓相交（距離 < 兩半徑和）就把珠子推出去，並讓速度沿著碰撞方向反彈 */
             /* 釘子（只檢查附近的列）*/
             for (var i = 0; i < PEGS.length; i++) {
-                var p = PEGS[i];
-                if (Math.abs(p.y - y) > BALL_R + PEG_R + 2) continue;  /* Math.abs：取絕對值（去掉負號） */
-                var dx = x - p.x, dy = y - p.y, d2 = dx * dx + dy * dy, rr = BALL_R + PEG_R;
-                if (d2 < rr * rr) {
-                    var d = Math.sqrt(d2) || 1e-6, nx = dx / d, ny = dy / d;  /* Math.sqrt：開根號（算兩點距離時常用：勾股定理） */
-                    x = p.x + nx * rr; y = p.y + ny * rr;
-                    /* vn 是速度在碰撞方向上的分量；vn < 0 表示正在靠近釘子，才需要反彈 */
-                    var vn = vx * nx + vy * ny;
-                    if (vn < 0) { vx -= (1 + E_PEG) * vn * nx; vy -= (1 + E_PEG) * vn * ny; }
-                }
+                if (!bump(PEGS[i], PEG_R)) continue;
+                var h1 = lastHit[i] == null ? null : hits[lastHit[i]];
+                if (h1 && t + DT - h1.t1 < 0.03) h1.t1 = t + DT;                    /* 一直貼著同一根釘子：延長同一段 */
+                else { lastHit[i] = hits.length; hits.push({ i: i, t0: t + DT, t1: t + DT }); }
             }
+            /* 直立隔板的頂端（第二個撞擊點；第一個是下面「中心越過 DIV_Y 就算掉進去」） */
+            for (var j = 0; j < DIV_TOPS.length; j++) bump(DIV_TOPS[j], DIV_R);
             /* 釘子把珠子往外推的時候，貼牆的珠子可能被推進牆裡（最左最右的釘子離牆只有 32px），所以再擋一次牆：珠子絕不出界 */
             if (x < BALL_R) x = BALL_R;
             if (x > BW - BALL_R) x = BW - BALL_R;
@@ -175,7 +203,7 @@
         var tLand = tCross + (dY > 0 ? (-vyEnd + Math.sqrt(vyEnd * vyEnd + 2 * g * dY)) / g : 0);
         return {
             xs: xs, ys: ys, slot: slot, tCross: tCross, tHide: tHide, tSee: tSee, steps: n, xEnd: x, nudged: nudged,
-            tLand: tLand, landX: slot * W + W / 2, yCross: yCross, vyEnd: vyEnd, g: g
+            tLand: tLand, landX: slot * W + W / 2, yCross: yCross, vyEnd: vyEnd, g: g, hits: hits
         };
     }
     /* 查表：回傳模擬在時間 t 的位置（在兩個取樣點之間做線性插值），畫面播放用 */
@@ -273,6 +301,15 @@
                     slotEls.push(g);
                 })(s);
             }
+            /* 釘子的綠色提示點：放在最上層（簾子與收集口按鈕之上，不接收點擊），碰到時才顯示 */
+            var hitLayer = kit.svg('g', { 'class': 'bounce-hits' }, svg);
+            var hitEls = PEGS.map(function (p) { return kit.svg('circle', { 'class': 'bounce-hit', cx: p.x, cy: p.y, r: HIT_DOT_R }, hitLayer); });
+            var lit = [];                                /* 現在亮著的釘子編號 */
+            function showHits(ids) {
+                lit.forEach(function (i) { if (ids.indexOf(i) < 0) hitEls[i].classList.remove('bounce-hit--on'); });  /* indexOf：找元素在陣列裡的位置，找不到回傳 −1 */
+                ids.forEach(function (i) { hitEls[i].classList.add('bounce-hit--on'); });
+                lit = ids;
+            }
             /* armed：珠子掉完了、可以選了（沒掉完以前收集口按鈕是半透明、點了沒反應，見 CSS .bounce-slot--wait） */
             var armed = false;
             function setArmed(on) {
@@ -311,6 +348,7 @@
                 trail.setAttribute('points', ''); trailHid.setAttribute('points', '');
                 seen.setAttribute('class', 'bounce-seen'); seen.setAttribute('cx', -100); seenTxt.setAttribute('x', -100);
                 ball.setAttribute('cx', -100);
+                showHits([]);
                 state = 'fall';
                 /* 主控台印出這一關的實際資料（簾子、起點、初速、全程秒數、落在哪個收集口），方便驗證 */
                 try { console.info('[球會跑去哪] 第 ' + level + ' 關：簾子基數 ' + cur.base.toFixed(3) + '（高 ' + cur.hiddenH.toFixed(1) + 'px，上緣 y=' + cur.curtainY.toFixed(1) + '）；起點 x=' + cur.x0.toFixed(1) + '、初速 ' + cur.vx0.toFixed(0) + ' px/秒；全程 ' + cur.sim.tCross.toFixed(2) + ' 秒、最後看到在 ' + cur.sim.tSee.toFixed(2) + ' 秒、整顆被簾子蓋住時 ' + cur.sim.tHide.toFixed(2) + ' 秒；會掉進第 ' + (cur.sim.slot + 1) + ' 個收集口'); } catch (e) { }
@@ -321,9 +359,11 @@
                     var t = (now - t0) / 1000;
                     var p = pathAt(cur.sim, Math.min(t, cur.sim.tCross));
                     setBall(p.x, p.y);
+                    showHits(activeHits(cur.sim, t, level));
                     /* 珠子（在簾子後面）掉到底、碰到收集口下緣的那一刻，收集口按鈕才恢復正常、可以點 */
                     if (t >= cur.sim.tLand) {
                         setArmed(true);
+                        my.after(HIT_FLASH_S * 1000, function () { if (id === rid && state === 'fall') showHits([]); });   /* 迴圈停了，最後亮著的綠點稍後熄掉 */
                         /* 時間限制（V1.58.0）：珠子掉完、可以猜了才開始倒數（kit.countdown：時間橫條由左向右增長）；時間到就算猜錯 */
                         cd = kit.countdown(my, T.time, TIME_S * 1000, function () { if (id === rid && state === 'fall') reveal(-1); });
                         return false;
@@ -355,6 +395,7 @@
                 trail.setAttribute('points', trailPoints(sim, tS));
                 trailHid.setAttribute('points', '');
                 setBall(p0.x, p0.y);
+                showHits([]);
                 seen.setAttribute('cx', p0.x.toFixed(1)); seen.setAttribute('cy', p0.y.toFixed(1)); seen.setAttribute('class', 'bounce-seen bounce-seen--on');
                 seenTxt.setAttribute('x', Math.max(40, Math.min(BW - 40, p0.x)).toFixed(1)); seenTxt.setAttribute('y', (p0.y - BALL_R - 12).toFixed(1));
                 my.after(REVEAL_SEEN_MS, function () {
@@ -365,6 +406,7 @@
                         var ts = tS + (sim.tLand - tS) * p, q = motionAt(sim, ts);
                         trailHid.setAttribute('points', trailPoints(sim, ts, tS));
                         setBall(q.x, q.y);
+                        showHits(activeHits(sim, ts, level));                                   /* 慢動作重播時一樣閃（同一關的規則） */
                     }, function (p) { return p; }).then(function () { if (id === rid) conclude(s); });
                 });
             }
@@ -372,6 +414,7 @@
             /* 揭曉動畫播完：珠子停在實際的收集口，標出落點、判定猜中或猜錯 */
             function conclude(s) {
                 var actual = cur.sim.slot, right = s === actual;
+                showHits([]);                           /* 播完了：綠點全部熄掉 */
                 setBall(actual * W + W / 2, REST_Y);
                 var tag = kit.svg('g', { 'class': 'bounce-result' }, svg);
                 kit.svg('rect', { 'class': 'bounce-result__bg ' + (right ? 'bounce-result__bg--ok' : 'bounce-result__bg--bad'), x: actual * W + 2, y: DIV_Y, width: W - 4, height: SLOT_H - 4, rx: 8 }, tag);
@@ -396,11 +439,13 @@
             function finish(all) {
                 state = 'done';
                 console.log('球會跑去哪：通過 ' + cleared + ' 關' + (all ? '（全部通關）' : '，第 ' + level + ' 關猜錯（簾子基數 ' + cur.base.toFixed(3) + '）'));
+                var back = kit.resumeFrom(level);       /* 失敗後可以從「失敗關卡 − 5」繼續 */
                 kit.result(root, {                      /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                     score: cleared, level: level,        /* 世界排行榜成績（跟 setBest 存的同一個數字；0 關不在有效範圍，不會送）；level：記下到過第幾關 */
                     num: cleared + ' 關', label: rating(cleared),
-                    lines: all ? [LAST_LEVEL + ' 關全部猜中！簾子已經高到幾乎看不到任何東西了'] : ['第 ' + level + ' 關猜錯了', '只有猜中那一格才算過關，沒有時間限制'],
-                    isNew: newRec && cleared > 0, sfx: cleared >= 7 ? 'win' : 'fail', onAgain: round
+                    lines: all ? [LAST_LEVEL + ' 關全部猜中！簾子已經高到幾乎看不到任何東西了'] : ['第 ' + level + ' 關猜錯了', '只有猜中那一格才算過關'],
+                    isNew: newRec && cleared > 0, sfx: cleared >= 7 ? 'win' : 'fail', onAgain: round,
+                    resume: all ? null : { level: back, run: function () { round(back); } }
                 });
             }
 
@@ -413,7 +458,9 @@
                 chooseWrong: function () { armed = true; choose((cur.sim.slot + 3) % SLOTS); },
                 armed: function () { return armed; },
                 /* 直接跳到第 n 關（驗證高關卡的畫面用；前面的關卡視為已通過） */
-                goto: function (n) { level = n - 1; cleared = n - 1; startLevel(); }
+                goto: function (n) { level = n - 1; cleared = n - 1; startLevel(); },
+                /* 現在亮著綠點的釘子編號 */
+                lit: function () { return lit.slice(); }
             };
             /* 開場等 400 毫秒再開始第 1 關（或進場關卡） */
             my.after(400, startLevel);
@@ -427,12 +474,13 @@
     var G = {
         id: ID,
         name: '球會跑去哪',
-        rule: '彈珠從上面掉下來，在釘子之間彈來彈去，最下面一段被簾子蓋住。**猜猜它最後會掉進哪一個收集口**（共 7 個），等珠子掉完，點下面的號碼。猜中就過關，珠子掉完後有 45 秒可以想；但簾子會一關比一關高，**猜錯或時間到就結束**，看你能過第幾關！',
+        rule: '彈珠從上面掉下來，在釘子之間彈來彈去，最下面一段被簾子蓋住。**猜猜它最後會掉進哪一個收集口**（共 7 個），等珠子掉完，點下面的號碼。猜中就過關，珠子掉完後有 45 秒可以想。前 5 關**珠子碰到的釘子會閃綠點**（簾子蓋住的也看得到），之後每 5 關，最下面多一排不再閃。簾子也會一關比一關高，**猜錯或時間到就結束**，看你能過第幾關！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
         test: {
+            flashRows: flashRows, activeHits: activeHits, DIV_TOPS: DIV_TOPS, DIV_R: DIV_R, HIT_ROW_EVERY: HIT_ROW_EVERY, HIT_FLASH_S: HIT_FLASH_S,
             baseAt: baseAt, hiddenH: hiddenH, curtainY: curtainY, PEGS: PEGS, makePegs: makePegs, simulate: simulate, pathAt: pathAt, makeRound: makeRound, rating: rating,
             motionAt: motionAt, trailPoints: trailPoints, revealMs: revealMs, REST_Y: REST_Y, REVEAL_SPEED: REVEAL_SPEED, REVEAL_MIN_MS: REVEAL_MIN_MS, REVEAL_MAX_MS: REVEAL_MAX_MS, REVEAL_SEEN_MS: REVEAL_SEEN_MS,
             SLOTS: SLOTS, W: W, BW: BW, BH: BH, BALL_R: BALL_R, PEG_R: PEG_R, DIV_Y: DIV_Y, SLOT_H: SLOT_H, LEAD_BALLS: LEAD_BALLS, ROW_GAP: ROW_GAP, ROW0_Y: ROW0_Y, ROWS: ROWS, DT: DT,

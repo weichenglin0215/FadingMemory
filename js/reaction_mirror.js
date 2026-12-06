@@ -6,9 +6,10 @@
    · 控制：按下去之後，小球的移動量 ＝ 手指移動量經過「映射」：第 1～FLIP_BOTH_FROM-1 關左右反（x 取負），
      第 FLIP_BOTH_FROM 關起上下左右都反；再乘上增益 gain（1.0 → 1.6，手指一動球動更多）。
      放開手指後小球停在原地，再按下去從目前位置繼續（相對控制，不會因為手指落點不同而跳掉）。
-   · 通道：從上到下的折線，兩端固定，中間有 bends 個彎（1 → 5）。每個彎的轉角 ≤ MAX_TURN_DEG(100°)，
-     通道半寬 hw 64 → 30px；通道用「折線粗描邊」畫成，判定用「球心到折線的距離 ≤ hw − 球半徑」，
-     所以畫的跟判的是同一個形狀。最窄時手指的容許誤差約 (hw − 球半徑) ÷ gain ＝ 11px，這是刻意的極限難度。
+   · 通道（V1.63.0 玩家意見：太容易、不能都是直線條）：波浪、S 型、亂彎、螺旋、蛇行、迴紋針 6 種曲線（SHAPES），
+     第 1～6 關照順序各出一次，之後隨機。通道半寬 hw HW_START → HW_END（50 → 25px，到頂很窄）；
+     通道用「折線粗描邊」畫成，判定用「球心到折線的距離 ≤ hw − 球半徑」，所以畫的跟判的是同一個形狀。
+     最窄時手指的容許誤差約 (hw − 球半徑) ÷ gain ≈ 8px，這是刻意的極限難度。
    · 碰到牆（球出了通道）就結束（沒有「碰牆次數」的機會）。到終點圈圈就過關。
    · 成績＝通過關數（越多越好）。每一關限時 TIME_S 秒（V1.58.0，很寬裕），時間到就結束。
    ═══════════════════════════════════════════════════════════════════ */
@@ -29,16 +30,21 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     /* 通道半寬（隨關卡變窄）、彎的數量、手指動 1px 球動幾 px（增益） */
-    var HW_START = 64, HW_END = 30;            /* 通道半寬（px） */
-    var BENDS_START = 1, BENDS_END = 5;        /* 彎的數量 */
+    var HW_START = 50, HW_END = 25;            /* 通道半寬（px）：第 1 關 → 到頂（越窄越難） */
+    var SHAPES = [['wave', '波浪'], ['s', 'S 型'], ['bends', '亂彎'], ['spiral', '螺旋'], ['serpent', '蛇行'], ['clip', '迴紋針']];  /* 通道的形狀（前幾關照這個順序出） */
+    var BENDS_START = 1, BENDS_END = 5;        /* 「亂彎」形狀的彎的數量（最少 2 個） */
+    var BEND_R = 36, BEND_BOW = 14;            /* 「亂彎」轉角的圓弧半徑、彎與彎之間鼓出多少（px） */
+    var LANE_GAP = 10;                         /* 並排的兩段通道之間至少隔多少（px），不能黏在一起 */
+    var SPIRAL_TURNS_MAX = 2.4;                /* 螺旋最多大約幾圈 */
+    var SERPENT_5_FROM = 15;                   /* 第幾關起「蛇行」從 4 排變 5 排 */
+    var SERPENT_BUMP = 18;                     /* 「蛇行」每一排中間往下彎多少（px） */
+    var SAMPLE_PX = 6;                         /* 通道折線每隔幾 px 取一點（越小曲線越圓滑） */
     var GAIN_START = 1.0, GAIN_END = 1.6;      /* 手指動 1px，球動幾 px */
     /* 第幾關起「上下」也顛倒 */
     var FLIP_BOTH_FROM = 8;                    /* 第幾關起上下也反 */
-    var BALL_R = 14;                                /* 小球的半徑（px） */
-    /* 每個彎最多轉幾度，避免太銳利轉不過去 */
-    var MAX_TURN_DEG = 100;
+    var BALL_R = 12;                                /* 小球的半徑（px） */
     var MARGIN_Y = 46, MARGIN_X = 6;                /* MARGIN_Y：通道離上下邊緣的留白（px）；MARGIN_X：離左右邊緣的留白（px） */
-    var GOAL_R = 28;                                /* 終點圓圈的半徑（px），球進到圓圈裡就過關 */
+    var GOAL_R = 26;                                /* 終點圓圈的半徑（px），球進到圓圈裡就過關 */
     var TIME_S = 60;                                /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒走到終點就結束 */
     var NEXT_MS = 1000;                             /* 答完一題後停多久才出下一題（毫秒，1000 毫秒＝1 秒） */
 
@@ -79,33 +85,135 @@
         var d = Math.atan2(v1x * v2y - v1y * v2x, v1x * v2x + v1y * v2y);
         return Math.abs(d) * 180 / Math.PI;             /* Math.abs：取絕對值（去掉負號） */
     }
-    /* 產生通道中心線：從上方中央出發，經過 bends 個彎（左右交替），到下方終點 */
-    /* 通道中心線：起點在上方中央，終點在下方；中間 bends 個彎，左右交替。回傳折線點陣列。 */
-    function makeCenterline(level, FW, FH, rand) {
-        rand = rand || Math.random;
-        var hw = hwFor(level), B = bendsFor(level);
-        var xMin = MARGIN_X + hw + 4, xMax = FW - MARGIN_X - hw - 4, cx = FW / 2;
-        var y0 = MARGIN_Y, y1 = FH - MARGIN_Y;
-        /* 最多試 400 次，直到每個彎的轉角都不超過上限 */
-        for (var tries = 0; tries < 400; tries++) {
-            var pts = [{ x: cx, y: y0 }];
-            for (var i = 1; i <= B; i++) {
-                var y = y0 + (y1 - y0) * i / (B + 1);
-                var side = i % 2 ? 1 : -1;
-                var x = cx + side * kit.randFloat(0.45, 1.0, rand) * Math.min(xMax - cx, cx - xMin);  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
-                pts.push({ x: x, y: y });
+    /* ─── 通道的形狀（V1.63.0 玩家意見：不能都是直線條）───
+       每一種形狀都先算出很密的點，再用 resample 改成「每隔 SAMPLE_PX 一點」的折線：畫面和判定用的是同一串點。 */
+    /* 這一關用哪一種形狀：前幾關照 SHAPES 的順序各出一次，之後隨機（不和上一關同一種） */
+    function typeFor(level, rand, prev) {
+        if (level <= SHAPES.length) return SHAPES[level - 1][0];
+        var pool = SHAPES.map(function (s) { return s[0]; }).filter(function (t) { return t !== prev; });  /* filter：只留下符合條件的元素 */
+        return kit.pick(pool, rand);                    /* kit.pick(陣列, rand)：隨機挑一個 */
+    }
+    function nameOf(type) { for (var i = 0; i < SHAPES.length; i++) if (SHAPES[i][0] === type) return SHAPES[i][1]; return type; }
+    /* 蛇行有幾條橫向通道 */
+    function serpentRows(level) { return level < SERPENT_5_FROM ? 4 : 5; }
+    /* 有些形狀的通道彼此靠得近，太寬會黏在一起，所以半寬另外設上限 */
+    function shapeHw(type, level, FW, FH) {
+        var hw = hwFor(level);
+        if (type === 'clip') hw = Math.min(hw, Math.floor((FW - 2 * MARGIN_X - 8 - 3 * LANE_GAP) / 8));  /* 迴紋針要並排 4 條通道 */
+        if (type === 'serpent') hw = Math.min(hw, Math.floor(((FH - 2 * MARGIN_Y - SERPENT_BUMP) / (serpentRows(level) - 1) - LANE_GAP) / 2));
+        return hw;
+    }
+    /* 把很密的點改成「沿著線每隔 step 像素一點」（頭尾保留） */
+    function resample(pts, step) {
+        var out = [pts[0]], carry = 0;
+        for (var i = 1; i < pts.length; i++) {
+            var a = pts[i - 1], b = pts[i], len = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));  /* Math.sqrt：開根號（勾股定理） */
+            while (len > 0 && carry + len >= step) {
+                var u = (step - carry) / len;
+                a = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+                out.push(a); len -= step - carry; carry = 0;
             }
-            pts.push({ x: cx + kit.randFloat(-0.3, 0.3, rand) * (xMax - cx), y: y1 });
-            var ok = true;
-            for (var k = 1; k < pts.length - 1; k++) if (turnDeg(pts[k - 1], pts[k], pts[k + 1]) > MAX_TURN_DEG) { ok = false; break; }
-            if (ok) return pts;
+            carry += len;
         }
-        /* 保底：萬一都失敗，用小幅度的 S 形 */
-        /* 保底：幅度小一點的 S 形 */
-        var fb = [{ x: cx, y: y0 }];
-        for (var j = 1; j <= B; j++) fb.push({ x: cx + (j % 2 ? 1 : -1) * 50, y: y0 + (y1 - y0) * j / (B + 1) });
-        fb.push({ x: cx, y: y1 });
-        return fb;
+        var last = pts[pts.length - 1], tail = out[out.length - 1];
+        if (Math.abs(last.x - tail.x) + Math.abs(last.y - tail.y) > 0.5) out.push(last); else out[out.length - 1] = last;
+        return out;
+    }
+    /* 參數曲線：t 從 0 走到 1，每次取 fn(t) 一點 */
+    function curve(fn, n) { var out = []; for (var i = 0; i <= n; i++) out.push(fn(i / n)); return out; }
+    /* 圓弧：圓心 (cx, cy)、半徑 r，角度從 a0 轉到 a1（度；0＝右、90＝上，跟數學課一樣） */
+    function arc(cx, cy, r, a0, a1) { return curve(function (t) { var a = (a0 + (a1 - a0) * t) * Math.PI / 180; return { x: cx + r * Math.cos(a), y: cy - r * Math.sin(a) }; }, 60); }
+    /* 把一串控制點串成圓滑的彎道：每個轉角換成半徑約 R 的圓弧，兩個圓弧之間的那一段再往旁邊微微鼓出去（最多 BEND_BOW px），整條沒有直線也沒有尖角 */
+    function roundPath(w, R, rand) {
+        var i, corners = [{ a: w[0], b: w[0], pts: [] }];  /* 每個轉角：a＝圓弧起點、b＝圓弧終點、pts＝圓弧上的點 */
+        function unit(p, q) { var dx = q.x - p.x, dy = q.y - p.y, d = Math.sqrt(dx * dx + dy * dy) || 1; return { x: dx / d, y: dy / d, len: d }; }
+        for (i = 1; i < w.length - 1; i++) {
+            var u = unit(w[i], w[i - 1]), v = unit(w[i], w[i + 1]);
+            var al = Math.acos(kit.clamp(u.x * v.x + u.y * v.y, -1, 1)), half = (Math.PI - al) / 2;  /* al：兩段之間的夾角；half：要轉的角度的一半 */
+            if (half < 0.02) { corners.push({ a: w[i], b: w[i], pts: [] }); continue; }
+            var d = Math.min(R * Math.tan(half), u.len * 0.5, v.len * 0.5), r = d / Math.tan(half);
+            var a = { x: w[i].x + u.x * d, y: w[i].y + u.y * d }, b = { x: w[i].x + v.x * d, y: w[i].y + v.y * d };
+            var bx = u.x + v.x, by = u.y + v.y, bl = Math.sqrt(bx * bx + by * by) || 1, cd = r / Math.sin(al / 2);
+            var cx = w[i].x + bx / bl * cd, cy = w[i].y + by / bl * cd;
+            var a0 = Math.atan2(a.y - cy, a.x - cx), da = Math.atan2(b.y - cy, b.x - cx) - a0;
+            while (da > Math.PI) da -= 2 * Math.PI;
+            while (da < -Math.PI) da += 2 * Math.PI;
+            corners.push({ a: a, b: b, pts: curve(function (t) { return { x: cx + r * Math.cos(a0 + da * t), y: cy + r * Math.sin(a0 + da * t) }; }, 40) });
+        }
+        corners.push({ a: w[w.length - 1], b: w[w.length - 1], pts: [] });
+        var out = [w[0]];
+        for (i = 1; i < corners.length; i++) {
+            var from = corners[i - 1].b, to = corners[i].a, n = unit(from, to), bow = Math.min(BEND_BOW, n.len * 0.12) * (rand() < 0.5 ? -1 : 1);
+            if (n.len > 1) out = out.concat(curve(function (t) {  /* 鼓出去的量用 (1−cos)/2：兩端的方向不變，跟圓弧接得很順 */
+                var k = bow * (1 - Math.cos(2 * Math.PI * t)) / 2;
+                return { x: from.x + (to.x - from.x) * t - n.y * k, y: from.y + (to.y - from.y) * t + n.x * k };
+            }, 40).slice(1));
+            out = out.concat(corners[i].pts.slice(1));
+        }
+        return out;
+    }
+    /* 各種形狀：B＝{ level, FW, FH, hw, cx, xMin, xMax, y0, y1, rand } */
+    var BUILD = {
+        /* 波浪：一條左右擺動的曲線 */
+        wave: function (B) {
+            var m = B.level === 1 ? 2 : kit.randInt(3, 4, B.rand), A = (B.xMax - B.cx) * 0.55;  /* m：幾個半波；A：左右擺幅 */
+            return curve(function (t) { return { x: B.cx + A * Math.sin(m * Math.PI * t), y: B.y0 + (B.y1 - B.y0) * t }; }, 240);
+        },
+        /* S 型：像英文字母 S 的大彎（上下兩個接起來的橢圓弧） */
+        s: function (B) {
+            var rx = (B.xMax - B.cx) * 0.9, ry = (B.y1 - B.y0) / 4;
+            function part(cy, a0, a1) { return curve(function (t) { var a = (a0 + (a1 - a0) * t) * Math.PI / 180; return { x: B.cx + rx * Math.cos(a), y: cy - ry * Math.sin(a) }; }, 120); }
+            return part(B.y0 + ry, 20, 270).concat(part(B.y0 + 3 * ry, 90, -160).slice(1));  /* concat：把兩段接起來；slice(1)：去掉重複的接點 */
+        },
+        /* 亂彎：左右交替的幾個彎，轉角是圓弧、彎與彎之間微微鼓起 */
+        bends: function (B) {
+            var n = Math.max(2, bendsFor(B.level)), first = B.rand() < 0.5 ? 1 : -1, w = [{ x: B.cx, y: B.y0 }];
+            for (var i = 1; i <= n; i++) w.push({ x: B.cx + first * (i % 2 ? 1 : -1) * kit.randFloat(0.45, 0.95, B.rand) * (B.xMax - B.cx), y: B.y0 + (B.y1 - B.y0) * i / (n + 1) });  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
+            w.push({ x: B.cx + kit.randFloat(-0.3, 0.3, B.rand) * (B.xMax - B.cx), y: B.y1 });
+            return roundPath(w, BEND_R, B.rand).map(function (p) { return { x: kit.clamp(p.x, B.xMin, B.xMax), y: p.y }; });  /* kit.clamp(值, 下限, 上限)：把值限制在範圍內 */
+        },
+        /* 螺旋：從外圈一圈一圈繞進中心（上下拉長成橢圓，填滿直的畫面） */
+        spiral: function (B) {
+            var cy = B.FH / 2, R0 = Math.min(B.xMax - B.cx, cy - B.y0), ky = Math.min(1.35, (cy - B.y0) / R0);
+            var gap = Math.max(2 * B.hw + LANE_GAP, R0 / SPIRAL_TURNS_MAX), rEnd = Math.max(gap * 0.25, B.hw), turns = (R0 - rEnd) / gap;  /* rEnd：最裡面停在離中心多遠（不能小於通道半寬，不然內牆會打結） */
+            return curve(function (t) { var a = -Math.PI / 2 + 2 * Math.PI * turns * t, r = R0 - (R0 - rEnd) * t; return { x: B.cx + r * Math.cos(a), y: cy + ky * r * Math.sin(a) }; }, 600);
+        },
+        /* 蛇行：一排一排來回走，排和排之間用半圓接起來，每排中間微微下彎 */
+        serpent: function (B) {
+            var n = serpentRows(B.level), d = (B.y1 - SERPENT_BUMP - B.y0) / (n - 1), r = d / 2, L = B.xMin + r, Rr = B.xMax - r, out = [];
+            function sag(x) { return x > L && x < Rr ? SERPENT_BUMP * (1 - Math.cos(2 * Math.PI * (x - L) / (Rr - L))) / 2 : 0; }  /* 每一排用同一個下彎量，排距才會固定 */
+            for (var i = 0; i < n; i++) {
+                var y = B.y0 + d * i, right = i % 2 === 0;
+                var from = i === 0 ? B.xMin : (right ? L : Rr), to = i === n - 1 ? (right ? B.xMax : B.xMin) : (right ? Rr : L);
+                out = out.concat(curve(function (t) { var x = from + (to - from) * t; return { x: x, y: y + sag(x) }; }, 80));
+                if (i < n - 1) out = out.concat(right ? arc(Rr, y + r, r, 90, -90) : arc(L, y + r, r, 90, 270));
+            }
+            return out;
+        },
+        /* 迴紋針：4 條直通道用 3 個 U 型彎接起來，一圈包著一圈（跟真的迴紋針一樣） */
+        clip: function (B) {
+            var s = (B.xMax - B.xMin) / 3, x1 = B.xMin, x2 = x1 + s, x3 = x1 + 2 * s, x4 = B.xMax, yt = B.y0 + s, yb = B.y1 - 1.5 * s;
+            function line(ax, ay, bx, by) { return curve(function (t) { return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t }; }, 60); }
+            return [].concat(
+                line(x3, yt + s * 0.1, x3, yb),
+                arc((x2 + x3) / 2, yb, s / 2, 0, -180),
+                line(x2, yb, x2, yt),
+                arc(x3, yt, s, 180, 0),
+                line(x4, yt, x4, yb),
+                arc((x1 + x4) / 2, yb, s * 1.5, 0, -180),
+                line(x1, yb, x1, B.y0));
+        }
+    };
+    /* 產生一關的通道：回傳 { type 形狀代號, name 中文名稱, pts 折線點（第一點＝起點、最後一點＝終點）, hw 通道半寬 }
+       force：指定形狀（給測試用）；prev：上一關的形狀 */
+    function makePath(level, FW, FH, rand, prev, force) {
+        rand = rand || Math.random;
+        var type = force || typeFor(level, rand, prev), hw = shapeHw(type, level, FW, FH);
+        var B = { level: level, FW: FW, FH: FH, hw: hw, cx: FW / 2, xMin: MARGIN_X + hw + 4, xMax: FW - MARGIN_X - hw - 4, y0: MARGIN_Y, y1: FH - MARGIN_Y, rand: rand };
+        var pts = BUILD[type](B);
+        if (rand() < 0.5) pts = pts.map(function (p) { return { x: FW - p.x, y: p.y }; });  /* 一半的機率左右鏡射 */
+        if ((type === 'spiral' || type === 'clip' || type === 'serpent') && level > SHAPES.length && rand() < 0.5) pts = pts.slice().reverse();  /* 認識過形狀之後，有時反過來走（起點和終點對調） */
+        return { type: type, name: nameOf(type), pts: resample(pts, SAMPLE_PX), hw: hw };
     }
     /* 球是否還在通道內：球心到中心線的距離 ≤ 半寬 − 球半徑 */
     function inCorridor(p, pts, hw) { return distToPolyline(p, pts) <= hw - BALL_R + 1e-9; }
@@ -124,8 +232,8 @@
 
             /* level 關卡；cleared 已過幾關；state 目前狀態；lvId 關卡流水號 */
             var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0, cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
-            /* pts 通道中心線的點；ball 球的位置；hw 通道半寬；FW／FH 場地大小 */
-            var pts = null, ball = { x: 0, y: 0 }, hw = 60, FW = 0, FH = 0;
+            /* pts 通道中心線的點；ball 球的位置；hw 通道半寬；shape 這一關的形狀代號；FW／FH 場地大小 */
+            var pts = null, ball = { x: 0, y: 0 }, hw = 60, shape = null, FW = 0, FH = 0;
             /* 建立畫面元素 */
             var T = kit.top(root, { tip: true });       /* 最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top） */
             var field = h('div', { 'class': 'mirror-field' });
@@ -163,19 +271,19 @@
                 if (my.dead) return;
                 lvId++;
                 FW = field.clientWidth; FH = field.clientHeight;
-                hw = hwFor(level);
-                /* 產生這關的通道中心線 */
-                pts = makeCenterline(level, FW, FH);
+                /* 產生這關的通道（形狀、中心線、半寬） */
+                var P = makePath(level, FW, FH, Math.random, shape);
+                shape = P.type; pts = P.pts; hw = P.hw;
                 build();
                 state = 'play';
                 T.setHead('第 ' + level + ' 關');
-                T.setTip(flipBoth(level) ? '現在連上下也是反的！' : '手指往右，球往左');
+                T.setTip(P.name + '：' + (flipBoth(level) ? '連上下也是反的！' : '手指往右，球往左'));
                 meta();
                 /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到還沒走到終點就結束 */
                 var id = lvId;
                 cd = kit.countdown(my, T.time, TIME_S * 1000, function () { if (id === lvId && state === 'play') bump(true); });
                 /* 主控台印出這關的實際數值（半寬、彎數、增益、手指容許誤差），方便驗證難度 */
-                try { console.info('[左右顛倒] 第 ' + level + ' 關：通道半寬 ' + hw.toFixed(1) + 'px、彎 ' + bendsFor(level) + ' 個、增益 ' + gainFor(level).toFixed(2) + '、上下' + (flipBoth(level) ? '也反' : '正常') + '、手指容許誤差約 ±' + ((hw - BALL_R) / gainFor(level)).toFixed(1) + 'px'); } catch (e) { }
+                try { console.info('[左右顛倒] 第 ' + level + ' 關：' + P.name + '、通道半寬 ' + hw.toFixed(1) + 'px、增益 ' + gainFor(level).toFixed(2) + '、上下' + (flipBoth(level) ? '也反' : '正常') + '、手指容許誤差約 ±' + ((hw - BALL_R) / gainFor(level)).toFixed(1) + 'px'); } catch (e) { }
             }
 
             /* 碰牆：一次就結束（球出了通道的那一下通道會閃紅，稍後顯示結算） */
@@ -255,17 +363,18 @@
 
             /* G.debug：測試用後門，solve 可以用真的 PointerEvent 反推手指軌跡讓球走到終點 */
             G.debug = {
-                state: function () { return { level: level, state: state, cleared: cleared, ball: { x: ball.x, y: ball.y }, pts: pts, hw: hw }; },
+                state: function () { return { level: level, state: state, cleared: cleared, ball: { x: ball.x, y: ball.y }, pts: pts, hw: hw, shape: shape }; },
                 /* 用真的 PointerEvent 讓球沿著中心線走到終點（反推手指要怎麼動）*/
                 solve: function () {
                     var rect = field.getBoundingClientRect(), sc = rect.width / FW;  /* getBoundingClientRect：取得元素在螢幕上的位置與大小（算點擊位置、版面用） */
                     var fx = rect.left + 60 * sc, fy = rect.top + 60 * sc, pid = 31;
                     field.dispatchEvent(new PointerEvent('pointerdown', { clientX: fx, clientY: fy, bubbles: true, cancelable: true, pointerId: pid }));
                     var cx = 0, cy = 0, flip = flipBoth(level), g = gainFor(level);
-                    for (var i = 1; i < pts.length && state === 'play'; i++) {
-                        var segLen = Math.sqrt(Math.pow(pts[i].x - pts[i - 1].x, 2) + Math.pow(pts[i].y - pts[i - 1].y, 2)), n = Math.ceil(segLen / 6);
+                    var path = pts;                     /* 過關後 pts 會換成下一關的，所以先記住這一關的 */
+                    for (var i = 1; i < path.length && pts === path && state === 'play'; i++) {
+                        var segLen = Math.sqrt(Math.pow(path[i].x - path[i - 1].x, 2) + Math.pow(path[i].y - path[i - 1].y, 2)), n = Math.max(1, Math.ceil(segLen / 6));
                         for (var k = 1; k <= n && state === 'play'; k++) {
-                            var tx = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * k / n - pts[0].x, ty = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * k / n - pts[0].y;
+                            var tx = path[i - 1].x + (path[i].x - path[i - 1].x) * k / n - path[0].x, ty = path[i - 1].y + (path[i].y - path[i - 1].y) * k / n - path[0].y;
                             /* 球位移 = (−dx·g, ±dy·g) → 手指位移 = (−tx/g, ±ty/g) */
                             cx = -tx / g; cy = (flip ? -ty : ty) / g;
                             field.dispatchEvent(new PointerEvent('pointermove', { clientX: fx + cx * sc, clientY: fy + cy * sc, bubbles: true, cancelable: true, pointerId: pid }));
@@ -295,12 +404,12 @@
     var G = {
         id: ID,
         name: '左右顛倒',
-        rule: '**手指往右，球卻往左**（左右是反的）。拖動手指，帶小球沿著通道走到終點，不要碰到牆。**碰到牆就結束**，越後面通道越窄、控制越反！每一關限時 1 分鐘。',
+        rule: '**手指往右，球卻往左**（左右是反的）。拖動手指，帶小球沿著**彎彎曲曲的通道**走到終點。**碰到牆就結束**！通道有 S 型、螺旋、迴紋針…越後面越窄，**第 8 關起上下也反**。每一關限時 1 分鐘。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { hwFor: hwFor, bendsFor: bendsFor, gainFor: gainFor, flipBoth: flipBoth, mapDelta: mapDelta, distSeg: distSeg, distToPolyline: distToPolyline, turnDeg: turnDeg, makeCenterline: makeCenterline, inCorridor: inCorridor, BALL_R: BALL_R, MAX_TURN_DEG: MAX_TURN_DEG, RAMP_LEVELS: RAMP_LEVELS }
+        test: { hwFor: hwFor, bendsFor: bendsFor, gainFor: gainFor, flipBoth: flipBoth, mapDelta: mapDelta, distSeg: distSeg, distToPolyline: distToPolyline, turnDeg: turnDeg, typeFor: typeFor, shapeHw: shapeHw, serpentRows: serpentRows, resample: resample, makePath: makePath, inCorridor: inCorridor, SHAPES: SHAPES, HW_START: HW_START, HW_END: HW_END, GAIN_START: GAIN_START, GAIN_END: GAIN_END, LANE_GAP: LANE_GAP, SAMPLE_PX: SAMPLE_PX, MARGIN_Y: MARGIN_Y, GOAL_R: GOAL_R, FLIP_BOTH_FROM: FLIP_BOTH_FROM, BALL_R: BALL_R, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

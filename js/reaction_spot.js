@@ -4,13 +4,11 @@
    4×4 共 16 格，15 格同色、1 格的色相／彩度／明度有些微差異，找出那一格。
    答對就進下一關（差異會越來越小）；答錯就結束，分數＝過了幾關。
    ───────────────────────────────────────────────────────────────────
-   · 顏色用 HSV（不是 HSL）：HSL 在 L=100 時無論 S 多少都會變成白色，等於
-     明度的變化會把彩度的差異整個蓋掉；HSV 的 V（明度）不會被 S 這樣牽連。
-   · 人眼對這三個頻道的敏感度不一樣：明度(V)最敏感、色相(H)其次、彩度(S)
-     最不敏感。下面用同一把「知覺差異」尺，換算成三個頻道各自要改多少「原始
-     單位」，而不是三個頻道各自用差不多的原始數字——不然同樣是「差 20」，
-     V 差 20 玩家會覺得差很多、S 差 20 卻幾乎看不出來，難度曲線感覺忽難忽易，
-     不是平順地變難。
+   · **顏色差多少用「人眼色差 ΔE00」來定（V1.63.0.0 玩家意見：同一關不管差的是色相、彩度還是明度，難度要一樣）**。
+     以前用 HSV 百分比加倍率估算，實測同一關三種題目的難度差很多（彩度題只有色相題的一半明顯）。
+     現在用 CIEDE2000（ISO/CIE 11664-6，見 js/color_sense.js）：決定「這一關差幾個 ΔE00」之後，
+     沿著抽到的那一項（色相／彩度／明度）找出剛好差這麼多的顏色，三種題目看起來一樣難。
+   · 螢幕只能顯示整數的 RGB，四捨五入後的實際色差會偏一點：偏太多就換一個底色重抽。
    · 這一局遊戲的底色刻意用純黑（跟整站的宣紙暖色調不同），理由是色彩判斷
      類的遊戲，背景顏色會透過同時對比（simultaneous contrast）影響色塊看起來
      的樣子；黑色是色彩判斷最中性的背景，不會偏向任何一個色相或亮度。
@@ -35,117 +33,62 @@
     /* 最佳紀錄文字 */
     function fmtBest(v) { return v == null ? '' : '最佳 第 ' + v + ' 關'; }
 
-    /* 難度曲線都寫成變數，想調難度改這裡就好 */
     /* ═══ 難度曲線：全部寫成變數，覺得曲線不對就直接改這裡 ═══
-       PERCEPT：單一一條「知覺差異」線性遞減曲線（跟頻道無關）：第 1 關 → 第 RAMP_LEVELS 關。
-       WEIGHT：知覺差異換算成各頻道「原始單位」要乘的倍率——換算基準是
-       「V 差 10 ≈ H 差 20 ≈ S 差 20，人眼感受到的差異程度接近」，所以 V 的
-       倍率是 1.0，H／S 的倍率是 2.0。同一個「知覺差異」數字，套到不同頻道，
-       算出來的原始改變量不一樣，但人眼感受到的難度應該接近，不會忽難忽易。
-       BASE：底色的 S／V 範圍，刻意收在中段，避免太淡、太暗讓差異看不出來。 */
+       DE00：「不一樣的那一格」跟其他格差幾個 ΔE00（人眼色差）：[第 1 關, 到頂]，線性遞減；色相、彩度、明度三種題目用同一個數字。
+             ΔE00 約 18＝一眼就看得出；約 5＝要看一下；約 1.5＝人眼分辨的極限附近（要非常仔細比）。
+       BASE_L／BASE_C：底色的明度 L、彩度 C 範圍（CIELAB LCh）：中間明度、中高彩度，人眼最容易比較，三種屬性也都改得出第 1 關的差距。
+       DE_TOL：8 位元四捨五入後的實際色差和設計值最多差幾成（至少容許 0.12），超過就換一個底色重抽。 */
     var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（之後維持最難）*/
-    /* PERCEPT：「知覺差異」[第 1 關, 到頂]；到頂的值是人眼分辨的極限附近 */
-    var PERCEPT = [24, 2.2];
-    /* WEIGHT：把知覺差異換成各頻道原始單位要乘的倍率（人眼對明度最敏感，所以 V 的倍率最小） */
-    var WEIGHT = { h: 1.5, s: 2.0, v: 1.0 };
-    /* BASE：底色的飽和度 s、明度 v 範圍 */
-    var BASE = {
-        s: { lo: 80, hi: 80 },
-        v: { lo: 80, hi: 80 }
-    };
+    var DE00 = [18, 1.5];
+    var BASE_L = [48, 62];
+    var BASE_C = [36, 52];
+    var DE_TOL = 0.06;
 
-    /* 第 level 關的知覺差異（線性遞減，第 RAMP_LEVELS 關之後維持不變） */
-    function perceptFor(level) {
-        return Reaction.kit.ramp(level, PERCEPT[0], PERCEPT[1], RAMP_LEVELS);
-    }
-    /* 把知覺差異換算成指定頻道（h 色相、s 彩度、v 明度）要改多少 */
-    function diffFor(level, ch) {
-        return perceptFor(level) * WEIGHT[ch];
+    /* 第 level 關的色差 ΔE00（線性遞減，第 RAMP_LEVELS 關之後維持不變） */
+    function deFor(level) {
+        return Reaction.kit.ramp(level, DE00[0], DE00[1], RAMP_LEVELS);  /* kit.ramp：讓數值隨關卡線性變化（難度曲線的基本工具） */
     }
 
-    /* 產生「不一樣的那一格」的顏色：把指定頻道加或減 delta（超出範圍就反方向） */
-    function oddColor(base, ch, delta) {
-        var sign = Math.random() < 0.5 ? 1 : -1;
-        if (ch === 'h') return { h: (base.h + sign * delta + 360) % 360, s: base.s, v: base.v };
-        var val = base[ch] + sign * delta;
-        if (val < 8 || val > 92) val = base[ch] - sign * delta;
-        val = Math.max(6, Math.min(94, val));
-        var out = { h: base.h, s: base.s, v: base.v };
-        out[ch] = val;
-        return out;
+    /* 出一關的顏色：隨機抽「改哪一項」，回傳 { level, dim, target（設計的 ΔE00）, real（畫面上實際的 ΔE00）, base（正常格 RGB）, odd（差異格 RGB） } */
+    function makeRound(level, rand) {
+        rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
+        var de = deFor(level), dim = ColorSense.DIMS[Math.floor(rand() * ColorSense.DIMS.length)], best = null;  /* Math.floor：無條件捨去成整數 */
+        for (var t = 0; t < 60; t++) {
+            var lab = ColorSense.pickBase(rand, de, { L: BASE_L, C: BASE_C });   /* 抽一個三種屬性都改得出 de 的底色 */
+            var moved = ColorSense.shift(lab, dim, de, rand() < 0.5 ? 1 : -1);    /* 只沿著 dim 改到色差剛好＝de */
+            if (!moved) continue;
+            var base = ColorSense.toRgb8(lab), odd = ColorSense.toRgb8(moved.lab);
+            var real = ColorSense.rgbDeltaE00(base, odd), err = Math.abs(real - de);
+            if (!best || err < best.err) best = { level: level, dim: dim, target: de, real: real, base: base, odd: odd, err: err };
+            if (err <= Math.max(0.12, de * DE_TOL)) break;                       /* 夠接近設計值了 */
+        }
+        return best;
     }
 
-    /* HSV 轉 RGB：CSS 沒有原生 hsv() 函式，要先換算成 rgb() 才能畫在畫面上 */
-    /* HSV → RGB：CSS 沒有原生 hsv()，顏色要先換算成 rgb() 才能畫上畫面。 */
-    function hsvToRgb(hh, ss, vv) {
-        var s = ss / 100, v = vv / 100;
-        var c = v * s;
-        var hp = hh / 60;
-        var x = c * (1 - Math.abs(hp % 2 - 1));         /* Math.abs：取絕對值（去掉負號） */
-        var r1 = 0, g1 = 0, b1 = 0;
-        if (hp < 1) { r1 = c; g1 = x; b1 = 0; }
-        else if (hp < 2) { r1 = x; g1 = c; b1 = 0; }
-        else if (hp < 3) { r1 = 0; g1 = c; b1 = x; }
-        else if (hp < 4) { r1 = 0; g1 = x; b1 = c; }
-        else if (hp < 5) { r1 = x; g1 = 0; b1 = c; }
-        else { r1 = c; g1 = 0; b1 = x; }
-        var m = v - c;
-        return { r: Math.round((r1 + m) * 255), g: Math.round((g1 + m) * 255), b: Math.round((b1 + m) * 255) };  /* Math.round：四捨五入成整數 */
-    }
-    /* 把 HSV 顏色轉成 CSS 的 rgb() 字串 */
+    /* 把 RGB 物件轉成 CSS 的 rgb() 字串 */
     function css(c) {
-        var rgb = hsvToRgb(c.h, c.s, c.v);
-        return 'rgb(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ')';
-    }
-
-    /* 色相是圓的（0 度＝360 度），所以兩個色相的差要取繞圈最短的那一段 */
-    /* 色相是圓的（0 度＝360 度），345 度跟 23 度中間只差 38 度（繞近路），不是 322 度（繞遠路）；
-       直接 |a-b| 在跨過 0／360 的地方會算出這種明顯不合理的超大差異，一定要取繞圈最短的那一段。 */
-    function hueDiff(a, b) {
-        var d = Math.abs(a - b) % 360;
-        return d > 180 ? 360 - d : d;
+        return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')';
     }
 
     /* 組出一列資料給 console.table 用，方便核對難度曲線（驗證用） */
-    function diffRow(level, ch, base, odd) {
-        var CH_NAME = { h: '色相 H', s: '彩度 S', v: '明度 V' };
+    function diffRow(q) {
         return {
-            關卡: level,
-            這關抽到的頻道: CH_NAME[ch],
-            知覺差異: perceptFor(level).toFixed(1),
-            '正常格 H°': Math.round(base.h), '正常格 S%': Math.round(base.s), '正常格 V%': Math.round(base.v),
-            '差異格 H°': Math.round(odd.h), '差異格 S%': Math.round(odd.s), '差異格 V%': Math.round(odd.v),
-            'ΔH(度)': Math.round(hueDiff(base.h, odd.h)),
-            'ΔS(%)': Math.round(Math.abs(odd.s - base.s)),
-            'ΔV(%)': Math.round(Math.abs(odd.v - base.v))
+            關卡: q.level,
+            改的屬性: ColorSense.DIM_NAME[q.dim],
+            '設計 ΔE00': q.target.toFixed(4),
+            '畫面 ΔE00': q.real.toFixed(4),
+            正常格: css(q.base),
+            差異格: css(q.odd)
         };
     }
 
-    /* 隨機產生這一關的底色 */
-    function randBase() {
-        return {
-            h: Math.random() * 360,
-            s: BASE.s.lo + Math.random() * (BASE.s.hi - BASE.s.lo),
-            v: BASE.v.lo + Math.random() * (BASE.v.hi - BASE.v.lo)
-        };
-    }
-
-    /* 驗證用（一）：把 1～21 關的難度曲線印在主控台，看知覺差異是不是平順遞減 */
-    /* 驗證用（一）：把第 1～21 關「正常格」與「差異格」各自抽一組樣本列在主控台，
-       方便直接核對「知覺差異」是不是平順遞減、不管抽到哪個頻道都一樣平順——
-       注意這是獨立抽樣，跟畫面上實際玩到哪一關用的是不同一次的隨機結果，
-       兩邊的顏色不會對得起來，純粹是「曲線長什麼樣子」的參考。
-       真的要核對「畫面上這關」的數值，看下面的「驗證用（二）」。 */
+    /* 驗證用（一）：把第 1～30 關各抽一組樣本列在主控台，看色差是不是平順遞減、不管抽到哪一項都一樣
+       （這是獨立抽樣，顏色跟畫面上實際玩到的不會一樣；要核對畫面上這一關看「驗證用（二）」） */
     function logLevelTable() {
         if (!window.console || !console.table) return;
         var rows = [];
-        for (var level = 1; level <= 21; level++) {
-            var base = randBase();
-            var ch = ['h', 's', 'v'][Math.floor(Math.random() * 3)];  /* Math.floor：無條件捨去成整數 */
-            var odd = oddColor(base, ch, diffFor(level, ch));
-            rows.push(diffRow(level, ch, base, odd));
-        }
-        console.log('大家來找碴：第 1～21 關的難度曲線參考樣本（HSV、知覺差異已加權；跟實際畫面是各自獨立抽的，顏色不會相同，只看「知覺差異」那欄是否平順遞減）');
+        for (var level = 1; level <= RAMP_LEVELS; level++) rows.push(diffRow(makeRound(level)));
+        console.log('大家來找碴：第 1～' + RAMP_LEVELS + ' 關的難度曲線參考樣本（人眼色差 CIEDE2000）');
         console.table(rows);
     }
 
@@ -168,17 +111,12 @@
             ctx.setMeta('第 ' + level + ' 關' + (best ? '・' + best : ''));
             Reaction.leaveScore = function () { return level > 1 ? level - 1 : null; };      /* 玩到一半按「返回」時，已經完成到第幾關（V1.57.0；見 kit.settleOnLeave） */
 
-            /* 決定這一關的底色、哪個頻道不同、不同的那一格的位置和顏色 */
-            var base = randBase();
-            var ch = ['h', 's', 'v'][Math.floor(Math.random() * 3)];
-            var delta = diffFor(level, ch);
+            /* 決定這一關改哪一項、兩種顏色、不同的那一格的位置 */
+            var q = makeRound(level);
             var oddIdx = Math.floor(Math.random() * N);
-            var odd = oddColor(base, ch, delta);
 
-            /* 驗證用（二）：印出畫面上實際使用的顏色，可以和畫面核對 */
-            /* 驗證用（二）：這一關畫面上實際用的顏色，跟 logLevelTable() 的參考樣本不同，
-               這裡印的才是「現在螢幕上看到的」這一組，可以直接拿數值跟畫面截圖核對。 */
-            if (window.console && console.table) console.table([diffRow(level, ch, base, odd)]);
+            /* 驗證用（二）：這一關畫面上實際用的顏色（跟 logLevelTable() 的參考樣本不同） */
+            if (window.console && console.table) console.table([diffRow(q)]);
 
             /* 最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top） */
             T = Reaction.kit.top(root, { tip: '找出顏色不一樣的那一格' });
@@ -189,7 +127,7 @@
             for (var i = 0; i < N; i++) {
                 (function (i) {
                     var tile = h('button', { 'class': 'spot-tile' });
-                    tile.style.background = css(i === oddIdx ? odd : base);
+                    tile.style.background = css(i === oddIdx ? q.odd : q.base);
                     tile.addEventListener('click', function () { answer(i === oddIdx, tile, grid, oddIdx); });
                     grid.appendChild(tile);
                 })(i);
@@ -243,9 +181,11 @@
     Reaction.register({
         id: ID,
         name: '大家來找碴',
-        rule: '4×4 共 16 個方格，其中 15 格顏色完全一樣，**只有 1 格的顏色略有不同**（色相、彩度或明度）。點下你覺得不一樣的那一格；答對就進下一關，差異會越來越小，越後面要越仔細看。**答錯或時間到就結束**，每一關限時 1 分鐘，比比看能撐到第幾關。',
+        rule: '4×4 共 16 個方格，其中 15 格顏色完全一樣，**只有 1 格的顏色略有不同**（色相、彩度或明度，三種用人眼色差換算過，難度一樣）。點下你覺得不一樣的那一格；答對就進下一關，差異會越來越小，越後面要越仔細看。**答錯或時間到就結束**，每一關限時 1 分鐘，比比看能撐到第幾關。',
         mount: mount,
         /* 世界排行榜的成績規格 */
-        score: SCORE
+        score: SCORE,
+        /* test：給單元測試（test/reaction/t_spot.js）用的內部函式與參數，遊戲本身不會用到 */
+        test: { deFor: deFor, makeRound: makeRound, RAMP_LEVELS: RAMP_LEVELS, DE00: DE00, BASE_L: BASE_L, BASE_C: BASE_C, N: N }
     });
 })();

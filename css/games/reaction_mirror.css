@@ -69,7 +69,7 @@
 /* 終點上的文字，pointer-events:none 讓手指點到文字時也能穿透 */
 .mirror-goal-t {
     font-family: var(--font-ui);                        /* 字型：主題變數 --font-ui */
-    font-size: 17px;                                    /* 字級：17px */
+    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs（全站最小字級） */
     font-weight: 900;                                   /* 字重（粗細）900（400 一般、700 粗體） */
     fill: var(--c-ink);                                 /* SVG 圖形的填色：主題變數 --c-ink */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */

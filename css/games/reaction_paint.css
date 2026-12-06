@@ -85,9 +85,9 @@
     font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
     font-weight: 800;                                   /* 字重（粗細）800（400 一般、700 粗體） */
     line-height: 1.35;                                  /* 行高：1.35（文字每一行佔的高度） */
-    color: #FFFFFF;                                     /* 文字顏色：#FFFFFF */
-    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);          /* 文字陰影 */
-    background: rgba(40, 32, 20, 0.5);                  /* 背景：rgba(40, 32, 20, 0.5) */
+    color: var(--c-ink);                                /* 文字顏色：深色字（底板很淡，白字會看不清楚） */
+    text-shadow: 0 0 3px #FFFFFF, 0 0 6px #FFFFFF, 0 0 12px #FFFFFF;  /* 字的周圍一圈白光：不管蓋在油漆或空白上都讀得到 */
+    background: rgba(40, 32, 20, 0.15);                 /* 擋住塗色的半透明黑色板子：不透明度 0.15（玩家意見：原本 0.5 太黑，降到原本的 30%） */
     opacity: 0;                                         /* 透明度 0（1＝完全不透明、0＝全透明） */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
     transition: opacity 0.2s ease;                      /* 狀態改變時的過渡動畫（屬性、時間、緩動）：opacity 0.2s ease */
@@ -100,6 +100,8 @@
 
 /* 成功時警告層變綠 */
 .paint-warn--ok {
+    color: #FFFFFF;                                     /* 綠底上用白字 */
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);          /* 文字陰影 */
     background: rgba(63, 164, 106, 0.55);               /* 背景：rgba(63, 164, 106, 0.55) */
 }
 

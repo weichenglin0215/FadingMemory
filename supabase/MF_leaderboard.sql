@@ -1278,7 +1278,7 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('lightsout',    '關燈', 'max', 1, 200),
     ('seq',          '猜下一個', 'max', 1, 500),
     ('polyrhythm',   '左右不同拍', 'max', 1, 500),
-    ('area',         '面積一樣大', 'min', 0, 400),
+    ('area',         '面積一樣大', 'max', 1, 90),
     ('halfvol',      '容量一半', 'min', 0, 50),
     ('blindcircle',  '盲畫一個圓', 'max', 0, 100),
     ('samelen',      '畫一樣長', 'min', 0, 300),

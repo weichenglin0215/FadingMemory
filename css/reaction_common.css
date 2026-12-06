@@ -215,9 +215,11 @@
     /* 背景（底色）：主題變數 --c-timebar-hot（紅色），藍色縮短後露出來的就是它 */
     overflow: hidden;
     /* 超出範圍的內容裁掉不顯示（藍色填滿部分的角被底色的圓角裁圓） */
+    transform: translateZ(0);
+    /* 讓橫條自己成為一個繪圖層：更新或閃爍時只重畫橫條，不用重畫整個畫面（省電） */
 }
 
-/* 時間倒數橫條（藍色填滿部分，寬度＝剩餘時間比例，由 JS 設定；左邊貼著底色左緣不動） */
+/* 時間倒數橫條（藍色填滿部分，長度＝剩餘時間比例，由 JS 用 transform: scaleX 設定；左邊貼著底色左緣不動） */
 .ld-time__fill {
     height: 100%;
     /* 高度：100% */
@@ -225,17 +227,21 @@
     /* 寬度：100%（剛開始整條都是藍色） */
     background: var(--c-timebar-calm);
     /* 背景：主題變數 --c-timebar-calm（藍色） */
+    transform-origin: left center;
+    /* 縮短時左邊固定不動 */
+    will-change: transform;
+    /* 預先告訴瀏覽器 transform 會一直變：交給顯示卡處理，不用重新排版 */
 }
 
 /* 最後 20%：「底色」在紅色與白色之間漸變循環（紅→粉紅→白→粉紅→紅，不刺眼） */
 .ld-time--flash {
-    animation: rx-timebar-flash 0.8s linear infinite;
-    /* 動畫：每 0.8 秒一輪（紅→粉紅→白→粉紅→紅，漸變），無限重複 */
+    animation: rx-timebar-flash 0.8s steps(4) infinite;
+    /* 動畫：每 0.8 秒一輪（紅→粉紅→白→粉紅→紅），無限重複；steps(4)＝每半輪分 4 階換色（一秒重畫約 10 次），不是每個畫面都換，省電 */
 }
 
 /* 最後 10%：閃得更快 */
 .ld-time--fast {
-    animation: rx-timebar-flash 0.3s linear infinite;
+    animation: rx-timebar-flash 0.3s steps(3) infinite;
     /* 動畫：每 0.4 秒一輪（同樣漸變，轉得更快） */
 }
 

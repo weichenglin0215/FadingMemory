@@ -245,7 +245,9 @@
                 }
             }
             /* my.loop：每個畫面更新一次 */
-            my.loop(function (now) { draw(now); if (state === 'zoom' || state === 'verdict') return false; });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+            /* 還沒開始倒的時候畫面上沒有東西在動，等按下去才開這個迴圈（省電）。my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+            var anim = null;
+            function animate() { if (!anim) anim = my.loop(function (now) { draw(now); if (state === 'zoom' || state === 'verdict') { anim = null; return false; } }); }
             draw(performance.now());                    /* performance.now()：高精度的時間（毫秒），計時用 */
 
             /* 按住倒水／放手：kit.hold 處理「按住／放開」，切到背景一律視為放開 */
@@ -253,7 +255,7 @@
             var holder = kit.hold(field, {
                 enabled: function () { return state === 'ready'; },
                 down: function (e) {
-                    state = 'pour';
+                    state = 'pour'; animate();
                     tDown = kit.evT(e) || performance.now();
                     hint.textContent = '倒到八分滿，放手！';     /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                     Sfx.pourStart();
@@ -388,7 +390,7 @@
                 /* 模擬按住 ms 毫秒後放手 */
                 pour: function (ms) {
                     if (state !== 'ready') return state;
-                    state = 'pour'; tDown = performance.now(); Sfx.pourStart();
+                    state = 'pour'; animate(); tDown = performance.now(); Sfx.pourStart();
                     hint.textContent = '倒到八分滿，放手！';
                     fullTimer = my.after(tFull * 1000 + 30, function () { if (state === 'pour') stop(performance.now(), true); });
                     my.after(ms, function () { if (state === 'pour') stop(performance.now(), false); });

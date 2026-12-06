@@ -29,11 +29,11 @@ for (const slack of [6, 2, 0.5, 0]) {
   ok(r.ok && near(b.y, H / 2, 1) && Math.abs(deg(b.a)) < 1, '縫寬 ' + (40 + slack) + 'px 放 40px 方塊：直直掉進縫底：' + JSON.stringify(r.fallen) + ' y=' + b.y.toFixed(1));
   ok(sim.blocks.every(o => o.id === r.id || near(o.y, H / 2, 1)), '兩邊的方塊沒有被擠開');
 }
-// 沒對準：歪著卡在縫裡也算成功
+// 沒對準：歪著卡在縫裡也算成功（歪幾度都可以）
 for (const off of [8, 15, 22]) {
   const sim = newSim(); must(sim, blk('rect', 120), 80); must(sim, blk('rect', 120), 246);
   const r = put(sim, blk('rect', 40), 202 + off), b = body(sim, r.id);
-  ok(r.ok && Math.abs(deg(b.a)) > 20 && Math.abs(deg(b.a)) <= SP.CFG.ROT_NEW, '偏 ' + off + 'px：歪著卡住（' + deg(b.a).toFixed(0) + '°）算成功：' + JSON.stringify(r.fallen));
+  ok(r.ok && Math.abs(deg(b.a)) > 20, '偏 ' + off + 'px：歪著卡住（' + deg(b.a).toFixed(0) + '°）算成功：' + JSON.stringify(r.fallen));
 }
 // 歪著架在高低兩塊上
 for (const dx of [0, 20]) {
@@ -41,25 +41,31 @@ for (const dx of [0, 20]) {
   const r = put(sim, blk('rect', 150), 130 + dx), b = body(sim, r.id);
   ok(r.ok && Math.abs(deg(b.a)) > 15, '架在高低兩塊上（' + deg(b.a).toFixed(0) + '°）算成功：' + JSON.stringify(r.fallen));
 }
-// ── 超出支撐 ──
-for (const [over, pass] of [[0, true], [30, true], [55, true], [66, false], [80, false], [100, false]]) {
+// ── 超出支撐：物理上會翻下去，但是只要還在畫面裡就不算失敗（V1.63 玩家意見） ──
+for (const [over, stays] of [[0, true], [30, true], [55, true], [66, false], [80, false], [100, false]]) {
   const sim = newSim(); must(sim, blk('rect', 120), 150);
-  const r = put(sim, blk('rect', 120), 150 + over);
-  ok(r.ok === pass, '往右偏 ' + over + 'px（一半＝60）→ ' + (pass ? '站得住' : '掉下去') + '：' + JSON.stringify(r.fallen));
-  const sim2 = newSim(); must(sim2, blk('rect', 120), 220);
-  ok(put(sim2, blk('rect', 120), 220 - over).ok === pass, '往左偏 ' + over + 'px 一樣');
+  const r = put(sim, blk('rect', 120), 150 + over), b = body(sim, r.id);
+  ok(r.ok && (stays ? near(b.y, H * 1.5, 2) : b.y < H * 1.4), '往右偏 ' + over + 'px（一半＝60）→ ' + (stays ? '站在上面' : '翻到地板，還在畫面裡') + '：y=' + b.y.toFixed(1) + ' ' + JSON.stringify(r.fallen));
 }
-// 三角形尖端：滑落；地板上：成功
-{ const sim = newSim(); must(sim, blk('tri', 140), 150); const r = put(sim, blk('rect', 60), 200);
-  ok(!r.ok && r.fallen.length === 1 && ['tip', 'slide'].includes(r.fallen[0].reason), '放在三角形尖端上 → 滑落或翻倒：' + JSON.stringify(r.fallen)); }
-{ const sim = newSim(); must(sim, blk('rect', 100), 100); ok(put(sim, blk('rect', 100), 320).ok, '放在旁邊的地板上沒問題'); }
+{ const sim = newSim(); must(sim, blk('tri', 140), 150); ok(put(sim, blk('rect', 60), 200).ok, '放在三角形尖端上滑下來，還在畫面裡就過關'); }
 for (const kind of ['rect', 'trap', 'tri']) { const sim = newSim(); ok(put(sim, blk(kind, 120), 100).ok, kind + ' 平放在地板上站得住'); }
-// 擦到邊緣翻到地板（另一邊是空的）
-{ const sim = newSim(); must(sim, blk('rect', 120), 80); ok(!put(sim, blk('rect', 60), 197).ok, '擦到邊緣翻下去 → 算掉了'); }
-// 把舊的塔撞倒 → collapse
+// 舊的塔被壓翻：還在畫面裡就不算失敗
 { const sim = newSim(); must(sim, blk('rect', 60), 200); must(sim, blk('rect', 150), 180);                  // 上面這塊往右懸出，剛好靠中柱撐著
-  const r = put(sim, blk('rect', 70), 262);
-  ok(!r.ok && T.failReason(r) === 'collapse', '壓在懸出的那一端 → 上面那塊翻倒，判「塔倒了」：' + JSON.stringify(r.fallen)); }
+  const r = put(sim, blk('rect', 70), 262), tilted = sim.blocks.some(b => Math.abs(deg(b.a)) > 15);
+  ok(r.ok && tilted, '壓在懸出的那一端：有方塊翻倒，但沒滑出畫面 → 不算失敗：' + JSON.stringify(r.fallen)); }
+// ── 滑出畫面九成才算 ──
+ok(T.OUT_LIMIT === 0.9, '重心疊疊樂：九成滑出畫面');
+{ const at = x => ({ kind: 'rect', w: 100, h: H, x, y: H / 2, a: 0 });
+  ok(near(SP.outShare(at(236), W, 0.5), 0) && near(SP.outShare(at(0), W, 0.5), 0.5, 1e-9) && near(SP.outShare(at(-40), W, 0.5), 0.9, 1e-9) && near(SP.outShare(at(-60), W, 0.5), 1) && near(SP.outShare(at(W + 30), W, 0.5), 0.8, 1e-9), '滑出畫面的面積比例');
+  const sim = SP.create({ W, ZH, trapTop: 0.5, outLimit: 0.9, stopOnOut: true }); sim.place(at(-39)); sim.place(at(300)); ok(sim.judge().length === 0, '89% 在外面：還不算');
+  const sim2 = SP.create({ W, ZH, trapTop: 0.5, outLimit: 0.9, stopOnOut: true }); const o = sim2.place(at(-45)); ok(sim2.judge().length === 1 && sim2.judge()[0].reason === 'out', '95% 在外面：出局');
+  const frames = [], res = sim2.run(frames), peek = 100 / 2 + sim2.blocks[0].x;
+  ok(res.steps === 1 && sim2.judge().length === 1 && peek >= SP.CFG.MIN_PEEK - 0.5 && frames.length === 1 && near(frames[0][0][1], sim2.blocks[0].x), '一出局就停止模擬，並且至少露出 ' + SP.CFG.MIN_PEEK + 'px（露出 ' + peek.toFixed(1) + '）'); }
+// 真的疊出去：靠著左邊疊高，往左大幅懸出的方塊會滑出畫面
+{ let found = 0, tries = 0;
+  for (let k = 0; k < 40 && !found; k++) { const sim = SP.create({ W, ZH: 2000, trapTop: 0.5, outLimit: 0.9, stopOnOut: true }); for (let i = 0; i < 6; i++) put(sim, blk('rect', 40), 0);
+    for (let i = 0; i < 12 && !found; i++) { const r = SP.drop(sim, blk(i % 2 ? 'tri' : 'rect', 30 + (k * 7 + i * 11) % 60), (k + i * 3) % 12, {}); tries++; if (!r.ok && T.failReason(r) === 'out') { found = 1; const b = body(sim, r.fallen[0].id), v = SP.worldVerts(b, 0.5).map(p => p[0]); ok(Math.max(...v) >= 1 || Math.min(...v) <= W - 1, '出局的方塊還看得到'); } else sim.commit(); } }
+  ok(found === 1, '往邊邊亂疊，方塊會滑出畫面（試了 ' + tries + ' 塊）'); }
 // 超過天花板
 { const sim = newSim(H * 2 + 10); must(sim, blk('rect', 100), 100); must(sim, blk('rect', 100), 100); const r = put(sim, blk('rect', 100), 100);
   ok(!r.ok && T.failReason(r) === 'ceiling', '超過天花板'); }
@@ -115,9 +121,9 @@ for (let i = 0; i < 2000; i++) { const b = T.makeBlock(1 + (i % 90), W, rnd); ok
   console.log('自動玩家疊了：' + counts.join('、') + ' 塊');
   ok(counts.every(n => n >= 6) && Math.max(...counts) >= 10, '自動玩家每局至少疊 6 塊：' + counts.join(',')); }
 
-ok(T.failReason({ fallen: [{ reason: 'slide' }, { reason: 'collapse' }], ceiling: [] }) === 'collapse' && T.failReason({ fallen: [], ceiling: [3] }) === 'ceiling', '失敗原因');
+ok(T.failReason({ fallen: [{ reason: 'out' }], ceiling: [3] }) === 'out' && T.failReason({ fallen: [], ceiling: [3] }) === 'ceiling' && T.FAIL_TEXT.out && T.FAIL_TEXT.ceiling, '失敗原因');
 ok(T.rating(1) !== T.rating(6) && T.rating(6) !== T.rating(12) && T.rating(12) !== T.rating(20) && T.rating(20) !== T.rating(31), '評語分級');
 { const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_stackup.js'), 'utf8');
   ok(G.rule.indexOf('歪著') > 0 && G.rule.indexOf('物理') > 0 && G.rule.indexOf(T.TIME_S + ' 秒') > 0, '玩法說明：物理掉落、可以歪著、限時');
-  ok(src.indexOf('checkTower') < 0 && src.indexOf('SP.drop(mySim, block, f.x0(), {})') > 0, '實作：用物理引擎判定'); }
+  ok(src.indexOf('checkTower') < 0 && src.indexOf('SP.drop(mySim, block, f.x0(), {})') > 0 && src.indexOf('outLimit: OUT_LIMIT, stopOnOut: true') > 0 && src.indexOf('f.markOut(') > 0 && G.rule.indexOf('滑出畫面九成') > 0, '實作：用物理引擎判定、滑出畫面九成才算'); }
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

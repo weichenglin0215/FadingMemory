@@ -204,11 +204,13 @@
         var t0 = null, pen = 0, stopped = null, loop = null;
         function total() { return stopped != null ? stopped : (t0 == null ? 0 : performance.now() - t0 + pen); }
         function paint() { el.textContent = '時間 ' + kit.sec(total()) + ' 秒'; }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+        var CLOCK_MS = 50;                              /* 碼表的數字每幾毫秒重畫一次：一秒 20 次看起來一樣在跑，比每個畫面（60 次）省電（V1.63.0.0）。成績用 performance.now() 算，跟重畫次數無關 */
         return {
             el: el,
             start: function () {
                 t0 = performance.now(); pen = 0; stopped = null;
-                loop = my.loop(function () { paint(); });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+                var iv = setInterval(function () { if (my.dead) { clearInterval(iv); return; } paint(); }, CLOCK_MS);  /* setInterval：每隔固定時間重複執行；這一局作廢時自己停掉 */
+                loop = { stop: function () { clearInterval(iv); } };
             },
             stop: function () { if (stopped == null) stopped = total(); if (loop) { loop.stop(); loop = null; } paint(); return stopped; },
             penalty: function (ms) { pen += ms; el.classList.add('rx-clock--pen'); my.after(400, function () { el.classList.remove('rx-clock--pen'); }); paint(); },  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
@@ -354,6 +356,7 @@
             S.level = n;
             var my = R, myTok = tok;
             var cd = null;                              /* cd：這一關正在跑的倒數（kit.countdown 的回傳物件），同一時間只有一個 */
+            if (api && api.stopTimer) api.stopTimer();  /* 上一關的倒數如果還在跑（例如測試用的跳關），先停掉 */
             stage.innerHTML = '';
             stage.className = 'rx-stage' + (o.stageClass ? ' ' + o.stageClass : '');
             bar.clear();                                /* 時間橫條回到「還沒開始」（只有底色） */

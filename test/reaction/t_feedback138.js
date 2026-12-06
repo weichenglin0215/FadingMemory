@@ -42,9 +42,7 @@ const ok = (c, m) => { total++; if (!c) { bad++; console.log('FAIL', m); } };
 {
   const T = game('reaction_dough.js').test;
   ok(T.SAMPLE_R >= 160, '麵皮（樣品圓）加大：半徑 ' + T.SAMPLE_R + ' px（原本 112）');
-  ok(T.ROLL_K <= 0.002, '手指每滑 1px 只擀開 ' + (T.ROLL_K * 100).toFixed(2) + '%（原本 0.35%）：要滑更遠才擀得大');
-  // 擀開的比例 ε ＝ ROLL_K × 手指滑的距離，所以要擀到同樣大，手指要滑的距離跟 ROLL_K 成反比：至少是原本（0.0035）的 2 倍
-  ok(0.0035 / T.ROLL_K >= 2, '擀到同樣大，手指要滑的距離是原本的 ' + (0.0035 / T.ROLL_K).toFixed(1) + ' 倍');
+  // V1.63.0.0 起擀水餃皮整個重寫（拉控制點、不再用擀麵棍），原本檢查「擀開比例 ROLL_K」的兩項不適用了；新玩法的檢查在 t_dough.js
   ok(T.SAMPLE_R * 2 + 40 <= 472, '加大的麵皮還放得進遊戲區（472 寬）：直徑 ' + T.SAMPLE_R * 2);
 }
 

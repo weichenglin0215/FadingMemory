@@ -846,8 +846,10 @@
     /* 自訂變數 --bns-wood-edge（下面用 var(--bns-wood-edge) 取用；可以由 JS 動態設定） */
     --bns-red: hsl(4, 58%, 34%);
     /* 自訂變數 --bns-red（下面用 var(--bns-red) 取用；可以由 JS 動態設定） */
-    --bns-adz: hsl(6, 52%, 36%);
-    /* 自訂變數 --bns-adz（下面用 var(--bns-adz) 取用；可以由 JS 動態設定） */
+    --bns-goji: hsl(12, 70%, 40%);
+    /* 枸杞的果肉顏色（比紅豆偏橘一點） */
+    --bns-goji-edge: hsl(10, 68%, 24%);
+    /* 枸杞的皺紋顏色 */
     --bns-pinto: hsl(354, 40%, 25%);
     /* 自訂變數 --bns-pinto（下面用 var(--bns-pinto) 取用；可以由 JS 動態設定） */
     --bns-mung: hsl(100, 42%, 44%);
@@ -971,25 +973,25 @@
     --ebw-ghost: hsl(2, 80%, 66%);
     /* 自訂變數 --ebw-ghost（下面用 var(--ebw-ghost) 取用；可以由 JS 動態設定） */
 
-    /* ── V1.34 擀水餃皮（.dgh-）：撒了麵粉的桌面、麵皮、擀麵棍 ── */
-    --dgh-table: hsl(32, 40%, 74%);
-    /* 自訂變數 --dgh-table（下面用 var(--dgh-table) 取用；可以由 JS 動態設定） */
-    --dgh-flour: hsla(0, 0%, 100%, 0.35);
-    /* 自訂變數 --dgh-flour（下面用 var(--dgh-flour) 取用；可以由 JS 動態設定） */
-    --dgh-sample: hsl(212, 50%, 42%);
-    /* 自訂變數 --dgh-sample（下面用 var(--dgh-sample) 取用；可以由 JS 動態設定） */
-    --dgh-best: hsl(2, 74%, 56%);
-    /* 自訂變數 --dgh-best（下面用 var(--dgh-best) 取用；可以由 JS 動態設定） */
-    --dgh-dough: hsl(48, 60%, 96%);
-    /* 自訂變數 --dgh-dough（下面用 var(--dgh-dough) 取用；可以由 JS 動態設定） */
-    --dgh-dough-edge: hsl(36, 30%, 62%);
-    /* 自訂變數 --dgh-dough-edge（下面用 var(--dgh-dough-edge) 取用；可以由 JS 動態設定） */
-    --dgh-pin: hsl(28, 48%, 44%);
-    /* 自訂變數 --dgh-pin（下面用 var(--dgh-pin) 取用；可以由 JS 動態設定） */
-    --dgh-pin-lite: hsl(34, 56%, 62%);
-    /* 自訂變數 --dgh-pin-lite（下面用 var(--dgh-pin-lite) 取用；可以由 JS 動態設定） */
-    --dgh-pin-edge: hsl(26, 44%, 30%);
-    /* 自訂變數 --dgh-pin-edge（下面用 var(--dgh-pin-edge) 取用；可以由 JS 動態設定） */
+    /* ── V1.63 擀水餃皮（.dough-）：撒了麵粉的木頭砧板、像真的水餃皮的麵皮 ── */
+    --dgh-table: hsl(31, 42%, 62%);                     /* 木頭砧板的底色 */
+    --dgh-wood-line: hsla(24, 40%, 36%, 0.22);          /* 木紋 */
+    --dgh-flour: hsla(0, 0%, 100%, 0.62);               /* 砧板上的麵粉粒 */
+    --dgh-smear: hsla(40, 40%, 96%, 0.09);              /* 手抹過的淡淡粉痕 */
+    --dgh-flour-heap: hsla(40, 40%, 96%, 0.5);          /* 中間撒的一攤麵粉 */
+    --dgh-sample: hsl(212, 62%, 40%);                   /* 樣品圓（目標） */
+    --dgh-best: hsl(2, 74%, 52%);                       /* 平均大小的圓（結果） */
+    --dgh-dough-core: hsl(45, 62%, 96%);                /* 麵皮中心（厚、亮） */
+    --dgh-dough: hsl(43, 56%, 91%);                     /* 麵皮中段 */
+    --dgh-dough-rim: hsl(38, 48%, 83%);                 /* 麵皮邊緣（薄、偏黃） */
+    --dgh-dough-edge: hsl(34, 38%, 66%);                /* 麵皮最外圈的線 */
+    --dgh-shadow: hsla(22, 45%, 20%, 0.13);             /* 麵皮的影子 */
+    --dgh-rim-light: hsla(45, 80%, 98%, 0.55);          /* 邊緣內側的亮線 */
+    --dgh-belly: hsla(45, 80%, 99%, 0.2);               /* 中間隆起的亮部 */
+    --dgh-speck: hsla(0, 0%, 100%, 0.85);               /* 麵皮上的麵粉顆粒 */
+    --dgh-grain: hsla(32, 40%, 48%, 0.3);               /* 麵皮上的淡褐色小點 */
+    --dgh-crease: hsla(32, 40%, 52%, 0.55);             /* 拉扯時的皺摺 */
+    --dgh-press: hsla(30, 38%, 46%, 0.2);               /* 手指按下的凹痕 */
     /* V1.34 新遊戲顏色 end */
     --pr-scale: 1.66;
     /* 自訂變數 --pr-scale（下面用 var(--pr-scale) 取用；可以由 JS 動態設定） */
@@ -1233,6 +1235,8 @@
     /* 自訂變數 --cr-road（下面用 var(--cr-road) 取用；可以由 JS 動態設定） */
     --cr-road-edge: #8A6F43;
     /* 自訂變數 --cr-road-edge（下面用 var(--cr-road-edge) 取用；可以由 JS 動態設定） */
+    --cr-alley: #FFD93B;
+    /* 貓咪走山路：窄巷兩側的黃色邊線 */
     --cr-cat: #F3B24F;
     /* 自訂變數 --cr-cat（下面用 var(--cr-cat) 取用；可以由 JS 動態設定） */
     --cr-cat-ink: #4A3B1E;

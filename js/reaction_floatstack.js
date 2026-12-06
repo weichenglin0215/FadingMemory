@@ -4,8 +4,9 @@
    物理模擬 js/stack_core.js（2D 物理引擎 planck.js）、畫面 js/stack_ui.js，跟重心疊疊樂共用。
    ───────────────────────────────────────────────────────────────────
    【玩法】開局有 START_BLOCKS（15）塊可以放。盤面上有幾個固定在空中、不會動的圓形（上面寫著數字）。
-   把方塊疊上去，讓「站得穩的方塊」碰到圓形，就多拿到圓形上那麼多塊。圓形全部碰到就過關；方塊用完就結束。
-   掉下去（滑落、翻倒、被撞倒、超過天花板）的方塊就浪費掉、從盤面上拿掉，遊戲繼續。
+   把方塊疊上去，讓停下來的方塊碰到圓形，就多拿到圓形上那麼多塊。圓形全部碰到就過關；方塊用完就結束。
+   只有「整塊滑出畫面」或「超過天花板」的方塊才浪費掉、從盤面上拿掉；歪著、倒下、斜靠著都留在盤面上（可以拿來疊）。
+   （玩家意見 V1.63：以前用傾斜角度判定滑落，斜靠在方塊和圓形上卻被拿掉，很不合理。）
    考的是重心、物理與穩定度，不是考從上面對準：等著放下的方塊左右兩邊各畫一條虛線到畫面下緣。
    每一塊限時 TIME_S 秒，時間到就放在目前的位置。成績＝通過幾關。
    ───────────────────────────────────────────────────────────────────
@@ -144,7 +145,7 @@
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
         var ZH = Math.max(240, H - PREVIEW_H - BAR_H - BELOW_H);        /* 疊塔區高度：扣掉預覽、橫桿、「放下」鈕、地板與間距 */
         var q = makeLevel(level, W, ZH, api.rand);
-        var sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP });
+        var sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP, outLimit: 1 });   /* outLimit 1＝整塊滑出畫面才算掉了 */
         var f = SU.field(api, { W: W, ZH: ZH, previewH: PREVIEW_H, trapTop: TRAP_TOP, guide: 'edges' });
         var got = q.circles.map(function () { return false; });
         q.circles.forEach(function (c) { sim.addCircle({ x: c.x, y: c.y, r: c.r }); f.addCircle(c, String(c.bonus)); });
@@ -173,7 +174,7 @@
             f.play(res).then(function () {
                 sim.commit();
                 f.sync(sim.blocks);
-                if (res.fallen.length) { f.message(res.fallen.length > 1 ? res.fallen.length + ' 塊掉下去了' : '掉下去了', 'bad'); Sfx.play('bad'); }
+                if (res.fallen.length) { f.message((res.ceiling.length ? '超過天花板' : '整塊滑出畫面') + '，拿掉 ' + res.fallen.length + ' 塊', 'bad'); Sfx.play('bad'); }
                 var gained = 0;
                 q.circles.forEach(function (c, i) {
                     if (got[i] || !sim.touching(c).length) return;
@@ -222,7 +223,7 @@
     var G = {
         id: ID,
         name: '浮空疊疊樂',
-        rule: '拖曳下方的橫桿決定方塊的左右位置，按「放下」就照真實物理掉落。盤面上有幾個固定在空中的圓形，**讓站得穩的方塊碰到圓形**，就多拿到圓形上那麼多塊。每一關開局有 ' + START_BLOCKS + ' 塊，**掉下去的方塊就浪費掉**。圓形全部碰到就過關，方塊用完就結束。方塊兩側的虛線幫你看清楚寬度，考的是重心和穩定。每一塊限時 ' + TIME_S + ' 秒，時間到就放在目前的位置。',
+        rule: '拖曳下方的橫桿決定方塊的左右位置，按「放下」就照真實物理掉落。盤面上有幾個固定在空中的圓形，**讓停下來的方塊碰到圓形**，就多拿到圓形上那麼多塊。每一關開局有 ' + START_BLOCKS + ' 塊，歪著、斜靠著都沒關係，**整塊滑出畫面或超過天花板才浪費掉**。圓形全部碰到就過關，方塊用完就結束。方塊兩側的虛線幫你看清楚寬度，考的是重心和穩定。每一塊限時 ' + TIME_S + ' 秒，時間到就放在目前的位置。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

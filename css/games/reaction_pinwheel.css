@@ -236,6 +236,7 @@
 
 /* 「pinwheel-chart」裡面的「red」部分的樣式 */
 .pinwheel-chart__red {
+    fill: none;                                         /* 不填色（會移動的關卡紅線是折線，不寫的話中間會被塗黑） */
     stroke: var(--c-bad-light);                         /* SVG 線條顏色：主題變數 --c-bad-light */
     stroke-width: 2;                                    /* SVG 線條粗細：2 */
     stroke-dasharray: 8 6;                              /* SVG 虛線的「畫／空」長度：8 6 */

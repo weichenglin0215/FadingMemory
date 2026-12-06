@@ -34,6 +34,20 @@
     fill: var(--c-ink-soft);                            /* SVG 圖形的填色：主題變數 --c-ink-soft */
 }
 
+/* 珠子碰到釘子時閃的綠色圓點：平常藏著，畫在簾子上面 */
+.bounce-hit {
+    display: none;                                      /* 平常不顯示 */
+    fill: var(--c-green-light);                         /* 亮綠色 */
+    stroke: var(--c-green);                             /* 外圈深一點的綠 */
+    stroke-width: 3;                                    /* 外圈粗細 */
+    pointer-events: none;                               /* 不擋住下面收集口的點擊 */
+}
+
+/* 亮起來 */
+.bounce-hit--on {
+    display: inline;                                    /* 顯示 */
+}
+
 /* 底部收集口之間的分隔線 */
 .bounce-div {
     stroke: var(--c-ink-soft);                          /* SVG 線條顏色：主題變數 --c-ink-soft */

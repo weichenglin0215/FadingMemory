@@ -2,8 +2,9 @@
    reaction_stackup.js — 秒反應・重心疊疊樂（原企劃「002 重心落點」的復活版）
    樣式：css/stackfield.css（「疊方塊」系列共用，class 一律以「stackfield-」開頭；共用元件在 css/reaction_common.css）
    上方出現一個方塊（長方形、梯形或三角形），下方的橫桿可以左右拖曳決定它落下的位置，
-   按「放下」就會掉下去；方塊照真實的物理掉落、碰撞。**可以歪著、卡在夾縫裡、靠著別的方塊**，
-   只要不滑落、不倒塌就算站穩。滑落、翻倒、把塔撞倒、或疊到碰天花板，都算失敗。
+   按「放下」就會掉下去；方塊照真實的物理掉落、碰撞。**歪著、倒下、卡在夾縫裡、靠著別的方塊都沒關係**，
+   只有「某一塊滑出畫面九成」（OUT_LIMIT）或「疊到碰天花板」才算失敗；滑出去的那一塊會露出一小角、框成紅色。
+   （玩家意見 V1.63：以前用傾斜角度判定「倒塌」，整座塔沒倒、只有一片比較歪也被判失敗，很不合理。）
    關卡制：一關放一個方塊，成績＝成功疊了幾塊（越多越好）。
    ───────────────────────────────────────────────────────────────────
    【物理】玩家意見（2026-12）：以前用自己寫的簡單判定，精準放進兩塊中間的夾縫也會被判傾倒、動畫還會穿過旁邊的方塊。
@@ -29,6 +30,7 @@
     var BLOCK_H = 48;                   /* 方塊高度（固定，px） */
     var W_MIN_RATIO = 1 / 32, W_MAX_RATIO = 1 / 3;      /* 方塊寬度佔畫面寬的比例範圍 */
     var TRAP_TOP = 0.5;                 /* 梯形的頂寬是底寬的幾倍 */
+    var OUT_LIMIT = 0.9;                /* 某一塊滑出畫面左右邊界幾成就算失敗（0.9＝九成，還露出一小角讓玩家看到） */
     var RAMP_LEVELS = 30;               /* 第幾關（第幾塊）起難度到頂：梯形、三角形出現的機率升到最高 */
     var TRAP_FROM = 3, TRAP_P = [0.15, 0.5];      /* 梯形：第幾關起、機率範圍（第 TRAP_FROM 關 → 第 RAMP_LEVELS 關） */
     var TRI_FROM = 6, TRI_P = [0.15, 0.5];    /* 三角形：第幾關起、機率範圍（第 TRI_FROM 關 → 第 RAMP_LEVELS 關） */
@@ -47,10 +49,9 @@
         var r = rand(), kind = r < pR ? 'tri' : (r < pR + pT ? 'trap' : 'rect');
         return { kind: kind, w: kit.randInt(Math.round(W * W_MIN_RATIO), Math.round(W * W_MAX_RATIO), rand), h: BLOCK_H, hue: Math.round(rand() * 360) };  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
     }
-    /* 失敗原因（看哪些方塊掉了）：舊的塔倒了優先說「塔倒了」 */
+    /* 失敗原因：有方塊滑出畫面優先，其次是碰到天花板 */
     function failReason(res) {
-        if (res.fallen.some(function (f) { return f.reason === 'collapse'; })) return 'collapse';
-        if (res.fallen.length) return res.fallen[0].reason;
+        if (res.fallen.length) return 'out';
         return res.ceiling.length ? 'ceiling' : '';
     }
     /* 結算畫面的評語：依成績回傳一句話 */
@@ -62,9 +63,7 @@
         return '注意重心落在哪裡，再試一次！';
     }
     var FAIL_TEXT = {
-        tip: '方塊翻倒了！',
-        slide: '方塊滑落了！',
-        collapse: '塔倒了！',
+        out: '有方塊滑出畫面了！',
         ceiling: '塔頂碰到天花板了！'
     };
 
@@ -92,7 +91,7 @@
         var SP = Reaction.stackPhys, SU = Reaction.stackUI;
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
         var ZH = Math.max(200, H - PREVIEW_H - BAR_H - 42 - 36);        /* 疊塔區高度：扣掉預覽、橫桿、按鈕與間距 */
-        if (level === 1 || !sim) sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP });
+        if (level === 1 || !sim) sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP, outLimit: OUT_LIMIT, stopOnOut: true });
         var mySim = sim, block = makeBlock(level, W, api.rand);
         api.info = { block: block, towerSize: mySim.blocks.length, W: W, ZH: ZH };
         console.log('[重心疊疊樂] 第 ' + level + ' 塊：' + ({ rect: '長方形', trap: '梯形', tri: '三角形' })[block.kind] + '，寬 ' + block.w + 'px；塔上已有 ' + mySim.blocks.length + ' 塊');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
@@ -113,12 +112,14 @@
                 if (res.ok) {
                     mySim.commit();
                     f.sync(mySim.blocks);
-                    f.message('站穩了！', 'ok');
+                    f.message('留在畫面上，過關！', 'ok');
                     api.pass({ gain: 1, delay: 600 });  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
                     return;
                 }
                 var why = failReason(res);
-                f.markFallen(res.fallen.map(function (x) { return x.id; }).concat(res.ceiling));
+                var outIds = res.fallen.map(function (x) { return x.id; });
+                f.markFallen(outIds.concat(res.ceiling));   /* 出局的方塊框成紅色 */
+                f.markOut(mySim.blocks, outIds);            /* 滑出去的那一邊畫紅色箭頭 */
                 f.message(FAIL_TEXT[why] || '失敗了', 'bad');
                 api.fail({ delay: FAIL_DELAY_MS, lines: [FAIL_TEXT[why] || '失敗了', '塔上原本站穩了 ' + api.S.cleared + ' 塊'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
             });
@@ -151,12 +152,12 @@
     var G = {
         id: ID,
         name: '重心疊疊樂',
-        rule: '上方有一個方塊，拖曳下方的橫桿決定它落下的左右位置，按「放下」就會掉下去。方塊照真實的物理掉落和碰撞，**可以歪著、卡在縫裡，只要不滑落、不倒塌就算站穩**。方塊滑落、翻倒、把塔撞倒，或疊到碰天花板就結束。越後面越常出現梯形和三角形。每一塊限時 15 秒，時間到就放在目前的位置。看你能疊幾塊！',
+        rule: '上方有一個方塊，拖曳下方的橫桿決定它落下的左右位置，按「放下」就會掉下去。方塊照真實的物理掉落和碰撞，**歪著、倒下、卡在縫裡都沒關係**。只有**某一塊滑出畫面九成**，或疊到碰天花板才結束。越後面越常出現梯形和三角形。每一塊限時 15 秒，時間到就放在目前的位置。看你能疊幾塊！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            makeBlock: makeBlock, failReason: failReason, rating: rating, FAIL_TEXT: FAIL_TEXT,
+            makeBlock: makeBlock, failReason: failReason, rating: rating, FAIL_TEXT: FAIL_TEXT, OUT_LIMIT: OUT_LIMIT,
             BLOCK_H: BLOCK_H, TRAP_TOP: TRAP_TOP, W_MIN_RATIO: W_MIN_RATIO, W_MAX_RATIO: W_MAX_RATIO, TRAP_FROM: TRAP_FROM, TRI_FROM: TRI_FROM,
             MAX_LEVEL: MAX_LEVEL, TIME_S: TIME_S, PREVIEW_H: PREVIEW_H,
             getSim: function () { return sim; }

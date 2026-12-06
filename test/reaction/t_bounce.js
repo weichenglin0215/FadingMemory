@@ -155,4 +155,27 @@ ok(near(p0.x, 224) && near(p0.y, T.BALL_R + 4) && pEnd.y >= T.DIV_Y - 1e-6 && pM
   ok(/bounce-seen bounce-seen--on/.test(src) && /最後看到/.test(src) && /bounce-seen--keep/.test(src) && /\.bounce-seen--on \{[^}]*animation: bounce-seen-blink/.test(css) && /\.bounce-trail--hid \{/.test(css), '標出「最後看到」的位置：閃爍虛線圈＋標籤，第二段起圈留著，隱藏段軌跡換色');
   ok(!/function reveal\(s\)[\s\S]{0,1800}Sfx\.play\(right/.test(src), '揭曉一開始不會立刻報猜中／猜錯（要等動畫播完）');
 }
+// ── 釘子的綠點提示、隔板頂端的撞擊點、失敗後的關卡優待 ──
+ok(T.flashRows(1) === T.ROWS && T.flashRows(5) === T.ROWS && T.flashRows(6) === T.ROWS - 1 && T.flashRows(11) === T.ROWS - 2 && T.flashRows(16) === T.ROWS - 3 && T.flashRows(999) === 0, '綠點：前 5 關每排都閃，之後每 5 關最下面多一排不閃');
+{ let touched = 0, badRow = 0, early = 0;
+  for (let n = 0; n < 200; n++) {
+    const q = T.makeRound(1, rnd), s = q.sim;
+    touched += s.hits.length;
+    s.hits.forEach(h => { if (!(h.t0 > 0 && h.t1 >= h.t0 && T.PEGS[h.i])) badRow++; });
+    if (s.hits.length) { const h = s.hits[0]; if (T.activeHits(s, h.t0, 1).indexOf(h.i) < 0 || T.activeHits(s, h.t0 - 0.001, 1).indexOf(h.i) >= 0) early++; }
+    const last = T.activeHits(s, s.tCross, 11);
+    last.forEach(i => { if (T.PEGS[i].row >= T.ROWS - 2) badRow++; });
+  }
+  ok(touched > 200 && badRow === 0 && early === 0, '模擬記下碰到釘子的時段（平均每顆 ' + (touched / 200).toFixed(1) + ' 次）；碰到才亮、被排除的排不亮'); }
+ok(T.DIV_TOPS.length === T.SLOTS - 1 && T.DIV_TOPS.every(p => p.y === T.DIV_Y && p.x % T.W === 0), '每條分隔線頂端有一個撞擊點');
+{ let overlap = 0, n = 0;
+  for (let k = 0; k < 600; k++) {
+    const s = T.makeRound(1, rnd).sim;
+    for (let i = 0; i < s.xs.length; i += 1) T.DIV_TOPS.forEach(p => { if (Math.hypot(s.xs[i] - p.x, s.ys[i] - p.y) < T.BALL_R + T.DIV_R - 0.6) overlap++; });
+    const xc = s.xs[s.xs.length - 1], off = xc - s.slot * T.W; if (off < T.BALL_R - 1 || off > T.W - T.BALL_R + 1) n++;
+  }
+  ok(overlap === 0 && n === 0, '珠子不會穿進隔板頂端；掉進去的那一刻整顆都在同一格裡（重疊取樣 ' + overlap + '、跨格 ' + n + '）'); }
+{ const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_bounce.js'), 'utf8');
+  ok(/resume: all \? null : \{ level: back, run: function \(\) \{ round\(back\); \} \}/.test(src) && /var back = kit\.resumeFrom\(level\)/.test(src), '失敗後可以從「失敗關卡 − 5」繼續');
+  ok(!/沒有時間限制'/.test(src), '結算不再說「沒有時間限制」'); }
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

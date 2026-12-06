@@ -148,7 +148,7 @@
             createBiquadFilter: function () { return off.createBiquadFilter(); }, createBuffer: function (a, b, c) { return off.createBuffer(a, b, c); },
             createBufferSource: function () { return off.createBufferSource(); }
         };
-        var box = { AudioContext: function () { return proxy; }, localStorage: { getItem: function () { return null; }, setItem: function () { } }, setTimeout: setTimeout, setInterval: setInterval, clearInterval: clearInterval };
+        var box = { AudioContext: function () { return proxy; }, localStorage: { getItem: function () { return null; }, setItem: function () { } }, setTimeout: setTimeout, clearTimeout: clearTimeout, setInterval: setInterval, clearInterval: clearInterval };
         var src = await (await fetch('/js/sfx.js')).text();
         new Function('window', src)(box);
         events.forEach(function (e) { at = e.t; box.Sfx.play(e.name); });

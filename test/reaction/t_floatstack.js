@@ -1,4 +1,4 @@
-// 浮空疊疊樂：出題（圓形最低位置、相鄰左右最小距離）、方塊發法、掉落只損失方塊、單一圓形取巧無效
+// 浮空疊疊樂：出題（圓形最低位置、相鄰左右最小距離）、方塊發法、整塊滑出畫面才拿掉、單一圓形取巧無效
 const { game, rng, seedOf } = require('./load.js');
 const G = game('reaction_floatstack.js'); const T = G.test;
 const SP = Reaction.stackPhys;
@@ -50,24 +50,37 @@ ok(T.pickX(200, 400, 25, 447, rnd) === 447 && T.pickX(300, 400, 25, 447, rnd) ==
 { const c = { rect: 0, trap: 0, tri: 0 }; for (let i = 0; i < 3000; i++) { const b = T.makePiece(25, rnd), p = T.paramsFor(25); c[b.kind]++; ok(b.w >= p.wMin && b.w <= p.wMax && b.h === T.BLOCK_H, '方塊寬度'); }
   ok(c.tri > 300 && c.trap > 500 && c.rect > 900, '三種形狀都有：' + JSON.stringify(c));
   for (let i = 0; i < 500; i++) ok(T.makePiece(30, rnd, true).kind !== 'tri', '底座那幾塊不發三角形'); }
-// 只頂在一個浮空圓形上（分毫不差放在正上方）→ 不能算站穩
-for (const w of [30, 60, 90, 120]) {
+// 只頂在一個浮空圓形上（分毫不差放在正上方）→ 推一下，讓它照物理滾下來（落到地板就留著，但碰不到圓形）
+for (const w of [30, 60, 90, 120]) for (const dx of [0, 0.5, -0.5]) {
   const sim = SP.create({ W, ZH: 500, trapTop: T.TRAP_TOP }); const c = { x: 236, y: 200, r: T.CIRCLE_R }; sim.addCircle(c);
-  const r = SP.drop(sim, { kind: 'rect', w, h: 40 }, 236 - w / 2, { removeFallen: true });
-  ok(r.fallen.length === 1 && sim.blocks.length === 0, '正正放在單一圓形上 → 掉下去 w=' + w + ' ' + JSON.stringify(r.fallen));
+  const r = SP.drop(sim, { kind: 'rect', w, h: 40 }, 236 - w / 2 + dx, { removeFallen: true });
+  ok(sim.touching(c).length === 0 && r.fallen.length === 0 && sim.blocks.length === 1, '正正放在單一圓形上 → 滾下來 w=' + w + ' dx=' + dx + ' ' + JSON.stringify(r.fallen) + ' y=' + (sim.blocks[0] && sim.blocks[0].y.toFixed(0)));
 }
 { const sim = SP.create({ W, ZH: 500 }); sim.addCircle({ x: 190, y: 100, r: 19 }); sim.addCircle({ x: 290, y: 100, r: 19 });
   const r = SP.drop(sim, { kind: 'rect', w: 160, h: 40 }, 160, { removeFallen: true });
-  ok(r.fallen.length === 0, '架在兩個圓形上 → 站得住：' + JSON.stringify(r.fallen)); }
-// 掉下去只損失那一塊：從畫面邊邊亂放一塊（疊在別塊邊緣翻下去）→ 拿掉，其他留著
+  ok(r.fallen.length === 0 && sim.touching({ x: 190, y: 100, r: 19 }).length === 1 && sim.touching({ x: 290, y: 100, r: 19 }).length === 1, '架在兩個圓形上 → 站得住：' + JSON.stringify(r.fallen)); }
+// 翻下去但還在畫面裡：留在盤面上（V1.63 玩家意見：不能只看傾斜角度）
 { const sim = SP.create({ W, ZH: 430, trapTop: T.TRAP_TOP });
   const put = (spec, x) => { const r = SP.drop(sim, spec, x, { removeFallen: true }); sim.commit(); return r; };
   put({ kind: 'rect', w: 120, h: T.BLOCK_H }, 150);
   const r = put({ kind: 'rect', w: 100, h: T.BLOCK_H }, 240);
-  ok(r.fallen.length === 1 && r.removedAt.length === 1 && sim.blocks.length === 1, '翻下去的方塊拿掉、底下的留著：' + JSON.stringify(r.fallen) + ' 剩 ' + sim.blocks.length);
-  const c = { x: 300, y: 60, r: T.CIRCLE_R }; sim.addCircle(c);
-  ok(sim.touching(c).length === 0, '還沒碰到'); put({ kind: 'rect', w: 54, h: T.BLOCK_H }, 227);
+  ok(r.fallen.length === 0 && sim.blocks.length === 2, '翻到地板的方塊還在畫面裡 → 留著：' + JSON.stringify(r.fallen));
+  }
+{ const sim = SP.create({ W, ZH: 430, trapTop: T.TRAP_TOP });
+  const put = (spec, x) => { const r = SP.drop(sim, spec, x, { removeFallen: true }); sim.commit(); return r; };
+  put({ kind: 'rect', w: 120, h: T.BLOCK_H }, 150);
+  const c = { x: 102, y: 60, r: T.CIRCLE_R }; sim.addCircle(c);
+  ok(sim.touching(c).length === 0, '還沒碰到'); put({ kind: 'rect', w: 130, h: T.BLOCK_H }, 121);
   ok(sim.touching(c).length >= 1, '往旁邊伸出去的方塊碰到圓形'); }
+// 整塊滑出畫面才拿掉；只露出一點也留著
+{ const sim = SP.create({ W, ZH: 430 }); sim.place({ kind: 'rect', w: 80, h: 40, x: -38, y: 20, a: 0 }); sim.place({ kind: 'rect', w: 80, h: 40, x: -41, y: 20, a: 0 }); sim.place({ kind: 'rect', w: 80, h: 40, x: 200, y: 20, a: 0 });
+  const out = sim.judge(); ok(out.length === 1 && out[0].id === 2 && out[0].reason === 'out', '只有整塊在畫面外的才算掉：' + JSON.stringify(out)); }
+// 斜靠在方塊和圓形上（角度很大）也留著，而且算碰到
+{ let leaned = 0, kept = 0;
+  for (let dx = 0; dx < 60; dx += 3) { const sim = SP.create({ W, ZH: 430 }); sim.addCircle({ x: 262 + dx * 0.3, y: 30, r: 19 }); SP.drop(sim, { kind: 'rect', w: 50, h: 40 }, 150, { removeFallen: true }); sim.commit();
+    const r = SP.drop(sim, { kind: 'rect', w: 120, h: 40 }, 178 + dx, { removeFallen: true }); const b = sim.blocks.find(o => o.id === r.id);
+    ok(r.fallen.length === 0 && !!b, '斜靠的方塊不會被拿掉 dx=' + dx); if (b && Math.abs(b.a) > 0.5) { leaned++; kept++; } }
+  console.log('斜靠超過 28 度、留在盤面上的情況：' + kept + ' 次'); }
 // 浮空圓形撐得住方塊
 { const sim = SP.create({ W, ZH: 430 }); sim.addCircle({ x: 300, y: 61, r: 19 }); SP.drop(sim, { kind: 'rect', w: 90, h: 40 }, 190, { removeFallen: true }); sim.commit();
   const r = SP.drop(sim, { kind: 'rect', w: 100, h: 40 }, 222, { removeFallen: true });

@@ -56,6 +56,30 @@
     /* 總音量 0.5 */
     var MASTER_VOL = 0.5;
 
+    /* ═══ 省電（V1.63.0.0 玩家意見：玩這個遊戲很耗電）═══
+       聲音系統（AudioContext）只要開著，就算沒有任何聲音，手機的音訊晶片也一直在工作，iPhone 上特別耗電。
+       所以：超過 IDLE_MS 沒有碰畫面、也沒有播聲音，就讓它休眠（suspend）；一有觸碰或要播聲音就馬上叫醒（resume）。
+       切到別的 App／分頁時立刻休眠。背景音樂或按住中的長音播放時不休眠。 */
+    var IDLE_MS = 20000;
+    var idleTimer = null;
+    function busy() { return !!(bgmName || Sfx._inf || Sfx._pour); }   /* 還有持續中的聲音 */
+    function sleepNow() {
+        if (idleTimer) { global.clearTimeout(idleTimer); idleTimer = null; }
+        if (ctx && ctx.state === 'running' && ctx.suspend) { try { ctx.suspend(); } catch (e) { } }
+    }
+    /* 重新開始計算「閒置多久」 */
+    function armIdle() {
+        if (!global.setTimeout || !global.clearTimeout) return;   /* 沒有計時器的環境（例如影片工具的離線配音）就不做省電 */
+        if (idleTimer) global.clearTimeout(idleTimer);
+        idleTimer = global.setTimeout(function () { idleTimer = null; if (busy()) armIdle(); else sleepNow(); }, Sfx.idleMs);
+    }
+    /* 叫醒聲音系統（休眠中才需要）；排進去的聲音會在醒來後照順序播出 */
+    function wake() {
+        if (!ctx || muted) return;
+        if (ctx.state !== 'running' && ctx.state !== 'closed' && ctx.resume) { try { var p = ctx.resume(); if (p && p.catch) p.catch(function () { }); } catch (e) { } }
+        armIdle();
+    }
+
     /* ensure：確保 AudioContext 存在（沒有就建立）；瀏覽器不支援就回傳 null，後面的函式遇到 null 就安靜地什麼都不做 */
     function ensure() {
         if (ctx) return ctx;
@@ -306,13 +330,14 @@
         /* unlock：瀏覽器規定要有使用者操作後才能出聲，所以在使用者第一次點擊時呼叫 resume 解鎖 */
         unlock: function () {
             var c = ensure();
-            if (c && c.state === 'suspended' && c.resume) { try { c.resume(); } catch (e) { } }
+            if (c) wake();
         },
         /* play：播放一個音效；靜音或不支援時什麼都不做。arg＝給音效函式的參數（例如 bombhit 的第幾格）；delay＝幾秒之後才播（可省略，沒給就馬上播） */
         play: function (name, arg, delay) {
             if (muted) return;
             var c = ensure();
             if (!c || !SFX[name]) return;
+            wake();
             try { SFX[name](c.currentTime + 0.005 + (delay > 0 ? delay : 0), arg); } catch (e) { }
         },
         /* bgm：開始播放背景音樂（重複呼叫同一首不會重頭播） */
@@ -320,6 +345,7 @@
             if (muted) return;
             var c = ensure();
             if (!c || bgmName === name) return;
+            wake();
             Sfx.stopBgm();
             bgmName = name;
             bgmBar = 0;
@@ -355,6 +381,7 @@
             if (muted) return;
             var c = ensure();
             if (!c || Sfx._inf) return;
+            wake();
             var osc = c.createOscillator();
             var g = c.createGain();
             osc.type = 'sawtooth';
@@ -385,6 +412,7 @@
             if (muted) return;
             var c = ensure();
             if (!c || Sfx._pour) return;
+            wake();
             if (!noiseBuf) { noise(c.currentTime, 0.01, { vol: 0.0001 }); }
             var src = c.createBufferSource();
             src.buffer = noiseBuf;
@@ -428,7 +456,7 @@
             muted = !!m;
             try { global.localStorage.setItem(KEY_MUTED, muted ? '1' : '0'); } catch (e) { }
             if (master) master.gain.value = muted ? 0 : MASTER_VOL;
-            if (muted) { Sfx.stopBgm(); Sfx.inflateStop(); Sfx.pourStop(); }
+            if (muted) { Sfx.stopBgm(); Sfx.inflateStop(); Sfx.pourStop(); sleepNow(); }
             return muted;
         },
         toggle: function () { return Sfx.setMuted(!muted); },
@@ -442,5 +470,11 @@
         state: function () { return ctx ? ctx.state : 'none'; }
     };
 
+    Sfx.idleMs = IDLE_MS;                               /* 閒置多久讓聲音系統休眠（測試時可以改短） */
     global.Sfx = Sfx;
+    /* 手指一碰畫面就叫醒（iPhone 規定要在觸碰的當下叫醒才保證有效），並重新計算閒置時間；切到背景就立刻休眠 */
+    if (global.document && global.document.addEventListener) {
+        global.document.addEventListener('pointerdown', function () { wake(); }, true);
+        global.document.addEventListener('visibilitychange', function () { if (global.document.hidden) sleepNow(); else if (busy()) wake(); });
+    }
 })(window);

@@ -31,6 +31,12 @@ ok(T.payOf(C(5000, [{ k: 'fold', fold: 8 }, { k: 'coupon', amt: 150 }, { k: 'mem
 ok(T.payOf(C(1010, [{ k: 'fold', fold: 8.5 }])) === null, 'non-integer step is rejected');
 ok(T.discLines(C(3800, [{ k: 'fold', fold: 8 }, { k: 'coupon', amt: 150 }, { k: 'member', fold: 9 }])).join('|') === '打八折|再折價券折一百五十元|會員再享九折優惠', 'discount lines');
 ok(T.calcText(C(3800, [{ k: 'fold', fold: 8 }])) === '3800 → 3040 元', 'calc text');
+// V1.63.0：逐步說明。沒滿額（門檻看「前面折完」的價錢）要標示出來，而且金額不變
+{ const x = T.explain(C(1850, [{ k: 'fold', fold: 6 }, { k: 'step', every: 2000, minus: 400 }, { k: 'coupon', amt: 100 }]));
+  ok(x.map(e => e.text).join('|') === '打六折：1850 → 1110|每滿二千元減四百元：1110 沒滿，不折|折價券折一百元：1110 → 1010' && x.map(e => e.unmet).join() === 'false,true,false', '逐步說明：' + x.map(e => e.text).join('|'));
+  const y = T.explain(C(5000, [{ k: 'step', every: 2000, minus: 400 }, { k: 'thresh', min: 5000, amt: 800 }, { k: 'member', fold: 9 }]));
+  ok(y[0].text === '每滿二千元減四百元：滿 2 次，5000 → 4200' && y[1].unmet && y[1].text === '滿五千元折八百元：4200 沒滿，不折' && y[2].text === '會員再享九折優惠：4200 → 3780', y.map(e => e.text).join('|')); }
+for (let i = 0; i < 4000; i++) { const q = T.makeQuestion(1 + i % 30, rnd); q.tags.forEach(tg => T.explain(tg).forEach((e, j) => ok(e.unmet ? tg.trail[j] === tg.trail[j + 1] : tg.trail[j] !== tg.trail[j + 1], '沒滿＝金額不變、有折＝金額變小：' + e.text))); }
 // 出題
 let cnt = 0, fallback = 0, memberSeen = 0;
 const res = {};

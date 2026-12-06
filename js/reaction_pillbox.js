@@ -292,7 +292,8 @@
                 var C = 2 * Math.PI * RING_R;
                 ringArc.setAttribute('stroke-dasharray', C.toFixed(2));  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
                 ringArc.setAttribute('stroke-dashoffset', (C * (1 - Math.max(0, Math.min(1, frac)))).toFixed(2));
-                ringNum.textContent = String(Math.max(0, Math.ceil(secLeft)));
+                var n = String(Math.max(0, Math.ceil(secLeft)));
+                if (ringNum.textContent !== n) ringNum.textContent = n;      /* 秒數沒變就不重寫（省電） */
             }
             var sheetEl = h('div', { 'class': 'pillbox-sheet' });
             var boxEl = h('div', { 'class': 'pillbox-box' });
@@ -478,7 +479,7 @@
                 var t0 = performance.now(), lim = showSec(level, Sh.sheet) * 1000;  /* performance.now()：高精度的時間（毫秒），計時用 */
                 /* 看單子的倒數時間條 */
                 setRing(1, lim / 1000);
-                my.loop(function (now) { if (id !== lvId || state !== 'show') return false; var left = lim - (now - t0); setRing(left / lim, left / 1000); });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+                Reaction.kit.every(my, 50, function () { if (id !== lvId || state !== 'show') return false; var left = lim - (performance.now() - t0); setRing(left / lim, left / 1000); });  /* kit.every：每 50 毫秒更新一次圓環就夠順了（省電） */
                 /* 時間到：蓋掉單子，換成藥丸盤，進入「填藥盒」階段，開始填藥盒的倒數 */
                 my.after(lim, function () {
                     if (id !== lvId || state !== 'show') return;

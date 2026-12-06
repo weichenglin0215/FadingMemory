@@ -7,11 +7,14 @@
    ───────────────────────────────────────────────────────────────────
    · 手指的轉速（angularRate）：用手指在風車周圍的「角度變化」算——每兩個相鄰的觸控點，相對風車中心的角度差（取 −180°～180°，避免跨過 ±180° 的跳躍），
      加總最近 RATE_WINDOW 秒的角度差 ÷ 窗口時間 ＝ 每秒轉幾圈（不分順時針、逆時針）。手指離風車中心太近（< R_MIN）的點不算。手指放開或停住，轉速就是 0。
+   · 綠色範圍（V1.63.0 玩家意見：難度提高、範圍縮窄）：範圍下緣＝最低轉速 LOW（第 1 關 1.5 → 到頂 5.0 圈／秒），寬度＝BAND（1.0 → 0.2 圈／秒）。
+     第 DRIFT_FROM 關起，遊戲進行中綠色範圍會自己上下移動（driftPath／bandAt）：最低轉速的浮動值在第 DRIFT_FROM 關是 −1.0～+1.0，
+     到頂是 −4.0～+1.0（DRIFT_DOWN、DRIFT_UP）。移動是平滑的、有速度上限（DRIFT_RATE），每次到定點會停一下（DRIFT_REST_S）。
    · 風車的轉速（stepWheel）：有慣性——風車轉速 ω 往「手指轉速 ω_in」靠近（時間常數 TAU 秒），再加上一陣一陣的陣風 g(t)（讓轉速自己飄，要一直微調）：
          dω/dt ＝ (ω_in − ω) ÷ TAU ＋ g(t)；g(t) 是兩個不同頻率正弦波的組合（gustAt），振幅隨關卡增加。
    · 過關的進度（progressStep）：轉速在綠色範圍 [lo, hi] 裡，進度每秒增加 1／HOLD_S；不在範圍裡，每秒倒退 DECAY／HOLD_S；進度滿了就過關。
-     轉速超過 breakLine（hi 的 BREAK_RATIO 倍）累積超過 BREAK_S 秒 → 風車壞了（失敗）；時間到進度還沒滿 → 失敗。
-   · 難度（線性，到 RAMP_LEVELS 關到頂）：綠色範圍的中心 1.2 → 3.6 圈／秒、範圍的半寬（占中心的比例）0.35 → 0.12、要撐的秒數 2 → 4、陣風的強度 0 → 1.2 圈／秒²、限時 20 → 15 秒。
+     轉速超過紅線（綠色範圍上緣的 BREAK_RATIO 倍，而且至少高出 BREAK_PAD）累積超過 BREAK_S 秒 → 風車壞了（失敗）；時間到進度還沒滿 → 失敗。
+   · 難度（線性，到 RAMP_LEVELS 關到頂）：最低轉速、範圍寬度（見上）、要撐的秒數 HOLD_S、陣風的強度 GUST、限時 LIMIT_S。
    · 揭曉：失敗時畫出「風車轉速隨時間變化」的折線圖，疊上綠色範圍和紅線，標出什麼時候超出去、什麼時候進度沒了。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -27,35 +30,81 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
-    var CENTER = [3.0, 6.0];                    /* 綠色範圍的中心轉速（圈／秒）：第 1 關 → 到頂 */
-    var HALF_BAND = [0.33, 0.1];               /* 綠色範圍的半寬（占中心轉速的比例）：第 1 關 → 到頂（越小越難） */
+    var LOW = [1.5, 5.0];                       /* 綠色範圍的最低轉速（圈／秒）：第 1 關 → 到頂 */
+    var BAND = [1.0, 0.2];                      /* 綠色範圍的寬度（圈／秒）：第 1 關 → 到頂（越窄越難） */
+    var DRIFT_FROM = 10;                        /* 第幾關起綠色範圍會在遊戲中移動 */
+    var DRIFT_DOWN = [1.0, 4.0];                /* 最低轉速最多往下浮動多少（圈／秒）：第 DRIFT_FROM 關 → 到頂 */
+    var DRIFT_UP = 1.0;                         /* 最低轉速最多往上浮動多少（圈／秒） */
+    var DRIFT_RATE = 0.9;                       /* 範圍移動的平均速度上限（圈／秒，每秒）：太快手指跟不上 */
+    var DRIFT_START_S = 3;                      /* 開場幾秒之內不移動（讓玩家先轉起來） */
+    var DRIFT_REST_S = 1.2;                     /* 每次移到定點之後停幾秒 */
     var HOLD_S = [5, 30];                        /* 要在綠色範圍裡撐幾秒（進度滿）：第 1 關 → 到頂 */
-    var GUST = [0, 1.2];                        /* 陣風的強度（圈／秒²）：第 1 關 → 到頂 */
+    var GUST = [0, 0.5];                        /* 陣風的強度（圈／秒²）：第 1 關 → 到頂（V1.63.0：範圍變窄很多，陣風跟著調小，不然到頂時風比範圍還大） */
     var LIMIT_S = [20, 60];                     /* 限時（秒）：第 1 關 → 到頂 */
     var TAU = 0.35;                             /* 風車的慣性：轉速追上手指轉速的時間常數（秒） */
     var DECAY = 1.0;                            /* 不在綠色範圍時，進度倒退的速度（相對於增加的速度的倍數） */
     var BREAK_RATIO = 1.5;                      /* 轉速超過「綠色範圍上緣 × 這個數」就進入危險區（紅色） */
+    var BREAK_PAD = 1.2;                        /* 紅線至少比綠色範圍上緣高這麼多（圈／秒）：範圍很低的時候才不會一超過就壞 */
     var BREAK_S = 0.7;                          /* 在危險區累積超過幾秒，風車就壞了 */
     var RATE_WINDOW = 0.3;                      /* 算手指轉速時看最近幾秒 */
     var R_MIN = 36;                             /* 手指離風車中心至少多遠（px）才算畫圈 */
-    var SPEED_MAX_RATIO = 2.2;                  /* 速度表的最大刻度＝中心轉速 × 這個數 */
+    var GAUGE_PAD = 1.15;                       /* 速度表的最大刻度＝這一關紅線最高可能的位置 × 這個數 */
     var SAMPLE_S = 0.05;                        /* 紀錄轉速折線圖的取樣間隔（秒） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function ramp(level, pair) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function centerFor(level) { return Math.round(ramp(level, CENTER) * 1000) / 1000; }  /* Math.round：四捨五入成整數 */
-    function halfBandFor(level) { return Math.round(ramp(level, HALF_BAND) * 1000) / 1000; }
+    function lowFor(level) { return Math.round(ramp(level, LOW) * 1000) / 1000; }  /* Math.round：四捨五入成整數 */
+    function bandFor(level) { return Math.round(ramp(level, BAND) * 1000) / 1000; }
+    /* 這一關範圍最多往下、往上浮動多少；不浮動的關卡回傳 null */
+    function driftFor(level) {
+        if (level < DRIFT_FROM) return null;
+        var t = kit.clamp((level - DRIFT_FROM) / (RAMP_LEVELS - DRIFT_FROM), 0, 1);   /* t：從第 DRIFT_FROM 關（0）到難度到頂（1） */
+        return { down: Math.round((DRIFT_DOWN[0] + (DRIFT_DOWN[1] - DRIFT_DOWN[0]) * t) * 1000) / 1000, up: DRIFT_UP };
+    }
+    /* 紅線的位置（看綠色範圍上緣） */
+    function breakLineFor(hi) { return Math.max(hi * BREAK_RATIO, hi + BREAK_PAD); }
     function holdFor(level) { return Math.round(ramp(level, HOLD_S) * 1000) / 1000; }
     function gustFor(level) { return Math.round(ramp(level, GUST) * 1000) / 1000; }
     function limitFor(level) { return Math.round(ramp(level, LIMIT_S) * 1000) / 1000; }
-    /* 一關：{ level, center, half, lo, hi（綠色範圍）, breakLine, hold, limit, gust（{ A, f1, f2, p1, p2 }）, maxSpeed } */
+    /* 範圍移動的路線：一串「路標」[時間, 浮動值]。先在原位停 DRIFT_START_S 秒，之後一段一段移到新的浮動值（每次至少移動全部範圍的三分之一，看得出來在動），
+       移到定點後停 DRIFT_REST_S 秒。回傳的陣列時間由小到大，涵蓋整個限時。 */
+    function driftPath(d, limit, rand) {
+        if (!d) return null;
+        var path = [[0, 0], [DRIFT_START_S, 0]], t = DRIFT_START_S, v = 0, span = d.down + d.up;
+        while (t < limit) {
+            var nv = v;
+            for (var i = 0; i < 20 && Math.abs(nv - v) < span / 3; i++) nv = Math.round(kit.randFloat(-d.down, d.up, rand) * 1000) / 1000;  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
+            t += Math.max(1.5, Math.abs(nv - v) / DRIFT_RATE); path.push([Math.round(t * 1000) / 1000, nv]);
+            t += DRIFT_REST_S; path.push([Math.round(t * 1000) / 1000, nv]);
+            v = nv;
+        }
+        return path;
+    }
+    /* t 秒時的浮動值：在兩個路標之間用 smoothstep（慢→快→慢）平滑過去 */
+    function offsetAt(path, t) {
+        if (!path) return 0;
+        for (var i = 1; i < path.length; i++) {
+            if (t <= path[i][0]) {
+                var a = path[i - 1], b = path[i], u = b[0] > a[0] ? Math.max(0, (t - a[0]) / (b[0] - a[0])) : 1;
+                return a[1] + (b[1] - a[1]) * u * u * (3 - 2 * u);
+            }
+        }
+        return path[path.length - 1][1];
+    }
+    /* t 秒時的綠色範圍與紅線：{ lo, hi, brk } */
+    function bandAt(q, t) {
+        var lo = q.lo + offsetAt(q.path, t || 0), hi = lo + q.width;
+        return { lo: lo, hi: hi, brk: breakLineFor(hi) };
+    }
+    /* 一關：{ level, lo, hi（開場的綠色範圍）, width, breakLine（開場的紅線）, drift（浮動幅度或 null）, path（移動路線或 null）, hold, limit, gust（{ A, f1, f2, p1, p2 }）, maxSpeed（速度表最大刻度） } */
     function makeLevel(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var c = centerFor(level), hb = halfBandFor(level), lo = c * (1 - hb), hi = c * (1 + hb);
+        var lo = lowFor(level), width = bandFor(level), hi = Math.round((lo + width) * 1000) / 1000, d = driftFor(level), limit = limitFor(level);
+        var gust = { A: gustFor(level), f1: Math.round(kit.randFloat(0.35, 0.6, rand) * 1000) / 1000, f2: Math.round(kit.randFloat(0.9, 1.5, rand) * 1000) / 1000, p1: Math.round(kit.randFloat(0, 6.28, rand) * 1000) / 1000, p2: Math.round(kit.randFloat(0, 6.28, rand) * 1000) / 1000 };
         return {
-            level: level, center: c, half: hb, lo: Math.round(lo * 1000) / 1000, hi: Math.round(hi * 1000) / 1000, breakLine: Math.round(hi * BREAK_RATIO * 1000) / 1000, hold: holdFor(level), limit: limitFor(level),
-            gust: { A: gustFor(level), f1: Math.round(kit.randFloat(0.35, 0.6, rand) * 1000) / 1000, f2: Math.round(kit.randFloat(0.9, 1.5, rand) * 1000) / 1000, p1: Math.round(kit.randFloat(0, 6.28, rand) * 1000) / 1000, p2: Math.round(kit.randFloat(0, 6.28, rand) * 1000) / 1000 }, maxSpeed: Math.round(c * SPEED_MAX_RATIO * 100) / 100  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
+            level: level, lo: lo, hi: hi, width: width, breakLine: Math.round(breakLineFor(hi) * 1000) / 1000, drift: d, path: driftPath(d, limit, rand), hold: holdFor(level), limit: limit,
+            gust: gust, maxSpeed: Math.round(breakLineFor(hi + (d ? d.up : 0)) * GAUGE_PAD * 100) / 100
         };
     }
     /* 陣風：t 秒時對風車轉速的加速度（圈／秒²） */
@@ -79,22 +128,26 @@
     function progressStep(p, inBand, dt, hold) { return Math.max(0, Math.min(1, p + (inBand ? dt / hold : -DECAY * dt / hold))); }
     /* 在危險區的累積時間往前走 dt：在危險區就增加；回到安全區慢慢減少（減得比增加慢，一碰就記） */
     function breakStep(b, inDanger, dt) { return inDanger ? b + dt : Math.max(0, b - dt * 0.5); }
-    function inBand(q, w) { return w >= q.lo && w <= q.hi; }
+    function inBand(q, w, t) { var b = bandAt(q, t); return w >= b.lo && w <= b.hi; }
     /* 純模擬：給一個「手指轉速控制器」controller(t, w, q) → ωin（圈／秒），以 dt 往前走，回傳 { result: 'pass'｜'time'｜'break', t, progress, trace } */
     function simulate(q, controller, dt, tAdd) {
         dt = dt || 0.01; var w = 0, p = 0, b = 0, t = 0, trace = [];
         while (t < q.limit) {
             var win = controller(t, w, q); w = stepWheel(w, win, dt, gustAt(q.gust, t)); t += dt;
-            p = progressStep(p, inBand(q, w), dt, q.hold); b = breakStep(b, w > q.breakLine, dt);
+            p = progressStep(p, inBand(q, w, t), dt, q.hold); b = breakStep(b, w > bandAt(q, t).brk, dt);
             trace.push(w);
             if (b >= BREAK_S) return { result: 'break', t: t, progress: p, trace: trace };
             if (p >= 1) return { result: 'pass', t: t, progress: p, trace: trace };
         }
         return { result: 'time', t: t, progress: p, trace: trace };
     }
+    /* 這一關的綠色範圍寫成文字 */
+    function rangeText(q) {
+        return q.drift ? '寬 ' + q.width.toFixed(4) + ' 圈／秒、會移動的綠色範圍' : q.lo.toFixed(4) + '～' + q.hi.toFixed(4) + ' 圈／秒';
+    }
     function whyText(kind, q) {
-        if (kind === 'break') return '風車轉太快壞掉了！超過紅線 ' + q.breakLine.toFixed(4) + ' 圈／秒太久';
-        if (kind === 'time') return '時間到了！風車沒有在 ' + q.lo.toFixed(4) + '～' + q.hi.toFixed(4) + ' 圈／秒裡撐滿 ' + q.hold.toFixed(4) + ' 秒';
+        if (kind === 'break') return '風車轉太快壞掉了！超過紅線太久';
+        if (kind === 'time') return '時間到了！風車沒有在' + rangeText(q) + '裡撐滿 ' + q.hold.toFixed(4) + ' 秒';
         return '風車穩穩地轉了 ' + q.hold.toFixed(4) + ' 秒！';
     }
     /* 結算畫面的評語：依成績回傳一句話 */
@@ -123,21 +176,31 @@
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
         var q = makeLevel(level, api.rand);
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        console.log('[轉風車] 第 ' + level + ' 關：綠色範圍 ' + q.lo + '～' + q.hi + ' 圈/秒（中心 ' + q.center + '、半寬 ' + (100 * q.half).toFixed(0) + '%）；撐 ' + q.hold + ' 秒；陣風 ' + q.gust.A + '；限時 ' + q.limit + ' 秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[轉風車] 第 ' + level + ' 關：綠色範圍 ' + q.lo + '～' + q.hi + ' 圈/秒（寬 ' + q.width + '）' + (q.drift ? '，會移動 −' + q.drift.down + '～+' + q.drift.up : '') + '；撐 ' + q.hold + ' 秒；陣風 ' + q.gust.A + '；限時 ' + q.limit + ' 秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
         var cx = Math.round(W / 2), cy = Math.round(H * 0.50), RING = Math.min(200, Math.round(W * 0.4));
         var field = h('div', { 'class': 'pinwheel-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-        var tip = h('div', { 'class': 'qz-note pinwheel-tip', text: level === 1 ? '繞著風車畫圈，停在綠色範圍！' : '轉速停在綠色範圍，撐滿進度' });
+        var tip = h('div', { 'class': 'qz-note pinwheel-tip', text: level === 1 ? '繞著風車畫圈，停在綠色範圍！' : (q.drift ? '小心！綠色範圍會移動' : '轉速停在綠色範圍，撐滿進度') });
         field.appendChild(tip);
         /* 速度表（橫條）：0～maxSpeed；綠色範圍、紅色危險區、目前轉速的指針 */
         var BW = W - 40, bar = h('div', { 'class': 'pinwheel-gauge' }); bar.style.cssText = 'left:20px;top:64px;width:' + BW + 'px;'; field.appendChild(bar);
         function X(v) { return Math.round(BW * Math.min(1, v / q.maxSpeed)); }
-        var band = h('div', { 'class': 'pinwheel-band' }); band.style.cssText = 'left:' + X(q.lo) + 'px;width:' + (X(q.hi) - X(q.lo)) + 'px;'; bar.appendChild(band);
-        var danger = h('div', { 'class': 'pinwheel-danger' }); danger.style.cssText = 'left:' + X(q.breakLine) + 'px;right:0;'; bar.appendChild(danger);
+        var band = h('div', { 'class': 'pinwheel-band' }); bar.appendChild(band);
+        var danger = h('div', { 'class': 'pinwheel-danger' }); danger.style.right = '0'; bar.appendChild(danger);
         var needle = h('div', { 'class': 'pinwheel-needle' }); bar.appendChild(needle);
-        var lab = h('div', { 'class': 'pinwheel-gauge__lab', text: '綠色＝' + q.lo.toFixed(4) + '～' + q.hi.toFixed(4) + ' 圈／秒' }); lab.style.cssText = 'left:20px;top:100px;right:20px;'; field.appendChild(lab);
+        var lab = h('div', { 'class': 'pinwheel-gauge__lab', text: '' }); lab.style.cssText = 'left:20px;top:100px;right:20px;'; field.appendChild(lab);
+        /* 把綠色範圍、紅色區和下面那行字畫到 t 秒時的位置（位置沒變就不重寫，省電） */
+        var shownLo = null;
+        function showBand(t) {
+            var b = bandAt(q, t), key = b.lo.toFixed(2);
+            if (key === shownLo) return;
+            shownLo = key;
+            band.style.left = X(b.lo) + 'px'; band.style.width = Math.max(4, X(b.hi) - X(b.lo)) + 'px'; danger.style.left = X(b.brk) + 'px';
+            lab.textContent = '綠色＝' + b.lo.toFixed(4) + '～' + b.hi.toFixed(4) + ' 圈／秒';
+        }
+        showBand(0);
         /* 軌道圈（提示怎麼畫）、風車 */
         var svg = kit.svg('svg', { 'class': 'pinwheel-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
         kit.svg('circle', { 'class': 'pinwheel-track', cx: cx, cy: cy, r: RING }, svg);
@@ -158,10 +221,12 @@
             /* 手指轉速：放開、或最近沒有新的觸控點，就是 0 */
             wIn = override ? override(t, w) : (down ? angularRate(samples, t) : 0);
             w = stepWheel(w, wIn, dt, gustAt(q.gust, t));
-            p = progressStep(p, inBand(q, w), dt, q.hold); br = breakStep(br, w > q.breakLine, dt);
+            var now2 = bandAt(q, t), good = inBand(q, w, t);
+            showBand(t);
+            p = progressStep(p, good, dt, q.hold); br = breakStep(br, w > now2.brk, dt);
             ang += w * 360 * dt; wheel.setAttribute('transform', 'translate(' + cx + ',' + cy + ') rotate(' + (ang % 360).toFixed(1) + ')');  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
-            needle.style.left = X(w) + 'px'; needle.classList.toggle('pinwheel-needle--ok', inBand(q, w)); needle.classList.toggle('pinwheel-needle--bad', w > q.breakLine);  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-            fill.style.width = (100 * p).toFixed(1) + '%'; fill.classList.toggle('pinwheel-prog__fill--on', inBand(q, w)); band.classList.toggle('pinwheel-band--on', inBand(q, w));
+            needle.style.left = X(w) + 'px'; needle.classList.toggle('pinwheel-needle--ok', good); needle.classList.toggle('pinwheel-needle--bad', w > now2.brk);  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            fill.style.width = (100 * p).toFixed(1) + '%'; fill.classList.toggle('pinwheel-prog__fill--on', good); band.classList.toggle('pinwheel-band--on', good);
             if (t >= nextSample) { trace.push([t, w]); nextSample += SAMPLE_S; }
             if (p >= 1) finish('pass'); else if (br >= BREAK_S) finish('break'); else if (t >= q.limit) finish('time');
         }
@@ -190,34 +255,40 @@
             if (kind === 'pass') { info.classList.add('pinwheel-info--ok'); kit.flash(stage, true, api.my); Sfx.play('ok'); api.pass({ delay: 1800 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             info.classList.add('pinwheel-info--bad'); kit.flash(stage, false, api.my);
             showChart(kind);
-            api.fail({ delay: 4200, lines: [why, '綠色範圍 ' + q.lo.toFixed(4) + '～' + q.hi.toFixed(4) + ' 圈／秒、紅線 ' + q.breakLine.toFixed(4) + '、要撐 ' + q.hold.toFixed(4) + ' 秒', '進度停在 ' + (100 * p).toFixed(4) + '%'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+            api.fail({ delay: 4200, lines: [why, '綠色範圍 ' + rangeText(q) + '，要撐 ' + q.hold.toFixed(4) + ' 秒', '進度停在 ' + (100 * p).toFixed(4) + '%'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
         /* 揭曉：轉速隨時間變化的折線圖，疊上綠色範圍和紅線 */
         function showChart(kind) {
             var CW = W - 24, CH = 110, box = h('div', { 'class': 'pinwheel-chart' }); box.style.cssText = 'left:12px;top:' + (cy + RING + 18 + 76 + 70) + 'px;width:' + CW + 'px;height:' + (CH + 8) + 'px;';
             var s = kit.svg('svg', { viewBox: '0 0 ' + CW + ' ' + (CH + 8), width: CW, height: CH + 8 }, box), total = Math.max(trace.length ? trace[trace.length - 1][0] : 1, 1), Y = function (v) { return 4 + CH - CH * Math.min(1, v / q.maxSpeed); }, XX = function (t) { return 4 + (CW - 8) * t / total; };
             kit.svg('rect', { 'class': 'pinwheel-chart__bg', x: 0, y: 0, width: CW, height: CH + 8, rx: 10 }, s);
-            kit.svg('rect', { 'class': 'pinwheel-chart__band', x: 4, y: Y(q.hi), width: CW - 8, height: Math.max(2, Y(q.lo) - Y(q.hi)) }, s);
-            kit.svg('line', { 'class': 'pinwheel-chart__red', x1: 4, x2: CW - 4, y1: Y(q.breakLine), y2: Y(q.breakLine) }, s);
+            /* 綠色範圍和紅線照時間畫（會移動的關卡是彎的） */
+            var ups = [], downs = [], reds = [];
+            for (var k = 0; k <= 60; k++) { var tk = total * k / 60, bk = bandAt(q, tk), xk = XX(tk).toFixed(1); ups.push(xk + ',' + Y(bk.hi).toFixed(1)); downs.unshift(xk + ',' + Y(bk.lo).toFixed(1)); reds.push(xk + ',' + Y(bk.brk).toFixed(1)); }  /* unshift：加到陣列最前面 */
+            kit.svg('polygon', { 'class': 'pinwheel-chart__band', points: ups.concat(downs).join(' ') }, s);
+            kit.svg('polyline', { 'class': 'pinwheel-chart__red', points: reds.join(' ') }, s);
             kit.svg('polyline', { 'class': 'pinwheel-chart__curve', points: trace.map(function (r) { return XX(r[0]).toFixed(1) + ',' + Y(r[1]).toFixed(1); }).join(' ') }, s);  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
             field.appendChild(box);
         }
         /* 驗證用：不真的畫圈，直接覆蓋「手指轉速」——solve＝一個簡單的比例控制器，把轉速穩穩拉到範圍中心；wrong＝一直轉太快（衝進紅色區）；可以重複呼叫 */
-        api.solve = function () { if (phase === 'play') override = function (t, ww) { return Math.max(0, q.center + 3 * (q.center - ww)); }; };
-        api.wrong = function () { if (phase === 'play') override = function () { return q.breakLine * 1.6; }; };
+        api.solve = function () {
+            if (phase !== 'play') return;
+            override = function (t, ww) { var b = bandAt(q, t), mid = (b.lo + b.hi) / 2, rate = (bandAt(q, t + 0.05).lo - b.lo) / 0.05; return Math.max(0, mid + TAU * rate + 3 * (mid - ww)); };  /* rate：範圍移動的速度，先預留慣性的提前量 */
+        };
+        api.wrong = function () { if (phase === 'play') override = function (t) { return bandAt(q, t).brk * 1.6; }; };
     }
 
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
         id: ID,
         name: '轉風車',
-        rule: '**手指繞著風車快快畫圈**，風車就會跟著轉（順時針、逆時針都可以）。畫面上有一條速度表，綠色範圍是目標轉速：**要讓風車的速度停在綠色範圍裡，一直撐到進度條滿**。**轉太慢進度會倒退，轉太快衝進紅色危險區太久風車就壞了**；風車有慣性，還會被陣風吹得忽快忽慢，要一直微調手指的速度。越後面，要轉得越快、綠色範圍越窄、要撐得越久、陣風越強！',
+        rule: '**手指繞著風車快快畫圈**，風車就會跟著轉（順時針、逆時針都可以）。畫面上有一條速度表，綠色範圍是目標轉速：**要讓風車的速度停在綠色範圍裡，一直撐到進度條滿**。**轉太慢進度會倒退，轉太快衝進紅色危險區太久風車就壞了**；風車有慣性，還會被陣風吹得忽快忽慢，要一直微調手指的速度。越後面要轉得越快、綠色範圍越窄、要撐得越久，**第 10 關起綠色範圍還會自己移動**！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            centerFor: centerFor, halfBandFor: halfBandFor, holdFor: holdFor, gustFor: gustFor, limitFor: limitFor, makeLevel: makeLevel, gustAt: gustAt, angularRate: angularRate, stepWheel: stepWheel, progressStep: progressStep, breakStep: breakStep, inBand: inBand, simulate: simulate, whyText: whyText, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, CENTER: CENTER, HALF_BAND: HALF_BAND, HOLD_S: HOLD_S, GUST: GUST, LIMIT_S: LIMIT_S, TAU: TAU, DECAY: DECAY, BREAK_RATIO: BREAK_RATIO, BREAK_S: BREAK_S, RATE_WINDOW: RATE_WINDOW, R_MIN: R_MIN, SPEED_MAX_RATIO: SPEED_MAX_RATIO, MAX_LEVEL: MAX_LEVEL
+            lowFor: lowFor, bandFor: bandFor, driftFor: driftFor, breakLineFor: breakLineFor, driftPath: driftPath, offsetAt: offsetAt, bandAt: bandAt, rangeText: rangeText, holdFor: holdFor, gustFor: gustFor, limitFor: limitFor, makeLevel: makeLevel, gustAt: gustAt, angularRate: angularRate, stepWheel: stepWheel, progressStep: progressStep, breakStep: breakStep, inBand: inBand, simulate: simulate, whyText: whyText, rating: rating,
+            RAMP_LEVELS: RAMP_LEVELS, LOW: LOW, BAND: BAND, DRIFT_FROM: DRIFT_FROM, DRIFT_DOWN: DRIFT_DOWN, DRIFT_UP: DRIFT_UP, DRIFT_RATE: DRIFT_RATE, DRIFT_START_S: DRIFT_START_S, DRIFT_REST_S: DRIFT_REST_S, BREAK_PAD: BREAK_PAD, GAUGE_PAD: GAUGE_PAD, HOLD_S: HOLD_S, GUST: GUST, LIMIT_S: LIMIT_S, TAU: TAU, DECAY: DECAY, BREAK_RATIO: BREAK_RATIO, BREAK_S: BREAK_S, RATE_WINDOW: RATE_WINDOW, R_MIN: R_MIN, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

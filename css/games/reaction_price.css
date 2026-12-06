@@ -133,8 +133,64 @@
     background: #FBE3DC;                                /* 背景：#FBE3DC */
 }
 
-/* 被點的那張邊框加粗 */
-/* 被點的那張：邊框加粗 */
-.price-tag--pick {
-    border-width: 11px;                                 /* 邊框粗細：11px */
+/* 揭曉後：沒達到門檻（沒折到）的優惠劃掉 */
+.price-tag__line--unmet {
+    text-decoration: line-through;                      /* 中間畫一條線 */
+    text-decoration-color: var(--c-red);                /* 劃掉的線：主題變數 --c-red */
+    text-decoration-thickness: 3px;                     /* 線的粗細 */
+    color: var(--c-ink-soft);                           /* 字變淡 */
+}
+
+/* 結算卡片上的逐步算式 */
+.price-review {
+    display: flex;                                      /* 彈性盒子 */
+    flex-direction: column;                             /* 由上往下排 */
+    gap: 6px;                                           /* 兩塊之間的空隙 */
+    width: 100%;                                        /* 寬度：100% */
+    text-align: left;                                   /* 靠左對齊，算式比較好讀 */
+}
+
+/* 便宜的那一塊（綠） */
+.price-review__card {
+    border: 3px solid var(--c-ok);                      /* 邊框：主題變數 --c-ok */
+    border-radius: var(--r-md);                         /* 圓角：主題變數 --r-md */
+    background: #E3F5E7;                                /* 背景（和揭曉的便宜標籤同色） */
+    padding: 2px var(--sp-2);                           /* 內縮 */
+}
+
+/* 貴的那一塊（紅） */
+.price-review__card--high {
+    border-color: var(--c-bad-light);                   /* 邊框：主題變數 --c-bad-light */
+    background: #FBE3DC;                                /* 背景（和揭曉的貴標籤同色） */
+}
+
+/* 每一塊的標題 */
+.price-review__head {
+    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
+    font-weight: 900;                                   /* 字重 900 */
+    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
+    line-height: 1.3;                                   /* 行高 */
+}
+
+/* 每一個優惠的算式 */
+.price-review__step {
+    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
+    font-weight: 700;                                   /* 字重 700 */
+    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
+    line-height: 1.25;                                  /* 行高 */
+}
+
+/* 沒滿額的那一行（紅字） */
+.price-review__step--unmet {
+    color: var(--c-red);                                /* 文字顏色：主題變數 --c-red */
+}
+
+/* 被點的那張：外面再加一圈同色粗框（用陰影畫在框外，不改邊框粗細——改粗細會把裡面的字擠出標籤） */
+.price-tag--low.price-tag--pick {
+    box-shadow: 0 0 0 6px var(--c-ok);                  /* 框外 6px 的綠圈 */
+}
+
+/* 點到貴的那張：紅圈 */
+.price-tag--high.price-tag--pick {
+    box-shadow: 0 0 0 6px var(--c-bad-light);           /* 框外 6px 的紅圈 */
 }

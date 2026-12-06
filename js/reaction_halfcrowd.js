@@ -4,14 +4,14 @@
    畫面上有一堆「人」（各種人像 emoji，見 kit.PERSON_EMOJI；個數隨關卡慢慢變多，見 N_RANGE），人與人之間最多只能重疊 OVERLAP
    （碰撞範圍是一個半徑 R_RANGE 的圓）。**任務：挑出「剛好一半」的人**。
    · V1.59 玩法改版（玩家意見：用一條直線切兩半太容易了）：
-       ① **用手指畫圈**：手指按著拖出一個範圍，放開時自動把頭尾連起來；**中心點在範圍裡的人**全部變成「已選取」，套上黑色粗圓框。可以分很多次圈。
+       ① **用手指畫圈**：手指按著拖出一個範圍，放開時自動把頭尾連起來；**中心點在範圍裡的人**全部變成「已選取」，套上橘色粗圓框（玩家意見：原本的黑框改成橘色粗框）。可以分很多次圈。
        ② **點一下某個人**：加選，或取消選取。「全部取消」一次清掉重來。
        ③ 覺得剛好選了一半就按「計算數量」：已選的人一個一個亮綠圈、沒選的亮藍圈（左右同時數），上方同步顯示數量；
           兩邊一樣多就過關。不一樣多的話，多出來的那一邊超過另一邊的人改亮紅圈，再失敗。
      畫面上**不顯示目前選了幾個**，也不告訴你總共有幾人（不然照著數字圈就好）。
-   · 時間限制 TIME_S 秒，時間到就用目前選到的判定。
+   · 時間限制：第 1 關 TIME_FIRST 秒，每過一關多 TIME_STEP 秒（玩家意見：原本固定 90 秒太長；人越多時間也跟著越長），時間到就用目前選到的判定。
    · V1.40.0（玩家回饋）：圓點圖案換成人像 emoji（每個人隨機一種）。emoji 大小＝圓的直徑 × FACE_SCALE；數過之後的綠／藍／紅色圈畫在 emoji 底下
-     （色圈半徑＝人的半徑 × RING_SCALE，所有色圈先畫、所有人像後畫）；黑色的「已選取」框畫在人像上面。
+     （色圈半徑＝人的半徑 × RING_SCALE，所有色圈先畫、所有人像後畫）；橘色的「已選取」框畫在人像上面。
    關卡制：成績＝過了幾關。
    ───────────────────────────────────────────────────────────────────
    · V1.28（玩家意見：某一關會突然冒出大量圓形）：個數隨關卡線性變多：第 1 關 N_RANGE[0]、第 RAMP_LEVELS 關 N_RANGE[1]，
@@ -33,7 +33,8 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
-    var TIME_S = 90;                            /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就用目前選到的人「計算數量」 */
+    var TIME_FIRST = 10;                        /* 第 1 關的時間限制（秒）：時間到就用目前選到的人「計算數量」 */
+    var TIME_STEP = 1;                          /* 每過一關多給幾秒（第 2 關 11 秒、第 30 關 39 秒…） */
     var N_RANGE = [10, 100];                    /* 圓形個數範圍（偶數） */
     var R_RANGE = [10, 20];                     /* 圓形半徑範圍（px） */
     var OVERLAP = 0.0;                          /* 兩個圓最多重疊多少（0.6＝60%） */
@@ -45,7 +46,7 @@
     var FACE_SCALE = 1.0;                       /* 人像 emoji 的字級＝圓直徑（2r）× 這個倍率 */
     var SHOW_CENTER = false;                     /* 要不要在每個人的中心畫小黑點（判斷左右的依據；設成 false 就只剩 emoji） */
     var RING_SCALE = 1.4;                       /* 「計算數量」時，人像底下那圈綠／藍／紅色圓的半徑＝人的半徑 r × 這個倍率（1＝跟人一樣大，會被人像整個蓋住；調大才看得到色圈從人像四周露出來；只影響色圈，不影響人與人之間的距離） */
-    var SEL_SCALE = 1.2;                        /* 「已選取」黑色粗框的半徑＝人的半徑 r × 這個倍率（框的粗細在 css） */
+    var SEL_SCALE = 1.2;                        /* 「已選取」橘色粗框的半徑＝人的半徑 r × 這個倍率（框的顏色與粗細在 css） */
     var TAP_SLOP = 10;                          /* 手指移動超過幾 px 才算「畫圈」；沒超過就算「點一下」 */
     var TAP_PAD = 10;                           /* 點一下的時候，離人像邊緣多遠以內都算點到他（px；挑最近的那一個） */
     var MIN_AREA = 300;                         /* 畫出來的範圍小於這麼多（px²）不算圈（手指只是滑了一下），當成在起點點一下 */
@@ -54,6 +55,8 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function skewAt(level) { return kit.ramp(level, 0, SKEW_MAX, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    /* 第 level 關給幾秒：第 1 關 TIME_FIRST 秒，之後每關加 TIME_STEP 秒（不封頂：人數到頂之後時間仍然一關一關加） */
+    function timeFor(level) { return TIME_FIRST + (level - 1) * TIME_STEP; }
     /* 第 level 關的圓形個數（偶數）：N_RANGE[0] → N_RANGE[1] 線性變多，再在基準上下 ±N_JITTER 抖動，夾在 N_RANGE 內 */
     function nAt(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
@@ -255,7 +258,7 @@
             /* 兩組都從上往下數（同一排由左往右） */
             var byPos = function (a, b) { return a.y - b.y || a.x - b.x; };
             yes.sort(byPos); no.sort(byPos);               /* sort：排序；比較函式回傳負數代表 a 排前面、回傳正數代表 b 排前面 */
-            selLayer.classList.add('halfcrowd-sel--hide');   /* 數的時候把黑框收起來，綠、藍、紅圈才看得清楚 */
+            selLayer.classList.add('halfcrowd-sel--hide');   /* 數的時候把橘框收起來，綠、藍、紅圈才看得清楚 */
             var gEl = h('span', { 'class': 'halfcrowd-count__g', text: '選到 0' }), bEl = h('span', { 'class': 'halfcrowd-count__b', text: '0 沒選' }), exEl = h('span', { 'class': 'halfcrowd-count__r', text: '' });
             info.innerHTML = '';
             [gEl, h('span', { 'class': 'halfcrowd-count__vs', text: '：' }), bEl].forEach(function (n) { info.appendChild(n); });
@@ -284,7 +287,7 @@
             });
         }
         /* 時間限制（V1.58.0）：時間橫條跑完就用目前選到的人「計算數量」（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；按「計算數量」時 count 會先停掉倒數） */
-        api.timer(TIME_S * 1000, function () { count(); });
+        api.timer(timeFor(level) * 1000, function () { count(); });
         kit.onTap(okBtn, count);
 
         /* 驗證用：solve 選好剛好一半再計算；wrong 一個都不選就計算；lasso／tapAt／selected 讓測試模擬圈選與點選 */
@@ -299,10 +302,10 @@
     var G = {
         id: ID,
         name: '一半的人',
-        rule: '畫面上有一堆人，越後面越多。**用手指畫圈，挑出剛好一半的人**：人像的正中心在圈裡就會被選取（套上黑色粗框），可以分很多次圈。**點一下某個人可以加選或取消**，「全部取消」可以重來。覺得選好了就按「計算數量」：選到的人亮綠圈、沒選的亮藍圈，**多出來的亮紅圈**，兩邊一樣多才過關。人群會越來越擠在某一邊。每一關限時 1 分半鐘，時間到就用目前選到的判定。',
+        rule: '畫面上有一堆人，越後面越多。**用手指畫圈，挑出剛好一半的人**：人像的正中心在圈裡就會被選取（套上橘色粗框），可以分很多次圈。**點一下某個人可以加選或取消**，「全部取消」可以重來。覺得選好了就按「計算數量」：選到的人亮綠圈、沒選的亮藍圈，**多出來的亮紅圈**，兩邊一樣多才過關。人群會越來越擠在某一邊。第 1 關限時 10 秒，之後每一關多 1 秒，時間到就用目前選到的判定。',
         mount: mount,
         score: SCORE,
-        test: { FACE_SCALE: FACE_SCALE, SHOW_CENTER: SHOW_CENTER, RING_SCALE: RING_SCALE, SEL_SCALE: SEL_SCALE, TAP_PAD: TAP_PAD, TAP_SLOP: TAP_SLOP, MIN_AREA: MIN_AREA, pointInPolygon: pointInPolygon, polygonArea: polygonArea, insideLasso: insideLasso, hitPerson: hitPerson, nAt: nAt, countPlan: countPlan, planAt: planAt, N_JITTER: N_JITTER, RAMP_LEVELS: RAMP_LEVELS, skewAt: skewAt, minDist: minDist, makeLevel: makeLevel, N_RANGE: N_RANGE, R_RANGE: R_RANGE, EDGE: EDGE, OVERLAP: OVERLAP, SKEW_MAX: SKEW_MAX }
+        test: { TIME_FIRST: TIME_FIRST, TIME_STEP: TIME_STEP, timeFor: timeFor, FACE_SCALE: FACE_SCALE, SHOW_CENTER: SHOW_CENTER, RING_SCALE: RING_SCALE, SEL_SCALE: SEL_SCALE, TAP_PAD: TAP_PAD, TAP_SLOP: TAP_SLOP, MIN_AREA: MIN_AREA, pointInPolygon: pointInPolygon, polygonArea: polygonArea, insideLasso: insideLasso, hitPerson: hitPerson, nAt: nAt, countPlan: countPlan, planAt: planAt, N_JITTER: N_JITTER, RAMP_LEVELS: RAMP_LEVELS, skewAt: skewAt, minDist: minDist, makeLevel: makeLevel, N_RANGE: N_RANGE, R_RANGE: R_RANGE, EDGE: EDGE, OVERLAP: OVERLAP, SKEW_MAX: SKEW_MAX }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

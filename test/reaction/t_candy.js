@@ -82,4 +82,19 @@ ok(T.visibleFractions([A, { x: 100, y: 100, rot: 0 }])[0] === 0, 'an identical c
 const half = T.visibleFractions([A, { x: 100 + T.R, y: 100, rot: 0 }])[0]; ok(half > 0.4 && half < 0.8, 'a partly covered item: ' + half.toFixed(2));
 ok(T.visibleFractions([A, { x: 100 + 6 * T.R, y: 100, rot: 0 }])[0] === 1, 'far away candy does not cover');
 ok(T.inItem(100, 100, 100, 100) && !T.inItem(100 + 1.1 * T.R, 100, 100, 100) && T.inItem(100 + 0.9 * T.R, 100 + 0.2 * T.R, 100, 100), 'inItem shape');
+// V1.63.0：揭曉時一個一個圈起來數
+ok(T.countStep(1) === T.COUNT_STEP_MAX && T.countStep(500) === T.COUNT_STEP_MIN && T.countStep(14) === 200, '個數越多圈得越快');
+ok(T.FAIL_HOLD_MS === 2000, '答錯時紅圈停 2 秒');
+for (let t = 0; t < 40; t++) {
+  const q = T.makeQuestion(1 + t % 30, rnd), pos = T.scatter(q.n, W, Hh, rnd); if (!pos) continue;
+  const list = []; q.kinds.forEach(c => { for (let i = 0; i < q.counts[c]; i++) list.push(c); });
+  const lay = list.sort(() => rnd() - 0.5).map((c, i) => ({ x: pos[i].x, y: pos[i].y, rot: 0, kind: c }));
+  const order = T.countOrder(lay, q.target);
+  ok(order.length === q.answer && new Set(order).size === q.answer && order.every(i => lay[i].kind === q.target), '剛好把要數的圖案各數一次');
+  for (let i = 1; i < order.length; i++) { const a = lay[order[i - 1]], b = lay[order[i]]; ok(b.y - a.y > -T.RING_BAND - 1e-9 && (b.x >= a.x || b.y > a.y - T.RING_BAND), '由上到下、同一排由左到右'); }
+  for (const i of order) { const s = T.labelSpot(lay, i); ok(T.inItem(s.x, s.y, lay[i].x, lay[i].y) && lay.slice(i + 1).every(d => !T.inItem(s.x, s.y, d.x, d.y)), '編號寫在圖案露出來的地方'); }
+}
+{ const rd = f => require('fs').readFileSync(require('path').resolve(__dirname, f), 'utf8'), css = rd('../../css/games/reaction_candy.css').split(/\s+/).join(' ');
+  ok(/\.candy-ring \{[^}]*stroke: var\(--c-green\)[^}]*stroke-width: 8/.test(css) && /\.candy-ring--bad \{[^}]*stroke: var\(--c-red\)/.test(css), '圈圈綠色、加粗 2 倍，失敗變紅');
+  ok(/圈起來數/.test(G.rule) && new RegExp('第 ' + (1 + (T.GAP_START - T.GAP_MIN) * T.GAP_EVERY) + ' 題起只差').test(G.rule), '玩法說明'); }
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

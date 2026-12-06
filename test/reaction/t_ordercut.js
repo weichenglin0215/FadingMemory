@@ -5,73 +5,69 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } }
 const SEED = seedOf(20261211), rnd = rng(SEED);
 const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 
-// ── 難度（線性）──
-if (T.EXPR_FROM > 1) ok(T.countFor(1) === T.NUM_COUNT[0] && T.countFor(T.NUM_RAMP) === T.NUM_COUNT[1] && T.countFor(T.EXPR_FROM - 1) === T.NUM_COUNT[1], '數字關水果數 ' + T.NUM_COUNT + '（第 ' + T.NUM_RAMP + ' 關到頂）');   // EXPR_FROM 是 1＝第 1 關就是算式，沒有純數字關（玩家自己調過）
-ok(T.countFor(T.EXPR_FROM) === T.EXPR_COUNT[0] && T.countFor(T.EXPR_FROM + T.EXPR_RAMP - 1) === T.EXPR_COUNT[1] && T.countFor(99) === T.EXPR_COUNT[1], '算式關水果數 ' + T.EXPR_COUNT + '（從第 ' + T.EXPR_FROM + ' 關起算）');
-ok(T.isExpr(T.EXPR_FROM) === true && (T.EXPR_FROM === 1 || T.isExpr(T.EXPR_FROM - 1) === false), '第 ' + T.EXPR_FROM + ' 關起改成算式（玩家自己調過）');
-{ let prev = 0; for (let lv = 1; lv < T.EXPR_FROM; lv++) { const n = T.countFor(lv); ok(n >= prev, '數字關水果數單調'); prev = n; } prev = 0; for (let lv = T.EXPR_FROM; lv < T.EXPR_FROM + 20; lv++) { const n = T.countFor(lv); ok(n >= prev, '算式關水果數單調'); prev = n; } }
-ok(near(T.flightFor(1), T.FLIGHT_S[0]) && near(T.flightFor(T.RAMP_LEVELS), T.FLIGHT_S[1]) && near(T.gapFor(1), T.GAP_CUT[0]) && near(T.gapFor(T.RAMP_LEVELS), T.GAP_CUT[1]) && near(T.chaosFor(1), T.CHAOS[0]) && near(T.chaosFor(T.RAMP_LEVELS), T.CHAOS[1]) && T.omegaFor(1) === T.OMEGA_DEG[0] && T.omegaFor(T.RAMP_LEVELS) === T.OMEGA_DEG[1], '飛行時間／間隔／混亂度／旋轉速度');
-for (let n = 2; n <= T.RAMP_LEVELS + 2; n++) ok(T.flightFor(n) <= T.flightFor(n - 1) && T.gapFor(n) <= T.gapFor(n - 1) && T.chaosFor(n) >= T.chaosFor(n - 1) && T.omegaFor(n) >= T.omegaFor(n - 1), '單調 ' + n);
-{ const d = []; for (let n = 2; n <= T.RAMP_LEVELS; n++) d.push(T.flightFor(n - 1) - T.flightFor(n)); ok(Math.max(...d) - Math.min(...d) <= 0.002, '飛行時間線性縮短：每關 −' + Math.min(...d).toFixed(4) + '～−' + Math.max(...d).toFixed(4)); }
-ok((T.EXPR_FROM === 1 || T.radiusFor(1, 472) === T.R_NUM) && T.radiusFor(T.EXPR_FROM, 472) === T.R_EXPR && T.radiusFor(T.EXPR_FROM, 236) < T.R_EXPR, '算式關水果比較大、窄螢幕縮小');
+// V1.63.0（玩家意見：太難了）：每關 12 顆、一波 2→4 顆、單一數字→混合→算式→兩位數加減乘除、圓圈放大 150%
+ok(T.N_FRUIT === 12, '每一關要消除 12 個圓圈');
+ok(T.volleyFor(1) === 2 && T.volleyFor(99) === 4, '簡單關卡同時 2 個、最難 4 個');
+for (let n = 2; n <= 40; n++) ok(T.volleyFor(n) >= T.volleyFor(n - 1) && T.flightFor(n) >= T.flightFor(n - 1) && T.omegaFor(n) >= T.omegaFor(n - 1), '單調 ' + n);
+ok(T.flightFor(1) === T.FLIGHT_S[0] && T.flightFor(T.RAMP_LEVELS) === T.FLIGHT_S[1] && T.omegaFor(1) === T.OMEGA_DEG[0] && T.omegaFor(T.RAMP_LEVELS) === T.OMEGA_DEG[1], '飛行時間／旋轉速度到頂');
+ok(T.modeFor(1) === 'plain' && T.modeFor(T.MIX_FROM) === 'mix' && T.modeFor(T.EXPR_ALL_FROM) === 'expr' && T.modeFor(T.BIG_FROM) === 'big' && T.modeFor(90) === 'big', '四個階段');
+ok(T.volleyFor(T.BIG_FROM) === 4, '兩位數關卡一次 4 個');
+ok(T.R_FRUIT === 84 && T.radiusFor(472) === 84 && T.radiusFor(236) < 84, '圓圈半徑放大成 150%（56 → 84）');
 
-// ── 算式：用獨立算法（從文字解析、重算）驗證；答案一定是 1、2、3…n，不能跳號 ──
-function evalText(t) { const m = /^(\d+)([＋－×÷])(\d+)$/.exec(t); if (!m) return null; const a = +m[1], b = +m[3]; return m[2] === '＋' ? a + b : m[2] === '－' ? a - b : m[2] === '×' ? a * b : (a % b === 0 ? a / b : NaN); }
-for (let v = 1; v <= 99; v++) for (let rep = 0; rep < 40; rep++) {
-  const ops = [['+', '-'], ['+', '-', '*', '/']][rep % 2], e = T.makeExprFor(v, ops, rnd), r = evalText(e.text), m = /^(\d+)([＋－×÷])(\d+)$/.exec(e.text);
-  ok(e.value === v && r === v, '算式 ' + e.text + ' 要等於 ' + v + '（獨立算：' + r + '）');
-  ok(+m[1] <= 99 && +m[3] <= 99 && +m[1] >= 1 && +m[3] >= 1, '算式裡的數字都在 1～99：' + e.text);
-  if (m[2] === '－') ok(+m[1] > +m[3], '減法不會是負的'); if (m[2] === '÷') ok(+m[3] >= 2 && +m[1] % +m[3] === 0, '除法整除');
-  if (m[2] === '×') ok(+m[1] >= 2 && +m[1] <= 12 && +m[3] >= 2 && +m[3] <= 12, '乘法兩個數字都在 2～12');
-  if (rep % 2 === 0) ok(m[2] === '＋' || m[2] === '－', '只有加減');
-  if (v === 1) ok(m[2] === '－' || m[2] === '÷', '答案 1 湊不出加法／乘法');
+// ── 算式：用獨立算法（從文字解析、重算）驗證 ──
+function parse(t) { const m = /^(\d+)([＋－×÷])(\d+)$/.exec(t); return m ? { a: +m[1], op: m[2], b: +m[3] } : null; }
+function evalText(t) { const m = parse(t); if (!m) return null; const { a, op, b } = m; return op === '＋' ? a + b : op === '－' ? a - b : op === '×' ? a * b : (a % b === 0 ? a / b : NaN); }
+for (const big of [false, true]) for (let v = big ? T.BIG_START[0] : 1; v <= (big ? T.BIG_START[1] + 11 : 99); v++) for (let rep = 0; rep < 60; rep++) {
+  const ops = [['+', '-'], ['+', '-', '*', '/']][rep % 2], e = T.makeExprFor(v, ops, rnd, big), m = parse(e.text);
+  ok(m && e.value === v && evalText(e.text) === v, '算式 ' + e.text + ' 要等於 ' + v);
+  if (!m) continue;
+  ok(m.a <= 99 && m.b <= 99 && m.a >= 1 && m.b >= 1, '算式裡的數字都在 1～99：' + e.text);
+  if (m.op === '－') ok(m.a > m.b, '減法不會是負的'); if (m.op === '÷') ok(m.b >= 2 && m.a % m.b === 0, '除法整除');
+  if (rep % 2 === 0) ok(m.op === '＋' || m.op === '－', '只有加減');
+  if (big) ok(m.a >= 10 || m.b >= 10, '兩位數關卡：算式裡一定有兩位數：' + e.text);
+  else if (v <= 12) ok(m.b <= 9, '中低難度的第二個數字是一位數：' + e.text);
 }
-{ const seen = new Set(); for (let i = 0; i < 4000; i++) { const m = /^(\d+)([＋－×÷])(\d+)$/.exec(T.makeExprFor(12, ['+', '-', '*', '/'], rnd).text); seen.add(m[2]); } ok(seen.size === 4, '答案 12 的算式四種運算都會出現'); }
-ok(JSON.stringify(T.mulPairs(12)) === '[[2,6],[3,4],[4,3],[6,2]]' && T.mulPairs(7).length === 0 && T.mulPairs(1).length === 0 && T.mulPairs(144).length === 1, 'mulPairs');
-for (let n = 1; n <= 40; n++) for (const ops of [['+', '-'], ['+', '-', '*', '/']]) { const es = T.makeExprs(n, ops, rnd); ok(es.length === n && es.every((e, i) => e.value === i + 1 && evalText(e.text) === i + 1), n + ' 個算式的答案剛好是 1～' + n + '（不跳號）'); }
+for (const big of [false, true]) { const seen = new Set(); for (let i = 0; i < 4000; i++) seen.add(parse(T.makeExprFor(big ? 24 : 12, ['+', '-', '*', '/'], rnd, big).text).op); ok(seen.size === 4, (big ? '兩位數' : '一般') + '：加減乘除四種都會出現'); }
+ok(JSON.stringify(T.mulPairs(12)) === '[[2,6],[3,4],[4,3],[6,2]]' && T.mulPairs(7).length === 0 && JSON.stringify(T.mulPairsBig(24)) === '[[12,2]]' && T.mulPairsBig(13).length === 0, 'mulPairs／mulPairsBig');
 
 // ── 出題：全部關卡掃一遍 ──
-const ST = { n: 0, mulLevels: 0, minSlack: 99, outOfOrder: {}, ooTot: {}, multi: 0 };
-const geoms = [{ W: 472, H: 640 }, { W: 440, H: 560 }, { W: 500, H: 700 }];
-for (let lv = 1; lv <= 40; lv++) for (let rep = 0; rep < 60; rep++) {
-  const q = T.makeLevel(lv, rnd); ST.n++;
-  ok(q.N === T.countFor(lv) && q.fruits.length === q.N && q.plan.length === q.N && q.expr === T.isExpr(lv) && near(q.flight, T.flightFor(lv)), '水果數與參數');
-  ok(q.fruits.every((f, k) => f.rank === k + 1), '水果依要切的順序排好');
-  for (let k = 1; k < q.N; k++) ok(q.fruits[k].value > q.fruits[k - 1].value, '依答案由小到大：' + q.fruits[k - 1].value + ' < ' + q.fruits[k].value);
-  if (!q.expr) { ok(q.fruits.every((f, k) => f.value === k + 1 && f.label === String(k + 1)), '數字關：1～N 各一顆'); }
-  else { ok(new Set(q.fruits.map(f => f.value)).size === q.N && q.fruits.every(f => evalText(f.label) === f.value), '算式關：答案都不一樣、標籤算出來就是答案'); if (lv < T.MULDIV_FROM) ok(q.fruits.every(f => !/[×÷]/.test(f.label)), '第 ' + T.MULDIV_FROM + ' 關前沒有乘除'); else if (q.fruits.some(f => /[×÷]/.test(f.label))) ST.mulLevels++; }
-  ok(q.fruits.every(f => f.color >= 0 && f.color < T.FRUITS), '水果顏色');
-  // 計畫切的時間表
-  ok(q.plan[0] >= 0.2 + Math.max(T.U_MIN, T.RISE_FRAC) * q.flight - 0.002, '第一次切在第一波噴出、過了頂點之後：' + q.plan[0]);
-  // 一波一波發射：每波顆數不超過設定（最後剩 1 顆時併進前一波，最多多 1 顆），加起來剛好 N 顆，號碼連續
-  ok(q.volleys.reduce((a, b) => a + b, 0) === q.N && q.volleys.every(n => n >= 1 && n <= T.volleyFor(lv) + 1) && q.fruits.every((f, k) => f.volley >= 0 && f.volley < q.volleys.length && (k === 0 || f.volley >= q.fruits[k - 1].volley)), '分波：' + q.volleys.join(','));
-  { let k0 = 0; q.volleys.forEach((n, vi) => {
-      const grp = q.fruits.slice(k0, k0 + n); ok(grp.length === n && grp.every(f => f.volley === vi), '同一波的號碼連續');
-      ok(Math.max(...grp.map(f => f.t)) - Math.min(...grp.map(f => f.t)) <= T.VOLLEY_SPREAD_S + 0.0015, '同一波的發射時間最多差 ' + T.VOLLEY_SPREAD_S + ' 秒');
-      ok(new Set(grp.map(f => Math.floor((f.x0 - 0.18) / (0.64 / n) + 1e-9))).size === n, '同一波的水果各佔畫面寬度的一格');
-      // 兩顆以上一起噴的那一波，第一次切的那一刻整波都在空中（畫面上同時有 n 顆）
-      if (n >= 2) { const geom = { W: 472, H: 640, R: T.radiusFor(lv, 472) }, tc = q.plan[k0]; ok(grp.every(f => { const p = T.fruitPos(f, tc, geom); return p && T.onScreen(p, geom); }), '一波 ' + n + ' 顆在第一次切的時候同時在畫面上'); ST.multi++; }
-      k0 += n; }); }
-  for (let k = 1; k < q.N; k++) { const g = q.plan[k] - q.plan[k - 1]; ok(g >= T.gapFor(lv) * 0.85 - 0.0012 && g <= T.gapFor(lv) * 1.2 + 0.0012, '計畫切的間隔 ' + g.toFixed(3)); }
-  q.fruits.forEach((f, k) => {
-    ok(f.u >= Math.max(T.U_MIN, T.RISE_FRAC) - 0.002 && f.u <= T.U_MAX + 1e-9, 'u 在 [max(U_MIN, RISE_FRAC), U_MAX]（切的時候已經過了快速上衝的階段）：' + f.u);
-    ok(near(f.t + f.u * f.T, q.plan[k], 0.002) && f.t >= -0.002 && f.T === q.flight, '拋出時間 ＋ u×飛行時間 ＝ 計畫切的時間；不會比 0 秒早拋');
-    ok(f.x0 >= 0.18 && f.x0 <= 0.82 && Math.abs(f.vx) <= T.VX / 472 + 0.001 && Math.abs(f.vx) >= 0.02 - 0.001 && f.A >= T.APEX[0] - 1e-9 && f.A <= T.APEX[1] + 1e-9, '拋出參數在範圍內');
-    ST.minSlack = Math.min(ST.minSlack, Math.min(f.u, 1 - f.u) * f.T);
-    // 保證切得完：計畫切的那一刻，這顆水果在畫面上，而且完全露出來（不是半顆在螢幕外）
-    geoms.forEach(gm => { const geom = { W: gm.W, H: gm.H, R: T.radiusFor(lv, gm.W) }, p = T.fruitPos(f, q.plan[k], geom); ok(p && T.onScreen(p, geom) && p.y <= geom.H - geom.R * 0.4 && p.y >= geom.R * 0.5 && p.x >= geom.R - 1e-9 && p.x <= geom.W - geom.R + 1e-9, '第 ' + (k + 1) + ' 顆在計畫切的時間完整在畫面上（' + gm.W + '×' + gm.H + '）：y=' + (p && p.y.toFixed(0))); });
-  });
-  for (let k = 0; k + 1 < q.N; k++) { ST.ooTot[lv] = (ST.ooTot[lv] || 0) + 1; if (q.fruits[k + 1].t < q.fruits[k].t) ST.outOfOrder[lv] = (ST.outOfOrder[lv] || 0) + 1; }
+const geoms = [{ W: 472, H: 690 }, { W: 440, H: 620 }, { W: 500, H: 700 }];
+let worstOverlap = 0; const opSeen = new Set();
+for (let lv = 1; lv <= 45; lv++) for (let rep = 0; rep < 80; rep++) {
+  const q = T.makeLevel(lv, rnd), size = T.volleyFor(lv), mode = T.modeFor(lv);
+  ok(q.N === 12 && q.fruits.length === 12 && q.mode === mode && q.size === size, '水果數與參數');
+  ok(q.fruits.every((f, k) => f.rank === k + 1 && f.value === q.start + k), '答案是連續整數、依要切的順序排好');
+  ok(mode === 'big' ? q.start >= T.BIG_START[0] && q.start <= T.BIG_START[1] : q.start === 1, '起點 ' + q.start);
+  ok(q.volleys.reduce((a, b) => a + b, 0) === 12 && q.volleys.every(n => n === size), '分波 ' + q.volleys.join(','));
+  ok(q.fruits.every((f, k) => f.volley === Math.floor(k / size)), '前面的波一定比後面的波小');
+  ok(q.fruits.every(f => f.plain ? f.label === String(f.value) : evalText(f.label) === f.value), '標籤算出來就是答案');
+  if (mode === 'plain') ok(q.fruits.every(f => f.plain), '簡單關卡：每個圓圈一個數字、沒有符號');
+  if (mode === 'expr' || mode === 'big') ok(q.fruits.every(f => !f.plain), '整波都是算式');
+  if (lv < T.MULDIV_FROM) ok(q.fruits.every(f => !/[×÷]/.test(f.label)), '第 ' + T.MULDIV_FROM + ' 關前沒有乘除');
+  if (mode === 'big') q.fruits.forEach(f => { const m = parse(f.label); opSeen.add(m.op); ok(m.a >= 10 || m.b >= 10, '最難關卡：兩位數 ' + f.label); });
+  for (let w = 0; w < q.volleys.length; w++) {
+    const grp = q.fruits.filter(f => f.volley === w);
+    if (mode === 'mix') { const plain = grp.filter(f => f.plain); ok(plain.length === (grp.some(f => f.value <= 9) ? 1 : 0) && plain.every(f => f.value <= 9), '混合關：一波一顆單一個位數字 ' + grp.map(f => f.label).join(' ')); }
+    ok(Math.max(...grp.map(f => f.t)) - Math.min(...grp.map(f => f.t)) <= T.VOLLEY_SPREAD_S + 0.0015, '同一波幾乎同時噴出');
+    // 一波飛到中段時：整波都在畫面上、水果完整、彼此幾乎不重疊（每一種手機尺寸）
+    geoms.forEach(gm => {
+      const geom = { W: gm.W, H: gm.H, R: T.radiusFor(gm.W) };
+      for (const u of [T.RISE_FRAC, 0.4, 0.55]) {
+        const ps = grp.map(f => T.fruitPos(f, T.VOLLEY_SPREAD_S + u * f.T, geom));
+        ok(ps.every(p => p && T.onScreen(p, geom) && p.x >= geom.R - 1e-9 && p.x <= geom.W - geom.R + 1e-9 && p.y >= geom.R * 0.9 && p.y <= geom.H - geom.R * 0.3), '飛行中段整波完整在畫面上（' + gm.W + '×' + gm.H + '，u=' + u + '）' + ps.map(p => p && p.y.toFixed(0)).join(','));
+        for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) if (ps[i] && ps[j]) worstOverlap = Math.max(worstOverlap, 2 * geom.R - Math.hypot(ps[i].x - ps[j].x, ps[i].y - ps[j].y));
+      }
+    });
+  }
 }
-console.log('共 ' + ST.n + ' 關；計畫切的時刻離出現／落下最近 ' + ST.minSlack.toFixed(3) + ' 秒；算式關有乘除的 ' + ST.mulLevels + ' 關');
-ok(ST.minSlack >= 0.15 * 1.8 - 1e-6, '每顆水果在計畫切之前和之後都至少還有 ' + (0.15 * 1.8).toFixed(2) + ' 秒（餘裕）：' + ST.minSlack.toFixed(3));
-ok(ST.mulLevels > 500, '第 20 關起算式常有乘除');
-// 同時發射：每一波的顆數隨關卡增加；兩顆以上的波很多（畫面上不會常常只剩一顆水果）
-{ ok(T.volleyFor(1) === Math.max(1, Math.round(T.VOLLEY[0])) && T.volleyFor(T.RAMP_LEVELS) === Math.max(1, Math.round(T.VOLLEY[1])) && T.volleyFor(99) === T.volleyFor(T.RAMP_LEVELS), '每一波的顆數 ' + T.VOLLEY + '（第 ' + T.RAMP_LEVELS + ' 關到頂）');
-  for (let n = 2; n <= 40; n++) ok(T.volleyFor(n) >= T.volleyFor(n - 1) || T.VOLLEY[1] < T.VOLLEY[0], '每波顆數隨關卡不減少');
-  console.log("兩顆以上同時噴出的波：" + ST.multi + " 波（2400 關）"); ok(T.VOLLEY[0] < 2 && T.VOLLEY[1] < 2 || ST.multi > 2400, '大部分關卡都有好幾顆同時在空中'); }
-{ // 每一關都不能只有「單獨一顆」的波佔多數：第 1 關起（VOLLEY[0] ≥ 2 時）最多只有最後一波可能是單顆
-  if (T.VOLLEY[0] >= 2) for (let rep = 0; rep < 300; rep++) { const q = T.makeLevel(1 + (rep % 30), rnd); const singles = q.volleys.filter(n => n === 1).length; ok(singles <= 1 && (singles === 0 || q.volleys[q.volleys.length - 1] === 1 || q.N < 2), '單顆的波最多一個、而且只會在最後：' + q.volleys.join(',')); } }
+console.log('飛行前半段兩顆水果最多重疊 ' + worstOverlap.toFixed(1) + 'px（直徑 ' + 2 * T.R_FRUIT + '）');
+ok(worstOverlap < T.R_FRUIT * 0.6, '水果不會大面積互相蓋住');
+ok(opSeen.size === 4, '最難關卡加減乘除都有');
+
+// 算式水果只左右搖擺、不會倒過來
+{ const geom = { W: 472, H: 690, R: 84 }; const q = T.makeLevel(T.BIG_FROM, rnd); let mx = 0;
+  q.fruits.forEach(f => { for (let t = f.t; t <= f.t + f.T; t += 0.02) { const p = T.fruitPos(f, t, geom); if (p) mx = Math.max(mx, Math.abs(p.ang)); } });
+  ok(mx <= T.SWING_DEG + 1e-9 && mx > 5, '算式水果最多歪 ' + mx.toFixed(1) + '°'); }
 
 // ── 煙火式的高度曲線 ──
 { const geom = { W: 472, H: 640, R: 36 }, f = { t: 1, T: 2, x0: 0.5, vx: 0.05, A: 0.5, a0: 30, w: 100 }, yb = 640 + 36, ur = T.RISE_FRAC;
@@ -106,13 +102,15 @@ ok(near(T.distToSeg(5, 5, 0, 0, 10, 0).d, 5) && near(T.distToSeg(5, 5, 0, 0, 10,
   ok(JSON.stringify(T.judgeCuts([2, 3], 3, rank)) === '{"ok":true,"cut":2,"wrong":null}' && JSON.stringify(T.judgeCuts([2, 4], 3, rank)) === '{"ok":false,"cut":1,"wrong":4}', '一刀穿過兩顆：第二顆也要是下一號');
   ok(JSON.stringify(T.judgeCuts([], 1, rank)) === '{"ok":true,"cut":0,"wrong":null}', '沒切到東西不算錯'); }
 // 說明
-{ const q = { expr: false }, e = { label: '3', value: 3 }, g = { label: '5', value: 5 }; ok(T.whyText('wrong', q, e, g) === '切錯順序了！先要切「3」，你切了「5」' && T.whyText('lost', q, e, e) === '「3」掉下去了，還沒被切到', '數字關說明');
-  const q2 = { expr: true }, e2 = { label: '2＋3', value: 5 }, g2 = { label: '12÷4', value: 3 }; ok(/答案 5/.test(T.whyText('wrong', q2, e2, g2)) && /答案 3/.test(T.whyText('wrong', q2, e2, g2)), '算式關說明含答案'); }
+{ const e = { label: '3', value: 3, plain: true }, g = { label: '5', value: 5, plain: true }; ok(T.whyText('wrong', e, g) === '切錯順序了！先要切「3」，你切了「5」' && T.whyText('lost', e, e) === '「3」掉下去了，還沒被切到', '單一數字的說明');
+  const e2 = { label: '2＋3', value: 5 }, g2 = { label: '12÷4', value: 3 }; ok(/答案 5/.test(T.whyText('wrong', e2, g2)) && /答案 3/.test(T.whyText('wrong', e2, g2)), '算式說明含答案'); }
+{ const q = T.makeLevel(1, rnd); ok(/先切 1/.test(T.bannerText(q, 1)) && T.bannerText(q, 2) === '下一個：2' && T.bannerText(q, 13) === '全部切完！', '提示條（簡單關）');
+  const q2 = T.makeLevel(T.BIG_FROM, rnd); ok(!/下一個：\d/.test(T.bannerText(q2, 3)), '兩位數關卡不直接告訴下一個答案'); }
 
 // ── 程式裡的接線 ──
 { const rd = pth => require('fs').readFileSync(require('path').resolve(__dirname, pth), 'utf8'), src = rd('../../js/reaction_ordercut.js'), css = rd('../../css/games/reaction_ordercut.css').split(/\s+/).join(' '), boot = rd('../../js/boot.js');
   ok(/api\.fail\(\{ delay: 4000/.test(src) && /ordercut-badge/.test(src) && /ordercut-fruit--bad/.test(src) && /ordercut-fruit--ok/.test(src), '失敗：水果停住、標第幾個要切、切錯的標紅、該切的標綠、停格夠久');
-  ok(/sliceSegment\(cand, ax, ay, bx, by, R\)/.test(src) && /judgeCuts\(hits, nextRank, rankOf\)/.test(src) && /fruitPos\(f, t, geom\)/.test(src), '切的判定用 sliceSegment／judgeCuts、位置用 fruitPos');
+  ok(/sliceSegment\(cand, ax, ay, bx, by, R\)/.test(src) && /judgeCuts\(hits, nextRank, rankOf\)/.test(src) && /fruitPos\(f, t - waveAt\[f\.volley\], geom\)/.test(src) && /launch\(w \+ 1\)/.test(src), '切的判定用 sliceSegment／judgeCuts、位置用 fruitPos；一波切完才噴下一波');
   ok(/pointerdown/.test(src) && /pointermove/.test(src) && /api\.solve = /.test(src) && /api\.wrong = /.test(src) && /armed/.test(src), '手指劃過；solve／wrong 只排一次');
   ok(/\.ordercut-f0 \{[^}]*var\(--ocf-f0\)/.test(css) && /\.ordercut-field \{[^}]*var\(--ocf-board\)/.test(css) && /\.ordercut-label \{[^}]*border-bottom: 4px solid var\(--ocf-num\)/.test(css) && /\.ordercut-fruit--ok \{[^}]*var\(--c-ok-light\)/.test(css), '水果、木板、數字（有底線）、標記用 CSS 變數');
   ok(boot.indexOf("'js/reaction_ordercut.js'") > 0 && /6 和 9/.test(G.rule) && /算式/.test(G.rule), 'boot.js 有載入、玩法說明提到 6 和 9、算式'); }

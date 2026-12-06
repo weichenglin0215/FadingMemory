@@ -5,10 +5,36 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } }
 ok(T.thrFor(1) === T.THR[0] && Math.abs(T.thrFor(2) - (T.THR[0] + (T.THR[1] - T.THR[0]) / (T.RAMP_LEVELS - 1))) < 1e-9 && T.thrFor(T.RAMP_LEVELS) === T.THR[1] && T.thrFor(T.RAMP_LEVELS + 20) === T.THR[1], 'thr');
 // 面積
 ok(Math.abs(T.polyArea([[0, 0], [360, 0], [360, 140], [0, 140]]) - 50400) < 1e-9, 'rect area');
-for (let lv = 1; lv <= 25; lv++) for (let k = 0; k < 300; k++) {
-  const B = T.makeBread(lv); const total = T.polyArea(B.pts);
-  ok((lv <= 1 && B.type === 'rect') || (lv > 1 && lv <= 7 && B.type === 'trap') || (lv > 7 && B.type === 'tri'), 'type lv' + lv);
-  if (B.type === 'trap') { const hsr = (T.HB - Math.max(B.pts[0][1], B.pts[1][1] - 0)) / T.HB; const want = T.TRAP_START - (lv - 2) * T.TRAP_STEP; const hs2 = B.pts[0][1] === 0 ? (T.HB - B.pts[1][1]) / T.HB : (T.HB - B.pts[0][1]) / T.HB; ok(Math.abs(hs2 - want) < 1e-9, 'trap ratio follows 0.95 - 0.1*(lv-2): lv' + lv + ' got ' + hs2 + ' want ' + want); }
+// V1.63.0（玩家意見）：很多種麵包形狀、一定左右不對稱、越後面左右差越多
+ok(T.SHAPES.length >= 11 && ['方塊', '三角形', '梯形', '菱形', '葫蘆型', '啞鈴型', '自由曲線型', '雲朵型', '波浪型', '橫向 S 型', '香蕉型'].every(n => T.SHAPES.some(s => s[1] === n)), '玩家點名的 11 種形狀都有');
+ok(T.CENTER[0] < T.THR[0] * 0.9 && T.CENTER[1] > T.CENTER[0] * 3, '第 1 關切正中央還過得去，到頂時左右差很多');
+for (let lv = 2; lv <= 40; lv++) ok(T.centerFor(lv) >= T.centerFor(lv - 1), '越後面左右差越多');
+const typeSeen = {}, sideSeen = {};
+// 每一種形狀、低中高三種難度：偏重參數一定找得到（不會退回保險的梯形），左右差距就是指定的值
+for (const [type, name] of T.SHAPES) for (const d of [T.CENTER[0] * 0.9, 20, T.CENTER[1] * 1.1]) {
+  let fail = 0;
+  for (let i = 0; i < 120; i++) {
+    const side = i % 2 ? 1 : -1, want = side * (d / 100) / (2 - d / 100);
+    const f = T.shapeMaker(type, Math.random), k = T.solveK(f, want);
+    if (k === null) { fail++; continue; }
+    const pts = T.toPoints(f(k));
+    ok(Math.abs(T.centerDiff(pts) - d) < 0.02 && Math.sign(T.lopsided(pts)) === side, name + ' 左右差 ' + d + ' → ' + T.centerDiff(pts).toFixed(3));
+    ok(pts.every(p => p[0] >= -1e-9 && p[0] <= T.W + 1e-9 && p[1] >= -1e-9 && p[1] <= T.HB + 1e-9), name + ' 在範圍內');
+    ok(Math.min(...pts.map(p => p[0])) === 0 && Math.max(...pts.map(p => p[0])) === T.W, name + ' 佔滿整個寬度（正中央＝寬度一半）');
+    const ys = pts.map(p => p[1]); ok(Math.max(...ys) - Math.min(...ys) >= T.HB * 0.4, name + ' 不會扁到看不清楚：高 ' + (Math.max(...ys) - Math.min(...ys)).toFixed(1));
+  }
+  ok(fail < 60, name + ' 左右差 ' + d + ' 做不出來的比例太高：' + fail + '/120');
+}
+let prevType = null;
+for (let lv = 1; lv <= 45; lv++) for (let k = 0; k < 60; k++) {
+  const B = T.makeBread(lv, Math.random, prevType); const total = T.polyArea(B.pts);
+  typeSeen[B.type] = 1; sideSeen[B.side] = 1;
+  if (lv <= T.SHAPES.length) ok(B.type === T.SHAPES[lv - 1][0] && B.name === T.SHAPES[lv - 1][1], '第 ' + lv + ' 關依序出新形狀：' + B.type);
+  else ok(B.type !== prevType || B.type === 'trap', '不會連續同一種');
+  prevType = B.type;
+  const d = T.centerDiff(B.pts); ok(d >= T.centerFor(lv) * (1 - T.CENTER_JIT) - 0.02 && d <= T.centerFor(lv) * (1 + T.CENTER_JIT) + 0.02, '第 ' + lv + ' 關切正中央差 ' + d.toFixed(3) + '（目標 ' + T.centerFor(lv).toFixed(3) + '）');
+  ok(Math.abs(T.weighCut(B.pts, T.W / 2, 400).diff - d) < 0.1, '秤出來的差距一致');
+  if (lv >= 4) ok(d > T.thrFor(lv), '第 ' + lv + ' 關起切正中央一定不過關');
   ok(B.pts.every(p => p[0] >= -1e-9 && p[0] <= T.W + 1e-9 && p[1] >= -1e-9 && p[1] <= T.HB + 1e-9), 'inside bbox');
   // 對半切點：左右面積相等
   const bx = T.balanceX(B.pts); const aL = T.areaLeft(B.pts, bx);
@@ -17,13 +43,12 @@ for (let lv = 1; lv <= 25; lv++) for (let k = 0; k < 300; k++) {
   const c = Math.random() * T.W; const L = T.clipV(B.pts, c, true), Rr = T.clipV(B.pts, c, false);
   const a = (L.length >= 3 ? T.polyArea(L) : 0) + (Rr.length >= 3 ? T.polyArea(Rr) : 0);
   ok(Math.abs(a - total) < 1e-6 * total, 'areas sum');
-  // 三角形的頂點不在正中央（不等邊）；梯形比例
-  if (B.type === 'tri') { const ax = B.pts[0][0] / T.W; ok(Math.abs(ax - 0.5) >= 0.15 - 1e-9 && Math.abs(ax - 0.5) <= 0.35 + 1e-9, 'apex pos'); }
-  if (B.type === 'trap') { const hs = Math.min(B.pts[0][1] === 0 ? T.HB : T.HB - B.pts[0][1], B.pts[1][1] === 0 ? T.HB : T.HB - B.pts[1][1]); ok(hs / T.HB >= 0.45 - 1e-9 && hs / T.HB <= 0.95 + 1e-9, 'trap ratio'); }
+  ok(Math.abs(T.balanceX(B.pts) - T.W / 2) > T.W * 0.008, '剛好對半的位置不在正中央');
 }
+ok(Object.keys(typeSeen).length === T.SHAPES.length && sideSeen[1] && sideSeen[-1], '每種形狀都出現、左重右重都有');
 // 不同形狀「正中央切」的差距
 {
-  for (const lv of [1, 5, 9]) {
+  for (const lv of [1, 5, 9, 30]) {
     const B = T.makeBread(lv); const bx = T.balanceX(B.pts);
     const w = T.weighCut(B.pts, T.W / 2, 400), w2 = T.weighCut(B.pts, bx, 400);
     console.log('lv' + lv, B.type, 'centre cut diff', w.diff.toFixed(2) + '%', ' balance x %', (bx / T.W * 100).toFixed(2), ' balance cut diff', w2.diff.toFixed(2) + '%', w2.wL, w2.wR);

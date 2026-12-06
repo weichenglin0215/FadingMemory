@@ -1,17 +1,18 @@
 /* ═══════════════════════════════════════════════════════════════════
    reaction_area.js — 秒反應・面積一樣大
    樣式：css/games/reaction_area.css（這款專屬的 class 一律以「area-」開頭；共用元件在 css/reaction_common.css）
-   上方是一個目標形狀（圓、三角形、五角星、十字、L 形隨機抽一種，盡量畫大，手機上才好觀察），下方是一個方塊；
-   拖曳方塊右下角的「十字箭頭」（上下左右四個箭頭）放大縮小，讓方塊的面積跟上方的形狀一樣大。只有一次機會，沒有任何數字。
-   V1.25（玩家意見）：題目圖形放上方並加大（等效邊長 110～140）、答案方塊放下方；手柄由橘色圓點改成十字箭頭。
+   黃色的是「題目圖形」，綠色的是「你的圖形」。拖曳你的圖形左下角的「十字箭頭」把它放大縮小（中心固定不動），
+   讓兩個圖形的面積一樣大，按「確定」。面積差在這一關的容許範圍內就過關。沒有任何數字，只能靠眼睛。
+   V1.63.0（玩家意見）：改成關卡制；以圖形的正中央為固定點縮放、手柄在左下角；第 1 關兩個圖形的中心疊在一起，
+   越後面的關卡兩個圖形上下分得越開；低關卡你的圖形是正方形，中高關卡慢慢多出圓形、三角形、五角形。
    ───────────────────────────────────────────────────────────────────
    · 目標面積 A：等效邊長 EQ_MIN～EQ_MAX（A ＝ 等效邊長²）。
-   · 方塊左上角固定在 ANCHOR，邊長 s ＝ 手柄位置決定；初始邊長離答案很遠（×0.45～0.7 或 ×1.4～1.8）。
+   · 你的圖形用「等效邊長 s」描述大小（面積 ＝ s²），不管它是哪一種形狀。
+   · 兩個圖形都用「外框的正中央」當中心（三角形、五角形的重心偏下，用外框中心看起來才是疊在一起的）。
    · 拖曳是「慢速微調」：手指越慢，變化量越小（kit.dragDamp）。
-   · 成績 ＝ |s² − A| ÷ A × 100（%，越小越好）；第 3、4 位為 0 時偽造成非 0（結算時只產生一次）。
-   · 揭曉：方塊移到形狀上疊合，只在形狀內的部分是橘色、只在方塊內的部分是藍色。
-     V1.27（玩家意見）：疊合之後下方出現「面積差」的數字動畫，從 0.0000% 一路增加到 XX.XXXX%（方塊比較大）、
-     或一路減少到 -XX.XXXX%（方塊比較小）；數字停住之後畫面再維持 HOLD_MS（2 秒）才跳出結算彈窗。
+   · 這一關的面積差 ＝ |s² − A| ÷ A × 100（%），在容許範圍 TOL 以內過關，超過或時間到就失敗；成績是通過幾關。
+   · 揭曉：你的圖形滑到題目圖形上（中心對齊），只在題目裡的部分是橘色、只在你的圖形裡的部分是藍色，
+     下方的面積差數字從 0.0000% 跑到 XX.XXXX%（你的比較大）或 -XX.XXXX%（比較小）。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
     /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
@@ -22,43 +23,78 @@
 
     var ID = 'area';                                    /* 這款遊戲的代號：選單、成績、存檔、CSS class 前綴都用它 */
     /* 世界排行榜成績規格（欄位說明見 js/leaderboard.js 開頭） */
-    var SCORE = { st: [10, 7, 5, 3, 2, 1], better: 'min', decimals: 4, format: '{v}%', label: '面積差', min: 0, max: 400 };  /* 成績規格：better（max＝越大越好、min＝越小越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
+    var SCORE = { better: 'max', decimals: 0, format: '{v} 關', label: '關卡', min: 1, max: 90 };  /* 成績規格：better（max＝越大越好、min＝越小越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
-    /* ═══ 可以自己調的參數 ═══ */
-    var EQ_MIN = 120, EQ_MAX = 200;                 /* 目標形狀的等效邊長（面積 ＝ 邊長²）：盡量大 */
-    var SQ_MIN = 40, SQ_MAX = 260;                  /* 方塊邊長可拖動的範圍（px） */
-    var ANCHOR = { x: 60, y: 335 };                /* 方塊左上角（固定不動）：在畫面下半部 */
-    var SHAPE_C = { x: 250, y: 185 };               /* 目標形狀的中心：在畫面上半部、水平置中 */
-    var HANDLE = 84, TOUCH_R = 62;                  /* 十字箭頭手柄的總寬（px）、可以抓住的半徑 */
-    var FAR = [[0.45, 0.7], [1.4, 1.8]];            /* 初始邊長相對答案的倍率範圍（兩段擇一） */
-    var KINDS = ['circle', 'triangle', 'star', 'cross', 'ell'];  /* 題目會出現的五種形狀：圓形、三角形、星形、十字、L 形 */
+    /* ═══ 可以自己調的參數（寫成 [第 1 關, 難度到頂] 的是難度曲線，中間線性變化）═══ */
+    var RAMP_LEVELS = 30;                           /* 幾關之後難度到頂 */
+    var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
+    var TOL = [15, 3];                              /* 容許的面積差（%）：超過就失敗 */
+    var SEP = [0, 300];                             /* 兩個圖形中心上下相距（px）：第 1 關疊在一起（0），越後面分得越開 */
+    var TIME_S = [30, 20];                          /* 每關限時（秒） */
+    var EQ_MIN = 110, EQ_MAX = 160;                 /* 題目圖形的等效邊長（面積 ＝ 邊長²） */
+    var SQ_MIN = 40, SQ_MAX = 240;                  /* 你的圖形等效邊長可拖動的範圍（px） */
+    var FAR = [[0.5, 0.72], [1.32, 1.55]];          /* 起始大小相對答案的倍率範圍（兩段擇一：明顯太小或明顯太大） */
+    var HANDLE = 76, TOUCH_R = 62;                  /* 十字箭頭手柄的總寬（px）、可以抓住的半徑 */
+    var KINDS = ['circle', 'triangle', 'star', 'cross', 'ell', 'pentagon'];  /* 題目圖形：圓形、三角形、星形、十字、L 形、五角形 */
+    /* 「你的圖形」從第幾關開始可能是哪一種：低關卡只有正方形，之後慢慢加圓形、三角形、五角形（剛解鎖的那一關一定出新的那一種） */
+    var ANS_FROM = [['square', 1], ['circle', 8], ['triangle', 14], ['pentagon', 20]];
+    var ANS_NAME = { square: '正方形', circle: '圓形', triangle: '三角形', pentagon: '五角形' };
+    var STAR_K = 0.4;                               /* 五角星內外半徑比 */
+    var TOP_PAD = 44, BOT_PAD = 88;                 /* 遊戲區上方（容許範圍文字）與下方（確定按鈕）保留的高度（px），圖形排在中間 */
+    var COUNT_MS = 1100;                            /* 面積差數字從 0 跑到答案花的時間 */
+    var PASS_MS = 1300;                             /* 過關：數字停住之後多久換下一關 */
+    var HOLD_MS = 2400;                             /* 失敗：數字停住之後，畫面維持多久才跳出結算彈窗 */
+    /* 干擾用的動態條紋背景（共用元件 js/reaction_bgstripe.js，各欄位的意思見該檔開頭）：from 是從第幾關開始出現（想關掉改成 0，想晚一點出現就調大）；數字寫成 [起, 終] 會從第 from 關起漸漸變強 */
+    var BG = { from: 12, type: 'random', diff: [3, 5], width: 64, move: 'x', speed: 16, spin: 4 };
+
     /* 十字型箭頭（上下左右四個箭頭）的多邊形頂點，中心在 (0,0)，總寬 size */
     function arrowPoints(size) {
         var a = size / 2, hl = size * 0.19, hw = size * 0.12, sw = size * 0.04, b = a - hl;
         return [[0, -a], [hw, -b], [sw, -b], [sw, -sw], [b, -sw], [b, -hw], [a, 0], [b, hw], [b, sw], [sw, sw], [sw, b], [hw, b],
         [0, a], [-hw, b], [-sw, b], [-sw, sw], [-b, sw], [-b, hw], [-a, 0], [-b, -hw], [-b, -sw], [-sw, -sw], [-sw, -b], [-hw, -b]];
     }
-    var COUNT_MS = 2200;                            /* 面積差數字從 0 跑到答案花的時間 */
-    var HOLD_MS = 2000;                             /* 數字停住之後，畫面再維持多久才跳出結算彈窗 */
-    var STAR_K = 0.4;                               /* 五角星內外半徑比 */
-    /* 干擾用的動態條紋背景（共用元件 js/reaction_bgstripe.js，各欄位的意思見該檔開頭）：from 是從第幾關開始出現（想關掉改成 0，想晚一點出現就調大）；數字寫成 [起, 終] 會從第 from 關起漸漸變強 */
-    var BG = { from: 1, type: 'random', diff: 4, width: 64, move: 'x', speed: 16, spin: 4 };  /* 單回合遊戲，一開始就有：棋盤格、亮度差 4%、格寬 36px、左右捲動 18px／秒 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
+    /* 小工具：讓 [第 1 關的值, 到頂的值] 這種成對的設定，依關卡線性變化 */
+    function ramp(level, pair) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function tolFor(level) { return Math.round(ramp(level, TOL) * 10) / 10; }  /* 這一關容許的面積差（%），四捨五入到小數 1 位。Math.round：四捨五入成整數 */
+    function sepFor(level) { return Math.round(ramp(level, SEP)); }            /* 這一關兩個圖形中心上下相距幾 px */
+    function timeFor(level) { return Math.round(ramp(level, TIME_S)); }        /* 這一關限時幾秒 */
+    /* 這一關「你的圖形」可能的形狀清單 */
+    function answerKinds(level) { return ANS_FROM.filter(function (a) { return level >= a[1]; }).map(function (a) { return a[0]; }); }  /* filter：留下符合條件的元素；map：把每個元素轉換成別的東西 */
+
     /* 簡單多邊形面積（鞋帶公式） */
     function polyArea(pts) {
         var a = 0;
         for (var i = 0; i < pts.length; i++) { var p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
         return Math.abs(a) / 2;                         /* Math.abs：取絕對值（去掉負號） */
     }
-    /* 依形狀種類與目標面積 A，算出形狀（圓：半徑；多邊形：以形狀中心為原點的頂點） */
+    /* 把多邊形平移到「外框的正中央在 (0,0)」，回傳 { pts, hw（外框半寬）, hh（外框半高） } */
+    function centerBox(pts) {
+        var xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; });
+        var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);  /* apply：把整個陣列當成一個個參數傳進去 */
+        var mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        return { pts: pts.map(function (p) { return [p[0] - mx, p[1] - my]; }), hw: (x1 - x0) / 2, hh: (y1 - y0) / 2 };
+    }
+    /* 正 n 邊形的頂點（外接圓半徑 R、第一個頂點朝正上方） */
+    function regular(n, R) {
+        var pts = [];
+        for (var i = 0; i < n; i++) { var ang = (-90 + i * 360 / n) * Math.PI / 180; pts.push([R * Math.cos(ang), R * Math.sin(ang)]); }
+        return pts;
+    }
+    /* 依形狀種類與目標面積 A，算出形狀：{ kind, r（只有圓形）, pts（多邊形頂點）, hw, hh（外框半寬、半高） }，中心＝外框正中央 */
     function shapeOf(kind, A) {
-        if (kind === 'circle') return { kind: kind, r: Math.sqrt(A / Math.PI) };  /* Math.sqrt：開根號（算兩點距離時常用：勾股定理） */
+        if (kind === 'circle') { var r = Math.sqrt(A / Math.PI); return { kind: kind, r: r, hw: r, hh: r }; }  /* Math.sqrt：開根號（算兩點距離時常用：勾股定理） */
         var pts, i;
-        if (kind === 'triangle') {
+        if (kind === 'square') {
+            var e0 = Math.sqrt(A) / 2;
+            pts = [[-e0, -e0], [e0, -e0], [e0, e0], [-e0, e0]];
+        } else if (kind === 'triangle') {
             var a = Math.sqrt(4 * A / Math.sqrt(3)), t = a * Math.sqrt(3) / 2;
             pts = [[0, -2 * t / 3], [-a / 2, t / 3], [a / 2, t / 3]];
+        } else if (kind === 'pentagon') {
+            pts = regular(5, Math.sqrt(2 * A / (5 * Math.sin(2 * Math.PI / 5))));
         } else if (kind === 'star') {
             var R = Math.sqrt(A / (5 * STAR_K * Math.sin(Math.PI / 5)));
             pts = [];
@@ -73,45 +109,59 @@
             var u = Math.sqrt(A / 3);
             pts = [[-u, -u], [0, -u], [0, 0], [u, 0], [u, u], [-u, u]];
         }
-        return { kind: kind, pts: pts };
+        var c = centerBox(pts);
+        return { kind: kind, pts: c.pts, hw: c.hw, hh: c.hh };
     }
     function areaOf(shape) { return shape.kind === 'circle' ? Math.PI * shape.r * shape.r : polyArea(shape.pts); }
-    /* 出題：形狀、目標面積、方塊初始邊長（離答案至少 25%） */
-    function makeRound(rand) {
+    /* 出一關：{ level, ans（你的圖形種類）, kind（題目圖形種類）, A（目標面積）, sAns（答案的等效邊長）, s0（起始等效邊長）, tol, sep, timeS } */
+    function makeRound(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var kind = kit.pick(KINDS, rand);               /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
+        var list = answerKinds(level), ans = kit.pick(list, rand);  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
+        ANS_FROM.forEach(function (a) { if (a[1] === level) ans = a[0]; });          /* 剛解鎖的那一關：一定出新的形狀 */
+        var kind = kit.pick(KINDS.filter(function (k) { return k !== ans; }), rand);  /* 題目和你的圖形不能同一種（同一種等於只要把邊對齊，太簡單） */
         var eq = kit.randFloat(EQ_MIN, EQ_MAX, rand), A = eq * eq;  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
         var sAns = Math.sqrt(A);
         var band = FAR[rand() < 0.5 ? 0 : 1];
         var s0 = kit.clamp(sAns * kit.randFloat(band[0], band[1], rand), SQ_MIN, SQ_MAX);  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
-        if (Math.abs(s0 / sAns - 1) < 0.25) s0 = kit.clamp(sAns * (s0 > sAns ? 0.55 : 1.5), SQ_MIN, SQ_MAX);
-        return { kind: kind, A: A, sAns: sAns, s0: s0 };
+        return { level: level, ans: ans, kind: kind, A: A, sAns: sAns, s0: s0, tol: tolFor(level), sep: sepFor(level), timeS: timeFor(level) };
     }
-    /* 誤差（%）：方塊面積與目標面積的差 ÷ 目標面積 */
+    /* 兩個圖形的中心位置：遊戲區寬 W、高 H，相距 sep。回傳 { cx, targetY（題目圖形中心）, mineY（你的圖形中心） } */
+    function layout(W, H, sep) {
+        var mid = (TOP_PAD + (H - BOT_PAD)) / 2;
+        return { cx: W / 2, targetY: mid - sep / 2, mineY: mid + sep / 2 };
+    }
+    /* 手柄位置＝你的圖形「外框的左下角」。per：等效邊長每 1 px 時外框半寬、半高是多少（跟形狀有關） */
+    function handlePos(cx, cy, per, s) { return { x: cx - per.hw * s, y: cy + per.hh * s }; }
+    /* 手指移動 (dx, dy) → 等效邊長變化多少：把手指的移動「投影」到手柄會走的方向（往左下＝變大、往右上＝變小），手柄就會跟著手指走 */
+    function deltaSide(per, dx, dy) { return (-per.hw * dx + per.hh * dy) / (per.hw * per.hw + per.hh * per.hh); }
+    /* 面積差（%）：你的面積與目標面積的差 ÷ 目標面積 */
     function errPct(s, A) { return Math.abs(s * s - A) / A * 100; }
-    /* 有號的面積差（%）：＋＝方塊比較大、－＝方塊比較小 */
+    /* 有號的面積差（%）：＋＝你的比較大、－＝比較小 */
     function signedPct(s, A) { return (s * s - A) / A * 100; }
+    /* 這個大小過不過關 */
+    function judge(s, q) { return errPct(s, q.A) <= q.tol; }
     /* 數字動畫的字串：正數不加號（XX.XXXX%），負數加負號（-XX.XXXX%） */
     function fmtDiff(p) { return (p < 0 ? '-' : '') + Math.abs(p).toFixed(4) + '%'; }
     /* 結算畫面的評語：依成績回傳一句話 */
-    function rating(e) {
-        if (e < 0.5) return '神準！';
-        if (e < 2) return '很準！';
-        if (e < 5) return '不錯喔！';
-        if (e < 12) return '還可以，再試一次會更準';
-        return '面積很難用眼睛估，再試一次！';
+    function rating(n) {
+        if (n >= 25) return '眼睛裡裝了尺！';
+        if (n >= 15) return '估面積高手！';
+        if (n >= 8) return '不錯喔！';
+        if (n >= 3) return '再接再厲！';
+        return '面積很難用眼睛估：邊長差一點，面積就差兩倍多';
     }
 
-    /* mount：選單按下這款遊戲時會呼叫它。把「單回合計時」的流程（開始、計時、結算、最佳紀錄）交給共用骨架 kit.single，我們只提供 setup（怎麼畫）、rating（評語）等小零件。 */
+    /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
-        Reaction.fixZeroBest(ID);                       /* 舊版完全命中記成 0 的最佳紀錄換成 0.00XY（見 reaction_core.js） */
-        kit.single(root, ctx, {
-            timeSec: 90,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
-            id: ID, G: G, better: 'min', max: SCORE.max,
-            title: '拖曳十字箭頭，讓下上的面積相同',
-            numText: function (v) { return v.toFixed(4) + '%'; },
+        /* V1.63.0 改成關卡制，成績的意思從「面積差 %」變成「幾關」，手機裡的舊紀錄要清掉（只清一次，用旗標記住）。
+           不用 Reaction.migrateBest：它看到 .sync 記號（現行版本寫的最佳紀錄都有）就當成新單位、不會清（做法跟挑豆子一樣）。 */
+        var flag = Reaction.bestKey(ID) + '.v163';
+        if (!UI.store.get(flag, false)) { UI.store.set(Reaction.bestKey(ID), null); UI.store.set(Reaction.bestKey(ID) + '.sync', false); UI.store.set(flag, true); }
+        kit.run(root, ctx, {
+            id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 8, stageClass: 'area-stage',
+            numText: function (v) { return v + ' 關'; },
             rating: rating,
-            sfx: function (v) { return v < 2 ? 'perfect' : (v < 8 ? 'win' : 'fail'); },
+            lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
             setup: setup
         });
     }
@@ -119,112 +169,122 @@
     /* setup(api)：每一關開始時呼叫一次，負責出題並把這一關的畫面建出來。api 是共用骨架給的工具：api.stage（這一關的畫面容器）、api.level（第幾關）、
        api.after（延遲執行，換關後自動作廢）、api.timer（倒數計時）、api.pass／api.fail（過關／失敗）。 */
     function setup(api) {
-        var stage = api.stage, my = api.my;
-        kit.bgStripe(stage, my, 1, BG);                 /* 在舞台最底下墊一層淡淡的動態條紋，干擾面積的目測（單回合遊戲沒有關卡，一律當第 1 關） */
-        var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
-        var cfg = makeRound(), shape = shapeOf(cfg.kind, cfg.A);
-        var s = cfg.s0, locked = false, hint = null;
-        console.log('[面積一樣大] 形狀 ' + cfg.kind + '，目標面積 ' + cfg.A.toFixed(2) + '（等效邊長 ' + cfg.sAns.toFixed(2) + '），方塊起始邊長 ' + cfg.s0.toFixed(2));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        var stage = api.stage, level = api.level, my = api.my;
+        var q = makeRound(level, api.rand);
+        api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
+        kit.bgStripe(stage, my, level, BG);             /* 在舞台最底下墊一層淡淡的動態條紋，干擾面積的目測 */
+        var W = stage.clientWidth || 472, H = stage.clientHeight || 690;
+        var L = layout(W, H, q.sep);
+        var s = q.s0, locked = false, hint = null;
+        var per = shapeOf(q.ans, 1);                    /* 面積 1（等效邊長 1）時的外框半寬、半高：等效邊長 s 時就是它的 s 倍 */
+        console.log('[面積一樣大] 第 ' + level + ' 關：題目 ' + q.kind + '、你的圖形 ' + q.ans + '，目標面積 ' + q.A.toFixed(2) + '（等效邊長 ' + q.sAns.toFixed(2) + '），起始 ' + q.s0.toFixed(2) + '，容許 ' + q.tol + '%，中心相距 ' + q.sep + 'px，限時 ' + q.timeS + ' 秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var svg = kit.svg('svg', { 'class': 'area-svg', viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-        /* 目標形狀 */
-        var gShape = kit.svg('g', { transform: 'translate(' + SHAPE_C.x + ' ' + SHAPE_C.y + ')' }, svg);
-        var shapeEl;
-        if (shape.kind === 'circle') shapeEl = kit.svg('circle', { cx: 0, cy: 0, r: shape.r, 'class': 'area-shape' }, gShape);
-        else shapeEl = kit.svg('polygon', { points: shape.pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' '), 'class': 'area-shape' }, gShape);  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
-        /* 方塊（左上角固定）與手柄 */
-        var gSq = kit.svg('g', {}, svg);
-        var rect = kit.svg('rect', { x: ANCHOR.x, y: ANCHOR.y, width: s, height: s, 'class': 'area-sq' }, gSq);
+        /* 畫一個圖形（中心在自己的 (0,0)）；回傳圖形元素 */
+        function draw(parent, shape, cls) {
+            if (shape.kind === 'circle') return kit.svg('circle', { cx: 0, cy: 0, r: shape.r, 'class': cls }, parent);
+            return kit.svg('polygon', { points: shape.pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' '), 'class': cls }, parent);  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
+        }
+        var target = shapeOf(q.kind, q.A);
+        var gTarget = kit.svg('g', { transform: 'translate(' + L.cx + ' ' + L.targetY.toFixed(2) + ')' }, svg);
+        var targetEl = draw(gTarget, target, 'area-target');
+        var gMine = kit.svg('g', {}, svg);                 /* 你的圖形：整組平移到中心位置，圖形本身依目前大小重畫 */
+        var mineEl = draw(gMine, shapeOf(q.ans, s * s), 'area-mine');
+        var dot = kit.svg('circle', { cx: 0, cy: 0, r: 5, 'class': 'area-dot' }, gMine);   /* 中心點：縮放時不會動的地方 */
         var handle = kit.svg('polygon', { points: arrowPoints(HANDLE).map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '), 'class': 'area-handle' }, svg);
-        var legend = h('div', { 'class': 'area-legend' });
-        stage.appendChild(legend);                      /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+        var top = h('div', { 'class': 'area-top', text: '黃色是題目，綠色是你的' + ANS_NAME[q.ans] });
+        stage.appendChild(top);                         /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var diffEl = h('div', { 'class': 'area-diff', text: fmtDiff(0) });   /* 揭曉時的面積差數字動畫 */
         stage.appendChild(diffEl);
-        /* 重畫畫面：依目前的狀態（選中了什麼、填了什麼、對或錯…）更新每個元素的外觀 */
+        api.setInfo('容許 ' + q.tol.toFixed(4) + '%');
+
+        /* 重畫你的圖形與手柄（大小變了就呼叫一次） */
         function paint() {
-            rect.setAttribute('width', s); rect.setAttribute('height', s);  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
-            handle.setAttribute('transform', 'translate(' + (ANCHOR.x + s).toFixed(2) + ' ' + (ANCHOR.y + s).toFixed(2) + ')');
+            var sh = shapeOf(q.ans, s * s);
+            if (sh.kind === 'circle') mineEl.setAttribute('r', sh.r);     /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
+            else mineEl.setAttribute('points', sh.pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' '));
+            gMine.setAttribute('transform', 'translate(' + L.cx + ' ' + L.mineY.toFixed(2) + ')');
+            var hp = handlePos(L.cx, L.mineY, per, s);
+            handle.setAttribute('transform', 'translate(' + hp.x.toFixed(2) + ' ' + hp.y.toFixed(2) + ')');
         }
         paint();
         var okBtn = h('button', { 'class': 'btn btn--go area-ok', text: '確定' });
         stage.appendChild(okBtn);
 
-        /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，從手柄出發，沿對角線往「面積一樣大的位置」重複移動（第一次的正確答案） */
-        if (kit.once('area.hint')) hint = kit.fingerHint(stage, { mode: 'drag', x: ANCHOR.x + s, y: ANCHOR.y + s, dx: cfg.sAns - s, dy: cfg.sAns - s, delay: 400, text: '請拖曳十字箭頭調整方塊大小' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+        /* 操作提示（只在第一次玩第 1 關時）：手指＋箭頭，從手柄出發，往「面積一樣大的位置」重複移動 */
+        if (level === 1 && kit.once('area.hint')) {
+            var p0 = handlePos(L.cx, L.mineY, per, s), p1 = handlePos(L.cx, L.mineY, per, q.sAns);
+            hint = kit.fingerHint(stage, { mode: 'drag', x: p0.x, y: p0.y, dx: p1.x - p0.x, dy: p1.y - p0.y, delay: 400, text: '請拖曳十字箭頭調整圖形大小' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+        }
         function hideHint() { if (hint) { hint.remove(); hint = null; } }
 
         kit.dragDamp(stage, {
-            enabled: function () { return !locked; },
+            enabled: function () { return !locked && !api.over; },
             start: function (p) {
-                var dx = p.x - (ANCHOR.x + s), dy = p.y - (ANCHOR.y + s);
+                var hp = handlePos(L.cx, L.mineY, per, s), dx = p.x - hp.x, dy = p.y - hp.y;
                 if (Math.sqrt(dx * dx + dy * dy) > TOUCH_R) return false;
                 hideHint();
                 return true;
             },
             move: function (dx, dy) {
-                s = kit.clamp(s + (dx + dy) / 2, SQ_MIN, SQ_MAX);
+                if (locked) return;
+                s = kit.clamp(s + deltaSide(per, dx, dy), SQ_MIN, SQ_MAX);
                 paint();
             }
         });
 
-        kit.onTap(okBtn, function () { submit(); });    /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
+        kit.onTap(okBtn, function () { submit(false); });    /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
+        api.timer(q.timeS * 1000, function () { submit(true); });  /* 開始倒數（畫面上方的時間條）：時間到就用目前的大小判定，一定算失敗 */
 
-        function submit() {
-            if (locked) return;
-            locked = true; hideHint();
-            okBtn.style.display = 'none'; handle.style.display = 'none';
+        /* 交卷：timeUp＝時間到（不管大小都算失敗） */
+        function submit(timeUp) {
+            if (locked || api.over) return;
+            locked = true; hideHint(); api.stopTimer();
+            okBtn.style.display = 'none'; handle.style.display = 'none'; top.style.display = 'none';
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
-            var real = errPct(s, cfg.A);
-            /* 最終成績：第 3、4 位一律亂數（Leaderboard.fakeTail），只產生這一次；下面揭曉的文字都用它 */
-            var score = Math.min(SCORE.max, Leaderboard.fakeTail(real));
-            var sign = s * s >= cfg.A ? 1 : -1;              /* 方塊比較大（+1）或比較小（−1） */
-            var sp = sign * score;                           /* 帶正負號的面積差（用最終成績，跟結算大字同一個數字） */
-            /* 揭曉：方塊移到形狀上（中心對齊），兩個都半透明 */
-            var cx0 = ANCHOR.x + s / 2, cy0 = ANCHOR.y + s / 2;
-            var tx = SHAPE_C.x - cx0, ty = SHAPE_C.y - cy0;
-            shapeEl.classList.add('area-shape--rev'); rect.classList.add('area-sq--rev');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-            legend.textContent = '橘色＝只有圖形有　藍色＝只有方塊有';   /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-            legend.classList.add('area-legend--on');
-            my.tween(900, function (e) {                /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
-                gSq.setAttribute('transform', 'translate(' + (tx * e).toFixed(2) + ' ' + (ty * e).toFixed(2) + ')');
+            var real = errPct(s, q.A), pass = !timeUp && judge(s, q), sp = signedPct(s, q.A);
+            /* 揭曉：你的圖形滑到題目圖形上（中心對齊），兩個都半透明 */
+            targetEl.classList.add('area-target--rev'); mineEl.classList.add('area-mine--rev'); dot.style.display = 'none';  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            var legend = h('div', { 'class': 'area-top', text: '橘色＝只有題目有　藍色＝只有你的有' });
+            stage.appendChild(legend);
+            var ty = L.targetY - L.mineY;
+            my.tween(ty ? 700 : 150, function (e) {     /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度。本來就疊在一起（第 1 關）就不用滑 */
+                gMine.setAttribute('transform', 'translate(' + L.cx + ' ' + (L.mineY + ty * e).toFixed(2) + ')');
             }, kit.easeInOutCubic).then(function () {
-                /* 疊合之後：面積差從 0.0000% 跑到最後的數字（正＝方塊比較大、負＝比較小），停住後再維持 HOLD_MS */
+                /* 疊合之後：面積差從 0.0000% 跑到最後的數字（正＝你的比較大、負＝比較小），停住後再維持一下 */
                 diffEl.classList.add('area-diff--on');
                 diffEl.classList.toggle('area-diff--neg', sp < 0);
-                return my.tween(COUNT_MS, function (e) { diffEl.textContent = fmtDiff(sp * e); }, kit.easeOutCubic).then(function () {
-                    diffEl.textContent = fmtDiff(sp);
-                });
+                return my.tween(COUNT_MS, function (e) { diffEl.textContent = fmtDiff(sp * e); }, kit.easeOutCubic);  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             }).then(function () {
-                my.after(HOLD_MS, function () {
-                    api.finish(real, {
-                        score: score,
-                        lines: [
-                            '你的方塊面積是目標的 ' + (100 + sp).toFixed(4) + '%',
-                            score < 0.01 ? '幾乎一模一樣大！' : (sign > 0 ? '方塊比較大' : '方塊比較小'),
-                            '只有一次機會，想拚更準就再挑戰一次'
-                        ]
-                    });
-                });
+                diffEl.textContent = fmtDiff(sp);
+                var verdict = h('div', { 'class': 'area-verdict' + (pass ? ' area-verdict--ok' : ''), text: pass ? '過關！' : (timeUp ? '時間到' : (sp > 0 ? '你的太大了' : '你的太小了')) });
+                stage.appendChild(verdict);
+                kit.flash(stage, pass, my);             /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光或紅光 */
+                if (pass) { api.pass({ delay: PASS_MS }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+                api.fail({ delay: HOLD_MS, lines: [(timeUp ? '時間到！' : '') + '你的圖形面積是題目的 ' + (100 + sp).toFixed(4) + '%', '這一關要在 ±' + q.tol.toFixed(4) + '% 以內，你差了 ' + real.toFixed(4) + '%'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
             });
         }
 
-        G.debug = {
-            state: function () { return { s: s, cfg: cfg, locked: locked }; },
-            setSide: function (v) { s = kit.clamp(v, SQ_MIN, SQ_MAX); paint(); },
-            solve: function () { s = cfg.sAns; paint(); submit(); },
-            wrong: function () { s = cfg.sAns * (cfg.sAns > 100 ? 0.8 : 1.25); paint(); submit(); },
-            submit: submit
-        };
+        /* 給測試／debug 用：api.solve 把大小調到正解、api.wrong 故意調錯、api.setSide 指定大小（瀏覽器自動測試會呼叫它們，玩家用不到） */
+        api.solve = function () { s = q.sAns; paint(); submit(false); };
+        api.wrong = function () { s = kit.clamp(q.sAns * (q.sAns > 135 ? 0.7 : 1.35), SQ_MIN, SQ_MAX); paint(); submit(false); };
+        api.setSide = function (v) { s = kit.clamp(v, SQ_MIN, SQ_MAX); paint(); };
+        api.side = function () { return s; };
     }
 
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
         id: ID,
         name: '面積一樣大',
-        rule: '上方是一個圖形，下方是一個方塊。拖曳方塊右下角的十字箭頭，**讓方塊的面積和上方的圖形一樣大**。手指移動越慢，變化越細。沒有任何數字，**只有一次機會**，按「確定」後會疊在一起，並用跳動的數字告訴你差了幾 %。限時 1 分半鐘，時間到就沒有成績。',
+        rule: '黃色是題目圖形，綠色是你的圖形。拖曳左下角的十字箭頭，圖形會以正中央為中心放大縮小，**讓兩個圖形的面積一樣大**，再按「確定」。沒有任何數字，**面積差在容許範圍內才過關**。越後面兩個圖形分得越開、容許範圍越小，你的圖形也會**從正方形變成其他形狀**。手指移動越慢，變化越細。',
         mount: mount,
         score: SCORE,
-        test: { signedPct: signedPct, fmtDiff: fmtDiff, COUNT_MS: COUNT_MS, HOLD_MS: HOLD_MS, arrowPoints: arrowPoints, HANDLE: HANDLE, ANCHOR: ANCHOR, SHAPE_C: SHAPE_C, polyArea: polyArea, shapeOf: shapeOf, areaOf: areaOf, makeRound: makeRound, errPct: errPct, rating: rating, KINDS: KINDS, EQ_MIN: EQ_MIN, EQ_MAX: EQ_MAX, SQ_MIN: SQ_MIN, SQ_MAX: SQ_MAX }
+        /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
+        test: {
+            tolFor: tolFor, sepFor: sepFor, timeFor: timeFor, answerKinds: answerKinds, polyArea: polyArea, centerBox: centerBox, regular: regular, shapeOf: shapeOf, areaOf: areaOf, makeRound: makeRound, layout: layout, handlePos: handlePos, deltaSide: deltaSide,
+            errPct: errPct, signedPct: signedPct, judge: judge, fmtDiff: fmtDiff, rating: rating, arrowPoints: arrowPoints,
+            RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, TOL: TOL, SEP: SEP, TIME_S: TIME_S, EQ_MIN: EQ_MIN, EQ_MAX: EQ_MAX, SQ_MIN: SQ_MIN, SQ_MAX: SQ_MAX, FAR: FAR, HANDLE: HANDLE, TOUCH_R: TOUCH_R, KINDS: KINDS, ANS_FROM: ANS_FROM, TOP_PAD: TOP_PAD, BOT_PAD: BOT_PAD, COUNT_MS: COUNT_MS, PASS_MS: PASS_MS, HOLD_MS: HOLD_MS
+        }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

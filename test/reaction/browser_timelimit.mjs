@@ -65,7 +65,7 @@ try {
       row.txt = txt ? txt.replace(/\s+/g, ' ').slice(0, 44) : '';
       row.errs = await cdp.evalJs('window.__errs || []');
       // 時間橫條：結算時應該停在整條紅色（遊戲有時間橫條才檢查）；沒有時間橫條的遊戲（noTimer）不會出現在這個清單
-      row.bar = await cdp.evalJs('(function(){ var f = document.querySelector(".ld-time__fill"); return f ? f.style.width : null; })()');
+      row.bar = await cdp.evalJs('(function(){ var f = document.querySelector(".ld-time__fill"); return f ? f.style.transform : null; })()');
       row.ok = !!txt && row.errs.length === 0;
     } catch (e) { row.err = String(e.message || e).slice(0, 100); }
     rows.push(row);

@@ -4,9 +4,10 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } }
 const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
 
 // 難度曲線（線性）
-ok(near(T.hwFor(1), 64) && near(T.hwFor(T.RAMP_LEVELS), 30) && near(T.hwFor(8), 47, 1e-9) && T.hwFor(99) === 30, 'half width 64 -> 30');
+const mid = (1 + T.RAMP_LEVELS) / 2;
+ok(near(T.hwFor(1), T.HW_START) && near(T.hwFor(T.RAMP_LEVELS), T.HW_END) && near(T.hwFor(mid), (T.HW_START + T.HW_END) / 2) && T.hwFor(99) === T.HW_END, '通道半寬線性變窄 ' + T.HW_START + ' → ' + T.HW_END);
 ok(T.bendsFor(1) === 1 && T.bendsFor(T.RAMP_LEVELS) === 5 && T.bendsFor(99) === 5, 'bends 1 -> 5');
-ok(near(T.gainFor(1), 1.0) && near(T.gainFor(T.RAMP_LEVELS), 1.6) && near(T.gainFor(8), 1.3, 1e-9), 'gain 1.0 -> 1.6');
+ok(near(T.gainFor(1), T.GAIN_START) && near(T.gainFor(T.RAMP_LEVELS), T.GAIN_END) && near(T.gainFor(mid), (T.GAIN_START + T.GAIN_END) / 2, 1e-9), '增益線性 ' + T.GAIN_START + ' → ' + T.GAIN_END);
 // 映射：第 1～7 關只有左右反；第 8 關起上下也反
 const m1 = T.mapDelta(1, 10, 20); ok(near(m1.x, -10) && near(m1.y, 20), 'level1: x reversed, y normal');
 const m7 = T.mapDelta(7, 10, 20); ok(m7.x < 0 && m7.y > 0, 'level7 still y normal');
@@ -18,20 +19,37 @@ ok(near(T.distSeg(0, 5, 0, 0, 10, 0), 5) && near(T.distSeg(-3, 0, 0, 0, 10, 0), 
 const pl = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }];
 ok(near(T.distToPolyline({ x: 50, y: 10 }, pl), 10) && near(T.distToPolyline({ x: 110, y: 50 }, pl), 10) && near(T.distToPolyline({ x: 100, y: 0 }, pl), 0), 'distToPolyline');
 ok(near(T.turnDeg({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 20, y: 0 }), 0) && near(T.turnDeg({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }), 90), 'turnDeg');
-// 通道中心線
-const FW = 468, FH = 640;
-for (let lv = 1; lv <= 20; lv++) {
-  for (let k = 0; k < 300; k++) {
-    const pts = T.makeCenterline(lv, FW, FH);
-    const hw = T.hwFor(lv);
-    ok(pts.length === T.bendsFor(lv) + 2, 'points = bends + 2');
-    ok(pts.every((p, i) => i === 0 || p.y > pts[i - 1].y), 'y strictly increasing (top to bottom)');
-    ok(pts.every(p => p.x - hw >= 0 && p.x + hw <= FW), 'corridor stays inside field lv' + lv);
-    for (let i = 1; i < pts.length - 1; i++) ok(T.turnDeg(pts[i - 1], pts[i], pts[i + 1]) <= T.MAX_TURN_DEG + 1e-6, 'turn angle <= max lv' + lv + ' ' + T.turnDeg(pts[i - 1], pts[i], pts[i + 1]).toFixed(1));
-    ok(T.inCorridor(pts[0], pts, hw) && T.inCorridor(pts[pts.length - 1], pts, hw), 'start and end are inside');
-    ok(!T.inCorridor({ x: pts[0].x + hw + 5, y: pts[0].y }, pts, hw), 'outside is outside');
+// 通道的形狀（V1.63.0）：6 種曲線
+const { rng, seedOf } = require('./load.js'); const SEED = seedOf(20261206), rnd = rng(SEED);
+const FW = 468, TYPES = T.SHAPES.map(s => s[0]);
+ok(TYPES.join() === 'wave,s,bends,spiral,serpent,clip', '玩家要的 S 型、迴紋針、螺旋都在：' + TYPES);
+for (let lv = 1; lv <= TYPES.length; lv++) ok(T.typeFor(lv, rnd) === TYPES[lv - 1], '前幾關照順序出：第 ' + lv + ' 關');
+{ let prev = 'wave'; const seen = {}; for (let i = 0; i < 600; i++) { const t = T.typeFor(20, rnd, prev); ok(t !== prev, '不和上一關同形狀'); seen[t] = 1; prev = t; } ok(Object.keys(seen).length === TYPES.length, '之後每一種都會出'); }
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+let minTurnOk = true, maxPts = 0;
+for (const FH of [600, 640, 690]) for (const type of TYPES) for (let lv = 1; lv <= 40; lv++) for (let k = 0; k < (FH === 640 ? 6 : 2); k++) {
+  const P = T.makePath(lv, FW, FH, rnd, null, type), pts = P.pts, hw = P.hw, id = type + ' 第 ' + lv + ' 關（高 ' + FH + '）';
+  maxPts = Math.max(maxPts, pts.length);
+  ok(hw <= T.hwFor(lv) + 1e-9 && hw >= T.HW_END, id + ' 半寬 ' + hw);
+  ok(pts.every(p => p.x - hw >= 0 && p.x + hw <= FW), id + ' 通道左右在場地內');
+  ok(pts.every(p => p.y >= T.MARGIN_Y - 0.5 && p.y <= FH - T.MARGIN_Y + 0.5), id + ' 上下在場地內');
+  const acc = [0]; for (let i = 1; i < pts.length; i++) { const d = dist(pts[i - 1], pts[i]); ok(d <= T.SAMPLE_PX + 0.51, id + ' 取樣間距 ' + d.toFixed(2)); acc.push(acc[i - 1] + d); }
+  const L = acc[acc.length - 1]; ok(L > (FH - 2 * T.MARGIN_Y) && L * (1 / T.gainFor(lv)) < 3000, id + ' 長度 ' + L.toFixed(0));
+  for (let i = 1; i < pts.length - 2; i++) ok(T.turnDeg(pts[i - 1], pts[i], pts[i + 1]) <= 45, id + ' 沒有尖角（相鄰折線段轉 ' + T.turnDeg(pts[i - 1], pts[i], pts[i + 1]).toFixed(0) + '°）');
+  const s = pts[0], g = pts[pts.length - 1];
+  ok(T.inCorridor(s, pts, hw) && T.inCorridor(g, pts, hw) && dist(s, g) > T.GOAL_R + 40, id + ' 起點終點在通道內、分得開');
+  /* 不能抄捷徑：離終點還很遠（沿線距離）的地方，球碰不到終點圈 */
+  for (let i = 0; i < pts.length; i += 3) if (L - acc[i] > 4 * hw + 40) ok(dist(pts[i], g) > T.GOAL_R + hw - T.BALL_R, id + ' 不能從別段通道直接碰到終點');
+  /* 並排的通道不黏在一起（亂彎和波浪是上下單調的，不用查） */
+  if (type === 'spiral' || type === 'clip' || type === 'serpent' || type === 's') {
+    let near2 = 1e9;
+    for (let i = 0; i < pts.length; i += 2) for (let j = i + 2; j < pts.length; j += 2) if (acc[j] - acc[i] > 4 * hw + 40 && !(type === 'spiral' && (L - acc[j] < 2 * hw || acc[i] < 0))) near2 = Math.min(near2, dist(pts[i], pts[j]));
+    ok(near2 >= 2 * hw + 6, id + ' 並排通道中心至少隔 ' + (2 * hw + 6) + '：' + near2.toFixed(1));
   }
 }
+console.log('折線最多 ' + maxPts + ' 點');
+ok(T.shapeHw('clip', 1, FW, 640) <= T.hwFor(1) && T.shapeHw('wave', 1, FW, 640) === T.hwFor(1), '迴紋針另有半寬上限');
 // 最窄時手指容許誤差
-ok((T.hwFor(15) - T.BALL_R) / T.gainFor(15) > 8, 'narrowest tolerance still >= 8px of finger travel');
+ok((T.hwFor(99) - T.BALL_R) / T.gainFor(99) > 7.5, '最窄時手指容許誤差還有 ' + ((T.hwFor(99) - T.BALL_R) / T.gainFor(99)).toFixed(1) + 'px');
+ok(/S 型/.test(G.rule) && /螺旋/.test(G.rule) && /迴紋針/.test(G.rule) && T.FLIP_BOTH_FROM === 8, '玩法說明');
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');

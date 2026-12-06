@@ -108,10 +108,10 @@
             /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在數字 1 上（要從 1 開始依序點） */
             if (Reaction.kit.once('schulte.hint')) Reaction.kit.hintOn(root, cells[1], { mode: 'tap', text: '請從數字 1 開始點擊' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
 
-            /* my.loop：每個畫面更新時呼叫，更新計時文字；回傳 false 會停止這個迴圈 */
-            my.loop(function (now) {                    /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+            /* 計時文字：開始點第一下之後每 50 毫秒更新一次就夠看了（省電；成績用點擊當下的時間算，跟這裡無關）。回傳 false 就停 */
+            Reaction.kit.every(my, 50, function () {
                 if (state !== 'play') return false;
-                clock.textContent = (t0 == null ? 0 : (now - t0) / 1000).toFixed(4) + ' 秒';
+                if (t0 != null) clock.textContent = ((performance.now() - t0) / 1000).toFixed(4) + ' 秒';
             });
 
             /* tap：處理一次點擊（n＝點到的數字，el＝按鈕，t＝點擊時間） */

@@ -9,6 +9,7 @@
    · 飛行：每顆從畫面下方拋出，走拋物線（高度、飛行時間、橫向速度不同；flightPos／landTime），掉回畫面下方就算落地。
    · 切：手指在畫面上拖過湯圓（走過的線段碰到它的圓，segHitsCircle）。切到干擾字 → 馬上結束；目標字落地沒切 → 結束；所有字都處理完（切了或落地了）就過關。
    · 難度（線性）：拋出的字 8 → 30 顆（TOTAL）、間隔 1000 → 420 毫秒（SPAWN_MS）、一次拋 1 → 3 顆（BATCH）、字群的平均筆劃 3～8 → 12～22（STROKES）。
+   · 黑底白字：第 DARK_FROM 關起（玩家意見：第十關之後），有一部分湯圓變成黑底白字（目標字和干擾字都可能），比例 DARK_FRAC 隨關卡增加。
    · 結束時：把你切錯（或漏掉）的字和目標字並排，**差異的筆畫標紅**（兩個字用畫布畫出來比對像素）；切開時湯圓裂成兩半、字也裂成兩半。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -34,6 +35,8 @@
     var APEX = [0.2, 0.5], T_APEX = [0.8, 1.0], X_RANGE = [0.14, 0.86];  /* APEX：拋出軌跡「最高點」的範圍；T_APEX：到達最高點的時間比例範圍；X_RANGE：起點 x 座標的範圍（占畫面寬度的比例） */
     var DUMP_PX = 96;                           /* 湯圓的大小（px） */
     var HIT_EXTRA = 8;                          /* 切到的判定半徑比湯圓多幾 px */
+    var DARK_FROM = 11;                         /* 第幾關起出現「黑底白字」的湯圓（想關掉就調得比 MAX_LEVEL 大） */
+    var DARK_FRAC = [0.3, 0.5];                 /* 黑底白字的湯圓佔幾成：第 DARK_FROM 關 → 到頂（RAMP_LEVELS 關） */
     var MIN_GROUP = 4;                              /* 「長得像的字」字群至少要幾個字才拿來出題 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     /* 干擾用的動態條紋背景（共用元件 js/reaction_bgstripe.js，各欄位的意思見該檔開頭）：from 是從第幾關開始出現（想關掉改成 0，想晚一點出現就調大）；數字寫成 [起, 終] 會從第 from 關起漸漸變強 */
@@ -48,6 +51,8 @@
     function spawnMsFor(level) { return Math.round(ramp(level, SPAWN_MS)); }
     /* 這一關一批最多拋幾顆（至少 1 顆） */
     function batchMaxFor(level) { return Math.max(1, Math.round(ramp(level, BATCH))); }
+    /* 這一關有幾成的湯圓是黑底白字：DARK_FROM 之前是 0，之後從 DARK_FRAC[0] 線性增加到 DARK_FRAC[1] */
+    function darkFracFor(level) { return level < DARK_FROM ? 0 : kit.ramp(level - DARK_FROM + 1, DARK_FRAC[0], DARK_FRAC[1], Math.max(2, RAMP_LEVELS - DARK_FROM + 1)); }
     /* 這一關選字群的「平均筆劃」範圍：越後面，字的筆劃越多（越難分辨） */
     function strokeRange(level) { return [ramp(level, STROKES_LO), ramp(level, STROKES_HI)]; }
     /* 算一顆字在飛行了 t 秒時的位置（拋物線運動，座標都是占畫面寬／高的比例 0～1）。
@@ -61,7 +66,7 @@
         var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 < 1e-12 ? 0 : kit.clamp(((cx - ax) * dx + (cy - ay) * dy) / l2, 0, 1);  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
         return Math.hypot(ax + t * dx - cx, ay + t * dy - cy) <= r;
     }
-    /* 出一關：{ target, mates（干擾字候選）, group, total, tosses（[{ t, ch, onTarget, x0, vx, ya, ta, spin }]）, spawnMs, strokes, level } */
+    /* 出一關：{ target, mates（干擾字候選）, group, total, tosses（[{ t, ch, onTarget, x0, vx, ya, ta, spin, dark }]）, spawnMs, strokes, level } */
     /* 出一關：挑一個「長得像的字」字群，選其中一個當目標字、其餘當干擾字；依關卡決定要拋幾顆（其中 TARGET_FRAC 比例是目標字），
        洗牌後一批一批排好「什麼時候、從哪裡、拋什麼字」。回傳 { target, mates, group, total, tosses 每一次拋出的資料, spawnMs, batchMax, strokes, level }。 */
     function makeLevel(level, rand) {
@@ -85,6 +90,10 @@
             }
             t += spawn * b * kit.randFloat(0.85, 1.15, rand);                       /* 一次拋越多顆，下一批隔越久（整體密度才不會爆掉） */
         }
+        /* 黑底白字：照比例決定幾顆是黑的（顆數固定，不會某一關剛好一顆都沒有），再洗牌決定是哪幾顆 */
+        var nDark = Math.round(F * darkFracFor(level)), darks = tosses.map(function (_, k) { return k < nDark; });
+        if (nDark > 0) darks = kit.shuffle(darks, rand);
+        tosses.forEach(function (tz, k) { tz.dark = darks[k]; });
         return { target: target, mates: mates, group: g.chars, total: F, tosses: tosses, spawnMs: spawn, batchMax: bmax, strokes: rg, level: level };
     }
     /* 兩個字的筆畫差異（像素比對）畫在 canvas 上：兩個字都有的筆畫是墨色、只有一個有的塗紅 */
@@ -149,8 +158,8 @@
         /* 把一顆字拋出去：建立它的畫面元素（湯圓）放進 arena，並登記到 flying 清單（之後每一幀更新位置） */
         function launch(tz) {
             if (halted || api.over) return;
-            var el = h('div', { 'class': 'slicechar-dump' }, [h('div', { 'class': 'slicechar-dump__ch', text: tz.ch })]);
-            el.style.width = el.style.height = DUMP_PX + 'px'; el.style.lineHeight = DUMP_PX + 'px'; el.firstChild.style.fontSize = Math.round(DUMP_PX * 0.66) + 'px';
+            var el = h('div', { 'class': 'slicechar-dump' + (tz.dark ? ' slicechar-dump--dark' : '') }, [h('div', { 'class': 'slicechar-dump__ch', text: tz.ch })]);
+            el.style.width = el.style.height = DUMP_PX + 'px'; el.firstChild.style.fontSize = Math.round(DUMP_PX * 0.66) + 'px';   /* 字在圓圈正中央：由 CSS 的彈性盒子置中（不要用行高＝直徑，圓的框線會讓字往下偏） */
             arena.appendChild(el);
             flying.push({ tz: tz, el: el, t: 0, cut: false, lt: landTime(tz) });
         }
@@ -194,7 +203,7 @@
             f.cut = true; flying.splice(idx, 1);
             var el = f.el;
             [['left', -1], ['right', 1]].forEach(function (half) {  /* forEach：對陣列的每個元素各做一次 */
-                var c = el.cloneNode(true); c.className = 'slicechar-half slicechar-half--' + half[0]; c.style.transform = el.style.transform; c.style.setProperty('--dir', half[1]);  /* style.setProperty('--名稱', 值)：用 JS 設定 CSS 變數，CSS 裡用 var(--名稱) 取用（把算好的尺寸交給樣式） */
+                var c = el.cloneNode(true); c.className = el.className + ' slicechar-half slicechar-half--' + half[0]; c.style.transform = el.style.transform; c.style.setProperty('--dir', half[1]);  /* style.setProperty('--名稱', 值)：用 JS 設定 CSS 變數，CSS 裡用 var(--名稱) 取用（把算好的尺寸交給樣式） */
                 arena.appendChild(c); api.after(650, function () { c.remove(); });
             });
             el.remove(); Sfx.play('pop');               /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -240,11 +249,12 @@
     var G = {
         id: ID,
         name: '切字',
-        rule: '上方寫著目標字。一個一個寫著字的湯圓像水果一樣拋上來，**用手指切過去，只切目標字**，其他的字不要切。**切錯一顆**、或**漏掉一顆目標字**，就結束。小心：拋上來的其他字全是目標字的形近字（像「己」配「已、巳、巴」），字在空中還會旋轉。結束時會把你切錯的字和目標字並排，**不一樣的筆畫標紅**。越後面，一次拋上來的字越多、筆劃越多、拋得越快！',
+        rule: '上方寫著目標字。一個一個寫著字的湯圓像水果一樣拋上來，**用手指切過去，只切目標字**，其他的字不要切。**切錯一顆**、或**漏掉一顆目標字**，就結束。小心：拋上來的其他字全是目標字的形近字（像「己」配「已、巳、巴」），字在空中還會旋轉。結束時會把你切錯的字和目標字並排，**不一樣的筆畫標紅**。越後面，一次拋上來的字越多、筆劃越多、拋得越快，第 11 關起還會混進黑底白字的湯圓！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
+            darkFracFor: darkFracFor, DARK_FROM: DARK_FROM, DARK_FRAC: DARK_FRAC,
             totalFor: totalFor, spawnMsFor: spawnMsFor, batchMaxFor: batchMaxFor, strokeRange: strokeRange, flightPos: flightPos, landTime: landTime, segHitsCircle: segHitsCircle, makeLevel: makeLevel, drawDiff: drawDiff, rating: rating,
             RAMP_LEVELS: RAMP_LEVELS, TOTAL: TOTAL, SPAWN_MS: SPAWN_MS, BATCH: BATCH, TARGET_FRAC: TARGET_FRAC, STROKES_LO: STROKES_LO, STROKES_HI: STROKES_HI, LEAD_MS: LEAD_MS, BOTTOM: BOTTOM, EXIT: EXIT, APEX: APEX, T_APEX: T_APEX, X_RANGE: X_RANGE, DUMP_PX: DUMP_PX, MIN_GROUP: MIN_GROUP, MAX_LEVEL: MAX_LEVEL
         }

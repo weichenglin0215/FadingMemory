@@ -11,7 +11,7 @@
     -webkit-user-select: none;                          /* 文字不能被選取（避免拖曳時誤選） */
 }
 
-/* 撒了麵粉的桌面 */
+/* 撒了麵粉的木頭砧板：一條一條的木紋＋散落的麵粉 */
 .dough-field {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 0;                                            /* 離左邊 0 */
@@ -19,10 +19,10 @@
     right: 0;                                           /* 離右邊 0 */
     bottom: 0;                                          /* 離下邊 0 */
     overflow: hidden;                                   /* 超出範圍的內容裁掉不顯示 */
-    background-color: var(--dgh-table);                 /* 背景：主題變數 --dgh-table */
-    background-image: radial-gradient(circle, var(--dgh-flour) 12%, transparent 14%), radial-gradient(circle, var(--dgh-flour) 10%, transparent 12%);  /* 背景圖／漸層 */
-    background-size: 46px 46px, 31px 31px;              /* 背景圖大小：46px 46px, 31px 31px */
-    background-position: 0 0, 17px 11px;                /* 背景圖位置：0 0, 17px 11px */
+    background-color: var(--dgh-table);                 /* 底色：木頭砧板 */
+    background-image:
+        radial-gradient(ellipse 62% 44% at 50% 47%, var(--dgh-flour-heap), transparent 72%),
+        repeating-linear-gradient(3deg, transparent 0 23px, var(--dgh-wood-line) 23px 25px, transparent 25px 61px, var(--dgh-wood-line) 61px 62px, transparent 62px 97px);  /* 上層：中間撒的一攤麵粉；下層：木紋（散落的麵粉粒由 js 用亂數畫） */
     touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢（捲動、縮放），改由程式處理拖曳 */
 }
 
@@ -50,15 +50,25 @@
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
 
-/* 樣品圓（要擀成這麼大）、「平均大小的圓」（結果時才出現） */
+/* 砧板上散落的麵粉粒 */
+.dough-flourdot {
+    fill: var(--dgh-flour);                             /* 半透明白 */
+}
+
+/* 手抹過的淡淡粉痕 */
+.dough-smear {
+    fill: var(--dgh-smear);                             /* 很淡的白 */
+}
+
+/* 樣品圓（要整成這麼大）、「平均大小的圓」（結果時才出現） */
 .dough-sample {
     fill: none;                                         /* SVG 圖形的填色：none */
     stroke: var(--dgh-sample);                          /* SVG 線條顏色：主題變數 --dgh-sample */
-    stroke-width: 4;                                    /* SVG 線條粗細：4 */
+    stroke-width: 3.5;                                  /* SVG 線條粗細：3.5 */
     stroke-dasharray: 12 9;                             /* SVG 虛線的「畫／空」長度：12 9 */
 }
 
-/* 「dough-best」這個元素的樣式 */
+/* 「平均大小的圓」（紅色虛線） */
 .dough-best {
     fill: none;                                         /* SVG 圖形的填色：none */
     stroke: var(--dgh-best);                            /* SVG 線條顏色：主題變數 --dgh-best */
@@ -66,45 +76,93 @@
     stroke-dasharray: 6 6;                              /* SVG 虛線的「畫／空」長度：6 6 */
 }
 
-/* 「dough-dough」這個元素的樣式 */
+/* 麵皮本體：填色是 js 做的放射漸層（中間厚＝亮、邊緣薄＝偏黃），外面一圈柔和的邊 */
 .dough-dough {
-    fill: var(--dgh-dough);                             /* SVG 圖形的填色：主題變數 --dgh-dough */
-    stroke: var(--dgh-dough-edge);                      /* SVG 線條顏色：主題變數 --dgh-dough-edge */
-    stroke-width: 4;                                    /* SVG 線條粗細：4 */
-    stroke-linejoin: round;                             /* SVG 線條轉角形狀：round */
+    stroke: var(--dgh-dough-edge);                      /* 麵皮邊緣線的顏色 */
+    stroke-width: 2.5;                                  /* 邊緣線粗細 */
+    stroke-linejoin: round;                             /* 轉角圓滑 */
 }
 
-/* 擀麵棍：跟著手指，方向垂直於擀的方向 */
-.dough-pin {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    width: 120px;                                       /* 寬度：120px */
-    height: 28px;                                       /* 高度：28px */
-    background: linear-gradient(var(--dgh-pin-lite), var(--dgh-pin));  /* 漸層背景 */
-    border: 3px solid var(--dgh-pin-edge);              /* 邊框（粗細、線型、顏色）：3px solid 主題變數 --dgh-pin-edge */
-    border-radius: 14px;                                /* 圓角：14px */
-    box-sizing: border-box;                             /* 寬高把內縮與邊框也算進去（不會因為加了 padding 就變大） */
-    pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
-    z-index: 2;                                         /* 疊放順序：數字越大越在上面（2） */
+/* 漸層的三個顏色：中心、中段、邊緣 */
+.dough-stop-core { stop-color: var(--dgh-dough-core); } /* 中間最厚的地方 */
+.dough-stop-mid { stop-color: var(--dgh-dough); }       /* 中段 */
+.dough-stop-rim { stop-color: var(--dgh-dough-rim); }   /* 邊緣薄的地方 */
+
+/* 麵皮在砧板上的影子：兩層半透明疊起來就有柔邊（不用模糊濾鏡，比較省電） */
+.dough-shadow {
+    fill: var(--dgh-shadow);                            /* 影子顏色（半透明） */
 }
 
-/* 「dough-info」這個元素的樣式 */
+/* 外層影子再寬一點 */
+.dough-shadow--wide {
+    stroke: var(--dgh-shadow);                          /* 用邊框把影子往外推一圈 */
+    stroke-width: 9;                                    /* 影子外擴的寬度 */
+}
+
+/* 邊緣內側的亮線：讓邊緣看起來是捲起來的薄麵皮 */
+.dough-rim {
+    fill: none;                                         /* 只畫線 */
+    stroke: var(--dgh-rim-light);                       /* 半透明白 */
+    stroke-width: 7;                                    /* 線寬 */
+}
+
+/* 中間隆起的部分 */
+.dough-belly {
+    fill: var(--dgh-belly);                             /* 淡淡的白色，疊在中間 */
+}
+
+/* 黏在麵皮上的麵粉顆粒（會跟著麵皮一起拉開） */
+.dough-speck {
+    fill: var(--dgh-speck);                             /* 白色麵粉 */
+}
+
+/* 少數幾顆是麩皮／陰影的深色小點 */
+.dough-speck--dark {
+    fill: var(--dgh-grain);                             /* 淡褐色 */
+}
+
+/* 拉扯時出現的皺摺紋 */
+.dough-crease {
+    fill: none;                                         /* 只畫線 */
+    stroke: var(--dgh-crease);                          /* 皺摺顏色 */
+    stroke-width: 3;                                    /* 線寬 */
+    stroke-linecap: round;                              /* 線頭圓滑 */
+}
+
+/* 手指按下去的凹痕 */
+.dough-press {
+    fill: var(--dgh-press);                             /* 半透明的陰影 */
+    stroke: var(--dgh-rim-light);                       /* 周圍一圈亮邊（凹痕的反光） */
+    stroke-width: 5;                                    /* 亮邊寬度 */
+}
+
+/* 結果卡：揭曉時出現在畫面下方 */
 .dough-info {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 0;                                            /* 離左邊 0 */
-    right: 0;                                           /* 離右邊 0 */
-    padding: 0 var(--sp-3);                             /* 內縮（padding，內容跟邊框的距離）：上 0、左右 主題變數、下 --sp-3 */
+    left: 12px;                                         /* 離左邊 12px */
+    right: 12px;                                        /* 離右邊 12px */
+    bottom: 14px;                                       /* 離下邊 14px */
+    padding: var(--sp-2) 4px;                           /* 內縮（padding，內容跟邊框的距離） */
+    background: var(--c-card);                          /* 白色卡片底，字才看得清楚 */
+    border: 3px solid var(--c-ink-soft);                /* 邊框 */
+    border-radius: var(--r-md);                         /* 圓角 */
     text-align: center;                                 /* 文字置中 */
     font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
 
-/* 「dough-info」在「正確（成功）時」的樣子的樣式 */
-.dough-info--ok {
+/* 結果卡的一行（圓度、大小差各一行） */
+.dough-row {
+    line-height: 1.6;                                   /* 行高 */
+}
+
+/* 這一項達到了 */
+.dough-row--ok {
     color: var(--c-ok);                                 /* 文字顏色：主題變數 --c-ok */
 }
 
-/* 「dough-info」在「錯誤（失敗）時」的樣子的樣式 */
-.dough-info--bad {
+/* 這一項沒達到 */
+.dough-row--bad {
     color: var(--c-bad);                                /* 文字顏色：主題變數 --c-bad */
 }
 
@@ -112,9 +170,4 @@
 .dough-btn {
     font-size: var(--fs-xl);                            /* 字級：主題變數 --fs-xl */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-}
-
-/* 「dough-btn」在「關閉（熄滅）時」的樣子的樣式 */
-.dough-btn--off {
-    opacity: 0.45;                                      /* 透明度 0.45（1＝完全不透明、0＝全透明） */
 }

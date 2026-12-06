@@ -42,6 +42,12 @@ reset(); mem[Reaction.bestKey('old3')] = 0.1234;
 ok(kit.entryLevel('old3') === 1, '最佳成績是小數秒（不是關卡遊戲）也不會算出怪的關卡');
 reset(); mem[Reaction.bestKey('old4')] = -3;
 ok(kit.entryLevel('old4') === 1, '最佳成績是負數 → 第 1 關');
+// 玩到一半按「返回」：最佳成績記下了、到過的關卡還停在舊的（玩家意見 V1.63.0.0）
+reset(); kit.noteLevel('left', 3); mem[Reaction.bestKey('left')] = 8;
+ok(kit.entryLevel('left') === 5, '到過的關卡紀錄是 3、最佳成績 8（過 8 關）→ 照最佳成績算，從第 5 關開始');
+ok(kit.levelBest('left') === 9, '到過的關卡跟著更新成 9');
+reset(); kit.noteLevel('keep', 30); mem[Reaction.bestKey('keep')] = 8;
+ok(kit.entryLevel('keep') === 26, '到過的關卡紀錄比較高 → 照舊用紀錄');
 
 // ── kit.result 一定會記關卡 ──
 reset(); Reaction.current = { id: 'g1' };

@@ -108,7 +108,7 @@ async function game(id, k, showMs) {
   await goto(1);
   ok((await st()).timeMs === 60000, id + '：第 1 關的時間限制是 1 分鐘（' + (await st()).timeMs + ' 毫秒）');
   await sleep(600);
-  { const w = await J('parseFloat(document.querySelector(".ld-time__fill").style.width)'); ok(w > 0 && w < 100, id + '：時間條在跑（剩 ' + w + '%）'); }
+  { const w = await J('100 * parseFloat((document.querySelector(".ld-time__fill").style.transform.match(/scaleX\\(([\\d.]+)/) || [])[1])'); ok(w > 0 && w < 100, id + '：時間條在跑（剩 ' + w + '%）'); }
   await J('(function(){ var T = Reaction.list().filter(function (g) { return g.id === "' + id + '"; })[0].test; T.TIME_S[0] = 2; T.TIME_S[1] = 2; return 1; })()');
   await goto(1);
   ok((await st()).timeMs === 2000 && !(await st()).over, id + '：改成 2 秒之後，這一關限時 2000 毫秒、還沒結束');

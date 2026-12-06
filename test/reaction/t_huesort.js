@@ -1,6 +1,6 @@
 // 色票排隊（huesort，企劃 332 依使用者修改）的純函式檢查：色彩轉換、漸層與「被改過的一塊」、答案唯一（oddBlock）、排版（40% 寬、奇左偶右、30px）、難度線性
 const { game, rng, seedOf } = require('./load.js');
-const G = game('reaction_huesort.js'); const T = G.test;
+const G = game('reaction_huesort.js'); const T = G.test; const CS = global.ColorSense;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } };
 const SEED = seedOf(20261201), rnd = rng(SEED);
 const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-6 : e);
@@ -11,14 +11,10 @@ ok(T.timeMs(1) === T.TIME_S[0] * 1000 && T.timeMs(T.RAMP_LEVELS) === T.TIME_S[1]
 { const d = []; for (let n = 2; n <= T.RAMP_LEVELS; n++) { ok(T.modDeFor(n) <= T.modDeFor(n - 1) && T.timeMs(n) <= T.timeMs(n - 1), '單調 ' + n); d.push(T.modDeFor(n - 1) - T.modDeFor(n)); }
   ok(Math.max(...d) - Math.min(...d) <= 0.02, '被改幅度線性縮小：每關 −' + Math.min(...d).toFixed(3) + '～−' + Math.max(...d).toFixed(3)); }
 
-// ── 色彩轉換 ──
-{ const w = T.rgbToLab([255, 255, 255]), k = T.rgbToLab([0, 0, 0]); ok(near(w[0], 100, 0.05) && Math.abs(w[1]) < 0.05 && Math.abs(w[2]) < 0.05, '白色的 Lab ≈ (100,0,0)：' + w.map(v => v.toFixed(2))); ok(near(k[0], 0, 0.01), '黑色 L ≈ 0'); ok(near(T.deltaE([0, 0, 0], [255, 255, 255]), 100, 0.05), '黑白 ΔE ≈ 100');
-  let worst = 0; for (let i = 0; i < 5000; i++) { const c = [rnd() * 255, rnd() * 255, rnd() * 255], b = T.labToRgb(T.rgbToLab(c)); worst = Math.max(worst, ...c.map((v, j) => Math.abs(v - b[j]))); }
-  ok(worst < 0.01, 'Lab ↔ sRGB 來回轉換誤差（0～255 的刻度，矩陣係數精度）' + worst.toExponential(2)); }
-// 已知值：sRGB (255,0,0) 的 Lab ≈ (53.24, 80.09, 67.20)
-{ const r = T.rgbToLab([255, 0, 0]); ok(near(r[0], 53.24, 0.05) && near(r[1], 80.09, 0.1) && near(r[2], 67.2, 0.1), '紅色 Lab ' + r.map(v => v.toFixed(2))); }
-// 色相轉 hueDegFor 度，弦長剛好 ΔE
-for (const [de, C] of [[3, 30], [6, 45], [14, 50], [3, 10]]) { const a = T.lchToLab(50, C, 100), b = T.lchToLab(50, C, 100 + T.hueDegFor(de, C)); ok(near(T.labDist(a, b), de, 1e-9), '色相轉出的 ΔE ＝ ' + de + '（C=' + C + '）'); }
+// ── 色差：用共用的人眼色差（CIEDE2000，另有 t_colorsense.js 檢查公式本身）──
+ok(near(T.deltaE([0, 0, 0], [255, 255, 255]), 100, 0.05) && T.deltaE([90, 120, 200], [90, 120, 200]) === 0, '黑白 ΔE00 ≈ 100、相同＝0');
+// 三種漸層方向都能做出等距的漸層（相鄰兩塊剛好差 STEP_DE）
+for (const mode of T.MODES) { let n = 0, worst = 0; for (let i = 0; i < 600; i++) { const g = T.gradient(T.startColor(mode, rnd), mode); if (!g) continue; n++; for (let j = 1; j < g.length; j++) worst = Math.max(worst, Math.abs(CS.deltaE00(g[j - 1], g[j]) - T.STEP_DE)); } ok(n > 200 && worst < 0.01, mode + ' 漸層：' + n + '/600 組螢幕顯示得出來、步距誤差 ' + worst.toExponential(1)); }
 
 // ── 出題：漸層與被改過的一塊 ──
 const ST = { n: 0, modes: {}, kinds: {}, ks: [0, 0, 0, 0, 0, 0, 0, 0, 0], dirs: { up: 0, down: 0 }, worstStep: 0, devMin: 1e9, devMax: 0, oddFail: 0, clip: 0 };
@@ -33,22 +29,25 @@ for (let lv = 1; lv <= 60; lv++) for (let rep = 0; rep < 40; rep++) {
   ok(same, '除了被改的那塊，其他 8 塊都是原本漸層的顏色');
   ok(q.colors[q.k].join() !== q.expected[q.k].join(), '被改的那塊顏色確實不一樣');
   ok(q.colors.every(c => c.length === 3 && c.every(v => Number.isInteger(v) && v >= 0 && v <= 255)), '顏色是 0～255 的整數');
-  // 原本漸層：相鄰兩塊 ΔE ≈ STEP_DE（四捨五入的誤差 < 0.6）
+  // 原本漸層：相鄰兩塊 ΔE00 ≈ STEP_DE（8 位元四捨五入的誤差 < 0.8）
   for (let i = 0; i + 1 < T.BLOCKS; i++) { const st = T.deltaE(q.expected[i], q.expected[i + 1]); ST.worstStep = Math.max(ST.worstStep, Math.abs(st - T.STEP_DE)); }
-  // 被改的幅度：實際顏色和該有的顏色差 ≈ de（四捨五入的誤差 < 1）
+  // 被改的幅度：實際顏色和該有的顏色差 ≈ de
   const dev = T.deltaE(q.colors[q.k], q.expected[q.k]); ST.devMin = Math.min(ST.devMin, dev - q.de); ST.devMax = Math.max(ST.devMax, dev - q.de);
+  (ST.byKind = ST.byKind || {}); (ST.byKind[q.level + ':' + q.kind] = ST.byKind[q.level + ':' + q.kind] || []).push(dev);
   // 漸層一直往同一個方向走（明度／彩度／色相各自單調；色相用「相鄰兩塊的角度差，換算到 −180～180」判斷，避免 ±180 的跳躍）
-  { const labs = q.expected.map(T.rgbToLab), prop = labs.map(l => q.mode === 'light' ? l[0] : q.mode === 'chroma' ? Math.hypot(l[1], l[2]) : Math.atan2(l[2], l[1]) * 180 / Math.PI), ds = [];
+  { const lchs = q.expected.map(c => CS.toLch(CS.rgbToLab({ r: c[0], g: c[1], b: c[2] }))), prop = lchs.map(l => q.mode === 'light' ? l.L : q.mode === 'chroma' ? l.C : l.h), ds = [];
     for (let i = 1; i < 9; i++) { let d = prop[i] - prop[i - 1]; if (q.mode === 'hue') d = ((d + 540) % 360) - 180; ds.push(d); }
     const up = ds[0] > 0; ST.dirs[up ? 'up' : 'down']++;
-    ds.forEach((d, i) => ok(up ? d > 0.5 : d < -0.5, q.mode + ' 漸層單調（第 ' + (i + 1) + ' 到 ' + (i + 2) + ' 塊，差 ' + d.toFixed(2) + '）'));
-    ok(Math.max(...ds.map(Math.abs)) - Math.min(...ds.map(Math.abs)) < (q.mode === 'light' ? 1.2 : 3), q.mode + ' 漸層步距均勻'); }
+    ds.forEach((d, i) => ok(up ? d > 0.5 : d < -0.5, q.mode + ' 漸層單調（第 ' + (i + 1) + ' 到 ' + (i + 2) + ' 塊，差 ' + d.toFixed(2) + '）')); }
   // 答案唯一：只看顏色就能找回被改的那一塊
   if (T.oddBlock(q.colors) !== q.k) ST.oddFail++;
 }
 console.log('共 ' + ST.n + ' 關；漸層方向 ' + JSON.stringify(ST.modes) + '；被改的方向 ' + JSON.stringify(ST.kinds) + '；被改的塊分布 ' + ST.ks.join(',') + '；漸層走向 ' + JSON.stringify(ST.dirs) + '；步距最大誤差 ' + ST.worstStep.toFixed(3) + '；被改幅度誤差 ' + ST.devMin.toFixed(2) + '～' + ST.devMax.toFixed(2) + '；找不回被改的塊 ' + ST.oddFail + ' 關');
-ok(ST.worstStep < 1.6, '相鄰兩塊的顏色差跟 STEP_DE 差不到 1.6（兩個顏色各自 8 位元四捨五入）：' + ST.worstStep.toFixed(3));
-ok(ST.devMin > -1.2 && ST.devMax < 1.2, '被改的幅度跟設計值差不到 1.2（8 位元四捨五入）：' + ST.devMin.toFixed(2) + '～' + ST.devMax.toFixed(2));
+ok(ST.worstStep < 0.8, '相鄰兩塊的色差跟 STEP_DE 差不到 0.8（兩個顏色各自 8 位元四捨五入）：' + ST.worstStep.toFixed(3));
+ok(ST.devMin > -0.7 && ST.devMax < 0.7, '被改的幅度跟設計值差不到 0.7（8 位元四捨五入）：' + ST.devMin.toFixed(2) + '～' + ST.devMax.toFixed(2));
+// 同一關，改明度／彩度／色相的平均色差要一樣（這就是「難度一樣」）
+for (const lv of [1, 15, 30]) { const m = T.MODES.map(k => { const v = ST.byKind[lv + ':' + k] || [0]; return v.reduce((a, b) => a + b, 0) / v.length; });
+  ok(Math.max(...m) - Math.min(...m) < 0.3, '第 ' + lv + ' 關改三種屬性的平均色差一樣：' + m.map(v => v.toFixed(3)).join(' / ')); console.log('第 ' + lv + ' 關 改明度／彩度／色相 平均 ΔE00 ' + m.map(v => v.toFixed(3)).join(' / ')); }
 ok(ST.oddFail === 0, '每一關只看顏色都能找回被改的那一塊（答案唯一）：失敗 ' + ST.oddFail);
 ok(T.MODES.every(m => ST.modes[m] > ST.n * 0.25) && T.MODES.every(m => ST.kinds[m] > ST.n * 0.25), '三種漸層方向、三種被改的方向都常出現');
 ok(ST.ks.slice(T.ODD_RANGE[0], T.ODD_RANGE[1] + 1).every(v => v > ST.n / 7 * 0.7) && ST.ks[0] === 0 && ST.ks[8] === 0, '被改的塊平均分布在第 2～8 塊，第 1、9 塊不會被改：' + ST.ks.join(','));

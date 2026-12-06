@@ -70,7 +70,9 @@ ok(spread[30] > 25 && spread[30] > spread[10], '越後面人群越擠在某一�
   ok(T.insideLasso(q.circles, [{ x: -5, y: -5 }, { x: AW + 5, y: -5 }, { x: AW + 5, y: AH + 5 }, { x: -5, y: AH + 5 }]).length === q.N, '整個畫面圈起來＝全部');
   ok(T.insideLasso(q.circles, [{ x: -5, y: -5 }, { x: AW / 2, y: -5 }, { x: AW / 2, y: AH + 5 }, { x: -5, y: AH + 5 }]).length === q.circles.filter(c => c.x < AW / 2).length, '圈左半邊');
   const src = fs.readFileSync(path.resolve(__dirname, '../../js/reaction_halfcrowd.js'), 'utf8'), css = fs.readFileSync(path.resolve(__dirname, '../../css/games/reaction_halfcrowd.css'), 'utf8').replace(/[ \t]*\/\*[\s\S]*?\*\//g, '').split(/\s+/).join(' ');
-  ok(/\.halfcrowd-sel \{[^}]*fill: none;[^}]*stroke: var\(--c-black\);[^}]*stroke-width: [34]/.test(css), '已選取＝黑色粗圓框');
+  ok(/\.halfcrowd-sel \{[^}]*fill: none;[^}]*stroke: var\(--c-orange\);[^}]*stroke-width: [56]/.test(css), '已選取＝橘色粗圓框');
+  ok(T.timeFor(1) === T.TIME_FIRST && T.timeFor(2) - T.timeFor(1) === T.TIME_STEP && T.timeFor(30) === T.TIME_FIRST + 29 * T.TIME_STEP, '限時：第 1 關 ' + T.TIME_FIRST + ' 秒，每關加 ' + T.TIME_STEP + ' 秒');
+  ok(/api\.timer\(timeFor\(level\) \* 1000,/.test(src), '倒數用 timeFor(level)');
   ok(/selLayer = kit\.svg\('g', \{\}, svg\)/.test(src) && src.indexOf('selLayer = kit.svg') > src.indexOf("faceLayer = kit.svg('g'"), '黑框畫在人像上面');
   ok(/touch-action: none/.test(/\.halfcrowd-pad \{[^}]*\}/.exec(css)[0]), '畫圈區關掉瀏覽器手勢');
   ok(!/halfcrowd-line|halfcrowd-bar|halfcrowd-knob/.test(src + css), '舊的豎線與橫桿拿掉了');

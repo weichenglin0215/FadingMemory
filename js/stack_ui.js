@@ -13,12 +13,14 @@
     var FADE_MS = 420;                              /* 掉下去的方塊淡出多久（浮空疊疊樂） */
     var FLOOR_H = 18;                               /* 地板下面畫多高（px） */
 
-    /* 找出「還在動」的最後一格（後面幾乎沒在動的格子不用播，免得玩家乾等） */
+    /* 找出播到第幾格就夠了：最後一個「跟最終姿勢還差超過 1px（或約 1 度）」的格子再多播 keep 格。
+       後面幾乎沒在動的格子不用播，免得玩家乾等；跟「最終姿勢」比（不是跟前一格比），慢慢滑的過程才不會被剪掉、畫面也不會跳 */
     function lastMoving(frames, keep) {
-        for (var i = frames.length - 1; i > 0; i--) {
-            var a = frames[i], b = frames[i - 1];
-            if (a.length !== b.length) return Math.min(frames.length - 1, i + keep);
-            for (var k = 0; k < a.length; k++) if (Math.abs(a[k][1] - b[k][1]) > 0.15 || Math.abs(a[k][2] - b[k][2]) > 0.15 || Math.abs(a[k][3] - b[k][3]) > 0.003) return Math.min(frames.length - 1, i + keep);
+        var end = frames[frames.length - 1];
+        for (var i = frames.length - 2; i >= 0; i--) {
+            var a = frames[i];
+            if (a.length !== end.length) return Math.min(frames.length - 1, i + 1 + keep);
+            for (var k = 0; k < a.length; k++) if (Math.abs(a[k][1] - end[k][1]) > 1 || Math.abs(a[k][2] - end[k][2]) > 1 || Math.abs(a[k][3] - end[k][3]) > 0.02) return Math.min(frames.length - 1, i + 1 + keep);
         }
         return 0;
     }
@@ -130,6 +132,16 @@
         f.dragHint = function (text) { hint = kit.fingerHint(stage, { mode: 'drag', x: knobX(), y: svgH + 8 + 28, dx: 120, dy: 0, delay: 400, text: text }); };
         f.message = function (text, kind) { msg.textContent = text || ''; msg.className = 'stackfield-msg' + (kind ? ' stackfield-msg--' + kind : ''); };
         f.markFallen = function (ids) { ids.forEach(function (id) { if (nodes[id]) nodes[id].classList.add('stackfield-block--fallen'); }); };
+        /* 滑出畫面的方塊：在它滑出去的那一邊畫一個紅色箭頭和「滑出去了」（方塊本身只剩一小角看得到） */
+        f.markOut = function (blocks, ids) {
+            blocks.forEach(function (b) {
+                if (ids.indexOf(b.id) < 0) return;
+                var left = b.x < W / 2, y = Math.max(40, Math.min(svgH - 40, sy(Math.max(b.y, 0)))), x = left ? 22 : W - 22, d = left ? -1 : 1;
+                kit.svg('polygon', { points: (x + d * 18) + ',' + y + ' ' + x + ',' + (y - 20) + ' ' + x + ',' + (y + 20), 'class': 'stackfield-outarrow' }, gFront);
+                var t = kit.svg('text', { x: left ? 10 : W - 10, y: y - 30, 'class': 'stackfield-outtext', 'text-anchor': left ? 'start' : 'end' }, gFront);
+                t.textContent = '滑出去了';
+            });
+        };
 
         /* 播放一次放下：res ＝ stack_core 的 drop() 結果。回傳 Promise（播完才 resolve） */
         f.play = function (res) {

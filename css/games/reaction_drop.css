@@ -25,6 +25,7 @@
     z-index: 3;                                         /* 疊放順序：數字越大越在上面（3） */
     background: var(--c-blue);                          /* 背景：主題變數 --c-blue */
     clip-path: polygon(0 0, 100% 0, 50% 100%);          /* 裁成指定形狀：polygon(0 0, 100% 0, 50% 100%) */
+    will-change: transform;                             /* 讓三角形自己一個繪圖層：它左右移動時，不用跟著重畫底下很細的尺（省電） */
 }
 
 /* 尺本身是一份向量圖（SVG），位置算相對 .drop-field（position:relative）：

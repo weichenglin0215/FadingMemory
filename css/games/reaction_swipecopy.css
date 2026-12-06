@@ -52,6 +52,18 @@
     overflow: hidden;                                   /* 超出範圍的內容裁掉不顯示 */
 }
 
+/* 滑對了：整個九宮格變成淺綠色（玩家意見） */
+.swipecopy-zone--ok {
+    background: var(--c-green-light);                   /* 淺綠色 */
+    border-color: var(--c-green);                       /* 外框也換成綠色 */
+}
+
+/* 滑錯或超時：整個九宮格變成粉紅色（玩家意見） */
+.swipecopy-zone--bad {
+    background: var(--c-pink);                          /* 粉紅色 */
+    border-color: var(--c-red);                         /* 外框換成紅色 */
+}
+
 /* 「swipecopy-pop」這個元素的樣式 */
 .swipecopy-pop {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */

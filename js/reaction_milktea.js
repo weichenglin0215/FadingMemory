@@ -2,7 +2,8 @@
    reaction_milktea.js — 秒反應・奶茶調色（企劃 274）
    樣式：css/games/reaction_milktea.css（這款專屬的 class 一律以「milktea-」開頭；共用元件在 css/reaction_common.css）
    手搖飲店。左邊一杯客人點的「理想奶茶」（樣品色），右邊一杯純紅茶。**按住牛奶壺倒牛奶，奶茶的顏色慢慢變淡；放手就停**。
-   兩杯顏色一樣就過關。放手後兩杯靠攏並排（V1.57.2.0 玩家意見：兩杯的奶茶**緊靠在一起，中間是垂直的切齊，中間沒有任何顏色的線條**，才看得清楚差異——
+   兩杯顏色一樣就過關（下方文字寫「…，過關！」）。沒過關的話大展示台整片變紅、杯子上方寫「顏色差異太大」（玩家意見：原本只在畫面邊緣畫一圈紅框，太草率）。
+   放手後兩杯靠攏並排（V1.57.2.0 玩家意見：兩杯的奶茶**緊靠在一起，中間是垂直的切齊，中間沒有任何顏色的線條**，才看得清楚差異——
    做法是併成一個大杯：左邊是「客人點的」那杯的左 2/3、右邊是「你的奶茶」那杯的右 2/3（JOIN_KEEP），分界是一條垂直的直線，沒有杯緣、桌面、邊框夾在中間），下方顯示「顏色差 2.3184%」（ΔE）。
    ───────────────────────────────────────────────────────────────────
    · 混色：奶茶的顏色 = 紅茶色 T0 和牛奶色 M 依「牛奶比例 f」混合（f 隨按住的時間增加，流量 rate／秒）。
@@ -42,6 +43,7 @@
     var JOIN_KEEP = 2 / 3;                      /* 結算合併時，每杯留下的比例：左杯留左邊這麼多、右杯留右邊這麼多（1/2＝各留一半、杯子疊在同一個位置；2/3＝各留三分之二、合成的杯子寬 4/3 倍，奶茶面積更大、更好比）。要在 0.5～1 之間 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var SWIRL_MAX = 260;                        /* 白色漩渦的粒子池上限 */
+    var BAD_TEXT = '顏色差異太大';              /* 沒過關時寫在牛奶杯上方的大字 */
     var MILK = [250, 246, 234];                 /* 牛奶的顏色（RGB） */
     var CREAMER = [252, 244, 218];              /* 奶精的顏色（偏黃） */
 
@@ -238,13 +240,16 @@
         api.timer(timeMs(), function () { release(); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
         if (level === 1 && kit.once('milktea.hint')) kit.hintOn(stage, btn, { mode: 'hold', delay: 700, text: '按住倒牛奶，一樣顏色就放手' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
         ctl = kit.hold(btn, {                           /* kit.hold(元素, { down, up })：處理「按住」：手指按下呼叫 down、放開呼叫 up（手機與滑鼠通用） */
-            down: function () { if (done || api.over) return; pouring = true; btn.classList.add('milktea-btn--on'); jug.classList.add('milktea-jug--pour'); stream.classList.add('milktea-stream--on'); Sfx.play('click'); },  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+            down: function () { if (done || api.over) return; pouring = true; btn.classList.add('milktea-btn--on'); jug.classList.add('milktea-jug--pour'); stream.classList.add('milktea-stream--on'); Sfx.play('click'); animate(); },  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             up: function () { if (pouring) release(); }
         });
-        /* 每個畫格：f 增加（按住時）、顏色延遲地跟上、漩渦粒子前進並重畫（放手後漩渦繼續散開，直到粒子消失） */
-        loop = api.my.loop(function (now, dt) {         /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-            if (!cv.isConnected) return false;                                                        /* 換關了：停止 */
+        /* 每個畫格：f 增加（按住時）、顏色延遲地跟上、漩渦粒子前進並重畫（放手後漩渦繼續散開，直到粒子消失）。
+           畫面沒有東西在動的時候不開這個迴圈（省電）；按下倒牛奶或放手時呼叫 animate() 開起來。my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+        function frame(now, dt) {
+            if (!cv.isConnected) { loop = null; return false; }                                                        /* 換關了：停止 */
             var d = Math.min(dt, 50) / 1000;
+            var goal = mixColor(q.t0, q.milk, f);       /* 沒在倒、漩渦散完、顏色也跟上了：畫面不會再變，把迴圈停掉（省電） */
+            if (!pouring && !swirl.alive() && Math.abs(shownColor[0] - goal[0]) + Math.abs(shownColor[1] - goal[1]) + Math.abs(shownColor[2] - goal[2]) < 1) { loop = null; return false; }
             if (pouring) {
                 f = Math.min(1, f + q.rate * d);
                 swirl.spawn(cw / 2, 26, 3, q.milk);
@@ -255,7 +260,8 @@
             swirl.step(d, now / 1000);
             cctx.clearRect(0, 0, cw, chh); cctx.save();
             var cp = new Path2D(cupPath(cw, cwb, chh, 24)); cctx.clip(cp); swirl.draw(cctx); cctx.restore();
-        });
+        }
+        function animate() { if (!loop) loop = api.my.loop(frame); }
         /* 結算：兩杯「合成一杯」（V1.57.2.0 玩家意見）。兩個展示台換成同一個大展示台（背景一起變成中性色，不再有同時對比的錯覺），
            兩個杯子先在原位，再一起滑到正中央併成一個大杯：左杯只留左邊 JOIN_KEEP（預設 2/3）、右杯只留右邊 JOIN_KEEP（CSS clip-path 裁掉另一邊），
            右杯往右錯開 (2×JOIN_KEEP − 1) 個杯寬，讓兩塊剛好首尾相接：分界是一條垂直的直線；左塊多留 0.5px 蓋到右塊底下，免得邊緣縮圖抗鋸齒時露出一條細縫。
@@ -275,24 +281,34 @@
                 cupL.svg.classList.add('milktea-cup--join'); cupR.svg.classList.add('milktea-cup--join');
                 cupL.svg.style.left = midL + 'px'; cupR.svg.style.left = (midL + shift) + 'px';
             });
+            return pJ;                                                                                                     /* 回傳大展示台：失敗時要把它的背景改成紅色 */
+        }
+        /* 失敗的演出（玩家意見：原本只在畫面外圍畫一圈紅框，太草率）：牛奶杯後面的整個大展示台變成紅色，杯子上方寫大字「顏色差異太大」 */
+        function showTooFar(pJ) {
+            pJ.classList.add('milktea-panel--bad');     /* 背景轉紅（顏色與過渡寫在 css/games/reaction_milktea.css） */
+            pJ.appendChild(h('div', { 'class': 'milktea-warn', text: BAD_TEXT }));
         }
         /* 放手（或時間到、或滿了）：停止倒牛奶；等 SETTLE_LAGS 倍的延遲時間讓顏色穩定，再把兩杯合成一杯，
            算最後的顏色差 ΔE：在容許範圍內就過關，否則失敗並說明牛奶倒太多或太少。 */
         function release() {
             if (done || api.over) return;
             done = true; pouring = false;
+            animate();                                  /* 讓顏色攪勻、漩渦散開的動畫跑完（跑完自己會停） */
             btn.classList.remove('milktea-btn--on'); jug.classList.remove('milktea-jug--pour'); stream.classList.remove('milktea-stream--on');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             if (ctl) ctl.destroy();
             var finalColor = mixColor(q.t0, q.milk, f), de = deltaE(finalColor, q.sample), ok = de <= q.tol;
             var settleMs = Math.round(q.tau * 1000 * SETTLE_LAGS) + 200;
             info.textContent = '顏色還在攪勻……';              /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             api.after(settleMs, function () {           /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
-                joinCups();                                                                                          /* 兩杯合成一杯：靠攏、垂直切齊、沒有線條 */
+                var pJ = joinCups();                                                                                 /* 兩杯合成一杯：靠攏、垂直切齊、沒有線條 */
                 api.after(750, function () {
                     var word = f < q.fTarget ? '牛奶倒太少了' : '牛奶倒太多了';
-                    info.textContent = '顏色差 ' + de.toFixed(4) + '%' + (ok ? '，一樣了！' : '，' + word + '（要在 ' + q.tol + '% 內）');
-                    kit.flash(stage, ok, api.my);       /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
-                    if (ok) { api.pass({ delay: 1700 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+                    info.textContent = '顏色差 ' + de.toFixed(4) + '%' + (ok ? '，過關！' : '，' + word + '（要在 ' + q.tol + '% 內）');
+                    if (ok) {
+                        kit.flash(stage, true, api.my);     /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對） */
+                        api.pass({ delay: 1700 }); return;  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+                    }
+                    showTooFar(pJ);                         /* 沒過關：不閃紅框，改成杯子的背景變紅＋大字 */
                     api.fail({ delay: 2800, lines: ['顏色差 ' + de.toFixed(4) + '%（要在 ' + q.tol + '% 內）', word + '：你倒了 ' + (f * 100).toFixed(4) + '% 的牛奶，樣品是 ' + (q.fTarget * 100).toFixed(4) + '%'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
                 });
             });
@@ -312,7 +328,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             tolFor: tolFor, lagFor: lagFor, rateFor: rateFor, timeMs: timeMs, rgbToLab: rgbToLab, deltaE: deltaE, mixColor: mixColor, lagStep: lagStep, css: css, hslToRgb: hslToRgb, makeLevel: makeLevel, cupPath: cupPath, makeSwirl: makeSwirl, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, TOL: TOL, MIX_LAG: MIX_LAG, RATE: RATE, F_TARGET: F_TARGET, T_RANGE: T_RANGE, CONTRAST_FROM: CONTRAST_FROM, CREAMER_FROM: CREAMER_FROM, CREAMER_RATE: CREAMER_RATE, TIME_S: TIME_S, SETTLE_LAGS: SETTLE_LAGS, JOIN_KEEP: JOIN_KEEP, MILK: MILK, CREAMER: CREAMER, MAX_LEVEL: MAX_LEVEL, SWIRL_MAX: SWIRL_MAX
+            RAMP_LEVELS: RAMP_LEVELS, TOL: TOL, MIX_LAG: MIX_LAG, RATE: RATE, F_TARGET: F_TARGET, T_RANGE: T_RANGE, CONTRAST_FROM: CONTRAST_FROM, CREAMER_FROM: CREAMER_FROM, CREAMER_RATE: CREAMER_RATE, TIME_S: TIME_S, SETTLE_LAGS: SETTLE_LAGS, JOIN_KEEP: JOIN_KEEP, MILK: MILK, CREAMER: CREAMER, MAX_LEVEL: MAX_LEVEL, SWIRL_MAX: SWIRL_MAX, BAD_TEXT: BAD_TEXT
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

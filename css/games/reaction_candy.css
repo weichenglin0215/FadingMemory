@@ -13,7 +13,7 @@
     justify-content: center;                            /* 子元素沿排列方向置中 */
     flex-wrap: wrap;                                    /* 放不下就換行 */
     gap: 6px;                                           /* 子元素之間的空隙：6px */
-    min-height: 2.4em;                                  /* 最小高度：2.4em */
+    min-height: 2.7em;                                  /* 最小高度：固定留兩行的高度，公布答案的字換行時糖果盤才不會跳動 */
     text-align: center;                                 /* 文字置中 */
     font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
     font-weight: 800;                                   /* 字重（粗細）800（400 一般、700 粗體） */
@@ -51,12 +51,39 @@
     opacity: 0.28;                                      /* 透明度：只剩一點點 */
 }
 
-/* 揭曉時圈住要數的圖案的虛線圈 */
+/* 揭曉時圈住要數的圖案的虛線圈：一個一個彈出來（V1.63.0：加粗成 2 倍、改綠色） */
 .candy-ring {
     fill: none;                                         /* 只畫外框 */
-    stroke: var(--c-ink);                               /* 線條顏色：主題變數 --c-ink */
-    stroke-width: 4;                                    /* 線條粗細 */
-    stroke-dasharray: 8 6;                              /* 虛線 */
+    stroke: var(--c-green);                             /* 線條顏色：主題變數 --c-green */
+    stroke-width: 8;                                    /* 線條粗細（原本 4 的 200%） */
+    stroke-dasharray: 13 8;                             /* 虛線 */
+    transform-box: fill-box;                            /* 縮放以圈圈自己的外框為基準 */
+    transform-origin: center;                           /* 從圈圈中心縮放 */
+    animation: candy-ring-in 0.28s ease-out;            /* 出現時由大縮到定位 */
+}
+
+/* 圈圈出現的動畫 */
+@keyframes candy-ring-in {
+    from { transform: scale(1.7); opacity: 0; }         /* 一開始比較大、透明 */
+    to { transform: scale(1); opacity: 1; }             /* 縮到原本大小 */
+}
+
+/* 數錯（或超時）：圈圈全部變紅色 */
+.candy-ring--bad {
+    stroke: var(--c-red);                               /* 線條顏色：主題變數 --c-red */
+}
+
+/* 圈起來的第幾個（寫在圖案上） */
+.candy-num {
+    font-family: var(--font-ui);                        /* 字型：主題變數 --font-ui */
+    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
+    font-weight: 900;                                   /* 字重（粗細）900 */
+    fill: var(--c-ink);                                 /* 字的顏色：主題變數 --c-ink */
+    stroke: var(--c-card);                              /* 字外圍描一圈淺色，壓在圖案上也看得清楚 */
+    stroke-width: 7;                                    /* 描邊粗細 */
+    stroke-linejoin: round;                             /* 描邊轉角圓滑 */
+    paint-order: stroke;                                /* 先畫描邊再畫字，字才不會被描邊吃掉 */
+    pointer-events: none;                               /* 不接收點擊 */
 }
 
 /* 蓋住糖果的遮罩（記憶階段結束後蓋住） */
@@ -104,6 +131,12 @@
 /* 「candy-opt」這個元素，按下去時的樣式 */
 .candy-opt:active {
     background: var(--c-blue-soft);                     /* 背景：主題變數 --c-blue-soft */
+}
+
+/* 剛選的答案（還沒公布對錯） */
+.candy-opt--pick {
+    background: var(--c-yellow-soft);                   /* 背景：主題變數 --c-yellow-soft */
+    border-color: var(--c-orange);                      /* 邊框顏色：主題變數 --c-orange */
 }
 
 /* 選對（綠） */

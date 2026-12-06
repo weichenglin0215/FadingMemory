@@ -60,6 +60,33 @@
     transition: none;                                   /* 沒有過渡 */
 }
 
+/* 沒過關（玩家意見）：大展示台整片變成紅色，讓失敗很明顯。寫在 --solo 後面，才蓋得掉它的「沒有過渡」 */
+.milktea-panel--bad {
+    background: var(--c-red);                           /* 背景：主題的紅色 */
+    border-color: var(--c-red);                         /* 邊框也同一個紅色（整塊紅，不另外畫框線） */
+    transition: background 0.35s ease-out, border-color 0.35s ease-out;  /* 用 0.35 秒轉紅 */
+}
+
+/* 沒過關時寫在牛奶杯上方的大字「顏色差異太大」 */
+.milktea-warn {
+    position: absolute;                                 /* 貼著大展示台擺放 */
+    left: 0;                                            /* 左右拉滿，文字才能置中 */
+    right: 0;                                           /* 離右邊 0 */
+    top: 30px;                                          /* 在杯子（從上面往下約 108px 開始）的上方 */
+    text-align: center;                                 /* 文字置中 */
+    color: var(--c-card);                               /* 紅底上用淺色字 */
+    font-size: var(--fs-xl);                            /* 大字 */
+    font-weight: var(--fw-black);                       /* 最粗 */
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);         /* 淡淡的陰影，讓字更清楚 */
+    pointer-events: none;                               /* 不接收點擊 */
+    animation: milktea-warn-in 0.35s ease-out both;     /* 出現時由大縮回原尺寸 */
+}
+
+@keyframes milktea-warn-in {
+    from { opacity: 0; transform: scale(1.6); }
+    to { opacity: 1; transform: scale(1); }
+}
+
 /* 結算：兩個杯子滑到正中央併成一個大杯。左杯留左邊、右杯留右邊，裁切用的 clip-path 由程式（JOIN_KEEP 參數）寫在杯子的 style 上，這裡只管滑動的過渡 */
 .milktea-cup--join {
     transition: left 0.6s ease-in-out;                  /* 滑動的過渡 */

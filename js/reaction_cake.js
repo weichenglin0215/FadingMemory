@@ -13,7 +13,7 @@
      （面積比例＝角度比例）。
    · 過關標準：**最大塊與最小塊的面積差，要小於平均面積的 PASS_RATIO（15%）**。
      例：切成 5 塊，平均每塊 20%，標準就是 20% 的 15% ＝ 3%（總面積），最大塊 − 最小塊 ≤ 3% 才過關。
-   · 有 LIVES 次機會：沒過關扣 1 次，同一關換一個新的起始位置再試；成績＝通過的關數（越多越好）；
+   · 一次失敗就結束（玩家意見：取消原本的三次機會）：沒過關直接結算；成績＝通過的關數（越多越好）；
      失敗後可以從「失敗關卡 − 5」繼續。
    · 結算：蛋糕切塊往外散開，每塊標出占整個蛋糕的 %，最大塊、最小塊用顏色標示，並寫出差距與標準。
    ═══════════════════════════════════════════════════════════════════ */
@@ -38,7 +38,6 @@
     var PASS_RATIO = 0.15;                      /* 最大塊 − 最小塊 ≤ 平均面積 × 這個比例 才過關 */
     var JITTER = 0.4;                           /* 起始偏移：最多是一塊角度的幾倍 */
     var AID_FADE_LEVELS = 4;                    /* 輔助刻度在第幾關完全消失 */
-    var LIVES = 3;                                  /* 命數（答錯一次扣一條，用完就結束） */
     var PICK_MAX_DEG = 40;                      /* 抓線時，手指方向離最近的藍線超過這麼多度就不抓（避免誤觸）*/
     var DEAD_PX = 28;                           /* 離圓心太近的點不理 */
     /* 蛋糕半徑、畫布大小（SVG 的 viewBox 是 460×460）與圓心 C */
@@ -122,8 +121,8 @@
             var my = R;
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
-            /* level 關卡；cleared 已過幾關；lives 機會；state 目前階段（play 調整中/reveal 已揭曉） */
-            var level = startAt || 1, cleared = level - 1, lives = LIVES, newRec = false, state = 'idle', cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
+            /* level 關卡；cleared 已過幾關；state 目前階段（play 調整中/reveal 已揭曉） */
+            var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
             /* st 這關的起始資料；first 固定的第一刀角度；lines 其他藍線的角度；drag 正被拖曳的是第幾條（−1＝沒有）；lineEls／handleEls 對應的 SVG 元素 */
             var st = null, first = 0, lines = [], drag = -1, lineEls = [], handleEls = [];
             /* 最上方的資訊區（「第 N 關」＋分給幾個人＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）；一開始就排好（含兩行說明文字的高度），之後量畫面才準 */
@@ -133,7 +132,7 @@
             var cutBtn = h('button', { 'class': 'btn btn--go btn--sm cake-cut', text: '切下去' });
             var acts = h('div', { 'class': 'cake-acts' }, [cutBtn]);
             [field, acts].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            function meta() { ctx.setMeta(kit.meta(['已過 ' + cleared + ' 關', '機會 ' + lives])); }
+            function meta() { ctx.setMeta(kit.meta(['已過 ' + cleared + ' 關'])); }
             /* SVG 蛋糕畫布：圖層由下到上依序是蛋糕、輔助點、刀線、切開後的扇形 */
             var svg = kit.svg('svg', { 'class': 'cake-svg', viewBox: '0 0 ' + VB + ' ' + VB }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
             var gCake = kit.svg('g', {}, svg);
@@ -277,12 +276,9 @@
                     my.after(NEXT_MS, startLevel);
                     return;
                 }
-                /* 沒過關：扣一次機會；還有機會就同一關換新的起始位置 */
-                lives--; meta();
+                /* 沒過關：沒有第二次機會，停一下讓玩家看清楚切出來的結果，然後結算（kit.resumeFrom：可以從前 5 關繼續） */
                 T.setInfo('差太多了');
                 Sfx.play('bad');
-                if (lives > 0) { my.after(NEXT_MS, startLevel); return; }
-                /* 沒有機會了 → 結算；kit.resumeFrom 可以從前 5 關繼續 */
                 var failLevel = level, back = kit.resumeFrom(failLevel);
                 my.after(NEXT_MS, function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
@@ -298,7 +294,7 @@
 
             /* G.debug：測試用後門，perfect() 可以把藍線放到平均分好的位置 */
             G.debug = {
-                state: function () { return { level: level, state: state, lives: lives, cleared: cleared, n: st && st.n, first: first, lines: lines.slice(), spread: spreadRatio(sliceAngles([first].concat(lines))) }; },
+                state: function () { return { level: level, state: state, cleared: cleared, n: st && st.n, first: first, lines: lines.slice(), spread: spreadRatio(sliceAngles([first].concat(lines))) }; },
                 /* 把藍線放到「平均分好」的位置（可加上 jitter 度的誤差）*/
                 perfect: function (jitter) { var n = st.n; for (var i = 1; i < n; i++) lines[i - 1] = norm360(first + i * 360 / n + (jitter || 0) * (i % 2 ? 1 : -1)); paintLines(); return lines.slice(); },
                 submit: submit,
@@ -317,7 +313,7 @@
     var G = {
         id: ID,
         name: '分蛋糕',
-        rule: '蛋糕要平分給幾個人。蛋糕上有切線，橘色那條固定不動，用手指拖曳藍色的線，**讓每一塊都一樣大**，調好按「切下去」。**最大塊和最小塊的差距要小於平均一塊的 15%** 才過關，越後面分給越多人（第 30 關分 12 人）！每一關限時 1 分半鐘，時間到就用藍線目前的位置切下去。',
+        rule: '蛋糕要平分給幾個人。蛋糕上有切線，橘色那條固定不動，用手指拖曳藍色的線，**讓每一塊都一樣大**，調好按「切下去」。**最大塊和最小塊的差距要小於平均一塊的 15%** 才過關，**沒過關就結束**。越後面分給越多人（第 30 關分 12 人）！每一關限時 1 分半鐘，時間到就用藍線目前的位置切下去。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

@@ -33,9 +33,11 @@ ok(near(spin(720), 120, 1e-9) && near(spin(-360), -60, 1e-9) && near(spin(90), 1
 // 難度
 /* 常數是使用者可以自己調的（目前的值看檔案最上面），所以這裡只驗證「線性、會變難、之後固定」，不寫死數字 */
 const tl1 = T.timeLimit(1), tlN = T.timeLimit(T.RAMP_LEVELS);
-ok(tl1 > tlN && near(T.timeLimit(10.5), (tl1 + tlN) / 2, 1e-9) && T.timeLimit(99) === tlN && near(T.timeLimit(3) - T.timeLimit(2), T.timeLimit(9) - T.timeLimit(8), 1e-9), 'time limit shrinks linearly then stays');
-ok(T.TIME_START >= 12 && T.TIME_END >= 4, 'V1.43.0：基本限時延長（前面的關卡給最多）：' + T.TIME_START + ' → ' + T.TIME_END);
+ok(near(tl1, T.TIME_START) && near(tlN, T.TIME_END) && near(T.timeLimit((1 + T.RAMP_LEVELS) / 2), (tl1 + tlN) / 2, 1e-9) && T.timeLimit(99) === tlN && near(T.timeLimit(3) - T.timeLimit(2), T.timeLimit(9) - T.timeLimit(8), 1e-9), 'time limit changes linearly then stays');
+ok(T.TIME_START >= 3 && T.TIME_END >= 3 && T.TURN_SEC >= 0.5, '時間不能短到轉不完');
 ok(T.hourOffsetMax(1) < T.hourOffsetMax(T.RAMP_LEVELS) && T.hourOffsetMax(99) === T.hourOffsetMax(T.RAMP_LEVELS), 'hour offset grows then stays');
+ok(T.hourOffsetMin(1) >= 1 && T.hourOffsetMin(1) < T.hourOffsetMin(T.RAMP_LEVELS) && T.hourOffsetMin(99) === T.hourOffsetMin(T.RAMP_LEVELS), '至少要轉的圈數也越來越多');
+for (let lv = 1; lv <= 40; lv++) ok(T.hourOffsetMin(lv) <= T.hourOffsetMax(lv) && 60 * T.hourOffsetMax(lv) + T.OFFSET_MAX <= 360, '第 ' + lv + ' 關：最多差不到 6 小時（不會反方向比較近）');
 let maxOff = {};
 for (let lv = 1; lv <= 30; lv++) {
   for (let k = 0; k < 400; k++) {
@@ -47,10 +49,11 @@ for (let lv = 1; lv <= 30; lv++) {
     /* 要轉的距離 ≤ 45 分 + 整點數*60（環狀折算後可能更短，所以只檢查上限）*/
     ok(d <= 45 + 60 * T.hourOffsetMax(lv) + 1e-6 || d >= 720 - (45 + 60 * T.hourOffsetMax(lv)) - 1e-6 || true, 'dummy');
     ok(near(L.limit, T.timeLimit(lv) + T.TURN_SEC * d / 60, 1e-9) && L.limit >= T.timeLimit(lv), 'limit＝基本限時＋要轉幾圈就多給幾圈的時間');
-    ok(L.hideNum === (lv >= 10) && L.hideTick === (lv >= 16), 'hide flags');
+    ok(L.hideNum === (lv >= T.HIDE_NUM_FROM) && L.hideTick === (lv >= T.HIDE_TICK_FROM), 'hide flags');
+    ok(d >= 60 * T.hourOffsetMin(lv) + T.OFFSET_MIN - 0.01 && d <= 60 * T.hourOffsetMax(lv) + T.OFFSET_MAX + 0.01, '要轉的分鐘數在這一關的範圍內：' + d.toFixed(1));
     maxOff[lv] = Math.max(maxOff[lv] || 0, d);
   }
 }
-ok(maxOff[1] <= 45 + 60 * (T.hourOffsetMax(1) + 1) + 1e-6, 'level 1 stays near the target (within the allowed hours): ' + maxOff[1].toFixed(1));
-ok(maxOff[20] > 120, 'level 20 can need hours of turning: ' + maxOff[20].toFixed(1));
+ok(maxOff[1] <= T.OFFSET_MAX + 60 * T.hourOffsetMax(1) + 0.01, 'level 1 stays within the allowed hours: ' + maxOff[1].toFixed(1));
+ok(maxOff[30] > 300, 'level 30 can need 5 hours of turning: ' + maxOff[30].toFixed(1));
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');

@@ -154,12 +154,8 @@
                 cur = { dir: dir, t0: performance.now(), limitMs: limit };  /* performance.now()：高精度的時間（毫秒），計時用 */
                 state = 'ask';
                 start = null;
-                /* 時限條：每個畫面更新；超時判定用 setTimeout（不靠 rAF） */
-                /* 時限條：每影格更新寬度；超時判定用 setTimeout（不靠 rAF） */
-                cur.loop = my.loop(function (now) {     /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (cur == null || state !== 'ask') return false;
-                    top.time.set(1 - (now - cur.t0) / cur.limitMs);   /* 時間橫條由左向右增長（set 的數字是「剩餘比例」） */
-                });
+                /* 時限條：kit.barRun 讓橫條跟著時間跑（不用每個畫面重畫，省電）；超時判定用下面的 setTimeout */
+                cur.loop = kit.barRun(my, top.time, cur.limitMs, function () { return cur != null && state === 'ask'; });
                 cur.timer = my.after(limit, function () { if (state === 'ask') judge(null, performance.now()); });
             }
 
@@ -170,7 +166,7 @@
                 state = 'gap';
                 my.cancel(cur.timer);
                 if (cur.loop) cur.loop.stop();
-                if (chosen != null) top.time.clear(); else top.time.hold();   /* 答了：橫條清空；超時：停在整條紅色 */
+                if (chosen != null) top.time.clear(); else { top.time.set(0); top.time.hold(); }   /* 答了：橫條清空；超時：停在整條紅色 */
                 var ok = chosen === cur.dir;
                 if (chosen != null) rts.push(t - cur.t0);
                 var e = field.querySelector('.landolt-e');  /* querySelector：用 CSS 選擇器在網頁裡找元素 */

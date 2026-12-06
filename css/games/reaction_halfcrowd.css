@@ -120,11 +120,11 @@
     stroke-linejoin: round;                             /* 轉角圓滑 */
 }
 
-/* 已選取：人像外面套一個黑色粗圓框（畫在人像上面） */
+/* 已選取：人像外面套一個橘色粗圓框（畫在人像上面） */
 .halfcrowd-sel {
     fill: none;                                         /* 只有框，不填色 */
-    stroke: var(--c-black);                             /* 框的顏色：黑色 */
-    stroke-width: 4;                                    /* 框的粗細 */
+    stroke: var(--c-orange);                            /* 框的顏色：橘色（玩家意見） */
+    stroke-width: 5;                                    /* 框的粗細 */
 }
 
 /* 沒被選取：框藏起來 */
@@ -132,7 +132,7 @@
     display: none;                                      /* 不顯示 */
 }
 
-/* 按「計算數量」之後，整層黑框收起來 */
+/* 按「計算數量」之後，整層橘框收起來 */
 .halfcrowd-sel--hide {
     display: none;                                      /* 不顯示 */
 }

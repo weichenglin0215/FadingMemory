@@ -441,6 +441,7 @@ var PRECACHE = [
     'img/reaction/wrongline.png',
     'index.html',
     'js/boot.js',
+    'js/color_sense.js',
     'js/dialog.js',
     'js/emoji_png.js',
     'js/fillpath_bank.js',

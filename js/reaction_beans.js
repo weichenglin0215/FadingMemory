@@ -7,7 +7,8 @@
    · 這款遊戲考驗的是「快速辨識」與「手指拖曳」：玩家意見指出原本要把豆子拖進碗裡太麻煩，改成只要往外拖；拖錯紅豆原本一次就結束，改成扣秒。
    · 一盤豆子（makePlate）：總共 total 顆（30 → 150），其中雜物 junk 顆（5 → 12）。雜物分兩種：
        容易分的：小石頭（灰色、有稜角）、綠豆（綠色）、黑豆（黑色）；
-       很像紅豆的（look-alike，比例 0 → 0.8）：紅色小石頭（顏色一樣、但形狀有稜角、沒有光澤）、暗紅色的花豆（顏色偏暗、有淺色斑點）、赤小豆（比較小、比較細長）。
+       很像紅豆的（look-alike，比例 0 → 0.8）：紅色小石頭（顏色一樣、但形狀有稜角、沒有光澤）、暗紅色的花豆（顏色偏暗、有淺色斑點）、
+       枸杞（顏色偏橘紅、兩頭尖尖、表面有皺紋，一端有淺色的蒂頭）。原本放的是「赤小豆」，玩家指出小紅豆也是紅豆，不能算雜物，換成枸杞。
      **豆子之間不會互相重疊**（placeBeans：用圓形的「占地」隨機擺放，每顆至少隔 GAP px；擺不下就改用六角形格子），盤子是 PLATE_D＝480px 的圓盤。
    · 難度（線性，第 1 關 → 第 RAMP_LEVELS 關）：豆子數 30 → 150、雜物 5 → 12 顆、像紅豆的雜物比例 0 → 0.8、每顆豆子的大小 24 → 17 px、
      每關的限時 20 → 30 秒（雜物越多、越像紅豆，給的時間越多）。
@@ -46,14 +47,14 @@
     var SOLVE_CAP = 12;                         /* 驗證用：api.solve 最多幫忙挑幾顆 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     /* 豆子的種類：good＝紅豆；easy＝容易分的雜物；look＝很像紅豆的雜物；diff＝跟紅豆差在哪 */
-    var EASY = ['stone', 'mung', 'black'], LOOKS = ['redstone', 'pinto', 'adz'];
+    var EASY = ['stone', 'mung', 'black'], LOOKS = ['redstone', 'pinto', 'goji'];
     var DIFF = {                                    /* 每種雜物跟紅豆差在哪（答錯時顯示的說明文字） */
         stone: '灰色、有稜角', mung: '綠色、比較圓', black: '黑色',
         redstone: '紅色小石頭：顏色一樣，但形狀有稜角、表面沒有光澤（紅豆是光滑的橢圓）',
         pinto: '花豆：顏色偏暗紅，還有淺色的斑點',
-        adz: '赤小豆：比紅豆小、而且比較細長'
+        goji: '枸杞：顏色偏橘紅、兩頭尖尖、表面皺皺的（紅豆光滑、兩頭是圓的）'
     };
-    var NAME = { red: '紅豆', stone: '小石頭', mung: '綠豆', black: '黑豆', redstone: '紅色小石頭', pinto: '花豆', adz: '赤小豆' };  /* 每種豆子（雜物）的中文名稱 */
+    var NAME = { red: '紅豆', stone: '小石頭', mung: '綠豆', black: '黑豆', redstone: '紅色小石頭', pinto: '花豆', goji: '枸杞' };  /* 每種豆子（雜物）的中文名稱 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function ramp(pair, level) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
@@ -156,7 +157,11 @@
         function ell(rx, ry, cls) { return kit.svg('ellipse', { 'class': cls, cx: 0, cy: 0, rx: rx, ry: ry }, g); }
         function poly(r0, r1, cls) { var pts = [], nv = 7, sd = seed || 1; for (var i = 0; i < nv; i++) { var a = i / nv * 6.283, rr = r0 + (r1 - r0) * (((Math.sin(sd * 12.9898 + i * 78.233) * 43758.5453) % 1 + 1) % 1); pts.push((rr * Math.cos(a)).toFixed(2) + ',' + (rr * Math.sin(a)).toFixed(2)); } return kit.svg('polygon', { 'class': cls, points: pts.join(' ') }, g); }
         if (type === 'red') { ell(10, 7, 'beans-red'); ell(3.4, 1.7, 'beans-shine').setAttribute('transform', 'translate(-3,-2.5)'); }  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
-        else if (type === 'adz') { ell(8.2, 5.4, 'beans-adz'); ell(2.8, 1.4, 'beans-shine').setAttribute('transform', 'translate(-2.5,-2)'); }
+        else if (type === 'goji') {                  /* 枸杞：兩頭尖的紡錘形＋兩條皺紋＋一端淺色的蒂頭 */
+            kit.svg('path', { 'class': 'beans-goji', d: 'M-10,0 C-7,-4.6 -1,-5.6 4,-4.4 C7.6,-3.3 9.4,-1.5 10,0 C9.4,1.5 7.6,3.3 4,4.4 C-1,5.6 -7,4.6 -10,0 Z' }, g);
+            kit.svg('path', { 'class': 'beans-wrinkle', d: 'M-6.5,-1.6 Q-2,0.6 1,-1.4 T7,-0.8 M-5,2 Q-1,0.8 2,2.4 T6,1.8' }, g);
+            kit.svg('circle', { 'class': 'beans-spot', cx: -8.8, cy: 0, r: 1.4 }, g);
+        }
         else if (type === 'pinto') { ell(10, 7, 'beans-pinto'); [[-4, -1.5], [2, 2], [5, -2.5]].forEach(function (d) { kit.svg('circle', { 'class': 'beans-spot', cx: d[0], cy: d[1], r: 1.3 }, g); }); }  /* forEach：對陣列的每個元素各做一次 */
         else if (type === 'mung') { ell(7.4, 6.4, 'beans-mung'); ell(2.6, 1.4, 'beans-shine').setAttribute('transform', 'translate(-2.5,-2.2)'); }
         else if (type === 'black') { ell(8.4, 6.4, 'beans-black'); ell(2.6, 1.3, 'beans-shine').setAttribute('transform', 'translate(-2.5,-2.2)'); }
@@ -264,7 +269,7 @@
             box.style.top = (pcy + PLATE_R + 6) + 'px';
             box.appendChild(row('red', '紅豆'));
             box.appendChild(h('div', { 'class': 'beans-cmp__vs', text: 'VS' }));
-            showTypes.forEach(function (t) { var c = row(t, NAME[t]); c.appendChild(h('div', { 'class': 'beans-cmp__d', text: t === 'redstone' ? '有稜角、沒光澤' : t === 'pinto' ? '偏暗、有斑點' : t === 'adz' ? '比較小、細長' : DIFF[t] })); box.appendChild(c); });
+            showTypes.forEach(function (t) { var c = row(t, NAME[t]); c.appendChild(h('div', { 'class': 'beans-cmp__d', text: t === 'redstone' ? '有稜角、沒光澤' : t === 'pinto' ? '偏暗、有斑點' : t === 'goji' ? '兩頭尖、皺皺的' : DIFF[t] })); box.appendChild(c); });
             field.appendChild(box);
         }
         /* 這一關的限時 */
@@ -278,7 +283,7 @@
     var G = {
         id: ID,
         name: '挑豆子',
-        rule: '阿嬤的紅豆裡混著別的東西。**用手指把不是紅豆的雜物（小石頭、綠豆、黑豆……）往盤子外面拖出去**，不用拖到哪裡，拖出盤緣就行。**拖到紅豆會扣時間**。紅豆是光滑的暗紅色橢圓；越後面，混進來的東西**越來越像紅豆**——紅色的小石頭、暗紅色有斑點的花豆、比較小又細長的赤小豆。每一關都有時間限制，**時間內把雜物挑光才能過關**，看你能過幾關。',
+        rule: '阿嬤的紅豆裡混著別的東西。**用手指把不是紅豆的雜物（小石頭、綠豆、黑豆……）往盤子外面拖出去**，不用拖到哪裡，拖出盤緣就行。**拖到紅豆會扣時間**。紅豆是光滑的暗紅色橢圓；越後面，混進來的東西**越來越像紅豆**——紅色的小石頭、暗紅色有斑點的花豆、兩頭尖尖又皺皺的枸杞。每一關都有時間限制，**時間內把雜物挑光才能過關**，看你能過幾關。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

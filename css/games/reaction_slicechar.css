@@ -74,6 +74,9 @@
     border-radius: 50%;                                 /* 圓形（或膠囊形）的圓角 */
     box-shadow: var(--shadow-card);                     /* 方塊陰影（立體感） */
     box-sizing: border-box;                             /* 寬高把內縮與邊框也算進去（不會因為加了 padding 就變大） */
+    display: flex;                                      /* 彈性盒子：讓字剛好在圓的正中央（上下、左右都置中） */
+    align-items: center;                                /* 上下置中 */
+    justify-content: center;                            /* 左右置中 */
     text-align: center;                                 /* 文字置中 */
     will-change: transform;                             /* 提示瀏覽器這個屬性會變動，先準備好（讓動畫更順） */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
@@ -84,7 +87,16 @@
     color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
     font-family: var(--font-note);                      /* 字型：主題變數 --font-note */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    line-height: inherit;                               /* 行高：inherit（文字每一行佔的高度） */
+    line-height: 1;                                     /* 行高＝字級：字框上下對稱（筆畫中心由 css/fonts.css 的度量設定對齊） */
+}
+
+/* 黑底白字的湯圓（第 11 關起混進來提高難度） */
+.slicechar-dump--dark {
+    background: var(--c-black);                         /* 底色：黑 */
+}
+
+.slicechar-dump--dark .slicechar-dump__ch {
+    color: var(--c-card);                               /* 字：米白 */
 }
 
 /* 切開：兩半往兩邊飛開、旋轉、掉落（字也跟著裂成兩半） */

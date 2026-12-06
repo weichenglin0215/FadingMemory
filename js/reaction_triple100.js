@@ -220,7 +220,7 @@
         /* 時間：整關一條時間條＋標題列右邊顯示剩餘時間；選錯一組直接從剩餘時間扣掉 */
         tm = api.timer(spec.limitS * 1000, function () { fail('time'); });
         var lastShown = -1;
-        my.loop(function () {                           /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+        Reaction.kit.every(my, 200, function () {       /* kit.every(局, 毫秒, 函式)：每隔固定時間執行一次（秒數一秒才變一次，不用每個畫面檢查，省電） */
             if (api.over) return false;
             var s = Math.ceil(tm.left() / 1000);
             if (s !== lastShown) { lastShown = s; api.setInfo('剩 ' + fmtLeft(tm.left())); }

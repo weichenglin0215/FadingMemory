@@ -2,15 +2,15 @@
    reaction_bread.js — 秒反應・秤麵包重量
    樣式：css/games/reaction_bread.css（這款專屬的 class 一律以「bread-」開頭；共用元件在 css/reaction_common.css）
    把一塊麵包垂直切成左右兩半，掉到左右兩個電子秤上，兩邊的重量差距要在標準以內才能過關。
-   後面的關卡麵包會變成梯形、不等邊三角形，中間切不一定剛好一半。
+   麵包有各種形狀，而且一定左右不對稱：切在正中央不是剛好一半，越後面的關卡左右差得越多。
    ───────────────────────────────────────────────────────────────────
    · 過關標準：兩邊重量差距 = |左 − 右| ÷ 較重的那一邊。第 1 關 10.00%，之後線性收緊，
      第 RAMP_LEVELS 關起固定 1.00%（thrFor）。
-   · 麵包的形狀（均勻密度，重量＝面積）：
-        第 1 關     橫向長方形
-        第 2~7 關   梯形（橫向長方形，其中一邊的高度比另一邊矮，矮邊/高邊比 0.95 → 0.45，每關少 0.1，
-                    所以第 2 關就是「稍微斜一點」的梯形，斜度每關線性加大）
-        第 8 關起   不等邊三角形（頂點的位置在底邊 15%~35% 或 65%~85% 處，不會是正中央）
+   · 麵包的形狀（均勻密度，重量＝面積；V1.63.0 玩家意見：形狀要多樣、左右不對稱、越難差越多）：
+        第 1～11 關依序出現一種新形狀（SHAPES：方塊、梯形、三角形、菱形、香蕉、葫蘆、啞鈴、雲朵、波浪、橫向 S、自由曲線），
+        之後隨機出（不會連續兩關同一種）。
+        「左右不對稱的程度」用「切在正中央時兩邊重量差距 %」來定：第 1 關約 7%，第 RAMP_LEVELS 關起約 40%（CENTER）。
+        每一種形狀都有一個「偏重參數」k（−1～1），程式用二分搜尋找出剛好達到這一關差距的 k，哪一邊比較重是隨機的。
      每一關的總重量也不一樣（250~480 公克），所以不能背數字。
    · 操作：在麵包上拖曳決定刀的位置——手指一碰，刀先跳到手指下面（粗調），之後手指移動時
      刀的移動量依「手指速度」打折（慢慢移動 ×0.2，快速移動 ×1），所以可以微調到 0.1 個像素；
@@ -42,12 +42,17 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（之後維持最難）*/
     var THR = [10, 1];                          /* 過關標準（兩邊重量差距 %）：第 1 關 → 到頂 */
-    /* 麵包的寬 360、最高的高度 140（SVG 單位） */
-    var W = 360, HB = 140;                              /* 麵包的寬、最高的高度（SVG 單位） */
+    var CENTER = [7, 40];                       /* 切在「正中央」時兩邊重量差距 %（麵包左右不對稱的程度）：第 1 關 → 到頂。第 1 關要小於 THR[0] 才切得過 */
+    var CENTER_JIT = 0.1;                       /* 上面那個值每一關隨機多少（0.1＝±10%） */
+    /* 麵包的寬 360、最高的高度 160（SVG 單位） */
+    var W = 360, HB = 160;                              /* 麵包的寬、最高的高度（SVG 單位） */
+    var DENSE = 72;                             /* 曲線形狀沿著寬度取幾個點（越多越圓滑） */
+    var SKEW = 0.88;                            /* 曲線形狀：偏重參數 k＝±1 時，一端加厚、另一端削薄的幅度 */
+    /* 麵包的種類 [代號, 中文名]：第 1 關起依序出現，全部出現過之後隨機 */
+    var SHAPES = [['block', '方塊'], ['trap', '梯形'], ['tri', '三角形'], ['rhombus', '菱形'], ['banana', '香蕉型'], ['gourd', '葫蘆型'],
+        ['dumbbell', '啞鈴型'], ['cloud', '雲朵型'], ['wave', '波浪型'], ['snake', '橫向 S 型'], ['free', '自由曲線型']];
     var G_MIN = 250, G_MAX = 480;                       /* 總重量範圍（公克） */
     var BREAD_Y = 40;                                   /* 麵包上緣 y（麵包區的 SVG 座標） */
-    /* 梯形的矮邊／高邊比例：第 2 關 0.95，之後每關少 0.1 */
-    var TRAP_START = 0.95, TRAP_STEP = 0.1;             /* 梯形的矮邊/高邊比：第 2 關 0.95，之後每關少 0.1（第 7 關 0.45）*/
     /* ◀ ▶ 每按一次，刀移動 0.5px */
     var NUDGE = 0.5;                                    /* ◀ ▶ 每次移動多少 px */
     /* 手指速度快到 1px/ms 以上時，刀的移動量不打折（gain=1）；慢的時候最多打到 0.2 折，方便微調 */
@@ -58,30 +63,111 @@
 
     /* 這一關的過關標準 */
     function thrFor(level) { return kit.ramp(level, THR[0], THR[1], RAMP_LEVELS); }
+    /* 這一關麵包「切在正中央」時兩邊的重量差距（%），也就是左右不對稱的程度 */
+    function centerFor(level) { return kit.ramp(level, CENTER[0], CENTER[1], RAMP_LEVELS); }
     /* 最佳紀錄文字 */
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 關'; }
 
     /* 純函式（也給 Node 測試用） */
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    /* 麵包的形狀：多邊形頂點的座標。第 1 關長方形、2～7 關梯形、之後三角形 */
-    /* 麵包的形狀（多邊形，座標原點在麵包的左上角，y 向下，底邊在 y=HB）。type：rect／trap／tri */
-    function makeBread(level, rand) {
-        rand = rand || Math.random;
-        var type = level <= 1 ? 'rect' : (level <= 7 ? 'trap' : 'tri');
-        var pts;
-        if (type === 'rect') {
-            pts = [[0, 0], [W, 0], [W, HB], [0, HB]];
-        } else if (type === 'trap') {
-            /* 梯形：矮邊高度＝最高 × 比例；矮邊在左或右隨機 */
-            var ratio = TRAP_START - (level - 2) * TRAP_STEP;    /* 矮邊 / 高邊 */
-            var hs = HB * ratio, left = rand() < 0.5;           /* 左邊矮還是右邊矮 */
-            pts = left ? [[0, HB - hs], [W, 0], [W, HB], [0, HB]] : [[0, 0], [W, HB - hs], [W, HB], [0, HB]];
-        } else {
-            var side = rand() < 0.5 ? -1 : 1;
-            var a = 0.5 + side * kit.randFloat(0.15, 0.35, rand);       /* 頂點在底邊的哪個比例 */
-            pts = [[a * W, 0], [W, HB], [0, HB]];
+    /* ─── 麵包的形狀 ───
+       先用「單位座標」描述：x 從 0（最左）到 1（最右），y 向下。每種麵包是一條上緣＋一條下緣（左到右），
+       任何一條垂直線都只會切到一段，所以用垂直刀切一定剛好分成左右兩塊。
+       shapeMaker(代號, rand)：先抽好這塊麵包的長相（亂數只在這裡用），回傳一個函式 f(k)＝偏重參數 k（−1～1）時的上下緣；
+       k 越大右邊越重、越小左邊越重，所以可以用二分搜尋找出想要的左右差距。 */
+    function shapeMaker(type, rand) {
+        function R(a, b) { return kit.randFloat(a, b, rand); }              /* kit.randFloat(最小, 最大, rand)：隨機小數 */
+        function lean(k) { return { l: 1 - Math.max(0, k) * 0.9, r: 1 - Math.max(0, -k) * 0.9 }; }   /* 左右兩端的高度：偏重的那一邊保持 1，另一邊變矮 */
+        /* ── 直線形狀：直接給頂點 ── */
+        if (type === 'block') { var p = R(0.36, 0.64); return function (k) { var e = lean(k); return { top: [[0, 1 - e.l], [p, 1 - e.l], [p, 1 - e.r], [1, 1 - e.r]], bot: [[0, 1], [1, 1]] }; }; }   /* 方塊：一高一低的階梯 */
+        if (type === 'trap') return function (k) { var e = lean(k); return { top: [[0, 1 - e.l], [1, 1 - e.r]], bot: [[0, 1], [1, 1]] }; };       /* 梯形：上緣是斜線 */
+        if (type === 'tri') return function (k) { var a = 0.5 + 0.43 * k; return { top: [[0, 1], [a, 0], [1, 1]], bot: [[0, 1], [1, 1]] }; };      /* 三角形：頂點往重的那邊靠 */
+        if (type === 'rhombus') {                                       /* 菱形：左右兩個尖端＋上下兩個頂點，上下頂點往重的那邊靠 */
+            var j = R(-0.08, 0.08), ml = R(0.36, 0.64), mr = R(0.36, 0.64);
+            return function (k) { var a = kit.clamp(0.5 + 0.4 * k + j, 0.06, 0.94), b = kit.clamp(0.5 + 0.4 * k - j, 0.06, 0.94); return { top: [[0, ml], [a, 0], [1, mr]], bot: [[0, ml], [b, 1], [1, mr]] }; };
         }
-        return { type: type, pts: pts };
+        /* ── 曲線形狀：給「厚度 t(x)」和「中線（或底線）c(x)」，k 把一端加厚、另一端削薄 ── */
+        var t, c, onBottom = false;
+        function round(x, edge, pw) { return Math.pow(Math.sin(Math.PI * (edge + (1 - 2 * edge) * x)), pw); }   /* 兩端收圓：中間是 1，靠近兩端變小 */
+        function bulb(x, cx, rx, hh) { var u = (x - cx) / rx; return Math.abs(u) < 1 ? hh * Math.sqrt(1 - u * u) : 0; }   /* 一顆橢圓形的鼓起 */
+        if (type === 'banana') {                                        /* 香蕉：兩端翹起、往中間彎下去，兩頭尖 */
+            var bend = R(0.4, 0.52), fat = R(0.38, 0.44);
+            t = function (x) { return 0.08 + fat * round(x, 0, 0.6); };
+            c = function (x) { return bend * (1 - (2 * x - 1) * (2 * x - 1)); };
+        } else if (type === 'gourd' || type === 'dumbbell') {           /* 葫蘆／啞鈴：一大一小兩團，中間是細腰（啞鈴的腰又細又長） */
+            var gd = type === 'gourd', rx1 = gd ? R(0.28, 0.31) : R(0.19, 0.22), rx2 = gd ? R(0.22, 0.25) : R(0.15, 0.18);
+            var h2 = gd ? R(0.68, 0.8) : R(0.7, 0.85), neck = gd ? R(0.34, 0.42) : R(0.18, 0.23), swap = rand() < 0.5;
+            t = function (x) { var u = swap ? 1 - x : x; return Math.max(bulb(u, rx1, rx1, 1), bulb(u, 1 - rx2, rx2, h2), u > rx1 && u < 1 - rx2 ? neck : 0); };
+            c = function () { return 0.5; };
+        } else if (type === 'cloud') {                                  /* 雲朵：底部平平的，上面好幾個圓鼓鼓的包 */
+            var bumps = [], n = 4;
+            for (var i = 0; i < n; i++) {
+                var rx = R(0.15, 0.19), cx = i === 0 ? rx : (i === n - 1 ? 1 - rx : (i + 0.5) / n + R(-0.03, 0.03));
+                bumps.push([cx, rx, R(0.55, 1)]);
+            }
+            t = function (x) { return Math.max.apply(null, bumps.map(function (b) { return bulb(x, b[0], b[1], b[2]); }).concat([0.3 * round(x, 0.01, 0.3)])); };  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
+            c = function (x) { return 1 - 0.07 * Math.pow(2 * x - 1, 4); };
+            onBottom = true;
+        } else if (type === 'wave') {                                   /* 波浪：整條麵包上下起伏 */
+            var f = R(1.4, 2.1), ph = R(0, 6.28), amp = R(0.15, 0.19), th = R(0.46, 0.54);
+            t = function (x) { return th * round(x, 0.04, 0.35); };
+            c = function (x) { return 0.5 + amp * Math.sin(2 * Math.PI * f * x + ph); };
+        } else if (type === 'snake') {                                  /* 橫向 S 型 */
+            var dir = rand() < 0.5 ? -1 : 1, am = R(0.28, 0.33), th2 = R(0.34, 0.4);
+            t = function (x) { return th2 * round(x, 0.05, 0.3); };
+            c = function (x) { return 0.5 + dir * am * Math.sin(2 * Math.PI * (x - 0.5)); };
+        } else {                                                        /* 自由曲線：幾道不同頻率的起伏疊在一起，每一塊都不一樣 */
+            var a1 = R(0.04, 0.12), f1 = R(0.6, 1.4), p1 = R(0, 6.28), b1 = R(0.1, 0.18), g1 = R(1, 2), q1 = R(0, 6.28), b2 = R(0.05, 0.1), g2 = R(2.2, 3.4), q2 = R(0, 6.28);
+            t = function (x) { return (0.56 + b1 * Math.sin(2 * Math.PI * g1 * x + q1) + b2 * Math.sin(2 * Math.PI * g2 * x + q2)) * round(x, 0.04, 0.4); };
+            c = function (x) { return 0.5 + a1 * Math.sin(2 * Math.PI * f1 * x + p1); };
+        }
+        return function (k) {
+            var top = [], bot = [];
+            for (var s = 0; s <= DENSE; s++) {
+                var x = s / DENSE, tk = t(x) * (1 + k * SKEW * (2 * x - 1)), y = c(x);
+                if (onBottom) { top.push([x, y - tk]); bot.push([x, y]); } else { top.push([x, y - tk / 2]); bot.push([x, y + tk / 2]); }
+            }
+            return { top: top, bot: bot };
+        };
+    }
+    /* 單位座標的上下緣 → 麵包多邊形（SVG 單位：寬 W、底邊貼在 y＝HB、最高不超過 HB）。垂直方向整體縮放不會改變左右重量比例。 */
+    function toPoints(sh) {
+        var all = sh.top.concat(sh.bot), ys = all.map(function (p) { return p[1]; });
+        var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys), ky = Math.min(1.15, 1 / (hi - lo));  /* apply：把整個陣列當成一個個參數傳進去 */
+        return sh.top.concat(sh.bot.slice().reverse()).map(function (p) { return [p[0] * W, HB - (hi - p[1]) * ky * HB]; });   /* 上緣由左到右＋下緣由右到左，繞成一圈 */
+    }
+    /* 左右不對稱的程度（帶正負號）：(右半面積 − 左半面積) ÷ 總面積，用正中央那條垂直線分左右 */
+    function lopsided(pts) { var total = polyArea(pts); return (total - 2 * areaLeft(pts, W / 2)) / total; }
+    /* 某塊麵包「切在正中央」時兩邊的重量差距（%），跟過關標準用同一種算法 */
+    function centerDiff(pts) { var a = Math.abs(lopsided(pts)); return 2 * a / (1 + a) * 100; }
+    /* 二分搜尋偏重參數 k，讓麵包的不對稱程度剛好是 want；這塊麵包的長相做不到就回傳 null */
+    function solveK(f, want) {
+        var lo = -1, hi = 1;
+        if (lopsided(toPoints(f(lo))) > want || lopsided(toPoints(f(hi))) < want) return null;
+        for (var i = 0; i < 34; i++) {
+            var mid = (lo + hi) / 2;
+            if (lopsided(toPoints(f(mid))) < want) lo = mid; else hi = mid;
+        }
+        return (lo + hi) / 2;
+    }
+    /* 這一關用哪一種麵包：前面幾關依序出現，之後隨機（不跟上一關同一種） */
+    function typeFor(level, rand, prev) {
+        if (level <= SHAPES.length) return SHAPES[Math.max(1, level) - 1][0];
+        var pool = SHAPES.map(function (s) { return s[0]; }).filter(function (t) { return t !== prev; });   /* filter：留下符合條件的元素 */
+        return pool[Math.floor(rand() * pool.length)];                      /* Math.floor：無條件捨去成整數 */
+    }
+    function nameOf(type) { for (var i = 0; i < SHAPES.length; i++) if (SHAPES[i][0] === type) return SHAPES[i][1]; return ''; }
+    /* 出一塊麵包：{ type, name, pts（多邊形頂點，原點在麵包左上角、y 向下、底邊在 y＝HB）, center（切正中央的差距 %）, side（+1 右邊重、−1 左邊重） } */
+    function makeBread(level, rand, prev) {
+        rand = rand || Math.random;
+        var type = typeFor(level, rand, prev);
+        var d = centerFor(level) * (1 + CENTER_JIT * (rand() * 2 - 1)) / 100;
+        var side = rand() < 0.5 ? -1 : 1, want = side * d / (2 - d);          /* 由「兩邊差距 d」換回「面積不對稱程度」 */
+        var f = null, k = null;
+        for (var n = 0; n < 40 && k === null; n++) { f = shapeMaker(type, rand); k = solveK(f, want); }
+        if (k === null) { type = 'trap'; f = shapeMaker(type, rand); k = solveK(f, want); }   /* 保險：真的做不到就出梯形（一定做得到） */
+        var pts = toPoints(f(k));
+        return { type: type, name: nameOf(type), pts: pts, center: centerDiff(pts), side: side };
     }
     /* 多邊形面積（鞋帶公式 shoelace）：把相鄰頂點的座標交叉相乘後加總再除以 2 */
     function polyArea(pts) {
@@ -93,7 +179,7 @@
         return Math.abs(s) / 2;                         /* Math.abs：取絕對值（去掉負號） */
     }
     /* 用垂直線 x=c 裁切多邊形（Sutherland–Hodgman 演算法）：逐一檢查每條邊，穿過切線時補一個交點 */
-    /* 用垂直線 x=c 裁切凸多邊形，keepLeft＝保留左邊（x ≤ c）或右邊 */
+    /* 用垂直線 x=c 裁切多邊形（上下緣由左到右的形狀都適用，凹的也可以），keepLeft＝保留左邊（x ≤ c）或右邊 */
     function clipV(pts, c, keepLeft) {
         var out = [];
         function inside(p) { return keepLeft ? p[0] <= c : p[0] >= c; }
@@ -197,7 +283,7 @@
                 gBread.innerHTML = '';
                 pieces = [];
                 clearVerdict();
-                B = makeBread(level);
+                B = makeBread(level, Math.random, B && B.type);
                 grams = Math.round(kit.randFloat(G_MIN, G_MAX) * 10) / 10;  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
                 scaleEls.forEach(function (s) { s.txt.textContent = '0.0 g'; s.txt.classList.remove('bread-sgram--on'); s.plat.setAttribute('y', PLAT_Y); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 var poly = kit.svg('polygon', { 'class': 'bread-bread', points: B.pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') }, gBread);
@@ -221,7 +307,7 @@
                 /* 主控台印出這關的形狀、總重、標準、剛好對半的位置，方便驗證 */
                 try {
                     var bal = balanceX(B.pts);
-                    console.info('[秤麵包重量] 第 ' + level + ' 關 形狀 ' + ({ rect: '長方形', trap: '梯形', tri: '三角形' })[B.type] + '，總重 ' + grams + ' g，標準 ' + thrFor(level).toFixed(4) + '%，' +
+                    console.info('[秤麵包重量] 第 ' + level + ' 關 形狀 ' + B.name + '（切正中央差 ' + B.center.toFixed(4) + '%），總重 ' + grams + ' g，標準 ' + thrFor(level).toFixed(4) + '%，' +
                         '剛好對半的切點在寬度 ' + (bal / W * 100).toFixed(4) + '% 處，目前刀在 ' + (knife / W * 100).toFixed(4) + '%');
                 } catch (e) { }
             }
@@ -403,14 +489,14 @@
     var G = {
         id: ID,
         name: '秤麵包重量',
-        rule: '把麵包切成左右兩半，兩半會掉到左右兩個電子秤上秤重。拖曳手指決定刀的位置（慢慢移動可以微調，也可以按 ◀ ▶），按「切下去」就切。**兩邊重量差距要在標準以內才能過關**：第 1 關 10%，之後慢慢收緊（第 30 關起 1%），第 2 關開始麵包會變成斜邊的梯形，越來越斜，後面還有三角形，**不能再切正中間**！每一關限時 1 分鐘，時間到就在刀子目前的位置切下去。',
+        rule: '把麵包切成左右兩半，兩半會掉到左右兩個電子秤上秤重。拖曳手指決定刀的位置（慢慢移動可以微調，也可以按 ◀ ▶），按「切下去」就切。**兩邊重量差距要在標準以內才能過關**：第 1 關 10%，之後慢慢收緊（第 30 關起 1%）。麵包有方塊、三角形、菱形、香蕉、葫蘆、啞鈴、雲朵、波浪等各種形狀，而且左右不對稱，**越後面兩邊差得越多**，不能直接切正中間！每一關限時 1 分鐘，時間到就在刀子目前的位置切下去。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* dev 是開發用設定 */
         dev: { next: null },          /* 開發驗證用：延長過關畫面停留時間，正式遊戲不會設定 */
         /* test 匯出純函式給 Node 自動測試 */
-        test: { TRAP_START: TRAP_START, TRAP_STEP: TRAP_STEP, thrFor: thrFor, THR: THR, RAMP_LEVELS: RAMP_LEVELS, makeBread: makeBread, polyArea: polyArea, clipV: clipV, areaLeft: areaLeft, balanceX: balanceX, weighCut: weighCut, W: W, HB: HB }
+        test: { thrFor: thrFor, THR: THR, RAMP_LEVELS: RAMP_LEVELS, centerFor: centerFor, CENTER: CENTER, CENTER_JIT: CENTER_JIT, SHAPES: SHAPES, typeFor: typeFor, shapeMaker: shapeMaker, toPoints: toPoints, lopsided: lopsided, centerDiff: centerDiff, solveK: solveK, makeBread: makeBread, polyArea: polyArea, clipV: clipV, areaLeft: areaLeft, balanceX: balanceX, weighCut: weighCut, W: W, HB: HB }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

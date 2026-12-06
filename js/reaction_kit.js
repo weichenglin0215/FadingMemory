@@ -485,8 +485,8 @@
         var lastW = '', lastF = -1;
         function paint(elapsed) {
             var s = kit.timebarState(elapsed);
-            var w = (100 * s.width).toFixed(1) + '%';
-            if (w !== lastW) { lastW = w; fill.style.width = w; }
+            var w = 'scaleX(' + s.width.toFixed(3) + ')';      /* 用「橫向縮放」表示長度：改寬度（width）會讓瀏覽器每次重新排版整個畫面，縮放只要重新合成，省電很多（V1.63.0.0） */
+            if (w !== lastW) { lastW = w; fill.style.transform = w; }
             if (s.flash !== lastF) {                            /* 閃爍狀態有變才動 class（避免每一幀都重設，動畫會被打斷） */
                 lastF = s.flash;
                 bar.classList.toggle('ld-time--flash', s.flash === 1);   /* classList.toggle(名稱, true／false)：加上或拿掉 CSS class，元素的外觀就跟著變 */
@@ -552,20 +552,47 @@
             el.appendChild(T.tip);
         }
         T.setHead = function (t) { if (T.lv) T.lv.textContent = t || ''; };  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-        T.setInfo = function (t) { if (T.info) T.info.textContent = t || ''; };
+        T.setInfo = function (t) { var s = t || ''; if (T.info && (T.info.textContent !== s || T.info.firstElementChild)) T.info.textContent = s; };  /* 字沒變就不重寫：重寫一樣的字也會讓瀏覽器重新排版（耗電） */
         T.setTip = function (t) { if (T.tip) T.tip.textContent = t || ''; };
         if (parent) parent.appendChild(el);
         return T;
     };
 
-    /* kit.countdown(my, bar, ms, onTimeout, onTick)：開始一段倒數——時間條（bar，kit.timebar 的回傳物件）跑起來，ms 毫秒後呼叫 onTimeout（時間條停在整條紅色）。
-       my：kit.round()（這一局作廢時計時器一起清掉）。時間條用 rAF 更新，另外用 setTimeout 保底（分頁在背景時 rAF 會被暫停，沒有保底就卡死）。
-       onTick（選填）：倒數期間每個畫面更新呼叫一次 onTick(剩幾毫秒)，例如拿來更新「剩 N 秒」的文字。
+    /* kit.barEvery(總毫秒)：時間橫條多久重畫一次（毫秒）。橫條很長、時間以秒計，一秒畫 10～30 次肉眼看不出差別；
+       以前跟著螢幕每秒畫 60 次，是整個遊戲最耗電的地方（玩家意見 V1.63.0.0：玩 110 分鐘用掉 50% 電力）。
+       時間越短橫條走得越快，所以短的倒數畫得密一點。 */
+    kit.barEvery = function (ms) { return ms <= 8000 ? 33 : ms <= 20000 ? 50 : 100; };
+
+    /* kit.every(my, ms, fn)：每 ms 毫秒呼叫一次 fn()（fn 回傳 false 就停；這一局作廢時自己停掉）。回傳 { stop() }。
+       只是更新文字（碼表、剩幾秒）時用它——不要用 my.loop（每個畫面一次，耗電）。 */
+    kit.every = function (my, ms, fn) {
+        var iv = global.setInterval(function () {       /* setInterval：每隔固定時間重複執行 */
+            if (my.dead || fn() === false) global.clearInterval(iv);
+        }, ms);
+        return { stop: function () { global.clearInterval(iv); } };
+    };
+
+    /* kit.barRun(my, bar, ms, keep)：只負責「讓時間橫條跟著時間跑」（時間到要做什麼，由呼叫的人另外用 my.after 排）。
+       給不用 kit.countdown、自己管超時的遊戲用。一樣每 kit.barEvery(ms) 毫秒重畫一次，不要自己用 my.loop 每個畫面重畫（耗電）。
+       keep（選填）：每次重畫前先問一次，回傳 false 就停止。回傳 { stop() }。 */
+    kit.barRun = function (my, bar, ms, keep) {
+        var t0 = performance.now();                     /* performance.now()：高精度的時間（毫秒），計時用 */
+        bar.set(1);
+        return kit.every(my, kit.barEvery(ms), function () {
+            if (keep && !keep()) return false;          /* 不需要再跑了：停掉 */
+            bar.set(1 - (performance.now() - t0) / ms);
+        });
+    };
+
+    /* kit.countdown(my, bar, ms, onTimeout, onTick, smooth)：開始一段倒數——時間條（bar，kit.timebar 的回傳物件）跑起來，ms 毫秒後呼叫 onTimeout（時間條停在整條紅色）。
+       my：kit.round()（這一局作廢時計時器一起清掉）。時間條每 kit.barEvery(ms) 毫秒重畫一次；時間到由另一個 setTimeout 負責（分頁在背景也不會卡死）。
+       onTick（選填）：倒數期間每次重畫時間條時呼叫一次 onTick(剩幾毫秒)（一秒約 10～30 次，更新「剩 N 秒」這類文字很夠了）。
+       smooth（選填）：true＝改成每個畫面更新都重畫、都呼叫 onTick（只給需要順暢動畫的遊戲，例如轉動遮片；比較耗電，沒必要就不要給）。
        回傳 { total, left()（剩幾毫秒）, cut(d)（扣掉 d 毫秒的剩餘時間，例如選錯罰時）, pause()（暫停倒數，例如玩家打開操作說明時）, resume()（接著倒數，暫停的時間不算）,
        stop()（停掉倒數，不會再呼叫 onTimeout；時間條停在原地不再閃） }。
        kit.run 的 api.timer 就是用它；自己寫 round 的遊戲直接呼叫它。同一個時間條同一時間只開一個倒數。 */
     kit.timeScale = 1;                                  /* 測試用：把所有倒數的時間乘上這個倍率（例如 0.01＝縮短成百分之一，不用真的等好幾分鐘就能驗證「時間到」）；正式遊戲永遠是 1 */
-    kit.countdown = function (my, bar, ms, onTimeout, onTick) {
+    kit.countdown = function (my, bar, ms, onTimeout, onTick, smooth) {
         ms = ms * (kit.timeScale > 0 ? kit.timeScale : 1);
         var t0 = performance.now(), tm = null, loop = null, over = false;  /* performance.now()：高精度的時間（毫秒），計時用 */
         var pausedAt = null;                            /* 暫停中的話＝按下暫停的時間點；沒暫停是 null */
@@ -580,11 +607,13 @@
                 onTimeout();
             });
         }
+        function tick() {
+            bar.set(1 - elapsed() / ms);
+            if (onTick) onTick(Math.max(0, ms - elapsed()));
+        }
         function run() {
-            loop = my.loop(function () {                /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                bar.set(1 - elapsed() / ms);
-                if (onTick) onTick(Math.max(0, ms - elapsed()));
-            });
+            if (smooth) loop = my.loop(tick);           /* 需要每個畫面都更新的遊戲（my.loop：約每秒 60 次） */
+            else loop = kit.every(my, kit.barEvery(ms), tick);     /* 一般情況：用計時器慢慢更新就好（省電） */
         }
         arm(ms);
         run();
@@ -660,18 +689,17 @@
         return true;
     };
     /* kit.entryLevel(id, legacyAdd)：這次進場該從第幾關開始（最少第 1 關）。
-       舊玩家（這個功能上線前就玩過）沒有 lvbest 紀錄，就用「最佳成績」估一個：
+       同時用「最佳成績」估一個到過的關卡，兩個取比較高的：舊玩家（這個功能上線前就玩過）沒有 lvbest 紀錄；
+       玩到一半按「返回」離開時，只有最佳成績被記下、到過的關卡沒有更新（玩家意見 V1.63.0.0：最佳第 8 關，重玩卻從第 1 關開始）。
        legacyAdd 是「最佳成績 ＋ 幾 ＝ 到過的關卡」（成績是過了幾關，所以預設 ＋1；
-       成績本身就是撐到第幾關的遊戲傳 0）。估出來就存起來，以後都走同一條路。
+       成績本身就是撐到第幾關的遊戲傳 0）。估出來比較高就存起來。
        ⚠ 只有「成績＝過關數」的闖關遊戲才該呼叫它；累計分數、單回合的遊戲不要用。 */
     kit.entryLevel = function (id, legacyAdd) {
         var lv = kit.levelBest(id);
-        if (!lv) {
-            var b = Reaction.getBest(id);               /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
-            if (typeof b === 'number' && isFinite(b) && b > 0) {
-                lv = Math.floor(b) + (legacyAdd == null ? 1 : legacyAdd);
-                kit.noteLevel(id, lv);
-            }
+        var b = Reaction.getBest(id);                   /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
+        if (typeof b === 'number' && isFinite(b) && b > 0) {
+            var byBest = Math.floor(b) + (legacyAdd == null ? 1 : legacyAdd);
+            if (byBest > lv) { lv = byBest; kit.noteLevel(id, lv); }
         }
         var from = Math.max(1, lv - kit.ENTRY_BACK);
         Reaction.beginRun(id, from, legacyAdd);              /* 登記這一局從第幾關開始：優惠送的關卡不算成績（見 reaction_core.js） */

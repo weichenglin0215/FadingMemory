@@ -28,6 +28,23 @@
     stroke-width: 5;                                    /* SVG 線條粗細：加粗 */
 }
 
+/* 滑出畫面的那一邊：紅色箭頭 */
+.stackfield-outarrow {
+    fill: var(--c-recall);                              /* 磚紅 */
+    stroke: var(--c-card);                              /* 白邊，在任何底色上都看得到 */
+    stroke-width: 3;                                    /* 邊線粗細 */
+}
+
+/* 箭頭上方的「滑出去了」 */
+.stackfield-outtext {
+    fill: var(--c-recall);                              /* 磚紅字 */
+    stroke: var(--c-card);                              /* 白色描邊 */
+    stroke-width: 5;                                    /* 描邊粗細 */
+    paint-order: stroke;                                /* 先畫描邊再畫字，字才不會被蓋細 */
+    font-size: var(--fs-sm);                            /* 字級 */
+    font-weight: var(--fw-black);                       /* 最粗 */
+}
+
 /* 掉下去就浪費掉的方塊：淡出 */
 .stackfield-block--gone {
     opacity: 0;                                         /* 透明度 0 */

@@ -87,7 +87,14 @@ for (const lv of [1, 10, T.RAMP_LEVELS]) { const n = cnt[lv] || 0, p = n ? (blue
 // 程式裡的接線
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_swipecopy.js'), css = rd('../../css/games/reaction_swipecopy.css').split(/\s+/).join(' '), boot = rd('../../js/boot.js');
   ok(src.indexOf("phase = 'live'; t0 = performance.now()") > 0 && src.indexOf('if (d >= 0) judge(d, performance.now() - t0)') > 0, '箭頭一出現就開始計時，位移超過 MIN_SWIPE 就立刻判定（不用等手指放開）');
-  ok(src.indexOf("api.after(q.respMs, function () { if (phase === 'live') fail(-1, 0); })") > 0 && src.indexOf('api.after(q.showMs, function () { if (!keepPop && popEl') > 0, '箭頭亮 showMs 之後消失，但可以滑到 respMs 為止，超時就失敗');
+  ok(src.indexOf("api.timer(q.respMs, function () { if (phase === 'live') fail(-1, 0); })") > 0 && src.indexOf('api.after(q.showMs, function () { if (!keepPop && popEl') > 0, '箭頭亮 showMs 之後消失，但可以滑到 respMs 為止，超時就失敗');
+  ok(!/noTimer/.test(src), '有倒數時間條（不是 noTimer）');
+  ok(src.indexOf("zone.classList.add('swipecopy-zone--ok')") > 0 && src.indexOf("zone.classList.add('swipecopy-zone--bad')") > 0, '滑對九宮格變淺綠、滑錯或超時變粉紅');
+  { let out = 0, off = 0; const W = 442, H = 340;
+    for (let c = 0; c < 9; c++) { const b = T.signBox(c, W, H), cc = T.cellCenter(c, W, H);
+      if (b.x - b.size / 2 < -1e-6 || b.y - b.size / 2 < -1e-6 || b.x + b.size / 2 > W + 1e-6 || b.y + b.size / 2 > H + 1e-6) out++;
+      if (Math.abs(b.x - cc.x) > b.size / 2 || Math.abs(b.y - cc.y) > b.size / 2) off++; }
+    ok(out === 0 && off === 0 && Math.abs(T.SIGN_FRAC - 0.92 * 1.66) < 1e-9 && T.signBox(4, W, H).size === Math.floor(H / 3 * T.SIGN_FRAC), '箭頭圓牌放大 166%，九格都不超出外框（超出 ' + out + '）'); }
   ok(src.indexOf("if (phase !== 'live' || done || api.over) { if (phase === 'wait')") > 0, '箭頭出現之前的滑動不算');
   ok(src.indexOf("(rt / 1000).toFixed(4) + ' 秒'") > 0, '過關後顯示反應時間（4 位小數的秒）');
   ok(src.indexOf('api.fail({ delay: FAIL_MS') > 0 && /swipecopy-cell--bad/.test(src) && /opposite/.test(src), '失敗：箭頭、該滑的方向、你滑的方向並排、紅色標記、停格 FAIL_MS（3 秒）');

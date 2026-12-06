@@ -95,6 +95,7 @@
 
 /* 「ellipse」標籤；「polygon」標籤的樣式 */
 .beans-bean ellipse,
+.beans-bean path.beans-goji,
 .beans-bean polygon {
     pointer-events: auto;                               /* 可以接收點擊／觸控 */
 }
@@ -104,9 +105,17 @@
     fill: var(--bns-red);                               /* SVG 圖形的填色：主題變數 --bns-red */
 }
 
-/* 「beans-adz」這個元素的樣式 */
-.beans-adz {
-    fill: var(--bns-adz);                               /* SVG 圖形的填色：主題變數 --bns-adz */
+/* 枸杞：偏橘紅的紡錘形 */
+.beans-goji {
+    fill: var(--bns-goji);                              /* SVG 圖形的填色：主題變數 --bns-goji */
+}
+
+/* 枸杞表面的皺紋 */
+.beans-wrinkle {
+    fill: none;                                         /* 只畫線，不填色 */
+    stroke: var(--bns-goji-edge);                       /* 皺紋的顏色：比果肉深 */
+    stroke-width: 0.9;                                  /* 線條粗細（viewBox 的單位） */
+    stroke-linecap: round;                              /* 線頭是圓的 */
 }
 
 /* 「beans-pinto」這個元素的樣式 */

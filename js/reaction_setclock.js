@@ -9,12 +9,12 @@
      所以轉分針一整圈就是 60 分鐘，時針會跟著走 30°，跟真的時鐘一樣。
    · 手指轉動：按下去之後，每次移動只看「相對於上一個點的角度變化」（最短方向），累加成分鐘數；
      所以可以連續轉很多圈、也可以倒轉，分針不會因為手指一開始位置不同而跳掉。
-   · 起始時間 ＝ 目標時間 ± (15～45 分鐘 ＋ 0～hmax 小時)：前幾關只差不到一小時（轉一圈以內），
-     後面差好幾個小時（要轉好幾圈，時針也要對）。
+   · 起始時間 ＝ 目標時間 ± (OFFSET_MIN～OFFSET_MAX 分鐘 ＋ hmin～hmax 小時)：V1.63.0 玩家意見「太容易，增加轉圈的圈數」，
+     第 1 關就要轉 1～3 個多小時（分針一圈＝1 小時），到頂要轉 4～5 個多小時；最多 5 小時 55 分，不超過半圈鐘面（6 小時），所以不會「反方向轉比較近」。
    · 判定：按「好了」，目標與目前的環狀差（mod 720 分鐘）≤ TOL（1 分鐘）才算對。
-   · 難度（第 1 → RAMP_LEVELS 關線性）：基本限時 TIME_START → TIME_END 秒、起始時間可差的整點數 0 → HOUR_OFFSET_END；
-     V1.43.0 玩家意見「時間限制太短，尤其是前面關卡必須延長」：基本限時從 5→2 秒延長成 12→4 秒（使用者之後手調成 12→20 秒，現在以 TIME_START／TIME_END 為準），而且**要轉幾圈就多給幾圈的時間**
-     （每要轉分針一整圈＝60 分鐘，多給 TURN_SEC 秒），所以差好幾個小時的題目不會再來不及轉；
+   · 難度（第 1 → RAMP_LEVELS 關線性）：基本限時 TIME_START → TIME_END 秒、起始時間差的整點數（見上）；
+     另外**要轉幾圈就多給幾圈的時間**（每要轉分針一整圈＝60 分鐘，多給 TURN_SEC 秒），所以差好幾個小時的題目不會來不及轉。
+     V1.63.0 玩家意見「太容易，思考時間可減少至 50%」：TIME_START／TIME_END 12→20 秒改成 6→10 秒、TURN_SEC 2 → 1 秒。
      第 HIDE_NUM_FROM 關起隱藏 1～12 的數字、第 HIDE_TICK_FROM 關起連刻度也隱藏。
    · 關卡制：超時沒撥對、或按「好了」時誤差超過容許值，就結束（錯一次就失敗，沒有「機會」次數），成績＝通過關數（越多越好）。
    ═══════════════════════════════════════════════════════════════════ */
@@ -35,9 +35,10 @@
     /* ═══ 可以自己調的參數 ═══ */
     /* 難度從第 1 關線性變到第 RAMP_LEVELS 關，之後維持最難 */
     var RAMP_LEVELS = 30;
-    var TIME_START = 12, TIME_END = 20;       /* 每關基本限時（秒）：第 1 關 12 秒 → 到頂 20 秒（另外依要轉的距離再加 TURN_SEC） */
-    var TURN_SEC = 2;                        /* 要轉的距離每多分針一整圈（60 分鐘），限時再多幾秒 */
-    var HOUR_OFFSET_START = 1, HOUR_OFFSET_END = 6;    /* 起始時間最多可以差幾個整點 */
+    var TIME_START = 6, TIME_END = 10;        /* 每關基本限時（秒）：第 1 關 6 秒 → 到頂 10 秒（另外依要轉的距離再加 TURN_SEC） */
+    var TURN_SEC = 1;                        /* 要轉的距離每多分針一整圈（60 分鐘），限時再多幾秒 */
+    var HOUR_MIN_START = 1, HOUR_MIN_END = 4;          /* 起始時間「最少」差幾個整點（分針至少要轉幾圈） */
+    var HOUR_OFFSET_START = 3, HOUR_OFFSET_END = 5;    /* 起始時間「最多」差幾個整點（5 是上限：再大就超過半個鐘面，反方向轉比較近） */
     var OFFSET_MIN = 15, OFFSET_MAX = 55;      /* 除了整點之外，再差 OFFSET_MIN～OFFSET_MAX 分鐘（目前 15～55 分鐘） */
     var TOL = 1;                               /* 容許誤差（分鐘） */
     var HIDE_NUM_FROM = 8, HIDE_TICK_FROM = 16;     /* HIDE_NUM_FROM：第幾關起隱藏數字時鐘的字；HIDE_TICK_FROM：第幾關起隱藏刻度 */
@@ -67,11 +68,13 @@
     function timeLimit(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 這一關起始時間最多可以和目標差幾個整點 */
     function hourOffsetMax(level) { return Math.round(kit.ramp(level, HOUR_OFFSET_START, HOUR_OFFSET_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
-    /* 產生一關：隨機挑目標時間 target，再算出起始時間 start（和目標差 15～55 分鐘加若干小時，往前或往後各一半機率） */
+    /* 這一關起始時間最少和目標差幾個整點 */
+    function hourOffsetMin(level) { return Math.min(hourOffsetMax(level), Math.round(kit.ramp(level, HOUR_MIN_START, HOUR_MIN_END, RAMP_LEVELS))); }
+    /* 產生一關：隨機挑目標時間 target，再算出起始時間 start（和目標差若干小時又若干分鐘，往前或往後各一半機率） */
     function makeLevel(level, rand) {
         rand = rand || Math.random;
         var target = kit.randInt(0, 719, rand);         /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
-        var off = kit.randFloat(OFFSET_MIN, OFFSET_MAX, rand) + 60 * kit.randInt(0, hourOffsetMax(level), rand);  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
+        var off = kit.randFloat(OFFSET_MIN, OFFSET_MAX, rand) + 60 * kit.randInt(hourOffsetMin(level), hourOffsetMax(level), rand);  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
         var start = norm(target + (rand() < 0.5 ? -off : off));
         /* 起始時間不能剛好差不到 TOL（不然一開始就是對的） */
         /* 起始時間不能剛好已經對了：太接近目標就往後移 30 分鐘 */
@@ -300,11 +303,11 @@
     var G = {
         id: ID,
         name: '撥時鐘',
-        rule: '上面是數字時鐘，下面是圓形時鐘。用手指轉動分針（時針會跟著走），**在時間內撥到一樣的時間**，按「好了」。**誤差不能超過一分鐘**，時間會越來越短，**錯一次就結束**！',
+        rule: '上面是數字時鐘，下面是圓形時鐘。用手指轉動分針（時針會跟著走），**在時間內撥到一樣的時間**，按「好了」。**誤差不能超過一分鐘**，越後面**要轉的圈數越多**，**錯一次就結束**！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
-        test: { norm: norm, circDiff: circDiff, minuteAngle: minuteAngle, hourAngle: hourAngle, fmt12: fmt12, timeLimit: timeLimit, hourOffsetMax: hourOffsetMax, makeLevel: makeLevel, TIME_START: TIME_START, TIME_END: TIME_END, TURN_SEC: TURN_SEC, isRight: isRight, pointerAngle: pointerAngle, angDelta: angDelta, TOL: TOL, RAMP_LEVELS: RAMP_LEVELS }
+        test: { norm: norm, circDiff: circDiff, minuteAngle: minuteAngle, hourAngle: hourAngle, fmt12: fmt12, timeLimit: timeLimit, hourOffsetMax: hourOffsetMax, hourOffsetMin: hourOffsetMin, makeLevel: makeLevel, TIME_START: TIME_START, TIME_END: TIME_END, TURN_SEC: TURN_SEC, OFFSET_MIN: OFFSET_MIN, OFFSET_MAX: OFFSET_MAX, HIDE_NUM_FROM: HIDE_NUM_FROM, HIDE_TICK_FROM: HIDE_TICK_FROM, isRight: isRight, pointerAngle: pointerAngle, angDelta: angDelta, TOL: TOL, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

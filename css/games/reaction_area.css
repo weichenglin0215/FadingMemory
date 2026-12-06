@@ -11,31 +11,39 @@
     top: 0;                                             /* 離上邊 0 */
 }
 
-/* 目標形狀：黃色填色；揭曉時變橘色半透明 */
-.area-shape {
+/* 題目圖形：黃色填色；揭曉時變橘色半透明 */
+.area-target {
     fill: var(--c-yellow);                              /* SVG 圖形的填色：主題變數 --c-yellow */
     stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
     stroke-width: 3;                                    /* SVG 線條粗細：3 */
     stroke-linejoin: round;                             /* SVG 線條轉角形狀：round */
 }
 
-/* 「area-shape」的「rev」變化版的樣式 */
-.area-shape--rev {
+/* 「area-target」的「rev」變化版（揭曉時）的樣式 */
+.area-target--rev {
     fill: var(--c-orange);                              /* SVG 圖形的填色：主題變數 --c-orange */
     fill-opacity: 0.6;
 }
 
-/* 方塊：綠色填色；揭曉時變藍色半透明 */
-.area-sq {
+/* 你的圖形：綠色半透明（第 1 關和題目疊在一起，半透明才看得到下面的題目） */
+.area-mine {
     fill: var(--c-green-light);                         /* SVG 圖形的填色：主題變數 --c-green-light */
+    fill-opacity: 0.55;                                 /* 填色的透明度：55%，下面的題目圖形透得出來 */
     stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
     stroke-width: 3;                                    /* SVG 線條粗細：3 */
+    stroke-linejoin: round;                             /* SVG 線條轉角形狀：round */
+    stroke-dasharray: 10 6;                             /* 虛線外框（畫 10、空 6）：兩個圖形疊在一起時分得出哪一個是你的 */
 }
 
-/* 「area-sq」的「rev」變化版的樣式 */
-.area-sq--rev {
+/* 「area-mine」的「rev」變化版（揭曉時）的樣式 */
+.area-mine--rev {
     fill: var(--c-blue);                                /* SVG 圖形的填色：主題變數 --c-blue */
-    fill-opacity: 0.55;
+    stroke-dasharray: none;                             /* 揭曉時改成實線 */
+}
+
+/* 你的圖形的中心點（放大縮小時不會移動的地方） */
+.area-dot {
+    fill: var(--c-ink);                                 /* SVG 圖形的填色：主題變數 --c-ink */
 }
 
 /* 手柄：十字箭頭（上下左右四個箭頭），指尖好抓 */
@@ -46,7 +54,7 @@
     stroke-linejoin: round;                             /* SVG 線條轉角形狀：round */
 }
 
-/* 「area-ok」這個元素的樣式 */
+/* 「area-ok」這個元素（確定按鈕）的樣式 */
 .area-ok {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 0;                                            /* 離左邊 0 */
@@ -55,8 +63,8 @@
     width: auto;                                        /* 寬度：auto */
 }
 
-/* 「area-legend」這個元素的樣式 */
-.area-legend {
+/* 遊戲區最上面的一行說明（哪個是題目、揭曉時的顏色圖例） */
+.area-top {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 0;                                            /* 離左邊 0 */
     right: 0;                                           /* 離右邊 0 */
@@ -65,20 +73,14 @@
     font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
     font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
     color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-    opacity: 0;                                         /* 透明度 0（1＝完全不透明、0＝全透明） */
 }
 
-/* 「area-legend」在「開啟（亮起）時」的樣子的樣式 */
-.area-legend--on {
-    opacity: 1;                                         /* 透明度 1（1＝完全不透明、0＝全透明） */
-}
-
-/* 揭曉時的面積差數字動畫（V1.27）：從 0.0000% 跑到 XX.XXXX%（方塊比較大）或 -XX.XXXX%（比較小） */
+/* 揭曉時的面積差數字動畫：從 0.0000% 跑到 XX.XXXX%（你的比較大）或 -XX.XXXX%（比較小） */
 .area-diff {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 0;                                            /* 離左邊 0 */
     right: 0;                                           /* 離右邊 0 */
-    bottom: 100px;                                      /* 離下邊 100px */
+    bottom: 90px;                                       /* 離下邊 90px */
     text-align: center;                                 /* 文字置中 */
     font-size: var(--fs-xxl);                           /* 字級：主題變數 --fs-xxl */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
@@ -87,12 +89,29 @@
     opacity: 0;                                         /* 透明度 0（1＝完全不透明、0＝全透明） */
 }
 
-/* 「area-diff」在「開啟（亮起）時」的樣子的樣式 */
+/* 「area-diff」在「開啟（亮起）時」的樣子 */
 .area-diff--on {
     opacity: 1;                                         /* 透明度 1（1＝完全不透明、0＝全透明） */
 }
 
-/* 「area-diff」的「neg」變化版的樣式 */
+/* 「area-diff」的「neg」變化版（你的比較小：負數） */
 .area-diff--neg {
     color: var(--c-blue);                               /* 文字顏色：主題變數 --c-blue */
+}
+
+/* 面積差數字下面的結果大字（過關／太大／太小） */
+.area-verdict {
+    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
+    left: 0;                                            /* 離左邊 0 */
+    right: 0;                                           /* 離右邊 0 */
+    bottom: 24px;                                       /* 離下邊 24px（確定按鈕這時已經收起來） */
+    text-align: center;                                 /* 文字置中 */
+    font-size: var(--fs-xl);                            /* 字級：主題變數 --fs-xl */
+    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
+    color: var(--c-red);                                /* 文字顏色：主題變數 --c-red（沒過關） */
+}
+
+/* 「area-verdict」的「ok」變化版（過關） */
+.area-verdict--ok {
+    color: var(--c-green);                              /* 文字顏色：主題變數 --c-green */
 }

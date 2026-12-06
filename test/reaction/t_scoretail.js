@@ -73,7 +73,7 @@ fs.readdirSync(path.join(root, 'js')).filter(f => /^reaction_.*\.js$/.test(f)).s
   ok(!rule || rule[0].indexOf('0.0000') < 0, id + '：玩法說明還寫著 0.0000');
 });
 console.log('誤差型遊戲 ' + tailIds.length + ' 款：' + tailIds.join('、'));
-ok(tailIds.length >= 13, '稽核到的誤差型遊戲至少 13 款（' + tailIds.length + '）');
+ok(tailIds.length >= 12, '稽核到的誤差型遊戲至少 12 款（' + tailIds.length + '）');   // V1.63.0：「面積一樣大」改成關卡制，少一款
 Object.keys(TIME_GAMES).forEach(id => ok(fs.existsSync(path.join(root, 'js/reaction_' + id + '.js')), 'TIME_GAMES 裡的 ' + id + ' 不存在'));
 
 /* ═══ 3. 手機裡舊的 0.0000（Reaction.fixZeroBest） ═══ */
@@ -89,10 +89,11 @@ mem[K] = 1.2345; R.fixZeroBest('pour'); ok(mem[K] === 1.2345, '一般紀錄不�
 
 /* ═══ 4. 色不異空：成績不超過排行榜範圍 ═══ */
 const G = game('reaction_matchcolor.js');
-ok(G.score.min <= 0.0011 && G.score.max >= LB.fakeTail(G.test.diffPercent({ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }), rnd), '色不異空成績範圍');
+ok(G.score.min <= 0.0011 && G.score.max >= LB.fakeTail(G.test.diffDe({ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }), rnd), '色不異空成績範圍');
 
 /* ═══ 5. 清榜 SQL 的遊戲清單要涵蓋全部誤差型遊戲 ═══ */
 // 這支 SQL 只需要清「V1.59.1 以前就上線」的 13 款；以後新做的遊戲從第一天就用 fakeTail，不用加進去
+// （area 在 V1.63.0 改成關卡制、成績最少 1 關，留在清單裡不會改到任何東西）
 const sql = fs.readFileSync(path.join(root, 'supabase/fix_zero_scores.sql'), 'utf8');
 ['speed', 'impossible', 'matchcolor', 'pendulum', 'pour', 'hangpic', 'mixcolor', 'area', 'halfvol', 'samelen', 'rightangle', 'stamp', 'handsmeet']
   .forEach(id => ok(sql.indexOf("('" + id + "')") >= 0, '清榜 SQL 少了 ' + id));

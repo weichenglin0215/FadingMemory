@@ -27,7 +27,8 @@
    · 標籤上的字（小標、原價、每一行優惠、算式）都放大成原本的 166%（theme.css 的 --pr-scale）。但標籤的高度有限：優惠行多、原價字數多的時候
      放不下，fitTags 會把倍率一格一格往下調到「剛好放得下」為止（兩張標籤用同一個倍率，最小 1.0 倍）；
      算式那一行答題前就先排好版（透明），答完只是顯示出來，所以版面不會跳動。
-   · 答完：兩張邊框一綠（便宜）一紅（貴），被點的那張加粗；每張列出算式。答錯或超時就結束。
+   · 答完：兩張邊框一綠（便宜）一紅（貴），被點的那張加粗；每張列出算式，沒達到門檻（沒折到）的「滿…折…」會劃掉。答錯或超時就結束，
+     結算卡片上把兩張標籤**每一步怎麼算**逐行列出來，讓玩家可以慢慢回頭看（V1.63.0 玩家意見：以為沒滿額卻折了價，但沒法回去看）。
    · 失敗之後可以從「失敗題數 − 5」繼續（kit.resumeFrom）。
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -150,6 +151,16 @@
         return k;
     }
     function calcText(card) { var r = payOf(card); return r.trail.join(' → ') + ' 元'; }
+    /* 逐步說明：每個優惠一行，回傳 [{ text, unmet（true＝沒達到門檻，這一步沒有折）}] */
+    function explain(card) {
+        var trail = payOf(card).trail, lines = discLines(card);
+        return card.steps.map(function (st, i) {
+            var before = trail[i], after = trail[i + 1], name = lines[i].replace(/^再(?!享)/, '');  /* 去掉開頭的「再」（會員「再享」不動） */
+            if ((st.k === 'thresh' && before < st.min) || (st.k === 'step' && before < st.every)) return { text: name + '：' + before + ' 沒滿，不折', unmet: true };
+            if (st.k === 'step') return { text: name + '：滿 ' + Math.floor(before / st.every) + ' 次，' + before + ' → ' + after, unmet: false };
+            return { text: name + '：' + before + ' → ' + after, unmet: false };
+        });
+    }
     function stepKey(st) { return st.k + ':' + [st.fold, st.amt, st.every, st.minus, st.min].join(','); }
     function rateOf(card) { return 1 - payOf(card).final / card.orig; }
 
@@ -351,6 +362,7 @@
                 var ok = i === Q.lowIdx;
                 tagEls.forEach(function (el, k) {
                     el.classList.add('price-tag--rev', k === Q.lowIdx ? 'price-tag--low' : 'price-tag--high');       /* price-tag--rev：顯示算式 */
+                    explain(Q.tags[k]).forEach(function (x, j) { if (x.unmet) el.querySelectorAll('.price-tag__line')[j].classList.add('price-tag__line--unmet'); });  /* 沒滿額、沒折到的優惠劃掉 */
                 });
                 if (i >= 0) tagEls[i].classList.add('price-tag--pick');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 top.setTip((i < 0 ? '時間到！' : (ok ? '答對了！' : '答錯了…')) + (Q.lowIdx ? '下' : '上') + '面便宜（差 ' + Q.gap + ' 元）');
@@ -369,13 +381,23 @@
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: right,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                             num: right + ' 題', label: i < 0 ? '來不及算' : '被折扣騙到了',
-                            lines: ['便宜的是 ' + calcText(Q.tags[Q.lowIdx]), '貴的是 ' + calcText(Q.tags[1 - Q.lowIdx])],
+                            extra: [review()],      /* 兩張標籤每一步怎麼算（可以停在這裡慢慢看） */
                             isNew: newRec, sfx: right >= 8 ? 'win' : 'fail',
                             onAgain: function () { round(1); },
                             resume: { level: back, run: function () { round(back); } }
                         });
                     });
                 }
+            }
+
+            /* 結算卡片上的「回頭看」：便宜的、貴的各一塊，每個優惠一行 */
+            function review() {
+                return h('div', { 'class': 'price-review' }, [Q.lowIdx, 1 - Q.lowIdx].map(function (k) {
+                    var low = k === Q.lowIdx, tg = Q.tags[k];
+                    return h('div', { 'class': 'price-review__card' + (low ? '' : ' price-review__card--high') }, [
+                        h('div', { 'class': 'price-review__head', text: (k ? '下面' : '上面') + (low ? '（便宜）' : '（貴）') + '實付 ' + tg.final + ' 元' })
+                    ].concat(explain(tg).map(function (x) { return h('div', { 'class': 'price-review__step' + (x.unmet ? ' price-review__step--unmet' : ''), text: x.text }); })));
+                }));
             }
 
             /* G.debug：測試用後門 */
@@ -402,7 +424,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { fitScale: fitScale, K_MIN: K_MIN, K_STEP: K_STEP, toChinese: toChinese, priceText: priceText, foldText: foldText, applyStep: applyStep, payOf: payOf, discLines: discLines, calcText: calcText, stepKey: stepKey, rateOf: rateOf, gapFor: gapFor, paramsFor: paramsFor, kindsFor: kindsFor, maxSteps: maxSteps, makeQuestion: makeQuestion, GAP_LOW: GAP_LOW, RAMP_LEVELS: RAMP_LEVELS }
+        test: { explain: explain, fitScale: fitScale, K_MIN: K_MIN, K_STEP: K_STEP, toChinese: toChinese, priceText: priceText, foldText: foldText, applyStep: applyStep, payOf: payOf, discLines: discLines, calcText: calcText, stepKey: stepKey, rateOf: rateOf, gapFor: gapFor, paramsFor: paramsFor, kindsFor: kindsFor, maxSteps: maxSteps, makeQuestion: makeQuestion, GAP_LOW: GAP_LOW, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

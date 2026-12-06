@@ -23,8 +23,7 @@
     touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢（捲動、縮放），改由程式處理拖曳 */
 }
 
-/* 「ordercut-tip」這個元素；「ordercut-next」這個元素的樣式 */
-.ordercut-tip,
+/* 畫面最上面的提示條：這一關怎麼切、下一個要切誰（V1.63.0：原本兩條併成一條，水果變大之後上面要留空間） */
 .ordercut-next {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 12px;                                         /* 離左邊 12px */
@@ -38,14 +37,9 @@
     z-index: 6;                                         /* 疊放順序：數字越大越在上面（6） */
 }
 
-/* 「ordercut-tip」這個元素的樣式 */
-.ordercut-tip {
-    top: 8px;                                           /* 離上邊 8px */
-}
-
-/* 「ordercut-next」這個元素的樣式 */
+/* 提示條的位置與字 */
 .ordercut-next {
-    top: 62px;                                          /* 離上邊 62px */
+    top: 8px;                                           /* 離上邊 8px */
     font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
@@ -114,10 +108,10 @@
 .ordercut-leaf {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 50%;                                          /* 離左邊 50% */
-    top: -10px;                                         /* 離上邊 -10px */
-    width: 18px;                                        /* 寬度：18px */
-    height: 12px;                                       /* 高度：12px */
-    margin-left: -3px;                                  /* 左外距：-3px */
+    top: -14px;                                         /* 離上邊 -14px */
+    width: 27px;                                        /* 寬度：27px */
+    height: 18px;                                       /* 高度：18px */
+    margin-left: -4px;                                  /* 左外距：-4px */
     background: var(--ocf-leaf);                        /* 背景：主題變數 --ocf-leaf */
     border-radius: 0 100% 0 100%;                       /* 圓角：0 100% 0 100% */
 }
@@ -133,7 +127,7 @@
     width: max-content;                                 /* 寬度：max-content */
     max-width: 100%;                                    /* 最大寬度：100% */
     color: var(--ocf-num);                              /* 文字顏色：主題變數 --ocf-num */
-    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
+    font-size: var(--fs-xxl);                           /* 字級：主題變數 --fs-xxl（V1.63.0：水果放大成 150%，字也跟著放大） */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     line-height: 1.05;                                  /* 行高：1.05（文字每一行佔的高度） */
     white-space: nowrap;                                /* 文字不換行 */
@@ -143,7 +137,7 @@
 
 /* 「ordercut-label」這個元素的樣式 */
 .ordercut-fruit--expr .ordercut-label {
-    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
+    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg（算式字比較多） */
 }
 
 /* 「ordercut-fruit」在「錯誤（失敗）時」的樣子的樣式 */

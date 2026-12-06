@@ -19,7 +19,9 @@
    · 圖案字級 EMOJI_PX（畫出來約 60px 大），擺放時把每個圖案當成半徑 R 的圓。圖案可以重疊，但每一個露出來的面積都要 ≥ MIN_VIS：
      scatter 一個一個往上疊，疊上去之後，前面每一個被蓋住的比例用取樣點（圓內的格點）逐一檢查，
      不夠露出就換位置重擺；放不下整個重排（最多 SCATTER_RESTARTS 次）。
-   · 題目頁與答案頁用「同一份擺放」（Q.layout：位置、角度、疊放順序、圖案都一樣），答案頁只是把要數的圖案圈起來、其他的變淡。
+   · 題目頁與答案頁用「同一份擺放」（Q.layout：位置、角度、疊放順序、圖案都一樣），答案頁其他圖案變淡，
+     要數的圖案由上到下、由左到右**一個一個圈起來並標上第幾個**（V1.63.0 玩家意見：有臨場感地確認數量），
+     全部圈完才公布對錯；答錯（或超時）時圈圈變紅色，停 2 秒讓玩家看清楚哪裡數錯，再進結算。
    · 答錯或超時就結束（沒有「機會」次數）。成績＝答對幾題；失敗後可從「失敗題數 − 5」繼續。
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -52,7 +54,13 @@
     var GAP_START = 2, GAP_EVERY = 5, GAP_MIN = 1;
     var ANSWER_S = 8;                              /* 蓋住後的作答時限（秒） */
     var PREP_MS = 1300;                            /* 告知要數哪一種圖案之後多久閃現 */
-    var REVEAL_MS = 1800;                          /* 答完揭曉停留 */
+    var COUNT_DELAY_MS = 400;                      /* 答完之後多久開始一個一個圈 */
+    var COUNT_TOTAL_MS = 2800;                     /* 圈完全部大約花多久（個數越多，圈得越快） */
+    var COUNT_STEP_MIN = 80, COUNT_STEP_MAX = 300; /* 兩個圈圈之間最短、最長間隔（毫秒） */
+    var VERDICT_MS = 350;                          /* 圈完最後一個之後多久公布對錯 */
+    var OK_HOLD_MS = 1200;                         /* 答對：公布後停多久出下一題 */
+    var FAIL_HOLD_MS = 2000;                       /* 答錯：紅色圈圈停多久才進結算 */
+    var RING_BAND = 90;                            /* 數的順序：高度差在這麼多 px 之內算同一排，同一排由左到右 */
     var EMOJI_PX = 56;                             /* 圖案的字級（px）：畫出來約 60px 大 */
     var R = EMOJI_PX / 2;                          /* 擺放與遮擋判斷時，把每個圖案當成半徑 R 的圓（實測圖案的面積約等於半徑 0.51 × 字級的圓） */
     var TILT = 25;                                 /* 圖案最多往左右歪幾度（歪太多會認不出來） */
@@ -208,6 +216,33 @@
         return null;
     }
 
+    /* ─── 揭曉時一個一個數 ─── */
+    /* 兩個圈圈之間的間隔：總時間固定，個數越多越快 */
+    function countStep(n) { return Math.round(Math.max(COUNT_STEP_MIN, Math.min(COUNT_STEP_MAX, COUNT_TOTAL_MS / Math.max(1, n)))); }
+    /* 要數的圖案在 layout 裡的編號，照「由上到下、同一排由左到右」排好 */
+    function countOrder(layout, target) {
+        var list = [];
+        layout.forEach(function (c, i) { if (c.kind === target) list.push(i); });
+        list.sort(function (a, b) { return layout[a].y - layout[b].y; });  /* sort：排序 */
+        var rows = [], rowTop = -1e9;
+        list.forEach(function (i) { if (layout[i].y - rowTop > RING_BAND) { rows.push([]); rowTop = layout[i].y; } rows[rows.length - 1].push(i); });
+        return [].concat.apply([], rows.map(function (r) { return r.sort(function (a, b) { return layout[a].x - layout[b].x; }); }));
+    }
+    /* 第 i 個圖案的編號要寫在哪裡：它「露出來的部分」的中心（寫在被別的圖案蓋住的地方會看起來像在指別人） */
+    function labelSpot(layout, i) {
+        var c = layout[i], vis = samplePoints(c).filter(function (q) {
+            for (var j = i + 1; j < layout.length; j++) if (inItem(q.x, q.y, layout[j].x, layout[j].y)) return false;
+            return true;
+        });
+        if (!vis.length) return { x: c.x, y: c.y };
+        var mx = 0, my = 0;
+        vis.forEach(function (q) { mx += q.x; my += q.y; });
+        mx /= vis.length; my /= vis.length;
+        var best = vis[0], bd = 1e18;                   /* 中心剛好落在被蓋住的地方時，改用最靠近中心的露出點 */
+        vis.forEach(function (q) { var d = (q.x - mx) * (q.x - mx) + (q.y - my) * (q.y - my); if (d < bd) { bd = d; best = q; } });
+        return bd < 36 ? { x: mx, y: my } : best;
+    }
+
     /* 畫一個圖案（SVG）：一個群組負責搬到定位與歪角度，裡面貼圖集的 EMOJI（圖集裡沒有就退回文字） */
     function drawItem(parent, x, y, rot, item, cls) {
         var g = kit.svg('g', { 'class': 'candy-item' + (cls ? ' ' + cls : ''), transform: 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + rot.toFixed(0) + ')' }, parent);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
@@ -276,8 +311,8 @@
                 my.after(PREP_MS, flash);
             }
 
-            /* 畫出所有圖案（只擺放一次，題目頁和答案頁位置完全相同） */
-            function buildSvg(markTarget) {
+            /* 畫出所有圖案（只擺放一次，題目頁和答案頁位置完全相同）。reveal＝答案頁：不是要數的圖案變淡。回傳 { svg, items:[每個圖案的群組] } */
+            function buildSvg(reveal) {
                 var W = tray.clientWidth, Hh = tray.clientHeight;
                 var svg = kit.svg('svg', { 'class': 'candy-svg', viewBox: '0 0 ' + W + ' ' + Hh }, tray);
                 /* 擺放只做一次（Q.layout）：題目頁與答案頁的位置、角度、疊放順序、圖案完全相同 */
@@ -289,13 +324,25 @@
                     if (!pos) throw new Error('candy: cannot place ' + list.length + ' items in ' + W + 'x' + Hh);
                     Q.layout = list.map(function (c, i) { return { x: pos[i].x, y: pos[i].y, rot: pos[i].rot, kind: c }; });
                 }
-                Q.layout.forEach(function (c) {
-                    var hit = c.kind === Q.target;
-                    var g = drawItem(svg, c.x, c.y, c.rot, ITEMS[c.kind], markTarget && !hit ? 'candy-item--dim' : '');
-                    /* 揭曉時把要數的圖案用虛線圈起來（其他的變淡） */
-                    if (markTarget && hit) kit.svg('circle', { r: R * 1.12, 'class': 'candy-ring' }, g);
-                });
-                return svg;
+                var items = Q.layout.map(function (c) { return drawItem(svg, c.x, c.y, c.rot, ITEMS[c.kind], reveal && c.kind !== Q.target ? 'candy-item--dim' : ''); });
+                return { svg: svg, items: items };
+            }
+
+            /* 答案頁的表演：要數的圖案一個一個圈起來、標上第幾個，圈完呼叫 done(所有圈圈) */
+            function countUp(shown, done) {
+                var order = countOrder(Q.layout, Q.target), step = countStep(order.length), rings = [], i = 0;
+                var nums = kit.svg('g', {}, shown.svg);     /* 編號另外放一層，永遠在圖案上面 */
+                function next() {
+                    if (i >= order.length) { my.after(VERDICT_MS, function () { done(rings); }); return; }
+                    var k = order[i], spot = labelSpot(Q.layout, k);
+                    rings.push(kit.svg('circle', { r: R * 1.12, 'class': 'candy-ring' }, shown.items[k]));
+                    var t = kit.svg('text', { x: spot.x.toFixed(1), y: spot.y.toFixed(1), 'class': 'candy-num', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, nums);
+                    t.textContent = String(++i);
+                    setAsk(['數一數：', inlineIcon(ITEMS[Q.target]), i + ' 個…']);
+                    Sfx.play('tick');
+                    my.after(step, next);
+                }
+                my.after(COUNT_DELAY_MS, next);
             }
 
             /* 閃現：顯示圖案 showMs 毫秒（倒數時間條），時間到蓋起來，進入選答案 */
@@ -306,11 +353,8 @@
                 buildSvg(false);
                 cover.classList.add('candy-cover--off');
                 Sfx.play('go');                         /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
-                var t0 = performance.now(), dur = Q.showMs;  /* performance.now()：高精度的時間（毫秒），計時用 */
-                var lp = my.loop(function (now) {       /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
-                    if (state !== 'show') return false;
-                    top.time.set(1 - (now - t0) / dur);  /* 時間橫條：由左向右增長（set 的數字是「剩餘比例」） */
-                });
+                var dur = Q.showMs;
+                var lp = kit.barRun(my, top.time, dur, function () { return state === 'show'; });  /* 時間橫條：由左向右增長 */
                 my.after(dur, function () {
                     lp.stop();
                     state = 'ans';
@@ -330,11 +374,8 @@
                     b.addEventListener('pointerdown', function (e) { e.preventDefault(); answer(v, b); });  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
                     opts.appendChild(b);
                 });
-                var t0 = performance.now(), dur = ANSWER_S * 1000;
-                var lp = my.loop(function (now) {
-                    if (state !== 'ans') return false;
-                    top.time.set(1 - (now - t0) / dur);  /* 時間橫條：由左向右增長（set 的數字是「剩餘比例」） */
-                });
+                var dur = ANSWER_S * 1000;
+                var lp = kit.barRun(my, top.time, dur, function () { return state === 'ans'; });  /* 時間橫條：由左向右增長 */
                 Q.timer = my.after(dur, function () { if (state === 'ans') answer(null, null); });
                 Q.lp = lp;
             }
@@ -345,36 +386,38 @@
                 state = 'rev';
                 my.cancel(Q.timer); Q.lp.stop();
                 top.time.clear();
-                var ok = v === Q.answer;
-                [].forEach.call(opts.children, function (b) {
-                    if (+b.textContent === Q.answer) b.classList.add('candy-opt--ok');
-                    else if (b === btn) b.classList.add('candy-opt--bad');
-                });
-                /* 揭曉：圖案再亮出來，要數的圈起來 */
-                tray.querySelectorAll('svg').forEach(function (s) { s.remove(); });
-                buildSvg(true);
-                cover.classList.add('candy-cover--off');
-                setAsk([(v == null ? '時間到！' : (ok ? '答對了！' : '答錯了…')), inlineIcon(ITEMS[Q.target]), '是 ' + Q.answer + ' 個（共 ' + Q.n + ' 個）']);
-                if (ok) { right++; Sfx.play('ok'); if (Reaction.setBest(ID, right, function (a, b) { return a > b; })) newRec = true; }
-                else Sfx.play('bad');
-                var failLevel = level;
+                var ok = v === Q.answer, failLevel = level, picked = ITEMS[Q.target];
+                if (btn) btn.classList.add('candy-opt--pick');  /* 先只標出你選的，對錯等數完才公布 */
+                /* 成績先記下來（表演到一半按返回也不會不見） */
+                if (ok) { right++; if (Reaction.setBest(ID, right, function (a, b) { return a > b; })) newRec = true; }
                 level++;
-                setHead(); meta();
-                if (!ok) {
-                    /* 答錯或超時：一次就結束，稍後顯示結算（可從失敗題數前 5 題繼續） */
+                /* 揭曉：圖案再亮出來，要數的一個一個圈起來 */
+                tray.querySelectorAll('svg').forEach(function (s) { s.remove(); });
+                var shown = buildSvg(true);
+                cover.classList.add('candy-cover--off');
+                setAsk(['數一數：', inlineIcon(picked), '…']);
+                countUp(shown, function (rings) {
+                    [].forEach.call(opts.children, function (b) {
+                        if (+b.textContent === Q.answer) b.classList.add('candy-opt--ok');
+                        else if (b === btn) b.classList.add('candy-opt--bad');
+                    });
+                    setAsk([(v == null ? '時間到！' : (ok ? '答對了！' : '答錯了…')), inlineIcon(picked), '是 ' + Q.answer + ' 個' + (ok || v == null ? '' : '（你選 ' + v + '）')]);
+                    meta();
+                    if (ok) { Sfx.play('ok'); my.after(OK_HOLD_MS, nextQ); return; }
+                    /* 答錯或超時：圈圈變紅、停一下讓玩家看清楚，再顯示結算（一次就結束，可從失敗題數前 5 題繼續） */
+                    Sfx.play('bad');
+                    rings.forEach(function (r) { r.classList.add('candy-ring--bad'); });
                     var back = kit.resumeFrom(failLevel);
-                    my.after(REVEAL_MS + 400, function () {
+                    my.after(FAIL_HOLD_MS, function () {
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: right,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
-                            num: right + ' 題', label: v == null ? '來不及了' : '數錯了', lines: ['第 ' + failLevel + ' 題沒數對：' + ITEMS[Q.target].ch + ITEMS[Q.target].name + '（全堆最多的那一種）有 ' + Q.answer + ' 個'],
+                            num: right + ' 題', label: v == null ? '來不及了' : '數錯了', lines: ['第 ' + failLevel + ' 題沒數對：' + picked.ch + picked.name + '（全堆最多的那一種）有 ' + Q.answer + ' 個'],
                             isNew: newRec, sfx: right >= 8 ? 'win' : 'fail',
                             onAgain: function () { round(1); },
                             resume: { level: back, run: function () { round(back); } }
                         });
                     });
-                } else {
-                    my.after(REVEAL_MS, nextQ);
-                }
+                });
             }
 
             /* G.debug：測試用後門 */
@@ -397,12 +440,12 @@
     var G = {
         id: ID,
         name: '幾顆糖',
-        rule: '先告訴你要數哪一種圖案（那是整堆裡數量最多的一種），接著一堆點心和水果會閃一下就蓋起來，**憑感覺從六個答案裡選出那個圖案有幾個**。圖案會互相疊在一起，但每一個都看得到。越後面圖案越多、種類越雜，六個答案的數字也越來越接近，第 10 題起只差 1。**答錯就結束**！',
+        rule: '先告訴你要數哪一種圖案（那是整堆裡數量最多的一種），接著一堆點心和水果會閃一下就蓋起來，**憑感覺從六個答案裡選出那個圖案有幾個**。圖案會互相疊在一起，但每一個都看得到。越後面圖案越多、種類越雜，六個答案的數字也越來越接近，第 ' + (1 + (GAP_START - GAP_MIN) * GAP_EVERY) + ' 題起只差 ' + GAP_MIN + '。答完會**一個一個圈起來數給你看**，**答錯就結束**！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { paramsFor: paramsFor, countFor: countFor, gapFor: gapFor, makeOptions: makeOptions, makeQuestion: makeQuestion, pickKinds: pickKinds, scatter: scatter, visibleFractions: visibleFractions, inItem: inItem, ITEMS: ITEMS, R: R, EMOJI_PX: EMOJI_PX, TILT: TILT, K_START: K_START, K_END: K_END, LEAD_START: LEAD_START, LEAD_END: LEAD_END, SHOW_START: SHOW_START, SHOW_END: SHOW_END, RAMP_LEVELS: RAMP_LEVELS, MIN_VIS: MIN_VIS, N_START: N_START, N_STEP: N_STEP, N_END: N_END, OPTION_COUNT: OPTION_COUNT, GAP_START: GAP_START, GAP_EVERY: GAP_EVERY, GAP_MIN: GAP_MIN }
+        test: { countStep: countStep, countOrder: countOrder, labelSpot: labelSpot, visibleSample: samplePoints, COUNT_STEP_MIN: COUNT_STEP_MIN, COUNT_STEP_MAX: COUNT_STEP_MAX, FAIL_HOLD_MS: FAIL_HOLD_MS, RING_BAND: RING_BAND, paramsFor: paramsFor, countFor: countFor, gapFor: gapFor, makeOptions: makeOptions, makeQuestion: makeQuestion, pickKinds: pickKinds, scatter: scatter, visibleFractions: visibleFractions, inItem: inItem, ITEMS: ITEMS, R: R, EMOJI_PX: EMOJI_PX, TILT: TILT, K_START: K_START, K_END: K_END, LEAD_START: LEAD_START, LEAD_END: LEAD_END, SHOW_START: SHOW_START, SHOW_END: SHOW_END, RAMP_LEVELS: RAMP_LEVELS, MIN_VIS: MIN_VIS, N_START: N_START, N_STEP: N_STEP, N_END: N_END, OPTION_COUNT: OPTION_COUNT, GAP_START: GAP_START, GAP_EVERY: GAP_EVERY, GAP_MIN: GAP_MIN }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

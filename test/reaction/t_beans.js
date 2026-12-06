@@ -71,12 +71,13 @@ ok(T.LOOKS.every(t => T.DIFF[t] && T.NAME[t]) && T.EASY.every(t => T.DIFF[t] && 
   ok(/\.beans-field \{[^}]*isolation: isolate/.test(css) && /\.beans-stage \{[^}]*overflow: visible/.test(css), '揭曉畫面的 z-index 關在遊戲區裡（結算彈窗在上面）；盤子比遊戲區寬一點，不被切掉');
   ok(/\.beans-plate--hit \{[^}]*var\(--c-bad-light\)/.test(css) && !/beans-bowl/.test(css) && !/beans-bowl/.test(theme), '拖到紅豆盤緣閃紅；碗的樣式已拿掉');
   ok(/fill: var\(--bns-red\)/.test(css) && /\.beans-redstone \{[^}]*var\(--bns-redstone\)/.test(css) && /\.beans-plate \{[^}]*var\(--bns-wood\)/.test(css) && /\.beans-ring \{[^}]*var\(--c-bad-light\)/.test(css), '豆子、木盤、紅圈用 CSS 變數');
-  // 紅豆和「很像」的雜物，顏色不能完全一樣：紅色小石頭、赤小豆、花豆跟紅豆至少有一項明顯不同（色相相近但明度或形狀不同）
+  // 紅豆和「很像」的雜物，顏色不能完全一樣：紅色小石頭、枸杞、花豆跟紅豆至少有一項明顯不同（色相相近但明度或形狀不同）
   const hsl = n => { const m = new RegExp('--bns-' + n + ': hsl\\((\\d+), (\\d+)%, (\\d+)%').exec(theme); return [+m[1], +m[2], +m[3]]; };
-  const red = hsl('red'), rs = hsl('redstone'), pt = hsl('pinto'), az = hsl('adz'), mg = hsl('mung'), hd = (x, y) => Math.min(Math.abs(x - y), 360 - Math.abs(x - y));
-  ok(hd(rs[0], red[0]) <= 12 && hd(pt[0], red[0]) <= 12 && hd(az[0], red[0]) <= 12 && hd(mg[0], red[0]) > 60, '像紅豆的雜物色相接近（' + [red[0], rs[0], pt[0], az[0]].join('/') + '）、綠豆差很多（' + mg[0] + '）');
+  const red = hsl('red'), rs = hsl('redstone'), pt = hsl('pinto'), gj = hsl('goji'), mg = hsl('mung'), hd = (x, y) => Math.min(Math.abs(x - y), 360 - Math.abs(x - y));
+  ok(hd(rs[0], red[0]) <= 12 && hd(pt[0], red[0]) <= 12 && hd(gj[0], red[0]) <= 12 && hd(mg[0], red[0]) > 60, '像紅豆的雜物色相接近（' + [red[0], rs[0], pt[0], gj[0]].join('/') + '）、綠豆差很多（' + mg[0] + '）');
   ok(Math.abs(pt[2] - red[2]) >= 6 && Math.abs(rs[2] - red[2]) >= 4, '花豆明度更暗、紅色小石頭明度不同（' + red[2] + '/' + pt[2] + '/' + rs[2] + '）');
-  ok(boot.indexOf("'js/reaction_beans.js'") > 0 && /紅豆/.test(G.rule) && /赤小豆/.test(G.rule) && /往盤子外面拖/.test(G.rule) && /扣時間/.test(G.rule), 'boot.js 有載入、玩法說明提到紅豆、赤小豆、往外拖、扣時間');
+  ok(boot.indexOf("'js/reaction_beans.js'") > 0 && /紅豆/.test(G.rule) && /枸杞/.test(G.rule) && !/赤小豆/.test(G.rule) && /往盤子外面拖/.test(G.rule) && /扣時間/.test(G.rule), 'boot.js 有載入、玩法說明提到紅豆、枸杞、往外拖、扣時間（赤小豆也是紅豆，不能當雜物）');
+  ok(T.LOOKS.indexOf('adz') < 0 && T.LOOKS.indexOf('goji') >= 0 && /\.beans-bean path\.beans-goji/.test(css), '雜物裡沒有赤小豆；枸杞的圖形點得到');
   ok(G.score.format === '{v} 關' && G.score.max === 90 && G.score.better === 'max', '成績規格：通過關數（越大越好、1～90）'); }
 ok(T.rating(2) !== T.rating(8) && T.rating(8) !== T.rating(15) && T.rating(15) !== T.rating(30) && T.rating(30) !== T.rating(50), '評語分級');
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

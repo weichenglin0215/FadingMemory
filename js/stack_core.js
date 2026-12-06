@@ -9,13 +9,14 @@
    方塊用「重心」位置 (x, y) 和旋轉角 a（弧度，逆時針為正）描述。
    【一次放下】drop(方塊, 左邊界 x0)：
      1. 找出這塊正下方（x0～x0+w 之間）最高的東西，把方塊放在它上面 SPAWN_GAP px 的地方（剛好等寬的夾縫就直接放進縫裡）；
-     2. 讓物理引擎一步一步算（每步 1/60 秒），直到所有方塊靜止（或最多 MAX_STEPS 步），每一步的位置都記下來給畫面播放；
-     3. 判定誰「掉了」（judge）：舊的方塊往下掉超過 DROP_PX、被推開超過 SHIFT_PX、或轉超過 ROT_OLD 度；
-        新放的方塊轉超過 ROT_NEW 度（翻倒）、或「往下掉超過 DROP_PX 或歪超過 TIP_ROT 度，而且沒有『卡住』」（滑落）、或掉出畫面。
-        新放的方塊如果只頂在一個浮空圓形上（沒碰到地板或別的方塊），也算滑落（perched）。
-        「卡住」＝重心左右兩邊都有別的方塊／圓形撐著或緊貼著（held）。卡在夾縫裡、歪著架在兩塊中間都算卡住；
-        從邊緣翻下去、一頭撐在地板上的只有一邊有東西，就是滑落。
-        只是歪一點、卡在縫裡、靠著別人，都不算掉。
+     2. 讓物理引擎一步一步算（每步 1/60 秒），直到所有方塊連續靜止 SETTLE_STEPS 步（或最多 MAX_STEPS 步），
+        每一步的位置都記下來給畫面播放；
+     3. 判定誰「掉了」（judge）：**只看有沒有滑出畫面**。方塊在畫面左右邊界以外的面積比例達到 outLimit 才算
+        （浮空疊疊樂 1＝整塊滑出去；重心疊疊樂 0.9＝九成滑出去）。歪多少度、往下掉多遠、有沒有撞到別人都不算。
+        （玩家意見 V1.63：以前用「轉超過幾度、掉超過幾 px」判定，歪著靠在方塊和圓形上、或整座塔只有一片歪掉，
+        都被判成掉了，很不合理。）
+        stopOnOut＝true（重心疊疊樂）：一有方塊達到 outLimit 就停止模擬，並讓它至少露出 MIN_PEEK px，玩家看得到是誰出局。
+     4. 浮空圓形：分毫不差地停在單一圓形正上方的方塊（perched），現實中一定會滾下來，所以推它一下讓物理繼續算。
    模擬沒有亂數、固定步長；每次放下都先把整段算完、記下每一步，畫面再照著播，所以判定跟看到的一定一致。
    ═══════════════════════════════════════════════════════════════════ */
 (function (global) {
@@ -34,17 +35,13 @@
     var SPAWN_V = 1.2;                  /* 開始落下時的向下速度（公尺／秒） */
     var STRIP_EPS = 0.75;               /* 找正下方支撐物時，左右各縮進多少 px（剛好貼著邊不算「在正下方」，才能放進等寬的夾縫） */
     var SETTLE_V = 0.03, SETTLE_W = 0.04;   /* 速度（公尺／秒）與轉速（弧度／秒）都低於這個值算「靜止」 */
-    var SETTLE_STEPS = 30;              /* 全部靜止連續多少步才算停下來 */
-    var MAX_STEPS = 720;                /* 一次放下最多模擬幾步（12 秒） */
-    var DROP_PX = 24;                   /* 舊方塊的重心往下掉超過這麼多 px ＝ 倒塌 */
-    var SHIFT_PX = 48;                  /* 舊方塊被左右推開超過這麼多 px ＝ 倒塌 */
-    var ROT_OLD = 40;                   /* 舊方塊多轉超過幾度 ＝ 倒塌 */
-    var ROT_NEW = 60;                   /* 新方塊轉超過幾度 ＝ 翻倒（歪著卡住是可以的） */
-    var TIP_ROT = 20;                   /* 新方塊歪超過幾度、又沒有卡住 ＝ 從邊緣翻下去了（斜靠在地板上時重心常常只掉十幾 px，光看高度抓不到） */
-    var NEAR_PX = 8;                    /* 判斷「卡住」時，左右幾 px 以內有別的方塊就算緊貼著 */
+    var SETTLE_STEPS = 90;              /* 全部靜止連續多少步才算停下來（90 步＝1.5 秒；太短會把「還在慢慢滑」的當成停住了） */
+    var MAX_STEPS = 1500;               /* 一次放下最多模擬幾步（25 秒） */
+    var MIN_PEEK = 16;                  /* 滑出畫面被判出局的方塊，至少讓它露出多寬（px），玩家才看得到 */
+    var NUDGE_W = 1.6, NUDGE_V = 0.4;   /* 推停在單一圓形頂端的方塊一下：給它的轉速（弧度／秒）與橫向速度（公尺／秒） */
+    var PERCH_TRIES = 3;                /* 最多推幾次 */
     var TOUCH_TOL = 3;                  /* 方塊離浮空圓形幾 px 以內算「碰到」 */
 
-    var RAD = Math.PI / 180;
     function copy(o) { var d = {}; for (var k in o) d[k] = o[k]; return d; }
 
     /* ═══ 形狀 ═══ */
@@ -129,10 +126,33 @@
         return inside ? 0 : best;
     }
 
+    /* 凸多邊形用一條界線切掉一半：只留下 side(p) ≥ 0 的部分 */
+    function clipSide(poly, side) {
+        var out = [];
+        for (var i = 0; i < poly.length; i++) {
+            var p = poly[i], q = poly[(i + 1) % poly.length], a = side(p), b = side(q);
+            if (a >= 0) out.push(p);
+            if ((a >= 0) !== (b >= 0)) { var t = a / (a - b); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+        }
+        return out;
+    }
+    function polyArea(poly) {
+        var s = 0;
+        for (var i = 0; i < poly.length; i++) { var p = poly[i], q = poly[(i + 1) % poly.length]; s += p[0] * q[1] - q[0] * p[1]; }
+        return Math.abs(s) / 2;
+    }
+    /* 方塊有幾成面積在畫面左右邊界（0～W）以外：0＝整塊在畫面裡、1＝整塊滑出去了 */
+    function outShare(b, W, trapTop) {
+        var vs = worldVerts(b, trapTop), inside = clipSide(clipSide(vs, function (p) { return p[0]; }), function (p) { return W - p[0]; });
+        return 1 - (inside.length > 2 ? polyArea(inside) / polyArea(vs) : 0);
+    }
+
     /* ═══ 一個「盤面」═══
-       sim = create({ W: 畫面寬, ZH: 天花板高度, trapTop })。sim.blocks 是盤面上的方塊（含目前姿勢），sim.circles 是浮空圓形。 */
+       sim = create({ W: 畫面寬, ZH: 天花板高度, trapTop, outLimit, stopOnOut })。
+       sim.blocks 是盤面上的方塊（含目前姿勢），sim.circles 是浮空圓形。
+       outLimit：滑出畫面幾成算掉了（預設 1＝整塊）；stopOnOut：一有方塊掉了就停止模擬。 */
     function create(o) {
-        var sim = { W: o.W, ZH: o.ZH, trapTop: o.trapTop == null ? 0.5 : o.trapTop, blocks: [], circles: [], nextId: 1, history: [] };  /* history：做過的每一步（replay 用） */
+        var sim = { W: o.W, ZH: o.ZH, trapTop: o.trapTop == null ? 0.5 : o.trapTop, outLimit: o.outLimit == null ? 1 : o.outLimit, stopOnOut: !!o.stopOnOut, blocks: [], circles: [], nextId: 1, history: [] };  /* history：做過的每一步（replay 用） */
         var world = null, floor = null, bodies = {}, circleBodies = [];
         var rpx = planck.Settings.polygonRadius * PPM;  /* 多邊形外圈緩衝的厚度（px） */
         /* 整局沿用同一個物理世界（引擎會記住每個接觸點上一步的受力，塔才穩得住；每一步都重建的話，微斜的高塔會慢慢滑） */
@@ -181,12 +201,26 @@
             }
             return true;
         }
-        /* 一直模擬到全部靜止；每一步的位置加進 frames。回傳 { steps, settled } */
+        /* 這塊滑出畫面的比例有沒有到「掉了」的標準 */
+        function isOut(bl) { return outShare(bl, sim.W, sim.trapTop) >= sim.outLimit - 1e-6; }
+        /* 出局的方塊往畫面裡挪回來一點點，至少露出 MIN_PEEK px（只改畫面看到的位置：這一局已經結束了） */
+        function peek(bl) {
+            var box = bbox(worldVerts(bl, sim.trapTop)), need = Math.min(MIN_PEEK, (box.x1 - box.x0) / 2);
+            if (box.x1 < need) bl.x += need - box.x1;
+            else if (box.x0 > sim.W - need) bl.x -= box.x0 - (sim.W - need);
+        }
+        /* 一直模擬到全部靜止（stopOnOut 時，一有方塊滑出畫面也停）；每一步的位置加進 frames。回傳 { steps, settled } */
         sim.run = function (frames) {
             var calm = 0;
             for (var s = 1; s <= MAX_STEPS; s++) {
                 world.step(DT, VEL_IT, POS_IT);
                 readPoses();
+                if (sim.stopOnOut && sim.blocks.some(isOut)) {
+                    sim.out = sim.blocks.filter(isOut).map(function (bl) { return bl.id; });  /* 記下是誰出局（挪回來露出一點之後，比例會小於標準） */
+                    sim.blocks.forEach(function (bl) { if (sim.out.indexOf(bl.id) >= 0) peek(bl); });
+                    if (frames) frames.push(frame());
+                    return { steps: s, settled: false };
+                }
                 if (frames) frames.push(frame());
                 calm = quiet() ? calm + 1 : 0;
                 if (calm >= SETTLE_STEPS) return { steps: s, settled: true };
@@ -204,59 +238,34 @@
             body.setBullet(true);                       /* 快速移動的方塊用「連續碰撞偵測」，不會穿過別人 */
             return bl;
         };
-        /* 方塊 bl 是不是「卡住」：重心左邊和右邊都有地板以外的東西撐著它（接觸點），或緊貼在旁邊（NEAR_PX 以內、上下有重疊） */
-        sim.held = function (bl) {
-            var left = false, right = false, body = bodies[bl.id];
-            for (var ce = body.getContactList(); ce; ce = ce.next) {
-                var c = ce.contact;
-                if (!c.isTouching() || ce.other === floor) continue;
-                var wm = c.getWorldManifold(null);
-                for (var k = 0; k < wm.pointCount; k++) {
-                    var px = wm.points[k].x * PPM;
-                    if (px < bl.x - 1) left = true;
-                    if (px > bl.x + 1) right = true;
-                }
-            }
-            if (left && right) return true;
-            var vs = worldVerts(bl, sim.trapTop), box = bbox(vs);
-            function near(o, isCircle) {
-                var ob = isCircle ? { x0: o.x - o.r, x1: o.x + o.r, y0: o.y - o.r, y1: o.y + o.r } : bbox(worldVerts(o, sim.trapTop));
-                if (ob.y1 < box.y0 + 4 || ob.y0 > box.y1 - 4) return;    /* 上下沒重疊 */
-                if (o.x < bl.x && box.x0 - ob.x1 <= NEAR_PX) left = true;
-                if (o.x > bl.x && ob.x0 - box.x1 <= NEAR_PX) right = true;
-            }
-            sim.blocks.forEach(function (o) { if (o.id !== bl.id) near(o, false); });
-            sim.circles.forEach(function (o) { near(o, true); });
-            return left && right;
-        };
-        /* 方塊 bl 是不是「只頂在一個浮空圓形上」：碰到的東西只有那一個圓形（沒有地板、沒有別的方塊）。
+        /* 方塊 bl 是不是「只頂在一個浮空圓形上」：碰到的東西只有那一個圓形（沒有地板、沒有別的方塊）。回傳那個圓形的引擎物件。
            引擎裡分毫不差地放在圓形正上方會一直平衡著，現實中做不到，不能讓這一招白拿圓形 */
         sim.perched = function (bl) {
             var only = null;
             for (var ce = bodies[bl.id].getContactList(); ce; ce = ce.next) {
                 if (!ce.contact.isTouching()) continue;
-                if (circleBodies.indexOf(ce.other) < 0 || (only && only !== ce.other)) return false;
+                if (circleBodies.indexOf(ce.other) < 0 || (only && only !== ce.other)) return null;
                 only = ce.other;
             }
-            return !!only;
+            return only;
         };
-        /* 判定：回傳掉了的方塊 [{ id, reason: 'tip'|'slide'|'collapse' }]；newId＝這次放下的那一塊 */
-        sim.judge = function (newId) {
-            var out = [];
+        /* 把停在單一圓形頂端的方塊推一下（往它重心偏的那一邊），讓物理繼續算；回傳推了幾塊 */
+        sim.nudge = function () {
+            var n = 0;
             sim.blocks.forEach(function (bl) {
-                var offscreen = bl.x < 0 || bl.x > sim.W || bl.y < -bl.h;
-                if (bl.id === newId && bl.spawn) {
-                    var rot = Math.abs(bl.a) / RAD;
-                    if (offscreen) out.push({ id: bl.id, reason: 'slide' });
-                    else if (rot > ROT_NEW) out.push({ id: bl.id, reason: 'tip' });
-                    else if (sim.perched(bl)) out.push({ id: bl.id, reason: 'slide' });
-                    else if ((bl.spawn.y - bl.y > DROP_PX || rot > TIP_ROT) && !sim.held(bl)) out.push({ id: bl.id, reason: rot > TIP_ROT ? 'tip' : 'slide' });
-                    return;
-                }
-                var r = bl.ref;
-                if (offscreen || r.y - bl.y > DROP_PX || Math.abs(bl.x - r.x) > SHIFT_PX || Math.abs(bl.a - r.a) / RAD > ROT_OLD) out.push({ id: bl.id, reason: 'collapse' });
+                var c = sim.perched(bl);
+                if (!c) return;
+                var dir = bl.x >= c.getPosition().x * PPM ? 1 : -1, body = bodies[bl.id];
+                body.setAwake(true);
+                body.setAngularVelocity(-dir * NUDGE_W);    /* 引擎裡逆時針是正：往右倒＝順時針 */
+                body.setLinearVelocity(planck.Vec2(dir * NUDGE_V, 0));
+                n++;
             });
-            return out;
+            return n;
+        };
+        /* 判定：回傳掉了（滑出畫面）的方塊 [{ id, reason: 'out' }] */
+        sim.judge = function () {
+            return sim.blocks.filter(function (bl) { return isOut(bl) || (sim.out && sim.out.indexOf(bl.id) >= 0); }).map(function (bl) { return { id: bl.id, reason: 'out' }; });
         };
         /* 確認這一步成功：把目前姿勢記成新的基準 */
         sim.commit = function () {
@@ -278,7 +287,7 @@
         /* 目前的盤面（純資料，可以拿去複製一個新盤面做「如果放這裡會怎樣」的試算） */
         sim.snapshot = function () {
             return {
-                W: sim.W, ZH: sim.ZH, trapTop: sim.trapTop, nextId: sim.nextId,
+                W: sim.W, ZH: sim.ZH, trapTop: sim.trapTop, outLimit: sim.outLimit, stopOnOut: sim.stopOnOut, nextId: sim.nextId,
                 circles: sim.circles.map(function (c) { var d = {}; for (var k in c) d[k] = c[k]; return d; }),
                 blocks: sim.blocks.map(function (bl) { return { id: bl.id, kind: bl.kind, w: bl.w, h: bl.h, hue: bl.hue, x: bl.x, y: bl.y, a: bl.a }; })
             };
@@ -302,20 +311,26 @@
         sim.history.push({ op: 'drop', spec: copy(spec), x0: x0, opts: copy(opts) });
         var bl = sim.spawn(spec, x0), id = bl.id, spawn = { x: bl.spawn.x, y: bl.spawn.y, bottom: bl.spawn.bottom };
         var frames = [], removedAt = [], fallen = [], ceiling = [];
-        var r = sim.run(frames);
+        /* 算到靜止；停在單一圓形頂端的推一下再算 */
+        function settle() {
+            var res = sim.run(frames);
+            for (var k = 0; k < PERCH_TRIES && res.settled && sim.nudge(); k++) res = sim.run(frames);
+            return res;
+        }
+        var r = settle();
         if (!opts.removeFallen) {
-            fallen = sim.judge(id);
+            fallen = sim.judge();
             ceiling = sim.overCeiling().filter(function (k) { return !fallen.some(function (f) { return f.id === k; }); });
         } else {
             for (var pass = 0; pass < 6; pass++) {
-                var gone = sim.judge(id), high = sim.overCeiling();
+                var gone = sim.judge(), high = sim.overCeiling();
                 high.forEach(function (k) { if (!gone.some(function (f) { return f.id === k; })) { gone.push({ id: k, reason: 'ceiling' }); ceiling.push(k); } });
                 if (!gone.length) break;
                 var ids = gone.map(function (f) { return f.id; });
                 fallen = fallen.concat(gone);
                 removedAt.push({ frame: frames.length, ids: ids });
                 sim.remove(ids);
-                r = sim.run(frames);
+                r = settle();
             }
         }
         var ok = !fallen.length && !ceiling.length;
@@ -342,10 +357,10 @@
     SP.available = function () { return !!planck; };
     SP.CFG = {
         PPM: PPM, GRAVITY: GRAVITY, FRICTION: FRICTION, SPAWN_GAP: SPAWN_GAP, MAX_STEPS: MAX_STEPS, SETTLE_STEPS: SETTLE_STEPS,
-        DROP_PX: DROP_PX, SHIFT_PX: SHIFT_PX, ROT_OLD: ROT_OLD, ROT_NEW: ROT_NEW, TIP_ROT: TIP_ROT, NEAR_PX: NEAR_PX, TOUCH_TOL: TOUCH_TOL
+        MIN_PEEK: MIN_PEEK, TOUCH_TOL: TOUCH_TOL
     };
     SP.outline = outline; SP.centroidY = centroidY; SP.localVerts = localVerts; SP.worldVerts = worldVerts; SP.inset = inset;
-    SP.topInStrip = topInStrip; SP.restHeight = restHeight; SP.topOf = topOf; SP.polyDist = polyDist;
+    SP.topInStrip = topInStrip; SP.restHeight = restHeight; SP.topOf = topOf; SP.polyDist = polyDist; SP.outShare = outShare;
     SP.create = create; SP.fromSnapshot = fromSnapshot; SP.replay = replay; SP.drop = drop; SP.trial = trial;
 
     global.Reaction.stackPhys = SP;

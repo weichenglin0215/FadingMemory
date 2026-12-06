@@ -6,9 +6,13 @@
    箭頭只會亮 SHOW_MS（例如 0.5 秒）就消失，但你可以滑到 RESP_MS（例如 1.0 秒）為止；**越快滑出正確的方向越好**，過關後會告訴你反應時間。滑錯方向或超過時間就結束。
    ───────────────────────────────────────────────────────────────────
    · 規則：箭頭指 dir。V1.55.0（玩家意見）新增顏色規則：**藍色底色的箭頭要順著箭頭方向滑（要滑 dir），紅色底色的箭頭要逆著箭頭方向滑（要滑 opposite(dir)）**
-     （8 個方向編號 0～7，從正上方順時針每 45° 一個，反方向就是 +4）。藍色箭頭出現的機率 BLUE_P 是 [第 1 關, 到頂]，每關線性算出（blueFor），其餘是紅色。
+     （8 個方向編號 0～7，從正上方順時針每 45° 一個，反方向就是 +4）。箭頭圓牌的直徑＝一格的短邊 × SIGN_FRAC（玩家意見：放大成原本的 166%，比一格還大），
+     圓心放在那一格的正中央，但圓牌邊緣不會超出九宮格的外框（靠邊的格子會往裡面推一點，見 signBox）。
+     藍色箭頭出現的機率 BLUE_P 是 [第 1 關, 到頂]，每關線性算出（blueFor），其餘是紅色。
      畫面上方的提示文字也依關卡調整（waitTip／liveTip）：這一關有可能出現藍色箭頭時，會寫「藍色順著滑、紅色逆著滑」。
    · 滑完的回饋（V1.55.0）：不再閃橘色圓牌，改成在畫面中央閃一下「白色箭頭」（沒有圓底）、半透明 50%、大小約九宮格一格寬度的 1/2（FLASH_FRAC）。
+   · 倒數時間條（玩家意見：要顯示倒數時間條）：箭頭出現的那一刻開始倒數「可以滑的時間」RESP_MS，畫面最上方的時間條跑完就是超時。
+   · 九宮格底色（玩家意見）：滑對了整個九宮格變成淺綠色；滑錯或超時整個九宮格變成粉紅色。
    · 判定（越快越好）：手指按下之後，**位移一超過 MIN_SWIPE 就立刻判定**（不用等手指放開），用當下位移的角度分成 4 個（每個 90° 的扇形）或 8 個（每個 45° 的扇形）方向；
      反應時間 ＝ 箭頭出現到手指位移超過 MIN_SWIPE 的時間。箭頭出現「之前」按下去的不算（箭頭出現時如果手指已經按著，從那一刻的位置開始算）。
    · 九宮格位置的干擾（玩家意見）：格子編號 0～8 由左到右、由上到下。簡單的關卡，箭頭出現在「它所指的那一格」（cellOfDir：朝上的出現在上方中間、朝右的在右邊中間、右上的在右上角…），
@@ -41,6 +45,8 @@
     var BLUE_P = [0.33, 0.5];                    /* 藍色底色箭頭（要順著箭頭方向滑）出現的機率：第 1 關 → 到頂；其餘是紅色底色箭頭（要逆著箭頭方向滑）。填 [0, 0] 就是全部紅色（跟以前一樣），[1, 1] 全部藍色（V1.55.0 新增） */
     var FLASH_FRAC = 1.33;                       /* 滑完之後閃一下的白色箭頭，「箭頭的長度」是九宮格一格寬度的幾倍（V1.55.0：約 1/2） */
     var FLASH_OPACITY = 0.66;                    /* 那個白色箭頭的不透明度（0.5＝半透明 50%） */
+    var SIGN_FRAC = 0.92 * 1.66;                 /* 箭頭圓牌的直徑＝九宮格一格短邊的幾倍（原本 0.92，玩家意見放大成 166%） */
+    var SIGN_EDGE = 4;                           /* 圓牌邊緣離九宮格外框至少留幾 px */
     var MIN_SWIPE = 64;                         /* 手指位移至少幾 px 就立刻判定 */
     var REPLAY_MS = 170;                        /* 失敗後重播，每個箭頭亮多久（毫秒） */
     var FAIL_MS = 3000;                         /* 失敗之後，遊戲畫面（九宮格、箭頭、你滑的路徑、紅框解說與文字說明）保留多久（毫秒）才進結算畫面（V1.57.0：2.6 秒 → 3 秒） */
@@ -91,6 +97,12 @@
     function cellFor(d, scatter, rand) { return scatter ? kit.randInt(0, 8, rand || Math.random) : CELL_OF_DIR[d]; }  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
     /* 九宮格第 cell 格的正中央（在 W×H 的方框裡），回傳 { x, y, cw, ch }（cw、ch 是每一格的寬高） */
     function cellCenter(cell, W, H) { var cw = W / 3, ch = H / 3; return { x: (cell % 3 + 0.5) * cw, y: (Math.floor(cell / 3) + 0.5) * ch, cw: cw, ch: ch }; }  /* Math.floor：無條件捨去成整數 */
+    /* 箭頭圓牌要畫多大、圓心放哪裡（九宮格寬 W、高 H）：直徑＝一格短邊 × SIGN_FRAC（不超過整個九宮格），圓心＝那一格的正中央，
+       但靠邊的格子會往裡面推，圓牌整個留在九宮格的外框裡。回傳 { x, y（圓心）, size } */
+    function signBox(cell, W, H) {
+        var c = cellCenter(cell, W, H), size = Math.floor(Math.min(Math.min(c.cw, c.ch) * SIGN_FRAC, Math.min(W, H) - 2 * SIGN_EDGE)), half = size / 2 + SIGN_EDGE;
+        return { x: kit.clamp(c.x, half, W - half), y: kit.clamp(c.y, half, H - half), size: size };  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內 */
+    }
     /* 出一關：{ dirs（長度 1：箭頭指的方向）, req（長度 1：要滑的方向：藍色順著、紅色逆著）, blue（是不是藍色箭頭）, cell（出現在九宮格的哪一格）, matched（是不是它所指的那一格）, showMs, respMs, prepMs, nDir, level }
        （dirs／req 用陣列只是為了跟失敗畫面共用同一套顯示程式） */
     function makeLevel(level, rand) {
@@ -111,7 +123,6 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.run(root, ctx, {
-            noTimer: true,                              /* 自己控制節奏（箭頭自己一個一個出現又消失，來不及滑就結束），沒有時間限制，所以不放時間橫條（V1.58.0；見 kit.run 的 o.noTimer） */
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 5, stageClass: 'swipecopy-stage',
             numText: function (v) { return v + ' 關'; },
             rating: rating,
@@ -181,14 +192,14 @@
         /* 箭頭出現：放在九宮格的某一格正中央；從這一刻起就可以滑 */
         function appear() {
             if (api.over || done) return;
-            var c = cellCenter(q.cell, zw, zh), SZ = Math.floor(Math.min(c.cw, c.ch) * 0.92);
+            var c = signBox(q.cell, zw, zh), SZ = c.size;
             popEl = h('div', { 'class': 'swipecopy-pop' });
             popEl.style.cssText = 'left:' + (c.x - SZ / 2) + 'px;top:' + (c.y - SZ / 2) + 'px;width:' + SZ + 'px;height:' + SZ + 'px;';
             sign(popEl, q.dirs[0], SZ, q.blue ? '' : 'swipecopy-sign--red'); zone.appendChild(popEl); Sfx.play('ok');  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             phase = 'live'; t0 = performance.now(); tip.textContent = liveTip(level, q.blue);  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             if (down && cur) { down.x = cur.x; down.y = cur.y; trail = [cur]; drawTrail(); }                    /* 箭頭出現時手指已經按著：從這一刻的位置開始算（路徑也從這裡開始畫） */
             api.after(q.showMs, function () { if (!keepPop && popEl && popEl.parentNode) popEl.parentNode.removeChild(popEl); });  /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去）。失敗之後箭頭要留在畫面上（keepPop），不再消失 */
-            api.after(q.respMs, function () { if (phase === 'live') fail(-1, 0); });                /* 超過時間還沒滑出方向 */
+            api.timer(q.respMs, function () { if (phase === 'live') fail(-1, 0); });                /* 畫面最上方的時間條開始倒數；超過時間還沒滑出方向就失敗 */
         }
         api.after(q.prepMs, appear);
         if (level === 1 && kit.once('swipecopy.hint')) api.after(q.prepMs + 500, function () { if (phase === 'live') { var rv = vec(q.req[0]); kit.hintOn(stage, null, { mode: 'drag', x: W / 2 - rv.x * 45, y: areaT + areaH / 2 - rv.y * 45, dx: rv.x * 90, dy: rv.y * 90, text: (q.blue ? '藍色箭頭朝' : '紅色箭頭朝') + NAMES[q.dirs[0]] + '就往' + NAMES[q.req[0]] + '滑' }); } });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
@@ -219,6 +230,7 @@
             var FS = Math.floor(zw / 3 * FLASH_FRAC * 68 / 62), fl = h('div', { 'class': 'swipecopy-flash' }); fl.style.cssText = 'left:' + (zw / 2 - FS / 2) + 'px;top:' + (zh / 2 - FS / 2) + 'px;width:' + FS + 'px;height:' + FS + 'px;opacity:' + FLASH_OPACITY + ';'; bareArrow(fl, d, FS); zone.appendChild(fl); api.after(260, function () { if (fl.parentNode) fl.parentNode.removeChild(fl); });
             if (d !== want) { fail(0, d); return; }
             done = true; phase = 'end'; api.stopTimer();
+            zone.classList.add('swipecopy-zone--ok');                          /* 滑對了：整個九宮格變淺綠色 */
             info.textContent = '反應 ' + (rt / 1000).toFixed(4) + ' 秒';
             Sfx.play('click'); kit.flash(stage, true, api.my); api.pass({ delay: 900 });  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
         }
@@ -229,6 +241,7 @@
         function fail(at, mine) {
             if (done || api.over) return;
             done = true; phase = 'end'; api.stopTimer(); keepPop = true;
+            zone.classList.add('swipecopy-zone--bad');                          /* 滑錯或超時：整個九宮格變粉紅色 */
             if (popEl && !popEl.parentNode) { popEl.className = 'swipecopy-pop swipecopy-pop--still'; zone.appendChild(popEl); }   /* 箭頭已經消失了：放回它出現的那一格（不再播放出現的動畫），讓玩家看到它出現在哪裡 */
             var timeout = at < 0;
             tip.textContent = timeout ? '來不及了' : '滑錯方向了';
@@ -253,12 +266,13 @@
     var G = {
         id: ID,
         name: '反著滑',
-        rule: '畫面分成九宮格，每一關只會出現一個箭頭。**藍色底色的箭頭要順著箭頭方向滑，紅色底色的箭頭要逆著箭頭方向滑**——紅色箭頭朝上就往下滑，藍色箭頭朝左就往左滑（在畫面任何地方滑都可以，不用等箭頭消失）。箭頭只亮一下就消失，但你可以一直滑到時間到為止，**越快滑出正確的方向越好**。小心：箭頭出現的格子常常在「它所指的那一邊」，**會帶著你滑錯**；越後面，它會出現在任何一格，藍色箭頭也越來越常出現。滑錯或來不及就結束，看你能過幾關。越後面，箭頭亮得越短、時間越緊，還會有斜的箭頭（8 個方向）！',
+        rule: '畫面分成九宮格，每一關只會出現一個箭頭。**藍色底色的箭頭要順著箭頭方向滑，紅色底色的箭頭要逆著箭頭方向滑**——紅色箭頭朝上就往下滑，藍色箭頭朝左就往左滑（在畫面任何地方滑都可以，不用等箭頭消失）。箭頭只亮一下就消失，但你可以一直滑到上面的時間條跑完為止，**越快滑出正確的方向越好**。小心：箭頭出現的格子常常在「它所指的那一邊」，**會帶著你滑錯**；越後面，它會出現在任何一格，藍色箭頭也越來越常出現。滑錯或來不及就結束，看你能過幾關。越後面，箭頭亮得越短、時間越緊，還會有斜的箭頭（8 個方向）！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             showMsFor: showMsFor, respMsFor: respMsFor, dirCountFor: dirCountFor, scatterPFor: scatterPFor, blueFor: blueFor, reqDir: reqDir, waitTip: waitTip, liveTip: liveTip, opposite: opposite, vec: vec, swipeDir: swipeDir, trailGeom: trailGeom, cellFor: cellFor, cellCenter: cellCenter, makeLevel: makeLevel, rating: rating,
+            signBox: signBox, SIGN_FRAC: SIGN_FRAC, SIGN_EDGE: SIGN_EDGE,
             RAMP_LEVELS: RAMP_LEVELS, SHOW_MS: SHOW_MS, RESP_MS: RESP_MS, PREP_MS: PREP_MS, DIAG_FROM: DIAG_FROM, SCATTER_FROM: SCATTER_FROM, SCATTER_P: SCATTER_P, BLUE_P: BLUE_P, FLASH_FRAC: FLASH_FRAC, FLASH_OPACITY: FLASH_OPACITY, CELL_OF_DIR: CELL_OF_DIR, MIN_SWIPE: MIN_SWIPE, REPLAY_MS: REPLAY_MS, FAIL_MS: FAIL_MS, TRAIL_HEAD: TRAIL_HEAD, NAMES: NAMES, MAX_LEVEL: MAX_LEVEL
         }
     };
