@@ -1,20 +1,19 @@
 /* ═══════════════════════════════════════════════════════════════════
-   reaction_euler.js — 秒反應・能一筆畫嗎
+   reaction_euler.js — 秒反應・一筆畫（原名「能一筆畫嗎」）
    樣式：css/games/reaction_euler.css（這款專屬的 class 一律以「euler-」開頭；共用元件在 css/reaction_common.css）
-   畫面是一個由點和線構成的圖形，判斷「能不能不重複走同一條線、筆不離開，把全部線畫完」。
-   下方左邊「不能」、右邊「能」。關卡制，答錯或逾時就結束，成績＝連續答對幾題。
+   V1.65（玩家意見：「判斷能不能」不好玩）改成真的畫：畫面出現一個「一定能一筆畫完」的圖形（由點和線構成），
+   玩家用手指從某個點出發，拖曳經過每一條線，不重複走同一條線、手指不離開畫面，把全部的線畫完才過關。
+   關卡制，手指提早離開、時間到就結束，成績＝連續畫完幾題。
    ───────────────────────────────────────────────────────────────────
-   · 規律（歐拉）：圖形連通，而且「奇數度的點」有 0 個或 2 個 → 能；否則不能。
+   · 規律（歐拉）：圖形連通，而且「奇數度的點」有 0 個或 2 個 → 能一筆畫。有 2 個奇數點時，一定要從其中一個出發、在另一個結束；
+     0 個時從哪裡出發都行（會回到起點）。玩家不用懂這個名詞，卡住了自然會發現要換起點（遊戲規則文字有提示）。
    · 圖形長在 4×4 格點上：線連接水平／垂直／斜向相鄰的點，每個格子最多一條斜線（不交叉），
      所以所有線的交會處都有點。
-   · 邊數 EDGES 6→20（線性）；「能」「不能」各約一半；反直覺的題目比例 COUNTER 20%→60%：
-     看起來複雜的「能」（邊數 ≥ COMPLEX_MIN）或看起來簡單的「不能」（邊數 ≤ SIMPLE_MAX）。
-   · 限時 TIME_S 15→8 秒。
-   · 評審動畫（V1.28 玩家意見）：判斷之後，從起點開始把線一條一條畫出來（penRoute）——
-       能一筆畫完：全部都是「粗綠線＋黑色箭頭」（箭頭指著前進的方向）；
-       不能一筆畫完：畫到走不下去時必須重複走已經畫過的線才能繼續，重複的線改用「粗紅色虛線」顯示，
-       玩家用看的就知道無法一筆完成；不再用文字說明奇數點（玩家看不懂、覺得生硬）。
-     動畫畫完後停 HOLD_MS（2 秒）才出現結算（答對時直接進下一題前也停一下）。
+   · 邊數 EDGES 6→20（線性）；限時 ＝ TIME_BASE_S ＋ TIME_PER_EDGE_S × 邊數（線越多給越久）。
+   · 操作：手指按在某個點上開始；拖曳到「有線相連、還沒畫過的」相鄰點，就畫出那一條線（沿路經過的點會一個一個接上）；
+     拖回上一個點＝收回最後一條線（卡住時用）；全部的線都畫完＝立刻過關；手指提早離開＝失敗。
+   · 失敗時（提早放開、時間到）：玩家畫的線清掉，從起點開始把一種正確的畫法一條一條畫出來（penRoute：粗綠線＋黑色箭頭），
+     動畫畫完停 HOLD_MS（2 秒）才出現結算；過關時停一下（HOLD_PASS_MS）再進下一題。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
     /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
@@ -31,9 +30,11 @@
     var RAMP_LEVELS = 30;                       /* 幾題之後難度到頂 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var EDGES = [6, 20];                        /* 邊數：第 1 題 → 到頂 */
-    var TIME_S = [15, 8];                       /* 每題限時（秒） */
-    var COUNTER = [0.2, 0.6];                   /* 反直覺題目的比例 */
+    var TIME_BASE_S = 10, TIME_PER_EDGE_S = 1.2;    /* 每題限時（秒）＝ 基本秒數 ＋ 每條邊再加幾秒（V1.65 改成真的用手畫，線越多要給越久） */
+    var COUNTER = [0.2, 0.6];                   /* 「複雜的圖」的比例（出題用，見 makeGraph：有時邊數至少 COMPLEX_MIN） */
     var COMPLEX_MIN = 14, SIMPLE_MAX = 8;       /* 「看起來複雜」「看起來簡單」的邊數界線 */
+    var SNAP_R = 34;                            /* 手指離一個點多近（px）就算碰到它（點本身半徑 11，抓寬一點好碰到） */
+    var NODE_R = 11;                            /* 點的半徑（px） */
     var STEP_MS = [120, 450], ANIM_MAX_MS = 3200;     /* 評審動畫：每畫一條線花幾毫秒（範圍）、整段動畫最久幾毫秒 */
     var HOLD_MS = 2000;                         /* 動畫畫完之後停多久才出現結算彈窗 */
     var HOLD_PASS_MS = 1000;                    /* 答對時動畫畫完停多久才進下一題 */
@@ -44,8 +45,8 @@
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 這一題的圖有幾條邊（線段）：從 EDGES 的第一個數字線性變到第二個（越多越複雜） */
     function edgesAt(level) { return Math.round(kit.ramp(level, EDGES[0], EDGES[1], RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    /* 這一題的作答限時（毫秒） */
-    function timeMs(level) { return Math.round(kit.ramp(level, TIME_S[0], TIME_S[1], RAMP_LEVELS) * 1000); }  /* Math.round：四捨五入成整數 */
+    /* 一個有 edges 條邊的圖，作答限時是多少毫秒（線越多給越久） */
+    function timeFor(edges) { return Math.round((TIME_BASE_S + TIME_PER_EDGE_S * edges) * 1000); }  /* Math.round：四捨五入成整數 */
     /* 「反直覺題」（看起來複雜卻能一筆畫、看起來簡單卻不能）的比例，越後面越高 */
     function counterFrac(level) { return kit.ramp(level, COUNTER[0], COUNTER[1], RAMP_LEVELS); }
     /* 線段 a→b 的黑色箭頭（三角形，放在線段 55% 的位置，尖端指向前進方向 b）：回傳 SVG polygon 的 points */
@@ -220,90 +221,202 @@
         if (n >= 25) return '高手！';
         if (n >= 12) return '不錯喔！';
         if (n >= 5) return '再接再厲！';
-        return '數數看有幾個點連著奇數條線，再來一次！';
+        return '提示：從「連著奇數條線」的點出發，再來一次！';
     }
+
+    /* 玩家畫的路線的判斷（純函式，也給 Node 測試用）：
+       這一題的所有邊 edges；玩家目前的路線 trail（點的編號，依序）。
+       edgeKey(a, b)：一條邊的名字（小的編號在前）。
+       tryStep(edges, trail, n)：手指碰到點 n 時，路線會怎麼變——
+         · 'undo'：n 是上一個點（拖回去）→ 收回最後一條線；
+         · 'add'：n 跟目前所在的點有線相連、而且那條線還沒畫過 → 多畫一條；
+         · 'none'：其他情形（沒有線相連、那條線畫過了、n 就是目前的點…）→ 什麼都不做。 */
+    function edgeKey(a, b) { return Math.min(a, b) + '-' + Math.max(a, b); }
+    function tryStep(edges, trail, n) {
+        if (!trail.length) return 'none';
+        var cur = trail[trail.length - 1];
+        if (n === cur) return 'none';
+        if (trail.length >= 2 && trail[trail.length - 2] === n) return 'undo';
+        var key = edgeKey(cur, n), has = false, k;
+        for (k = 0; k < edges.length; k++) if (edgeKey(edges[k][0], edges[k][1]) === key) { has = true; break; }
+        if (!has) return 'none';
+        for (k = 1; k < trail.length; k++) if (edgeKey(trail[k - 1], trail[k]) === key) return 'none';      /* 這條線已經畫過了 */
+        return 'add';
+    }
+    /* 路線 trail 有沒有把 edges 的每一條線都畫完（每條剛好一次） */
+    function allDrawn(edges, trail) { return trail.length === edges.length + 1; }
 
     /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
-        var hist = [];
         kit.run(root, ctx, {
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 8,
             head: function (lv) { return '第 ' + lv + ' 題'; },
             numText: function (v) { return v + ' 題'; },
             rating: rating,
-            lines: function (S) { return ['連續答對 ' + S.cleared + ' 題']; },
-            setup: function (api) { if (api.level === 1) hist.length = 0; setup(api, hist); }
+            lines: function (S) { return ['連續畫完 ' + S.cleared + ' 題']; },
+            setup: setup
         });
     }
 
     /* setup(api)：每一關開始時呼叫一次，負責出題並把這一關的畫面建出來。api 是共用骨架給的工具：api.stage（這一關的畫面容器）、api.level（第幾關）、
        api.after（延遲執行，換關後自動作廢）、api.timer（倒數計時）、api.pass／api.fail（過關／失敗）。 */
-    /* setup：每一題開始時呼叫。hist 記錄前面幾題的答案（能／不能），用來避免連續三題答案一樣（出題時看 hist 決定這一題要「能」或「不能」） */
-    function setup(api, hist) {
+    function setup(api) {
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
-        var wantYes = hist.length >= 3 && hist.slice(-3).every(function (v) { return v === hist[hist.length - 1]; }) ? !hist[hist.length - 1] : api.rand() < 0.5;  /* 這一題要出「能」還是「不能」：前三題答案都一樣的話，這題強迫換成相反的；否則 50% 隨機 */
-        var q = makeGraph(level, api.rand, wantYes);
-        hist.push(q.yes);
+        var q = makeGraph(level, api.rand, true);       /* 一定是「能一筆畫」的圖 */
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        console.log('[能一筆畫嗎] 第 ' + level + ' 題：' + q.edges.length + ' 條邊，奇數點 ' + q.odd.length + ' 個（' + (q.yes ? '能' : '不能') + (q.counter ? '，反直覺題' : '') + '），限時 ' + timeMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        var limit = timeFor(q.edges.length);
+        console.log('[一筆畫] 第 ' + level + ' 題：' + q.edges.length + ' 條邊，奇數點 ' + q.odd.length + ' 個，限時 ' + limit + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
         var svg = kit.svg('svg', { 'class': 'euler-svg', viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-        var gl = kit.svg('g', {}, svg);                 /* gl：放所有線段的群組；routeLayer：評審動畫的路線層（畫在線的上面、點的下面） */
-        var routeLayer = kit.svg('g', {}, svg);                                 /* 評審動畫的路線畫在線上、點的下面 */
-        var lines = q.edges.map(function (e) { var a = posOf(e[0]), b = posOf(e[1]); return kit.svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'euler-edge' }, gl); });  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
+        var gl = kit.svg('g', {}, svg);                 /* gl：放所有（灰黑色）線段；mineLayer：玩家畫的線；routeLayer：失敗時的正確畫法動畫 */
+        var mineLayer = kit.svg('g', {}, svg);
+        var routeLayer = kit.svg('g', {}, svg);
+        q.edges.forEach(function (e) { var a = posOf(e[0]), b = posOf(e[1]); kit.svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'euler-edge' }, gl); });  /* forEach：對陣列的每個元素各做一次 */
         var deg = degrees(q.edges), dots = {};
-        Object.keys(deg).forEach(function (k) { var p = posOf(Number(k)); dots[k] = kit.svg('circle', { cx: p.x, cy: p.y, r: 11, 'class': 'euler-node' }, svg); });
-        var msg = h('div', { 'class': 'euler-msg', text: '不重複、筆不離開，能把全部的線畫完嗎？' });
+        Object.keys(deg).forEach(function (k) { var p = posOf(Number(k)); dots[k] = kit.svg('circle', { cx: p.x, cy: p.y, r: NODE_R, 'class': 'euler-node' }, svg); });
+        var live = kit.svg('line', { 'class': 'euler-live', x1: 0, y1: 0, x2: 0, y2: 0, visibility: 'hidden' }, svg);   /* 手指正在拖的那一小段（從目前的點到手指） */
+        var msg = h('div', { 'class': 'euler-msg', text: '用手指從一個點出發，拖過每一條線；不重複走、手指不離開' });
         stage.appendChild(msg);                         /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-        var bNo = h('button', { 'class': 'btn btn--primary', text: '不能' });
-        var bYes = h('button', { 'class': 'btn btn--go', text: '能' });
-        stage.appendChild(h('div', { 'class': 'rx-btnrow' }, [bNo, bYes]));
-        api.timer(timeMs(level), function () { judge(null); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
+        api.timer(limit, function () { finish(false, '時間到！'); });  /* 開始倒數（畫面上方的時間條）：時間到就失敗 */
 
-        /* 評審動畫：從起點開始一條一條畫出路線——粗綠線＋黑色箭頭；必須重複走已畫過的線時用粗紅色虛線（不用文字說明奇數點）。
-           回傳整段動畫要花的毫秒數 */
+        /* 玩家的路線：trail＝經過的點（依序）；segs＝畫出來的線（每一條對應 trail 的一段，收回時用） */
+        var trail = [], segs = [], done = false, activeId = null, finger = null, hint = null;
+        function hideHint() { if (hint) { hint.remove(); hint = null; } }
+        function mark() {                               /* 走過的點填色、目前所在的點用粗框標起來 */
+            Object.keys(dots).forEach(function (k) { dots[k].classList.remove('euler-node--cur'); dots[k].classList.toggle('euler-node--on', trail.indexOf(Number(k)) >= 0); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            if (trail.length) dots[trail[trail.length - 1]].classList.add('euler-node--cur');
+        }
+        /* 手指碰到點 n：照 tryStep 的判斷，多畫一條線或收回最後一條 */
+        function touchNode(n) {
+            if (done) return;
+            var act = tryStep(q.edges, trail, n);
+            if (act === 'add') {
+                var a = posOf(trail[trail.length - 1]), b = posOf(n);
+                segs.push(kit.svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'euler-mine' }, mineLayer));
+                trail.push(n);
+                Sfx.play('tick');                       /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+                mark();
+                if (allDrawn(q.edges, trail)) finish(true);
+            } else if (act === 'undo') {
+                var last = segs.pop(); if (last && last.parentNode) last.parentNode.removeChild(last);
+                trail.pop();
+                Sfx.play('tick');
+                mark();
+            }
+        }
+        /* 把螢幕座標轉成畫布座標 */
+        function localPt(e) {
+            var r = svg.getBoundingClientRect();        /* getBoundingClientRect：取得元素在螢幕上的位置與大小（算點擊位置、版面用） */
+            return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+        }
+        /* 離 (x, y) 最近、而且在 SNAP_R 以內的點（沒有回傳 −1） */
+        function nodeNear(x, y) {
+            var best = -1, bd = SNAP_R * SNAP_R;
+            Object.keys(dots).forEach(function (k) {
+                var p = posOf(Number(k)), dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy;
+                if (d <= bd) { bd = d; best = Number(k); }
+            });
+            return best;
+        }
+        function onDown(e) {
+            if (done || activeId != null) return;
+            var p = localPt(e), n = nodeNear(p.x, p.y);
+            if (n < 0) return;                          /* 要按在某個點上才能開始 */
+            e.preventDefault();                         /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
+            activeId = e.pointerId; finger = p; hideHint();
+            try { svg.setPointerCapture(e.pointerId); } catch (err) { }  /* setPointerCapture：手指移出元素範圍後，仍然持續收到這個元素的移動事件（拖曳才不會中斷） */
+            trail = [n]; mark();
+            Sfx.play('tick');
+        }
+        function onMove(e) {
+            if (done || e.pointerId !== activeId) return;
+            var p = localPt(e), from = finger || p;
+            var dist = Math.hypot(p.x - from.x, p.y - from.y), steps = Math.max(1, Math.ceil(dist / 8));  /* 沿著手指移動的線段每 8px 檢查一次，快速拖過也不會漏掉中間的點 */
+            for (var k = 1; k <= steps && !done; k++) {
+                var n = nodeNear(from.x + (p.x - from.x) * k / steps, from.y + (p.y - from.y) * k / steps);
+                if (n >= 0) touchNode(n);
+            }
+            finger = p;
+            if (!done && trail.length) {
+                var c = posOf(trail[trail.length - 1]);
+                live.setAttribute('x1', c.x); live.setAttribute('y1', c.y); live.setAttribute('x2', p.x); live.setAttribute('y2', p.y);
+                live.setAttribute('visibility', 'visible');
+            }
+        }
+        /* 手指離開：還沒畫完就失敗（「筆不離開」） */
+        function onUp(e) {
+            if (e.pointerId !== activeId) return;
+            activeId = null; finger = null;
+            live.setAttribute('visibility', 'hidden');
+            if (!done) finish(false, '手指離開了，');
+        }
+        svg.addEventListener('pointerdown', onDown);    /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
+        svg.addEventListener('pointermove', onMove);
+        svg.addEventListener('pointerup', onUp);
+        svg.addEventListener('pointercancel', onUp);
+
+        /* 失敗時的動畫：玩家畫的線清掉，從起點開始把一種正確的畫法一條一條畫出來——粗綠線＋黑色箭頭。回傳整段動畫要花的毫秒數 */
         function drawRoute() {
+            mineLayer.innerHTML = '';                   /* innerHTML = ''：把元素裡面的東西全部清掉 */
+            Object.keys(dots).forEach(function (k) { dots[k].classList.remove('euler-node--cur'); dots[k].classList.remove('euler-node--on'); });
             var route = penRoute(q.edges), n = route.steps.length, each = Math.max(STEP_MS[0], Math.min(STEP_MS[1], ANIM_MAX_MS / Math.max(1, n)));
-            var layer = routeLayer;
             route.steps.forEach(function (s, i) {
                 api.after(each * i, function () {       /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
                     var a = posOf(s.a), b = posOf(s.b);
-                    kit.svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'euler-route' + (s.kind === 'repeat' ? ' euler-route--rep' : '') }, layer);
-                    kit.svg('polygon', { points: arrowPoints(a, b), 'class': 'euler-arrow' }, layer);
-                    Sfx.play('tick');                   /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+                    kit.svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'euler-route' + (s.kind === 'repeat' ? ' euler-route--rep' : '') }, routeLayer);
+                    kit.svg('polygon', { points: arrowPoints(a, b), 'class': 'euler-arrow' }, routeLayer);
+                    Sfx.play('tick');
                 });
             });
             return each * n;
         }
-        var judged = false;
-        /* 判定玩家的答案：答對就過關（api.pass），答錯或超時就失敗（api.fail） */
-        function judge(sayYes) {
-            if (api.over || judged) return;
-            judged = true; api.stopTimer();
-            bNo.disabled = bYes.disabled = true;
+        /* 結束這一題：good＝畫完了；否則 why 是失敗原因（「時間到！」「手指離開了，」） */
+        function finish(good, why) {
+            if (api.over || done) return;
+            done = true; api.stopTimer(); hideHint();
+            live.setAttribute('visibility', 'hidden');
             msg.textContent = '';                       /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-            var right = sayYes === q.yes, ms = drawRoute();
-            if (right) api.after(ms + HOLD_PASS_MS, function () { api.pass({ delay: 0 }); });  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
-            else api.after(ms + HOLD_MS, function () {
-                api.fail({ delay: 0, lines: [(sayYes == null ? '時間到！' : '答錯了：') + '這個圖形' + (q.yes ? '可以' : '不能') + '一筆畫'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+            if (good) {
+                Array.prototype.forEach.call(mineLayer.children, function (l) { l.setAttribute('class', 'euler-mine euler-mine--ok'); });
+                Sfx.play('ok');
+                kit.flash(stage, true, api.my);         /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光或紅光 */
+                api.pass({ delay: HOLD_PASS_MS });      /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+                return;
+            }
+            var left = q.edges.length - (trail.length ? trail.length - 1 : 0);
+            kit.flash(stage, false, api.my);
+            var ms = drawRoute();
+            api.after(ms + HOLD_MS, function () {
+                api.fail({ delay: 0, lines: [why + '還有 ' + left + ' 條線沒畫完（正確的畫法就是剛才的綠線）'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
             });
         }
-        kit.onTap(bYes, function () { judge(true); });  /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
-        kit.onTap(bNo, function () { judge(false); });
-        /* 給測試／debug 用：api.solve 自動走出正解、api.wrong 故意走錯一步、api.state 回報目前狀態（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
-        api.solve = function () { judge(q.yes); };
-        api.wrong = function () { judge(!q.yes); };
+
+        /* 操作提示（只在第一次玩第 1 題時）：手指＋箭頭，從正確畫法的起點出發、往第二個點拖 */
+        if (level === 1 && kit.once('euler.hint')) {
+            var path = eulerPath(q.edges), p0 = posOf(path[0]), p1 = posOf(path[1]);
+            hint = kit.fingerHint(stage, { mode: 'drag', x: p0.x, y: p0.y, dx: p1.x - p0.x, dy: p1.y - p0.y, delay: 400, text: '從這個點出發，拖曳畫出每一條線' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+        }
+
+        /* 給測試／debug 用：api.solve 自動畫出正解、api.wrong 讓手指提早離開、api.state 回報目前狀態、api.touchNode 模擬手指依序碰到點（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
+        api.solve = function () {
+            var path = eulerPath(q.edges);
+            trail = [path[0]]; mark();
+            for (var i = 1; i < path.length && !done; i++) touchNode(path[i]);
+        };
+        api.wrong = function () { if (!trail.length) { trail = [eulerPath(q.edges)[0]]; mark(); } finish(false, '手指離開了，'); };
+        api.state = function () { return { trail: trail.slice(), done: done }; };
+        api.touchNode = function (n) { if (!trail.length) { trail = [n]; mark(); } else touchNode(n); };
     }
 
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
         id: ID,
-        name: '能一筆畫嗎',
-        rule: '畫面上是一個由點和線組成的圖形。判斷能不能**「不重複走同一條線、筆不離開」**，把全部的線一次畫完。答錯或來不及就結束，看你能連續答對幾題。提示：數數看，**每個點連著幾條線**。',
+        name: '一筆畫',
+        rule: '畫面上是一個**可以一筆畫完**的圖形。用手指按住一個點，**拖曳經過每一條線**，不能重複走同一條線，**手指也不能離開畫面**，要在時間內把全部的線畫完。卡住了，把手指拖回上一個點就能收回那條線。提示：試試從**連著奇數條線的點**出發。',
         mount: mount,
         score: SCORE,
-        test: { penRoute: penRoute, arrowPoints: arrowPoints, HOLD_MS: HOLD_MS, HOLD_PASS_MS: HOLD_PASS_MS, STEP_MS: STEP_MS, ANIM_MAX_MS: ANIM_MAX_MS, edgesAt: edgesAt, timeMs: timeMs, counterFrac: counterFrac, posOf: posOf, candidates: candidates, degrees: degrees, oddNodes: oddNodes, connected: connected, isEulerian: isEulerian, randomTrail: randomTrail, addEdge: addEdge, makeGraph: makeGraph, eulerPath: eulerPath, rating: rating, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, EDGES: EDGES, COMPLEX_MIN: COMPLEX_MIN, SIMPLE_MAX: SIMPLE_MAX, N: N }
+        test: { penRoute: penRoute, arrowPoints: arrowPoints, HOLD_MS: HOLD_MS, HOLD_PASS_MS: HOLD_PASS_MS, STEP_MS: STEP_MS, ANIM_MAX_MS: ANIM_MAX_MS, edgesAt: edgesAt, timeFor: timeFor, TIME_BASE_S: TIME_BASE_S, TIME_PER_EDGE_S: TIME_PER_EDGE_S, SNAP_R: SNAP_R, edgeKey: edgeKey, tryStep: tryStep, allDrawn: allDrawn, counterFrac: counterFrac, posOf: posOf, candidates: candidates, degrees: degrees, oddNodes: oddNodes, connected: connected, isEulerian: isEulerian, randomTrail: randomTrail, addEdge: addEdge, makeGraph: makeGraph, eulerPath: eulerPath, rating: rating, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, EDGES: EDGES, COMPLEX_MIN: COMPLEX_MIN, SIMPLE_MAX: SIMPLE_MAX, N: N }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

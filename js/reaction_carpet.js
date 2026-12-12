@@ -414,7 +414,7 @@
         var cells = [], iconOf = {};
         q.stones.forEach(function (s, k) { iconOf[s] = q.icons[k]; });
         for (var i = 0; i < n * n; i++) {
-            var r = Math.floor(i / n), c = i % n, el = h('div', { 'class': 'carpet-cell ' + ((r + c) % 2 ? 'carpet-cell--b' : 'carpet-cell--a') });
+            var r = Math.floor(i / n), c = i % n, el = h('div', { 'class': 'carpet-cell ' + (st.vis[i] === 2 ? 'carpet-cell--stone' : ((r + c) % 2 ? 'carpet-cell--b' : 'carpet-cell--a')) });   /* 放家具（不能走）的格子用深色底，可以走的路線一目了然（V1.65 玩家意見） */
             el.style.cssText = 'left:' + c * cell + 'px;top:' + r * cell + 'px;width:' + cell + 'px;height:' + cell + 'px;';
             if (st.vis[i] === 2) {                                   /* 家具：一個表情符號放在格子正中央（字級是格子的 62%） */
                 var stone = h('div', { 'class': 'carpet-stone', text: iconOf[i] || FURNITURE[0] });

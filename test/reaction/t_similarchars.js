@@ -41,25 +41,24 @@ ok(SC.pairs().every(p => p.a !== p.b && p.st === (SC.strokes(p.a) + SC.strokes(p
 
 // ── 這些遊戲改用共用資料庫（不再各自寫字表） ──
 const ROOT = path.resolve(__dirname, '../../') + '/';
-['alignchar', 'flashlight', 'glyphspin', 'clearer', 'scratch', 'shapes'].forEach(id => {
+['alignchar', 'flashlight', 'glyphspin', 'clearer', 'shapes'].forEach(id => {
   const src = fs.readFileSync(ROOT + 'js/reaction_' + id + '.js', 'utf8');
   ok(src.indexOf('SimilarChars.') > 0, id + ' 用到 SimilarChars');
   ok(!/\[\s*'己',\s*'已'|'辨', '辦'|'辨', '辯'|a: '驚', b: '警'/.test(src), id + ' 裡沒有留下舊的字表');
 });
 const T = {
   alignchar: game('reaction_alignchar.js').test, flashlight: game('reaction_flashlight.js').test, glyphspin: game('reaction_glyphspin.js').test,
-  clearer: game('reaction_clearer.js').test, scratch: game('reaction_scratch.js').test, shapes: game('reaction_shapes.js').test
+  clearer: game('reaction_clearer.js').test, shapes: game('reaction_shapes.js').test
 };
 const inDb = c => SC.strokes(c) !== undefined;
 ok(T.alignchar.GROUPS.flat().every(inDb) && T.alignchar.GROUPS.length >= 30, '對準才看到的字群來自資料庫（' + T.alignchar.GROUPS.length + ' 組）');
 ok(T.flashlight.FAMILIES.filter(f => f.ids && /[一-鿿]/.test(f.ids[0])).length >= 40, '手電筒猜圖的字組來自資料庫');
 ok(T.glyphspin.FAMILIES.every(f => f.c.every(inDb)) && T.glyphspin.FAMILIES.length === SC.count(), '鏡中旋轉字用了資料庫的每一組');
 ok(T.clearer.FAMILIES.flat().every(inDb), '越看越清楚的 10 組來自資料庫：' + T.clearer.FAMILIES.map(f => f.join('')).join(' '));
-ok(T.scratch.CHARS.length === flat.length, '刮刮樂推理的字池＝資料庫全部的字');
 ok(T.shapes.PAIRS.filter(p => p.type === 'text' && /[一-鿿]/.test(p.a) && SC.near(p.a).includes(p.b)).length >= 90, '形形色色的形近字組合來自資料庫');
 // 載入順序：boot.js 裡 similar_chars.js 要在這幾款遊戲之前
 { const boot = fs.readFileSync(ROOT + 'js/boot.js', 'utf8'), i = boot.indexOf("'js/similar_chars.js'");
-  ok(i > 0 && ['shapes', 'scratch', 'glyphspin', 'clearer', 'flashlight', 'alignchar'].every(id => boot.indexOf("'js/reaction_" + id + ".js'") > i), 'boot.js：similar_chars.js 先載入'); }
+  ok(i > 0 && ['shapes', 'glyphspin', 'clearer', 'flashlight', 'alignchar'].every(id => boot.indexOf("'js/reaction_" + id + ".js'") > i), 'boot.js：similar_chars.js 先載入'); }
 
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');
 process.exitCode = bad ? 1 : 0;

@@ -72,7 +72,7 @@
         return r.nick;
     }
     function board(g, pid) {
-        return { game_id: g, better: specOf(g).better, limit: 30, top: sorted(g).slice(0, 30).map(function (r, i) { return { rank: i + 1, nick: nickOfRow(r), score: r.score, mine: r.pid === pid }; }) };
+        return { game_id: g, better: specOf(g).better, limit: 30, top: sorted(g).slice(0, 30).map(function (r, i) { return { rank: i + 1, nick: nickOfRow(r), score: r.score, at: new Date(1.7e12 + (r.t || 0) * 86400000).toISOString(), mine: r.pid === pid }; }) };   /* at：創下紀錄的時間（V1.65 排行榜暱稱後面的 YY-MM-DD）；假資料用 t 每筆差一天 */
     }
     /* 暱稱清理：連續空白變一個、去頭尾、最多 8 個字 */
     var GARBAGE = new RegExp('[' + String.fromCharCode(0) + '-' + String.fromCharCode(31) + String.fromCharCode(8203) + '-' + String.fromCharCode(8207) + String.fromCharCode(8232) + '-' + String.fromCharCode(8238) + String.fromCharCode(8288) + '-' + String.fromCharCode(8292) + String.fromCharCode(65279) + ']', 'g');    /* 控制字元、零寬字元、文字方向控制字元（用編碼組出來，檔案裡不放看不見的字元） */

@@ -267,7 +267,7 @@
        o.noTimer：true＝這款遊戲「自己控制時間／節奏」（東西自己飛過來／掉下來、漏掉或錯過就結束，或是考驗最短時間），所以沒有時間限制，也不放時間橫條（V1.58.0；不要拿它當不給時間限制的藉口——一般的解題遊戲一定要給時間）
        o.steps：true＝這款遊戲有「步數限制」，資訊區多一條步數倒數橫條（橘白相間、每步一格；見 api.steps）
        o.tip：true＝資訊區最下面多一行說明文字（見 api.setTip）
-       o.resume：false 表示不提供從前 5 關繼續（也不會在下次進場時從「個人最佳關卡 − 4」開始）。
+       o.resume：false 表示不提供從前 5 關繼續（也不會在下次進場時從「最佳關卡的前一關」開始）。
          ⚠ 只有「成績是累計分數／單局」（本來就沒有 scoreOf 以外的關卡數可記）或「後面的關卡要靠前面關卡的內容」（這個看過嗎、重心疊疊樂）才該設 false；
          一般的闖關遊戲（包含不限時的自由解題）都不要設，不然玩到高關卡後重玩永遠從第 1 關開始（V1.47 稽核：test/reaction/t_entrylevel.js）
        o.leaveSettle：true 表示這是「沒有失敗、玩到不想玩為止」的自由解題遊戲（數獨系列、黑白不連三…）——玩家按左上角「返回」時，
@@ -465,7 +465,7 @@
                 info: function () { return api && api.info; }
             };
         }
-        /* V1.34.0 進場：闖關遊戲從「個人最佳關卡 − 5」開始（沒玩過就是第 1 關）。
+        /* V1.34.0 進場：闖關遊戲從「個人最佳關卡的前一關」開始（沒玩過就是第 1 關；V1.65 起差距是 1）。
            o.scoreBase 有值＝成績本身就是「撐到第幾關」，舊紀錄換算關卡不用再 ＋1。 */
         var from0 = (o.resume !== false && !o.scoreOf) ? kit.entryLevel(o.id, o.scoreBase ? 0 : 1) : 1;
         start(from0);
@@ -501,6 +501,9 @@
        o.id／o.G／o.title（上方說明文字）／o.better（'min'|'max'）
        o.timeSec：時間限制（秒，V1.58.0）：這一回合開始就倒數（時間橫條在畫面最上方，由左向右增長），時間到還沒交卷 → 結算「時間到了」（沒有成績、不記最佳、不送排行榜）；
          單次機會的「靠眼睛調整／畫圖」遊戲一定要給（不然玩家卡住只能按返回），時間要寬裕。不給＝這款遊戲自己控制節奏（東西自己在動，例如兩針重疊、貓咪走山路）或考驗最短時間（成績就是用時）
+       o.timeManual：（選填，V1.65）true＝不要一進回合就開始倒數，由遊戲在玩家按下開始時呼叫 api.startTimer()（遊戲有「準備好了按開始」遮罩時用）
+       o.onTimeout(api, showResult)：（選填，V1.65）時間到的時候先呼叫它，讓遊戲有機會把「沒完成的部分」亮出來（例如乘法表抓錯：把還沒點的答案標成紅色）；
+         它必須在適當的時候（例如停格 2 秒後）呼叫 showResult() 才會進「時間到了」的結算；沒給就直接進結算
        o.setup(api)：每一回合開始呼叫，在 api.stage 裡畫題目
        o.numText(v)：結算大字；o.rating(v)；o.sfx(v)（'perfect'|'win'|'fail'）
        o.fake4：預設 true（成績第 3、4 位為 0 時偽造成非 0，結算時只產生一次）；整數成績設 false
@@ -530,13 +533,13 @@
             root.appendChild(stage);
             var cd = null;                               /* cd：這一回合的倒數（kit.countdown 的回傳物件） */
             api = {
-                stage: stage, my: my, root: root, rand: Math.random, tip: tip,
+                stage: stage, my: my, root: root, rand: Math.random, tip: tip, over: false,   /* over：這一回合是否已經結束（交卷或時間到），遊戲的點擊處理要先檢查它 */
                 restart: function () { round(); },
                 setTip: function (t) { top.setTip(t); },
                 stopTimer: function () { if (cd) { cd.stop(); cd = null; } },
                 finish: function (real, x) {
                     if (done) return;
-                    done = true; if (cd) { cd.stop(); cd = null; }
+                    done = true; api.over = true; if (cd) { cd.stop(); cd = null; }
                     x = x || {};
                     var v = x.score != null ? x.score : (o.fake4 === false ? real : Leaderboard.fake4(real));
                     if (o.max != null && v > o.max) v = o.max;
@@ -553,18 +556,28 @@
             };
             if (G) G.debug = o.debug ? o.debug(api) : {};
             o.setup(api);
-            /* 時間限制（V1.58.0）：時間橫條跑完還沒交卷 → 結算「時間到了」（沒有成績） */
-            if (o.timeSec) cd = kit.countdown(my, top.time, o.timeSec * 1000, function () {
+            /* 時間限制（V1.58.0）：時間橫條跑完還沒交卷 → 結算「時間到了」（沒有成績）。
+               startTimer＝開始倒數；預設一進回合就倒數，遊戲自己有「按開始」的遮罩時給 o.timeManual: true，等玩家按下開始再呼叫 api.startTimer()（V1.65） */
+            function startTimer() {
+              if (!o.timeSec || cd || done) return;
+              cd = kit.countdown(my, top.time, o.timeSec * 1000, function () {
                 if (done) return;
-                done = true; cd = null;
+                done = true; api.over = true; cd = null;
                 top.setTip('時間到了');
                 kit.flash(stage, false, my);
                 console.log('[' + (G && G.name || o.id) + '] 時間到了（' + o.timeSec + ' 秒），沒有成績');
-                kit.result(root, {
-                    num: '時間到了', label: '這一次沒有成績', lines: ['限時 ' + o.timeSec + ' 秒，還沒交卷'],
-                    sfx: 'fail', againText: '再挑戰一次', onAgain: round
-                });
-            });
+                function showResult() {
+                    if (my.dead) return;                 /* 玩家已經離開或重來了，就不用再結算 */
+                    kit.result(root, {
+                        num: '時間到了', label: '這一次沒有成績', lines: ['限時 ' + o.timeSec + ' 秒，還沒交卷'],
+                        sfx: 'fail', againText: '再挑戰一次', onAgain: round
+                    });
+                }
+                if (o.onTimeout) o.onTimeout(api, showResult); else showResult();
+              });
+            }
+            api.startTimer = startTimer;
+            if (o.timeSec && !o.timeManual) startTimer();
         }
         round();
     };

@@ -2,7 +2,7 @@
    stage.css — 2D＋3D 混合舞台的版面與觸控規範
    ───────────────────────────────────────────────────────────────────
    層級（由下往上）：
-     body（裱框底色）
+     body（頁面底色，黑色）
        #world  3D 畫布層：由 stage.js 擺在與 #stage 相同的螢幕矩形，
                但「不」被 CSS transform 縮放，畫布用真實解析度繪製。
        #stage  2D 介面層：固定 500×850 邏輯 px，transform: scale() 整體縮放。
@@ -55,7 +55,7 @@ body {
     min-height: 100dvh;                                 /* 最小高度：100dvh */
     overflow: hidden;                                   /* 超出範圍的內容裁掉不顯示 */
     overscroll-behavior: none;
-    background: var(--c-frame);                         /* 背景：主題變數 --c-frame */
+    background: var(--c-page);                          /* 背景：主題變數 --c-page（V1.65 起黑色；舞台外的空白處不再是亮黃底） */
 }
 
 /* body 必須是定位基準：縮放套上之前，未縮放的 500×850 舞台

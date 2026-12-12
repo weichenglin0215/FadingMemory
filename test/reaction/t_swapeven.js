@@ -1,76 +1,80 @@
-// 換一張就平（swapeven，企劃 252）的純函式檢查：交換後總和的算式、答案唯一、誘餌、難度線性、有界分割
+// 換一張就平（swapeven，企劃 252；V1.65 玩家意見改成算式版）的純函式檢查：
+//   分數算式（先乘除後加減）、出題（至少 1 組答案、原本兩排不一樣、除法除得盡、兩位數只放在 ＋ − 旁邊）、難度（牌數 2→3→4、符號逐步增加）、提示、接線
 const { game, rng, seedOf } = require('./load.js');
 const G = game('reaction_swapeven.js'); const T = G.test;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } };
 const SEED = seedOf(20261107), rnd = rng(SEED);
+const val = (nums, ops) => T.fmt(T.evalRow(nums, ops));
 
-// ── 難度 ──
-ok(T.cardsFor(1) === T.CARDS[0] && T.cardsFor(T.RAMP_LEVELS) === T.CARDS[1] && T.cardsFor(99) === T.CARDS[1], '每排牌數 ' + T.CARDS);
-ok(T.vmaxFor(1) === T.VMAX[0] && T.vmaxFor(T.RAMP_LEVELS) === T.VMAX[1], '數字上限 ' + T.VMAX);
+// ── 難度（玩家意見：第 1 關每排 2 張、第 10 關 3 張、第 20 關 4 張）──
+ok(T.cardsFor(1) === 2 && T.cardsFor(9) === 2 && T.cardsFor(10) === 3 && T.cardsFor(19) === 3 && T.cardsFor(20) === 4 && T.cardsFor(29) === 4, '牌數：第 1～9 關 2 張、10～19 關 3 張、20～29 關 4 張');
+ok(T.cardsFor(30) === 5 && T.cardsFor(40) === 6 && T.cardsFor(99) === T.CARDS_MAX && T.CARDS_MAX === 6, '之後每 10 關多 1 張，最多 ' + T.CARDS_MAX);
+for (let l = 2; l <= 100; l++) ok(T.cardsFor(l) >= T.cardsFor(l - 1) && (T.TIME_S[1] >= T.TIME_S[0] ? T.timeMs(l) >= T.timeMs(l - 1) : T.timeMs(l) <= T.timeMs(l - 1)) && T.opsFor(l).length >= T.opsFor(l - 1).length && T.bigPFor(l) >= T.bigPFor(l - 1) && T.bigMaxFor(l) >= T.bigMaxFor(l - 1), '單調 ' + l);
 ok(T.timeMs(1) === T.TIME_S[0] * 1000 && T.timeMs(T.RAMP_LEVELS) === T.TIME_S[1] * 1000, '限時 ' + T.TIME_S);
-ok(T.halfRange(1).join() === '3,3' && T.halfRange(T.RAMP_LEVELS).join() === T.HALF_MIN[1] + ',' + T.HALF_MAX[1], '差的一半範圍：第 1 關固定 3（兩排差 6）');
-ok(T.fullDecoysFor(1) === T.FULL_DECOYS[0] && T.revDecoysFor(T.RAMP_LEVELS) === T.REV_DECOYS[1], '誘餌對數');
-for (let l = 2; l <= 60; l++) ok(T.cardsFor(l) >= T.cardsFor(l - 1) && T.vmaxFor(l) >= T.vmaxFor(l - 1) && T.timeMs(l) <= T.timeMs(l - 1) && T.halfRange(l)[1] >= T.halfRange(l - 1)[1] && T.halfRange(l)[0] <= T.halfRange(l - 1)[0], '單調 ' + l);
-{ const d = []; for (let l = 2; l <= T.RAMP_LEVELS; l++) d.push(T.vmaxFor(l) - T.vmaxFor(l - 1)); ok(Math.max(...d) - Math.min(...d) <= 1, '數字上限線性成長：每關 +' + Math.min(...d) + '～' + Math.max(...d)); }
+ok(T.opsFor(1).join('') === '+' && T.opsFor(2).join('') === '+' && T.opsFor(3).join('') === '+−' && T.opsFor(6).join('') === '+−×' && T.opsFor(12).join('') === '+−×÷' && T.opsFor(99).join('') === '+−×÷', '符號：第 1 關只有 ＋，第 3 關加 −，第 6 關加 ×，第 12 關加 ÷');
+ok(T.bigPFor(1) === 0 && T.bigPFor(T.BIG_FROM - 1) === 0 && T.bigPFor(T.BIG_FROM) > 0 && T.bigPFor(T.RAMP_LEVELS) === T.BIG_P[1] && T.bigPFor(T.BIG_FROM) <= 0.1, '兩位數：第 ' + T.BIG_FROM + ' 關起才偶爾出現（機率 ' + T.bigPFor(T.BIG_FROM) + ' → ' + T.BIG_P[1] + '）');
+ok(T.SMALL_MAX === 9 && T.bigMaxFor(1) === T.BIG_MAX[0] && T.bigMaxFor(T.RAMP_LEVELS) === T.BIG_MAX[1], '個位數 1～9；兩位數上限 ' + T.BIG_MAX);
+// 總和（答案）提示：前兩關顯示，第三關起隱藏
+ok(T.HIDE_SUM_FROM === 3 && !T.hideSumAt(1) && !T.hideSumAt(2) && T.hideSumAt(3) && T.hideSumAt(30), '答案提示：第 1～2 關顯示，第 3 關起隱藏');
 
 // ── 算式 ──
-{ // 題目範例：上 43、下 37（差 6）→ 要找「上比下大 3」的一對
-  const A = [20, 13, 10], B = [18, 12, 7];
-  ok(T.sum(A) === 43 && T.sum(B) === 37, '範例總和 43／37');
-  ok(T.gapAfter(A, B, 1, 2) === 43 - 37 - 2 * (13 - 7) && T.gapAfter(A, B, 1, 2) === -6, '換 13 和 7（差 6）：兩排差變成 −6（越換越遠，經典錯誤）');
-  ok(T.gapAfter(A, B, 0, 1) === 6 - 2 * 8, '換 20 和 12：算式 gap = 6 − 2×8');
-  // 差 3 的對：(20,?) 沒有 17；(13,10)沒有；(10,7) → 10 − 7 = 3 ✓
-  const ans = T.answers(A, B); ok(ans.length === 1 && ans[0].i === 2 && ans[0].j === 2, '答案是換 10 和 7（差 3＝差的一半）：' + JSON.stringify(ans));
-  // 實際交換驗證
-  const A2 = A.slice(), B2 = B.slice(); const t = A2[2]; A2[2] = B2[2]; B2[2] = t; ok(T.sum(A2) === 40 && T.sum(B2) === 40, '實際交換後兩排都是 40（43 → 40、37 → 40）'); }
-{ // 反方向的差 3（下比上大 3）：越換越遠
-  const A = [10, 8, 6], B = [9, 7, 4]; ok(T.sum(A) - T.sum(B) === 4, '範例 2 差 4'); ok(T.countDiff(A, B, 2) >= 1, 'countDiff 找得到差 2 的對'); ok(T.countDiff([5, 5], [3, 2], 2) === 2 && T.countDiff([5, 5], [3, 2], 3) === 2 && T.countDiff([5, 5], [3, 2], 1) === 0, 'countDiff 數得出重複的牌值（兩張 5 各配一次）'); }
-// 同值的牌（兩張一樣）會造成兩組答案 → answers 會數出 2 個，makeLevel 不會出這種題
-{ const A = [8, 8, 5], B = [5, 4, 4]; ok(T.sum(A) - T.sum(B) === 8 && T.answers(A, B).length >= 2, '同值的牌讓答案變兩組（要避免）：' + T.answers(A, B).length); }
-// composition：總和剛好、每個都在 1～V
-for (let i = 0; i < 2000; i++) { const V = 2 + Math.floor(rnd() * 40), n = 1 + Math.floor(rnd() * 7), tot = n + Math.floor(rnd() * (n * V - n + 1)); const c = T.composition(tot, n, V, rnd); ok(c && c.length === n && c.reduce((a, b) => a + b, 0) === tot && c.every(x => x >= 1 && x <= V), 'composition(' + tot + ',' + n + ',' + V + ')：' + JSON.stringify(c)); }
-ok(T.composition(5, 3, 1, rnd) === null && T.composition(2, 3, 9, rnd) === null && T.composition(28, 3, 9, rnd) === null, '不可能的分割回傳 null');
-{ const c = T.composition(27, 3, 9, rnd); ok(c.join() === '9,9,9', '總和＝上限×個數：只有一種分法'); const c2 = T.composition(3, 3, 9, rnd); ok(c2.join() === '1,1,1', '總和＝個數：全是 1'); }
+ok(val([3, 4], ['+']) === '7' && val([9, 4], ['−']) === '5' && val([3, 4], ['×']) === '12' && val([8, 2], ['÷']) === '4', '單一符號');
+ok(val([2, 3, 4], ['+', '×']) === '14' && val([2, 3, 4], ['×', '+']) === '10', '2＋3×4 ＝ 14、2×3＋4 ＝ 10');
+ok(val([10, 6, 2], ['−', '÷']) === '7' && val([10, 2, 3], ['÷', '×']) === '15', '10−6÷2 ＝ 7、10÷2×3 ＝ 15（由左到右）');
+ok(val([9, 2, 3], ['−', '−']) === '4' && val([1, 2, 3, 4], ['−', '+', '−']) === '-2', '減法由左到右：9−2−3 ＝ 4、1−2＋3−4 ＝ −2');
+ok(T.fmt(T.evalRow([7, 2], ['÷'])) === '7/2' && T.fmt(T.evalRow([20, 4, 2], ['÷', '÷'])) === '5/2' && T.fmt(T.evalRow([1, 3], ['−'])) === '-2', '不是整數就寫分數 7/2（沒有小數）');
+ok(T.evalRow([8, 2, 2], ['÷', '÷']).clean === true && T.evalRow([7, 2], ['÷']).clean === false && T.evalRow([8, 2, 3], ['÷', '÷']).clean === false && T.evalRow([2, 3, 4], ['×', '+']).clean === true, 'clean：每個除法都除得盡');
+ok(T.evalRow([9, 6], ['÷']).d === 2 && T.evalRow([9, 6], ['÷']).n === 3 && T.same(T.frac(2, 4), T.frac(1, 2)) && T.frac(-1, -2).n === 1 && T.frac(1, -2).n === -1 && T.frac(1, -2).d === 2, '分數約分、分母一定是正的');
+ok(T.same(T.evalRow([1, 2, 3], ['÷', '×']), T.evalRow([3, 2], ['÷'])) && T.fmt(T.evalRow([3, 1, 1], ['÷', '+'])) === '4', '3÷1＋1 ＝ 4');
+{ const s = T.swapped([1, 2], [3, 4], 0, 1); ok(s.A.join() === '4,2' && s.B.join() === '3,1', '交換上排第 0 張、下排第 1 張'); const A = [1, 2], B = [3, 4]; T.swapped(A, B, 0, 0); ok(A.join() === '1,2' && B.join() === '3,4', 'swapped 不動到原本的陣列'); }
+// answers：6＋4＝10 vs 3＋1＝4：換 6 和 3 → 3＋4＝7、6＋1＝7
+{ const a = T.answers([6, 4], ['+'], [3, 1], ['+']); ok(a.length === 2 && a.some(x => x.i === 0 && x.j === 0) && a.some(x => x.i === 1 && x.j === 1), '範例：換 6↔3 或 4↔1 都行（每排 2 張只有加法一定是兩組）：' + JSON.stringify(a)); }
+// 有乘法的例子：2×5＝10 vs 3＋4＝7：換 2↔3？ 3×5＝15、2＋4＝6 ✗；換 5↔4：2×4＝8、3＋5＝8 ✓
+{ const a = T.answers([2, 5], ['×'], [3, 4], ['+']); ok(a.length === 1 && a[0].i === 1 && a[0].j === 1, '不同符號的兩排：換 5↔4 才一樣：' + JSON.stringify(a)); }
+
+// ── randRow：兩位數只放在「只跟 ＋ − 相鄰」的位置 ──
+{ let big = 0, bigNearMul = 0, nums = 0;
+  for (let i = 0; i < 4000; i++) { const k = 2 + (i % 5), r = T.randRow(k, ['+', '−', '×', '÷'], 0.5, 40, rnd); ok(r.nums.length === k && r.ops.length === k - 1 && r.ops.every(o => '+−×÷'.includes(o)), 'randRow 長度'); r.nums.forEach((v, p) => { nums++; ok(v >= 1 && v <= 40, '數字範圍'); if (v > 9) { big++; const mul = (p > 0 && '×÷'.includes(r.ops[p - 1])) || (p < k - 1 && '×÷'.includes(r.ops[p])); if (mul) bigNearMul++; } }); }
+  ok(big > 400 && bigNearMul === 0, '兩位數：出現 ' + big + ' 次（機率 0.5 的設定），在乘除旁邊 ' + bigNearMul + ' 次'); }
+{ let big = 0; for (let i = 0; i < 2000; i++) T.randRow(3, ['+'], 0, 40, rnd).nums.forEach(v => { if (v > 9) big++; }); ok(big === 0, '機率 0：全是個位數'); }
 
 // ── 整關 ──
-let total = 0, signs = { pos: 0, neg: 0 }, fullHit = 0, revHit = 0, rowsCount = {};
-for (let i = 0; i < 1500; i++) {
-  const lv = 1 + (i % 40), q = T.makeLevel(lv, rnd); total++;
-  const hr = T.halfRange(lv), V = T.vmaxFor(lv), k = T.cardsFor(lv);
-  ok(q.A.length === k && q.B.length === k, '第 ' + lv + ' 關：每排 ' + k + ' 張');
-  ok(q.A.concat(q.B).every(v => Number.isInteger(v) && v >= 1 && v <= V), '第 ' + lv + ' 關：數字都在 1～' + V);
-  ok(q.sA === T.sum(q.A) && q.sB === T.sum(q.B) && q.sA - q.sB === 2 * q.half && q.half !== 0, '總和對得上：差 = 2×差的一半');
-  const ans = T.answers(q.A, q.B);
-  ok((k === 2 ? ans.length === 2 : ans.length === 1) && ans[0].i === q.ans.i && ans[0].j === q.ans.j && JSON.stringify(ans) === JSON.stringify(q.all), '第 ' + lv + ' 關：答案唯一（每排 2 張時剛好 2 組）（' + JSON.stringify(ans) + '）');
-  ok(q.A[q.ans.i] - q.B[q.ans.j] === q.half, '答案那一對的差正好是「差的一半」');
-  const A2 = q.A.slice(), B2 = q.B.slice(); const t = A2[q.ans.i]; A2[q.ans.i] = B2[q.ans.j]; B2[q.ans.j] = t; ok(T.sum(A2) === T.sum(B2), '實際交換後兩排總和一樣');
-  const hh = Math.abs(q.half); ok(hh >= Math.min(hr[0], V - 1) && hh <= Math.min(hr[1], V - 1) || q.k === 3 && q.V === 9, '差的一半 ' + hh + ' 在範圍 ' + hr + ' 內');
-  if (lv === 1) ok(hh === 3 && Math.abs(q.sA - q.sB) === 6, '第 1 關：兩排差 6（差的一半 3）');
-  ok(q.full === T.countDiff(q.A, q.B, 2 * q.half) && q.rev === T.countDiff(q.A, q.B, -q.half), '附的誘餌對數跟重算的一樣');
-  if (q.half > 0) signs.pos++; else signs.neg++;
-  if (2 * hh <= V - 1 && lv >= 2) { fullHit += q.full >= T.fullDecoysFor(lv) ? 1 : 0; }
-  rowsCount[q.ans.i + ',' + q.ans.j] = (rowsCount[q.ans.i + ',' + q.ans.j] || 0) + 1;
+const ST = { n: 0, ansCount: {}, big: 0, cards: 0, ops: {}, k: {}, minusRows: 0, hasOp: {}, swapPos: {} };
+for (let i = 0; i < 2400; i++) {
+  const lv = 1 + (i % 60), q = T.makeLevel(lv, rnd); ST.n++;
+  const k = T.cardsFor(lv);
+  ok(q.k === k && q.A.length === k && q.B.length === k && q.oa.length === k - 1 && q.ob.length === k - 1, '第 ' + lv + ' 關：每排 ' + k + ' 張、符號少一個');
+  const allowed = T.opsFor(lv); ok(q.oa.concat(q.ob).every(o => allowed.includes(o)), '第 ' + lv + ' 關：只用允許的符號 ' + allowed.join(''));
+  q.oa.concat(q.ob).forEach(o => { ST.ops[o] = (ST.ops[o] || 0) + 1; });
+  ok(q.A.concat(q.B).every(v => Number.isInteger(v) && v >= 1 && v <= Math.max(T.SMALL_MAX, T.bigMaxFor(lv))), '數字範圍');
+  if (T.bigPFor(lv) === 0) ok(q.A.concat(q.B).every(v => v <= T.SMALL_MAX), '第 ' + lv + ' 關：還沒到出現兩位數的關卡');
+  [[q.A, q.oa], [q.B, q.ob]].forEach(([nums, ops]) => nums.forEach((v, p) => { ST.cards++; if (v > 9) { ST.big++; ok(!((p > 0 && '×÷'.includes(ops[p - 1])) || (p < nums.length - 1 && '×÷'.includes(ops[p]))), '兩位數不在乘除旁邊'); } }));
+  const vA = T.evalRow(q.A, q.oa), vB = T.evalRow(q.B, q.ob);
+  ok(vA.clean && vB.clean && vA.d === 1 && vB.d === 1 && vA.n >= 1 && vB.n >= 1 && T.same(vA, q.vA) && T.same(vB, q.vB), '原本兩排都算出正整數、除法除得盡、跟 q.vA／vB 一樣');
+  ok(!T.same(vA, vB), '原本兩排不一樣');
+  const ans = T.answers(q.A, q.oa, q.B, q.ob); ok(ans.length >= 1 && ans.length <= T.MAX_ANS && JSON.stringify(ans) === JSON.stringify(q.all) && ans[0].i === q.ans.i && ans[0].j === q.ans.j, '第 ' + lv + ' 關：答案 1～' + T.MAX_ANS + ' 組：' + JSON.stringify(ans));
+  const s = T.swapped(q.A, q.B, q.ans.i, q.ans.j); ok(T.same(T.evalRow(s.A, q.oa), T.evalRow(s.B, q.ob)), '實際交換後兩排一樣');
+  ST.ansCount[q.all.length] = (ST.ansCount[q.all.length] || 0) + 1; ST.k[k] = (ST.k[k] || 0) + 1;
+  const key = q.ans.i + ',' + q.ans.j; ST.swapPos[key] = (ST.swapPos[key] || 0) + 1;
+  if (lv <= 2) ok(q.oa.concat(q.ob).every(o => o === '+') && q.k === 2, '第 1～2 關：每排 2 張、只有 ＋');
+  if (lv === 10) ok(q.k === 3, '第 10 關：每排 3 張'); if (lv === 20) ok(q.k === 4, '第 20 關：每排 4 張');
 }
-console.log('上排比下排大的題 ' + signs.pos + '、小的題 ' + signs.neg + '；達成「差 2g 誘餌」目標的比例 ' + (100 * fullHit / total).toFixed(0) + '%');
-ok(signs.pos > 500 && signs.neg > 500, '兩排誰大誰小各半');
-ok(Object.keys(rowsCount).length >= 20, '答案牌的位置分散：' + Object.keys(rowsCount).length + ' 種位置組合');
-// 整體誘餌：大部分題目都有達標（太難湊到時才放寬）
-{ let hit = 0, n = 400; for (let i = 0; i < n; i++) { const lv = 1 + (i % 40), q = T.makeLevel(lv, rnd), hh = Math.abs(q.half), V = T.vmaxFor(lv); if ((2 * hh > V - 1 || q.full >= T.fullDecoysFor(lv)) && q.rev >= T.revDecoysFor(lv)) hit++; } ok(hit / n > 0.9, '誘餌達標的比例 ' + (100 * hit / n).toFixed(0) + '%'); }
-// 每排固定 2 張（使用者把 CARDS 設成 2）：不會變成 3 張的保底題，答案剛好 2 組（數學上一定是這樣）
-{ const save = T.CARDS.slice(); T.CARDS[0] = 2; T.CARDS[1] = 2;
-  let wrong = 0, notTwo = 0, n = 0; for (let lv = 1; lv <= 40; lv++) for (let i = 0; i < 40; i++) { const q = T.makeLevel(lv, rnd); n++; if (q.k !== 2 || q.A.length !== 2 || q.B.length !== 2) wrong++; if (q.all.length !== 2) notTwo++; }
-  T.CARDS[0] = save[0]; T.CARDS[1] = save[1];
-  ok(wrong === 0 && notTwo === 0, 'CARDS 設 2：每排一定是 2 張、剛好 2 組答案：不是 2 張 ' + wrong + '／' + n + '、答案不是 2 組 ' + notTwo + '／' + n); }
-// 總和提示：HIDE_SUM_FROM（預設第 4 關起隱藏）
-ok(T.HIDE_SUM_FROM === 4 && !T.hideSumAt(1) && !T.hideSumAt(3) && T.hideSumAt(4) && T.hideSumAt(30), '總和提示：第 1～3 關顯示，第 4 關起隱藏');
+console.log('共 ' + ST.n + ' 題；答案組數 ' + JSON.stringify(ST.ansCount) + '；符號 ' + JSON.stringify(ST.ops) + '；兩位數牌 ' + (100 * ST.big / ST.cards).toFixed(1) + '%；答案牌位置 ' + Object.keys(ST.swapPos).length + ' 種');
+ok(Object.keys(ST.ops).length === 4 && ST.big / ST.cards < 0.15 && ST.big > 0, '四種符號都出現；兩位數是少數（' + (100 * ST.big / ST.cards).toFixed(1) + '%）');
+ok(Object.keys(ST.swapPos).length >= 12, '答案牌的位置分散');
+{ let one = 0, tot = 0; for (let i = 0; i < 600; i++) { const q = T.makeLevel(12 + (i % 40), rnd); tot++; if (q.all.length === 1) one++; } ok(one / tot > 0.5, '高關卡大多是唯一答案：' + (100 * one / tot).toFixed(0) + '%'); }
 // 效能
-for (const lv of [1, 6, 12, 24, 40]) { const t0 = Date.now(); let worst = 0; for (let i = 0; i < 100; i++) { const t1 = Date.now(); T.makeLevel(lv, rnd); worst = Math.max(worst, Date.now() - t1); } const per = (Date.now() - t0) / 100; console.log('第' + lv + '關 出題平均 ' + per.toFixed(2) + ' 毫秒、最慢 ' + worst); ok(per < 20 && worst < 200, '第 ' + lv + ' 關出題夠快：' + per.toFixed(2) + '／' + worst); }
+for (const lv of [1, 6, 12, 24, 40, 90]) { const t0 = Date.now(); let worst = 0; for (let i = 0; i < 100; i++) { const t1 = Date.now(); T.makeLevel(lv, rnd); worst = Math.max(worst, Date.now() - t1); } const per = (Date.now() - t0) / 100; console.log('第' + lv + '關 出題平均 ' + per.toFixed(2) + ' 毫秒、最慢 ' + worst); ok(per < 20 && worst < 200, '第 ' + lv + ' 關出題夠快：' + per.toFixed(2) + '／' + worst); }
+// 保底題：TRIES 設成 0 就一定走保底（不會當掉、答案對）
+{ const q = T.makeLevel(1, () => 0.5); ok(q.A.length >= 1 && q.all.length >= 1, '亂數怪怪的也一定出得出題'); }
 // 程式裡的接線
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_swapeven.js'), css = rd('../../css/games/reaction_swapeven.css').split(/\s+/).join(' '), boot = rd('../../js/boot.js');
   ok(/api\.fail\(\{ delay: 3600/.test(src) && /swapeven-card--ans/.test(src), '失敗停格 3 秒以上、綠框標出正確的牌');
-  ok(/\.swapeven-card--ans \{[^}]*var\(--c-ok\)/.test(css) && /\.swapeven-bub--bad \{[^}]*var\(--c-bad/.test(css), '綠框、紅字用 CSS 變數');
-  ok(src.includes('swapeven-bub--hide') && css.includes('.swapeven-bub--hide { visibility: hidden;') && src.includes('function showSums') && src.indexOf('showSums();') > 0, '隱藏總和：泡泡加 swapeven-bub--hide、交換後 showSums 再顯示');
-  ok(src.includes('function fitFont') && src.includes('measureText') && src.includes('FILL_W') && src.includes('fontPx') && !src.includes('Math.round(cw * (q.V >= 10 ? 0.46 : 0.58)) + '), '數字字級：用真實字型量字寬、填滿答案卡（不再因為進位變兩位數就縮小）');
-  ok(boot.indexOf("'js/reaction_swapeven.js'") > 0 && /差的一半/.test(G.rule), 'boot.js 有載入、玩法說明提到差的一半'); }
+  ok(/\.swapeven-card--ans \{[^}]*var\(--c-ok\)/.test(css) && /\.swapeven-bub--bad \{[^}]*var\(--c-bad/.test(css) && /\.swapeven-op \{[^}]*var\(--c-ink\)/.test(css), '綠框、紅字、符號用 CSS 變數');
+  ok(src.includes('swapeven-op') && /\[q\.oa, q\.ob\]\.forEach/.test(src) && /x0 \+ \(idx \+ 1\) \* cw \+ idx \* opW/.test(src), '牌與牌之間畫出運算符號（空隙 opW）');
+  ok(src.includes('swapeven-bub--hide') && css.includes('.swapeven-bub--hide { visibility: hidden;') && src.includes('function showSums') && src.indexOf('showSums();') > 0, '隱藏答案：泡泡加 swapeven-bub--hide、交換後 showSums 再顯示');
+  ok(src.includes('function fitFont') && src.includes('measureText') && src.includes('FILL_W') && src.includes('fontPx'), '數字字級：用真實字型量字寬、填滿答案卡');
+  ok(!/toFixed\(/.test(src), '畫面上不用 toFixed（分數寫成 n/d）');
+  ok(boot.indexOf("'js/reaction_swapeven.js'") > 0 && /先乘除、後加減/.test(G.rule) && /\*\*上排點一張、下排點一張，兩張交換\*\*/.test(G.rule), 'boot.js 有載入、玩法說明提到先乘除後加減'); }
 ok(T.rating(2) !== T.rating(5) && T.rating(5) !== T.rating(10) && T.rating(10) !== T.rating(20) && T.rating(20) !== T.rating(30), '評語分級');
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

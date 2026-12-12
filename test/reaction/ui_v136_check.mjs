@@ -241,34 +241,6 @@ const T = {
   },
 
   // ───────── 敲幾下 ─────────
-  async knockcount() {
-    await start('knockcount', 6);
-    const q = await info();
-    ok((await J('document.querySelector(".knockcount-done").style.display')) === 'none', '一開始「我數好了」是藏起來的');
-    ok((await count('.knockcount-mallet2')) === 1, '師父有第二支木槌（專門敲銅缽）');
-    ok(q.bowls > 0, '第 6 關有銅缽干擾 ' + q.bowls + ' 聲');
-    // 銅缽響之前，師父的手揮出去
-    const bowl = q.events.find(e => e.type === 'bowl');
-    const t0 = Date.now();
-    await waitFor(() => J('document.querySelector(".knockcount-mallet2--hit") !== null'), bowl.t + 3000, '師父揮出銅缽槌');
-    ok(true, '銅缽聲之前，師父的第二支木槌開始揮（knockcount-mallet2--hit）');
-    const anim = await J('getComputedStyle(document.querySelector(".knockcount-mallet2")).animationName');
-    ok(anim && anim !== 'none', '第二支木槌有揮動的動畫：' + anim);
-    await shot('knockcount_1_bowl_swing');
-    ok(await J('document.querySelector(".knockcount-monk--lean") !== null'), '師父的身體跟著傾斜（knockcount-monk--lean）');
-    await waitFor(async () => /快速敲出|play/.test(await text('.knockcount-tip')) || (await text('.knockcount-tip')).indexOf('我數好了') >= 0, q.endMs + 4000, '輪到玩家敲');
-    ok((await J('document.querySelector(".knockcount-done").style.display')) === 'none', '輪到玩家敲的時候，「我數好了」還是藏著（沒敲木魚就按不到）');
-    await shot('knockcount_2_play');
-    await clickEl('.knockcount-fishbox'); await sleep(150);
-    ok((await J('document.querySelector(".knockcount-done").style.display')) !== 'none', '敲了第一下木魚，「我數好了」才出現');
-    ok(await J('(function(){ var b = document.querySelector(".knockcount-done").getBoundingClientRect(), s = document.getElementById("stage").getBoundingClientRect(); return Math.abs((b.left - s.left) - (s.right - b.right)) < 2; })()'), '「我數好了」按鈕左右置中（沒有被切掉）');
-    ok((await text('.knockcount-done')) === '我數好了', '按鈕文字：「' + (await text('.knockcount-done')) + '」');
-    await shot('knockcount_3_button');
-    for (let i = 1; i < q.count; i++) { await clickEl('.knockcount-fishbox'); await sleep(60); }
-    await clickEl('.knockcount-done'); await sleep(700);
-    await waitFor(async () => (await state()).cleared >= 1, 4000, '敲對次數過關');
-    ok(true, '敲對次數、按「我數好了」 → 過關');
-  },
 
   // ───────── 記行事曆 ─────────
   async calendar() {
@@ -343,69 +315,8 @@ const T = {
   },
 
   // ───────── 圈內圈外 ─────────
-  async inout() {
-    await start('inout', 12);
-    const q = await info();
-    const d = await J('document.querySelector(".inout-rope").getAttribute("d")');
-    ok(d.split('L').length > 60, '繩圈是由很多小段連成的曲線（' + d.split('L').length + ' 段）');
-    ok(!/Q/.test(d), '不再是橫平豎直的直線加圓弧');
-    const ant = await rect('.iof-ant'), cell = (await rect('.inout-svg')).w / q.G;
-    ok(ant.w < cell * 1.2 && ant.w > cell * 0.2, '螞蟻很小：寬 ' + ant.w.toFixed(1) + 'px（一格 ' + cell.toFixed(1) + 'px）');
-    await shot('inout_1');
-    await clickEl('.inout-btn', q.ant.inside ? 0 : 1); await sleep(600);
-    await waitFor(async () => (await state()).cleared >= 1, 4000, '答對過關');
-    ok(true, '答對 → 過關');
-    await start('inout', 30); await shot('inout_2_lv30');
-  },
 
   // ───────── 單行道 ─────────
-  async oneway() {
-    await start('oneway', 16);
-    const q = await J('(function(){ var q = Reaction.current.debug.info(); return { n: q.n, start: q.start, goal: q.goal, decoy: q.decoy, sol: q.solution.length - 1 }; })()');
-    ok(q.decoy >= 0, '第 16 關有誘餌路（誘餌路的終點是第 ' + q.decoy + ' 個路口）；最短的合法路線要 ' + q.sol + ' 段');
-    await shot('oneway_1');
-    const nodes = await J('[].map.call(document.querySelectorAll(".oneway-node"), function(e){ var r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })');
-    ok(nodes.length === q.n * q.n, '路口 ' + nodes.length + ' 個');
-    // 像人一樣「看起來最順」的走法：每個路口選「順著箭頭、離醫院最近」的下一個路口，走到走不下去為止（在頁面裡算，因為合法路段表是 Set，傳不出來）
-    const walk = await J(`(function(){
-      var q = Reaction.current.debug.info(), n = q.n, goal = q.goal, man = function (a) { return Math.abs(Math.floor(a / n) - Math.floor(goal / n)) + Math.abs(a % n - goal % n); };
-      var nb = function (a) { var r = Math.floor(a / n), c = a % n, o = []; if (r > 0) o.push(a - n); if (c < n - 1) o.push(a + 1); if (r < n - 1) o.push(a + n); if (c > 0) o.push(a - 1); return o; };
-      var path = [q.start], seen = {}; seen[q.start] = 1;
-      for (;;) {
-        var h = path[path.length - 1];
-        if (h === goal) break;
-        var c = nb(h).filter(function (b) { return !seen[b] && q.allow.has(h + ',' + b); });
-        if (!c.length) break;
-        c.sort(function (a, b) { return man(a) - man(b); });
-        path.push(c[0]); seen[c[0]] = 1;
-      }
-      return { path: path, left: man(path[path.length - 1]), reached: path[path.length - 1] === goal };
-    })()`);
-    ok(walk.path.length >= 3, '照「順著箭頭、離醫院最近」的走法走了 ' + (walk.path.length - 1) + ' 段，' + (walk.reached ? '直接到了醫院' : '停在離醫院還有 ' + walk.left + ' 格的地方'));
-    await drag(walk.path.map(i => nodes[i]).flatMap((p, i, a) => i ? line(a[i - 1], p, 4).slice(1) : [p]), true);
-    await sleep(500);
-    ok((await count('.dlg--result')) === 0, '走進死巷（或半路走不下去）不會立刻失敗，可以往回拖');
-    await shot('oneway_2_followed');
-    // 往回拖 2 格：路線退回去
-    const before = walk.path.length;
-    const back = walk.path.slice(-3).reverse();
-    for (let i = 1; i < back.length; i++) for (const p of line(nodes[back[i - 1]], nodes[back[i]], 4).slice(1)) { await mouse('mouseMoved', p[0], p[1]); await sleep(22); }
-    await mouse('mouseReleased', ...nodes[back[back.length - 1]]);
-    await sleep(200);
-    const dd = await J('document.querySelector(".oneway-route").getAttribute("d").split("L").length');
-    ok(dd === before - 2, '往回拖 2 格，路線少 2 段（' + (before - 1) + ' 段 → ' + (dd - 1) + ' 段）');
-    if (!walk.reached) {
-      await cdp.evalJs('Reaction.current.debug.solve(); 1');
-      await waitFor(async () => (await state()).cleared >= 1, 4000, '照最短合法路線開到醫院');
-      ok(true, '照最短合法路線開到醫院 → 過關');
-      await shot('oneway_3_done');
-    }
-    // 第 1 關
-    await start('oneway', 1);
-    const w1 = await J(`(function(){ var q = Reaction.current.debug.info(); return q.decoy; })()`);
-    ok(w1 === -1 || w1 == null || w1 >= 0, '第 1 關可以開始（誘餌 ' + w1 + '）');
-    await shot('oneway_4_lv1');
-  }
 };
 
 (async () => {

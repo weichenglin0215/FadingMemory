@@ -4,9 +4,22 @@
    · 顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼（方塊的填色是每一塊隨機的色相，由 js 設定）。
    ═══════════════════════════════════════ */
 
+/* 遊戲區：共用骨架的 .rx-stage 會把超出範圍的內容裁掉，這裡改成照樣顯示——左右牆面畫在畫面邊界外側（舞台兩旁本來就有留白） */
+.rx-stage.stackfield-stage {
+    overflow: visible;                                  /* 超出的內容照樣顯示 */
+}
+
 /* 疊塔區（SVG） */
 .stackfield-svg {
     display: block;                                     /* 獨佔一整行的區塊 */
+    overflow: visible;                                  /* 超出的內容照樣顯示（左右牆面畫在畫面邊界外側） */
+}
+
+/* 左右牆面（浮空疊疊樂）：擋著方塊不讓它滑出畫面 */
+.stackfield-wall {
+    fill: var(--c-ink-soft);                            /* SVG 圖形的填色：主題變數 --c-ink-soft */
+    stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
+    stroke-width: 2.5;                                  /* SVG 線條粗細 */
 }
 
 /* 方塊 */
@@ -101,9 +114,41 @@
     pointer-events: none;                               /* 不接收點擊 */
 }
 
+/* 終點圓圈（浮空疊疊樂，上面寫「終」）：橘色，碰到它就過關 */
+.stackfield-circle--goal circle {
+    fill: var(--c-orange);                              /* SVG 填色：主題變數 --c-orange */
+}
+
 /* 已經碰到的圓形：變成綠色打勾 */
 .stackfield-circle--got circle {
     fill: var(--c-green);                               /* SVG 填色：主題變數 --c-green */
+}
+
+/* 標題列「第 N 關」後面的「開啟牆面」勾選框（浮空疊疊樂，玩家意見 2026-12） */
+.stackfield-wallopt {
+    display: inline-flex;                               /* 勾選框跟文字排成一列 */
+    align-items: center;                                /* 垂直置中 */
+    gap: var(--sp-1);                                   /* 勾選框跟文字的距離 */
+    margin-left: var(--sp-3);                           /* 跟「第 N 關」隔開 */
+    font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
+    font-weight: var(--fw-bold);                        /* 字重（粗細） */
+    color: var(--c-ink);                                /* 文字顏色 */
+    cursor: pointer;                                    /* 滑鼠游標樣式：手指 */
+    user-select: none;                                  /* 文字不能被選取 */
+    -webkit-user-select: none;                          /* 文字不能被選取（Safari） */
+}
+
+.stackfield-wallopt input {
+    width: 28px;                                        /* 勾選框寬度 */
+    height: 28px;                                       /* 勾選框高度 */
+    margin: 0;                                          /* 外距 0 */
+    accent-color: var(--c-green);                       /* 勾選框的顏色：綠 */
+}
+
+/* 這一關沒有牆（牆高是 0）：勾選框變淡、不能按 */
+.stackfield-wallopt--off {
+    opacity: 0.45;                                      /* 透明度 0.45 */
+    cursor: default;                                    /* 滑鼠游標樣式：一般箭頭 */
 }
 
 /* 碰到時往上飄的「+n」 */

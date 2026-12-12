@@ -5,8 +5,10 @@
    說完之後問：「紅色的小人說過哪些數字？」下面有 0～9 十顆數字按鈕，依序按出那個顏色的小人說過的數字。
    記的是「來源」（誰說的），不只是數字本身。關卡制：按錯或來不及就結束，成績＝通過幾關。
    ───────────────────────────────────────────────────────────────────
-   · 難度線性（RAMP_LEVELS 關走到頂）：小人 2 → 5 個；每個小人說的數字 1 → 3 個（所以總共說 2 → 15 句）；
-     每一句泡泡出現的時間 0.9 秒 → 0.6 秒；作答限時 ＝ (ANS_BASE ＋ ANS_PER × 要按幾個數字) × 倍率。
+   · 難度線性（RAMP_LEVELS 關走到頂）：小人第 1～2 關各 2 個，第 3 關起 3 個 → 5 個（玩家意見 2026-12：太容易、有點單調，第三題就改成三個人）；
+     每個小人說的數字 1 → 3 個（所以總共說 2 → 15 句）；每一句泡泡出現的時間 0.9 秒 → 0.6 秒；作答限時 ＝ (ANS_BASE ＋ ANS_PER × 要按幾個數字) × 倍率。
+   · 版面（玩家意見 2026-12）：下方數字按鈕的高度縮短成原本的 60%，省下的高度全部給上方的小人；小人與泡泡裡的數字都放大。
+     一排最多 4 個人，超過 4 個（5 個）就分成上下兩排（3＋2）；layoutPeople 依舞台尺寸算出每個小人的位置與大小（純函式，單元測試直接測）。
    · V1.29（玩家意見）：不同的小人不會說出同一個數字（assignDigits：把 0～9 這 10 個數字先分給每個小人各一個「專屬的數字池」，
      每個小人只能從自己的池子裡說；池子夠大時同一個小人說的數字也不重複，池子不夠大（例如 5 個小人各只分到 2 個數字、卻要說 3 句）
      才讓同一個小人重複說自己的數字）。
@@ -27,13 +29,22 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
-    var PEOPLE = [2, 5];                        /* 小人幾個：第 1 關 → 到頂 */
+    var PEOPLE_FIRST = 2, PEOPLE_FROM = 3;      /* 第 1 ～ (PEOPLE_FROM - 1) 關只有 PEOPLE_FIRST 個小人；第 PEOPLE_FROM 關起提早增加難度 */
+    var PEOPLE = [3, 5];                        /* 小人幾個：第 PEOPLE_FROM 關 → 到頂（第 RAMP_LEVELS 關） */
     var SAYS = [1, 3];                          /* 每個小人說幾個數字：第 1 關 → 到頂 */
     var SAY_MS = [900, 600];                    /* 每一句的泡泡出現多久（毫秒）：第 1 關 → 到頂 */
     var GAP_MS = 220;                           /* 兩句之間的空檔（毫秒） */
     var ANS_BASE = 4000, ANS_PER = 1800;        /* 作答限時（毫秒）＝ (ANS_BASE ＋ ANS_PER × 要按幾個數字) × 倍率 */
     var ANS_MUL = [1.2, 0.8];                   /* 倍率：第 1 關 → 到頂 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
+    /* ── 版面（px；玩家意見 2026-12）── */
+    var BTN_H = 50, GRID_GAP = 10;              /* 下方 0～9 數字按鈕：高度（原本 84，縮短成 60%）、兩排之間的空隙 */
+    var SLOT_H = 78, SLOT_GAP = 12;             /* 答案格的高度（要跟 css 的 .whosaid-slot 一樣）、答案格跟按鈕之間的空隙 */
+    var TOP_PAD = 52;                           /* 人物區的上緣（上面是「請看小人說了什麼數字」那行字） */
+    var ROW_MAX = 4;                            /* 一排最多幾個人，超過就分成上下兩排 */
+    var CELL_MAX = 150, SVG_MAX = 130;          /* 一個人佔的格子最寬多少、小人圖最寬多少 */
+    var BUBBLE_ZONE = [100, 80];                /* 小人頭上留給對話泡泡的高度：一排時（泡泡大）、兩排時（泡泡小）。顏色名稱（「紅」「藍」…）直接寫在小人的身體上，下面不另外留一行 */
+    var SVG_RATIO = 110 / 80;                   /* 小人圖的高寬比（viewBox 80×110） */
     /* 小人的顏色（名字、色相、飽和度、亮度）：紅、藍、綠、黃、紫，彼此夠不一樣 */
     var COLORS = [
         { n: '紅', h: 4, s: 76, l: 52 }, { n: '藍', h: 212, s: 72, l: 52 }, { n: '綠', h: 135, s: 55, l: 42 },
@@ -41,7 +52,30 @@
     ];
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function peopleFor(level) { return kit.clamp(Math.round(kit.ramp(level, PEOPLE[0], PEOPLE[1], RAMP_LEVELS)), PEOPLE[0], PEOPLE[1]); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    /* 小人幾個：第 1～2 關各 2 個；第 3 關起 3 個，到第 RAMP_LEVELS 關線性增加到 5 個 */
+    function peopleFor(level) {
+        if (level < PEOPLE_FROM) return PEOPLE_FIRST;
+        return kit.clamp(Math.round(kit.ramp(level - PEOPLE_FROM + 1, PEOPLE[0], PEOPLE[1], RAMP_LEVELS - PEOPLE_FROM + 1)), PEOPLE[0], PEOPLE[1]);  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    }
+    /* 小人的版面：n 個小人、舞台寬 W、高 H → { rows 幾排, slotsTop 答案格上緣, gridH 按鈕總高, svgW／svgH 小人圖大小, big 泡泡是不是大的, items:[{ i 第幾個, left, width 格子左緣與寬, top 小人圖上緣 }] }。
+       一排最多 ROW_MAX 個人，超過就平均分成上下兩排（5 個人＝上 3 下 2）。
+       高度的分配（由上到下）：人物區 ＝ TOP_PAD ～ 答案格上緣；答案格在按鈕上方；按鈕貼著舞台下緣。每一排的高度 ＝ 人物區 ÷ 排數，
+       再扣掉頭上的泡泡區（BUBBLE_ZONE），剩下的就是小人圖的高度；寬度也不能超過格子寬。這一排整組在自己的範圍裡上下置中。 */
+    function layoutPeople(n, W, H) {
+        var rows = Math.ceil(n / ROW_MAX), counts = [], left = n, r, i;
+        for (r = 0; r < rows; r++) { var c = Math.ceil(left / (rows - r)); counts.push(c); left -= c; }   /* 5 個人 → [3, 2] */
+        var gridH = 2 * BTN_H + GRID_GAP, slotsTop = H - gridH - SLOT_GAP - SLOT_H;
+        var regionH = slotsTop - 8 - TOP_PAD, rowH = regionH / rows, bz = BUBBLE_ZONE[rows > 1 ? 1 : 0];
+        var cw = Math.min(CELL_MAX, Math.floor((W - 20) / counts[0]));     /* 格子寬：以人最多的那一排為準，每排的格子一樣寬 */
+        var svgH = Math.max(60, rowH - bz), svgW = Math.min(cw - 8, SVG_MAX, Math.floor(svgH / SVG_RATIO));
+        svgH = Math.round(svgW * SVG_RATIO);
+        var items = [], k = 0;
+        for (r = 0; r < rows; r++) {
+            var total = bz + svgH, top = TOP_PAD + r * rowH + Math.max(0, (rowH - total) / 2) + bz;   /* 小人圖上緣 */
+            for (i = 0; i < counts[r]; i++) items.push({ i: k++, left: Math.round((W - counts[r] * cw) / 2 + i * cw), width: cw, top: Math.round(top) });
+        }
+        return { rows: rows, counts: counts, slotsTop: slotsTop, gridH: gridH, svgW: svgW, svgH: svgH, cell: cw, big: rows === 1, items: items };
+    }
     function saysFor(level) { return kit.clamp(Math.round(kit.ramp(level, SAYS[0], SAYS[1], RAMP_LEVELS)), SAYS[0], SAYS[1]); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
     function sayMs(level) { return Math.round(kit.ramp(level, SAY_MS[0], SAY_MS[1], RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     function ansMs(level) { return Math.round((ANS_BASE + ANS_PER * saysFor(level)) * kit.ramp(level, ANS_MUL[0], ANS_MUL[1], RAMP_LEVELS)); }
@@ -95,13 +129,14 @@
         });
     }
 
-    /* 小人的圖：頭（圓）＋身體（圓角梯形）；顏色就是身分 */
+    /* 小人的圖：頭（圓）＋身體（圓角梯形，上面寫著顏色名稱）；顏色就是身分 */
     function personSvg(p) {
         var fill = kit.hsl(p.h, p.s, p.l), edge = kit.hsl(p.h, p.s, Math.max(12, p.l - 24));
         return '<svg viewBox="0 0 80 110" aria-hidden="true"><circle cx="40" cy="26" r="20" fill="#FFE3B8" stroke="' + edge + '" stroke-width="3"/>' +
             '<circle cx="33" cy="25" r="2.6" fill="#4A3B1E"/><circle cx="47" cy="25" r="2.6" fill="#4A3B1E"/>' +
             '<path d="M32 34 Q40 40 48 34" fill="none" stroke="#4A3B1E" stroke-width="2.4" stroke-linecap="round"/>' +
-            '<path d="M14 106 L18 58 Q40 46 62 58 L66 106 Z" fill="' + fill + '" stroke="' + edge + '" stroke-width="3" stroke-linejoin="round"/></svg>';
+            '<path d="M14 106 L18 58 Q40 46 62 58 L66 106 Z" fill="' + fill + '" stroke="' + edge + '" stroke-width="3" stroke-linejoin="round"/>' +
+            '<text x="40" y="97" text-anchor="middle" class="whosaid-bodytext" stroke="' + edge + '">' + p.n + '</text></svg>';   /* 顏色名稱直接寫在身體上（白字、深色描邊，每種顏色都看得清楚） */
     }
 
     /* setup(api)：每一關開始時呼叫一次，負責出題並把這一關的畫面建出來。api 是共用骨架給的工具：api.stage（這一關的畫面容器）、api.level（第幾關）、
@@ -114,18 +149,20 @@
         console.log('[誰說的] 第 ' + level + ' 關：' + q.people.length + ' 個小人、每人 ' + q.says + ' 句；順序 ' + q.events.map(function (e) { return q.people[e.who].n + e.digit; }).join(' ') + '；問 ' + q.people[q.ask].n + '，答案 ' + q.expect.join('') + '；每句 ' + sayMs(level) + ' ms，限時 ' + ansMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
-        var n = q.people.length, pw = Math.min(100, Math.floor((W - 20) / n)), top = 170;  /* Math.floor：無條件捨去成整數 */
+        var n = q.people.length, L = layoutPeople(n, W, H);   /* L：每個小人放哪裡、多大（一排最多 4 人，超過分上下兩排） */
         var tip = h('div', { 'class': 'qz-note whosaid-tip', text: '請看小人說了什麼數字' });
         stage.appendChild(tip);                         /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var persons = q.people.map(function (p, i) {
-            var el = h('div', { 'class': 'whosaid-person' });
-            el.style.width = pw + 'px';
-            el.style.left = Math.round((W - n * pw) / 2 + i * pw) + 'px'; el.style.top = top + 'px';
-            el.innerHTML = '<div class="whosaid-bubble"></div>' + personSvg(p) + '<div class="whosaid-name" style="color:' + kit.hsl(p.h, p.s, Math.max(20, p.l - 14)) + '">' + p.n + '</div>';
+            var it = L.items[i], el = h('div', { 'class': 'whosaid-person ' + (L.big ? 'whosaid-person--big' : 'whosaid-person--small') });
+            el.style.width = it.width + 'px';
+            el.style.left = it.left + 'px'; el.style.top = it.top + 'px';
+            el.innerHTML = '<div class="whosaid-bubble"></div>' + personSvg(p);
+            el.querySelector('svg').style.width = L.svgW + 'px';   /* 小人圖的寬度（高度跟著比例走） */
             stage.appendChild(el);
             return el;
         });
         var slots = h('div', { 'class': 'whosaid-slots' });
+        slots.style.top = L.slotsTop + 'px';            /* 答案格貼在按鈕上方（按鈕變矮了，答案格跟著往下移，把空間讓給小人） */
         var slotEls = q.expect.map(function () { var s = h('div', { 'class': 'whosaid-slot', text: '' }); slots.appendChild(s); return s; });
         slots.style.visibility = 'hidden';
         stage.appendChild(slots);
@@ -154,7 +191,7 @@
             persons[q.ask].classList.add('whosaid-person--ask');
             var items = [];
             for (var d = 0; d <= 9; d++) (function (d) { items.push({ text: String(d), kind: 'sky', cls: 'whosaid-btn', onTap: function () { press(d); } }); })(d);
-            padBtns = kit.btnGrid(stage, items, { cols: 5, h: 84, gap: 10 }).btns;  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
+            padBtns = kit.btnGrid(stage, items, { cols: 5, h: BTN_H, gap: GRID_GAP }).btns;  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
             api.timer(ansMs(level), function () { reveal(null); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
             if (level === 1 && kit.once('whosaid.hint')) kit.hintOn(stage, padBtns[q.expect[0]], { mode: 'tap', delay: 600, text: '請點擊數字' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
         });
@@ -187,13 +224,14 @@
     var G = {
         id: ID,
         name: '誰說的',
-        rule: '幾個不同顏色的小人輪流說話，頭上的泡泡會出現一個數字。說完後會問**某個顏色的小人說過哪些數字**，請用下面的數字按鈕**依序按出來**。按錯或來不及就結束，看你能過幾關。越後面，小人越多、說的數字也越多！',
+        rule: '幾個不同顏色的小人輪流說話，頭上的泡泡會出現一個數字。說完後會問**某個顏色的小人說過哪些數字**，請用下面的數字按鈕**依序按出來**。按錯或來不及就結束，看你能過幾關。越後面，小人越多（一排最多四個人，五個人分成上下兩排）、說的數字也越多！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            assignDigits: assignDigits, peopleFor: peopleFor, saysFor: saysFor, sayMs: sayMs, ansMs: ansMs, makeLevel: makeLevel, spoken: spoken, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, PEOPLE: PEOPLE, SAYS: SAYS, SAY_MS: SAY_MS, GAP_MS: GAP_MS, MAX_LEVEL: MAX_LEVEL, COLORS: COLORS
+            assignDigits: assignDigits, peopleFor: peopleFor, saysFor: saysFor, sayMs: sayMs, ansMs: ansMs, makeLevel: makeLevel, spoken: spoken, rating: rating, layoutPeople: layoutPeople,
+            RAMP_LEVELS: RAMP_LEVELS, PEOPLE: PEOPLE, PEOPLE_FIRST: PEOPLE_FIRST, PEOPLE_FROM: PEOPLE_FROM, SAYS: SAYS, SAY_MS: SAY_MS, GAP_MS: GAP_MS, MAX_LEVEL: MAX_LEVEL, COLORS: COLORS,
+            BTN_H: BTN_H, GRID_GAP: GRID_GAP, SLOT_H: SLOT_H, TOP_PAD: TOP_PAD, ROW_MAX: ROW_MAX, BUBBLE_ZONE: BUBBLE_ZONE, CELL_MAX: CELL_MAX, SVG_RATIO: SVG_RATIO
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

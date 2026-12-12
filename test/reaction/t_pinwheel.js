@@ -8,22 +8,30 @@ const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 // ── 難度（線性）──
 ok(near(T.lowFor(1), T.LOW[0]) && near(T.lowFor(T.RAMP_LEVELS), T.LOW[1]) && near(T.lowFor(99), T.LOW[1]), '最低轉速 ' + T.LOW);
 ok(near(T.bandFor(1), T.BAND[0]) && near(T.bandFor(T.RAMP_LEVELS), T.BAND[1]), '範圍寬度 ' + T.BAND);
-ok(near(T.lowFor(1), 1.5) && near(T.lowFor(T.RAMP_LEVELS), 5) && near(T.bandFor(1), 1) && near(T.bandFor(T.RAMP_LEVELS), 0.2), '玩家意見的數字：最低轉速 1.5 → 5.0、容許範圍 1.0 → 0.2');
+ok(near(T.lowFor(1), 1.5) && near(T.lowFor(T.RAMP_LEVELS), 5) && near(T.bandFor(1), T.BAND[0]) && near(T.bandFor(T.RAMP_LEVELS), T.BAND[1]) && T.BAND[1] === 0.2, '玩家意見的數字：最低轉速 1.5 → 5.0、容許範圍跟著參數 BAND（' + T.BAND + '，使用者自己調過）');
 ok(near(T.holdFor(1), T.HOLD_S[0]) && near(T.holdFor(T.RAMP_LEVELS), T.HOLD_S[1]) && near(T.gustFor(1), T.GUST[0]) && near(T.gustFor(T.RAMP_LEVELS), T.GUST[1]) && near(T.limitFor(1), T.LIMIT_S[0]) && near(T.limitFor(T.RAMP_LEVELS), T.LIMIT_S[1]), '撐的秒數／陣風／限時');
 for (let n = 2; n <= T.RAMP_LEVELS + 2; n++) ok(T.lowFor(n) >= T.lowFor(n - 1) && T.bandFor(n) <= T.bandFor(n - 1) && T.holdFor(n) >= T.holdFor(n - 1) && T.gustFor(n) >= T.gustFor(n - 1) && (T.LIMIT_S[1] >= T.LIMIT_S[0] ? T.limitFor(n) >= T.limitFor(n - 1) : T.limitFor(n) <= T.limitFor(n - 1)), '單調（限時 LIMIT_S 由使用者調：往變長或變短都可以，只要方向一致） ' + n);
 { const d = []; for (let n = 2; n <= T.RAMP_LEVELS; n++) d.push(T.lowFor(n) - T.lowFor(n - 1)); ok(Math.max(...d) - Math.min(...d) <= 0.0015, '最低轉速線性增加：每關 +' + Math.min(...d).toFixed(4) + '～+' + Math.max(...d).toFixed(4)); }
 // 浮動：第 10 關起，−1.0～+1.0；到頂 −4.0～+1.0
 for (let n = 1; n < T.DRIFT_FROM; n++) ok(T.driftFor(n) === null && T.makeLevel(n, rnd).path === null, '第 ' + n + ' 關範圍不動');
-ok(T.DRIFT_FROM === 10 && near(T.driftFor(10).down, 1) && near(T.driftFor(10).up, 1), '第 10 關浮動 −1.0～+1.0');
-ok(near(T.driftFor(T.RAMP_LEVELS).down, 4) && near(T.driftFor(T.RAMP_LEVELS).up, 1) && near(T.driftFor(90).down, 4), '到頂浮動 −4.0～+1.0');
+ok(T.DRIFT_FROM === 10 && near(T.driftFor(10).down, 1) && near(T.driftFor(10).up, T.DRIFT_UP[0]), '第 10 關浮動 −1.0～+' + T.DRIFT_UP[0]);
+ok(near(T.driftFor(T.RAMP_LEVELS).down, 4) && near(T.driftFor(T.RAMP_LEVELS).up, T.DRIFT_UP[1]) && near(T.driftFor(90).down, 4), '到頂浮動 −4.0～+' + T.DRIFT_UP[1]);
+// V1.65 玩家意見：第 10 關移動太快 → DRIFT_UP／DRIFT_RATE／DRIFT_REST_S 都是 [第 10 關 → 到頂]，線性變化、到頂不再變
+{ for (const [name, pair, key] of [['DRIFT_UP', T.DRIFT_UP, 'up'], ['DRIFT_RATE', T.DRIFT_RATE, 'rate'], ['DRIFT_REST_S', T.DRIFT_REST_S, 'rest']]) {
+    ok(Array.isArray(pair) && pair.length === 2, name + ' 是 [第 ' + T.DRIFT_FROM + ' 關, 到頂] 兩個數字');
+    ok(near(T.driftFor(T.DRIFT_FROM)[key], pair[0]) && near(T.driftFor(T.RAMP_LEVELS)[key], pair[1]) && near(T.driftFor(90)[key], pair[1]), name + ' 兩端點 ' + pair);
+    const mid = (T.DRIFT_FROM + T.RAMP_LEVELS) / 2; ok(near(T.driftFor(mid)[key], (pair[0] + pair[1]) / 2, 0.0006), name + ' 中間線性');
+  }
+  ok(T.DRIFT_RATE[0] < T.DRIFT_RATE[1] && T.DRIFT_REST_S[0] > T.DRIFT_REST_S[1] && T.DRIFT_UP[0] < T.DRIFT_UP[1], '越後面：移動越快、停得越短、往上浮得越多');
+  ok(T.driftFor(10).rate <= 0.25, '第 10 關移動速度很慢：' + T.driftFor(10).rate); }
 { let mostDown = 0, mostUp = 0;
   for (let lv = T.DRIFT_FROM; lv <= 45; lv++) for (let rep = 0; rep < 40; rep++) {
     const q = T.makeLevel(lv, rnd), d = q.drift, p = q.path;
     ok(p[0][0] === 0 && p[0][1] === 0 && p[1][0] === T.DRIFT_START_S && p[1][1] === 0 && p[p.length - 1][0] >= q.limit, '開場先停 ' + T.DRIFT_START_S + ' 秒、路線涵蓋整個限時');
-    for (let i = 1; i < p.length; i++) { ok(p[i][0] > p[i - 1][0] && Math.abs(p[i][1] - p[i - 1][1]) / (p[i][0] - p[i - 1][0]) <= T.DRIFT_RATE + 0.002, '移動速度不超過 ' + T.DRIFT_RATE); ok(p[i][1] >= -d.down - 1e-9 && p[i][1] <= d.up + 1e-9, '浮動值在範圍內 ' + p[i][1]); }
+    for (let i = 1; i < p.length; i++) { ok(p[i][0] > p[i - 1][0] && Math.abs(p[i][1] - p[i - 1][1]) / (p[i][0] - p[i - 1][0]) <= d.rate + 0.002, '移動速度不超過 ' + d.rate); ok(p[i][1] >= -d.down - 1e-9 && p[i][1] <= d.up + 1e-9, '浮動值在範圍內 ' + p[i][1]); }
     let prev = T.offsetAt(p, 0), lo = 0, hi = 0;
     for (let t = 0.05; t <= q.limit; t += 0.05) { const o = T.offsetAt(p, t), b = T.bandAt(q, t); lo = Math.min(lo, o); hi = Math.max(hi, o);
-      ok(Math.abs(o - prev) <= 0.05 * T.DRIFT_RATE * 1.5 + 0.001, '範圍是平滑移動的（沒有瞬間跳）'); prev = o;
+      ok(Math.abs(o - prev) <= 0.05 * d.rate * 1.5 + 0.001, '範圍是平滑移動的（沒有瞬間跳）'); prev = o;
       ok(b.lo >= 0.9 && near(b.hi - b.lo, q.width, 1e-9) && b.brk >= b.hi + T.BREAK_PAD - 1e-9 && q.maxSpeed > b.brk, '範圍下緣 ' + b.lo.toFixed(2) + ' 一直是正的、寬度不變、紅線在上面且畫得進速度表'); }
     ok(hi - lo >= (d.down + d.up) / 3 - 1e-6, '看得出來在動：' + (hi - lo).toFixed(2));
     if (lv >= T.RAMP_LEVELS) { mostDown = Math.min(mostDown, lo); mostUp = Math.max(mostUp, hi); }

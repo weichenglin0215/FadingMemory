@@ -48,7 +48,7 @@ ok(kit.TIMEBAR.FLASH_AT === 0.8 && kit.TIMEBAR.FAST_AT === 0.9, '門檻：最後
 const jsDir = path.join(ROOT, 'js');
 const NOT_GAME = /^reaction_(core|kit\d*|bgstripe)\.js$/;
 const files = fs.readdirSync(jsDir).filter(f => /^reaction_.+\.js$/.test(f) && !NOT_GAME.test(f));
-ok(files.length >= 190, '遊戲檔案數量：' + files.length);
+ok(files.length >= 180, '遊戲檔案數量：' + files.length);
 
 // 遊戲用到共用引擎時，時間限制寫在引擎檔裡（遊戲檔只有設定）：遊戲檔名 → 引擎檔
 const LIBS = {
@@ -71,11 +71,10 @@ const EXEMPT = {
   sticks: '節奏控制：落下棍子，棍子自己一根一根落下、接不到就扣機會',
   handsmeet: '節奏控制：兩針重疊，兩針自己一直轉',
   catroad: '節奏控制：貓咪走山路，山路自己往下捲、掉進岩漿就結束',
-  sum100: '考驗最短時間完成：兩張成百，遊戲自己有 180 秒上限、成績是用時',
-  timestable: '考驗最短時間完成：乘法表抓錯，成績是用時'
+  sum100: '考驗最短時間完成：兩張成百，遊戲自己有 180 秒上限、成績是用時'
 };
 // 有「步數（次數）限制」的遊戲：要有步數倒數橫條（steps: true／kit.top 的 steps）
-const STEP_LIMITED = ['flipten', 'flipcent', 'flip3cent', 'followme', 'paint', 'ghostleg', 'ghostleg2'];
+const STEP_LIMITED = ['flipten', 'flipcent', 'flip3cent', 'followme', 'ghostleg', 'ghostleg2'];
 
 const MARK = /\.timer\(|kit\.countdown\(|\btimeSec:|\btimeMs\b|noTimer:\s*true|\.time\.set\(|kit\.barRun\(/;      // .time.set(／kit.barRun(：自己用 my.after 排超時、另外驅動時間橫條（幾顆糖、E 視力檢查、切蔥花）
 const noMark = [];

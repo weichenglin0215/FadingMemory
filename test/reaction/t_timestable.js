@@ -33,12 +33,20 @@ ok([43, 41].includes(T.tamper(6, 7, 'ones', rnd)) && [52, 32].includes(T.tamper(
 for (let i = 0; i < 50; i++) ok([36, 48, 35, 49].includes(T.tamper(6, 7, 'neighbor', rnd)), 'neighbor 是隔壁格的答案');
 for (let a = 1; a <= 9; a++) for (let b = 1; b <= 9; b++) for (const ty of T.TYPES) for (let k = 0; k < 6; k++) { const v = T.tamper(a, b, ty, rnd); ok(v !== a * b && v >= 1, 'tamper ' + a + '×' + b + ' ' + ty + ' → ' + v); }
 ok(T.rating(20) !== T.rating(40) && T.rating(40) !== T.rating(70) && T.rating(70) !== T.rating(120), '評語分級（找 9 格，用時比以前長）');
-// V1.27：找齊之後，被改的答案紅底白字閃爍 1.5 秒、再維持 1.5 秒，才結算
-{ const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_timestable.js'), css = rd('../../css/games/reaction_timestable.css').split('\r\n').join(' ').split('\n').join(' ');
-  ok(T.BLINK_MS === 1500 && T.HOLD_MS === 1500, '閃爍 1.5 秒、維持 1.5 秒');
-  ok(/\.timestable-cell--wrong \{[^}]*c-bad-light[^}]*c-on-accent/.test(css), '紅底白字');
-  ok(/\.timestable-cell--blink \{\s*animation: timestable-blink 0\.3s steps\(1, end\) 5;/.test(css), '閃爍 0.3 秒 × 5 次 = 1.5 秒');
-  ok(src.indexOf('my.after(BLINK_MS + HOLD_MS') > src.indexOf("el.classList.add('timestable-cell--wrong', 'timestable-cell--blink')") && src.indexOf('api.finish(sec') > src.indexOf('my.after(BLINK_MS + HOLD_MS'), '先閃爍、維持，之後才結算'); }
+// V1.65：加時間限制；時間之內找齊 → 被改的格子綠底；超過時間 → 還沒找到的紅底閃爍，才結算「時間到了」
+{ const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_timestable.js'), css = rd('../../css/games/reaction_timestable.css').split('\r\n').join(' ').split('\n').join(' '), kit2 = rd('../../js/reaction_kit2.js');
+  ok(T.TIME_LIMIT_S >= 120 && T.TIME_LIMIT_S <= 600, '時間限制 ' + T.TIME_LIMIT_S + ' 秒（很寬裕）');
+  ok(/timeSec: TIME_LIMIT_S, timeManual: true/.test(src) && /api\.startTimer\(\)/.test(src) && /onTimeout: function \(api, showResult\)/.test(src), '時間限制：按下開始才倒數、時間到先呼叫 onTimeout');
+  ok(/timeManual/.test(kit2) && /api\.startTimer = startTimer/.test(kit2) && /o\.onTimeout\(api, showResult\)/.test(kit2) && /over: false/.test(kit2), 'kit.single：支援 timeManual、onTimeout、api.over');
+  ok(T.BLINK_MS === 1500 && T.HOLD_MS === 1500, '時間到：閃爍 1.5 秒、維持 1.5 秒；找齊：綠色維持 1.5 秒');
+  ok(/\.timestable-cell--right \{[^}]*var\(--c-ok\)[^}]*c-on-accent/.test(css), '找齊：綠底白字');
+  ok(/\.timestable-cell--wrong \{[^}]*c-bad-light[^}]*c-on-accent/.test(css) && /\.timestable-cell--blink \{\s*animation: timestable-blink 0\.3s steps\(1, end\) 5;/.test(css), '時間到：紅底白字、閃爍 0.3 秒 × 5 次 = 1.5 秒');
+  const fin = src.slice(src.indexOf('function finish()'), src.indexOf('api.timeUp = '));
+  ok(/timestable-cell--right/.test(fin) && !/timestable-cell--wrong/.test(fin) && /my\.after\(HOLD_MS/.test(fin) && fin.indexOf('my.after(HOLD_MS') < fin.indexOf('api.finish(sec') && /api\.stopTimer\(\)/.test(fin), '在時間內找齊：綠底（不是紅底）、維持 HOLD_MS 之後才結算、停掉倒數');
+  const tu = src.slice(src.indexOf('api.timeUp = '), src.indexOf('G.debug = {'));
+  ok(/timestable-cell--found'\)\) \{[^}]*timestable-cell--right/.test(tu) && /missed\+\+; el\.textContent = c\.shown \+ '→' \+ c\.truth; el\.classList\.add\('timestable-cell--wrong', 'timestable-cell--blink'\)/.test(tu) && /my\.after\(BLINK_MS \+ HOLD_MS, showResult\)/.test(tu), '時間到：已找到的維持綠底、沒找到的紅底閃爍，之後才進「時間到了」結算');
+  ok(/if \(!started \|\| found >= total \|\| api\.over\) return;/.test(src), '時間到之後不能再點');
+  ok(/時間到/.test(src) && /綠底/.test(G.rule) && /紅底/.test(G.rule) && new RegExp('限時 ' + T.TIME_LIMIT_S + ' 秒').test(G.rule.replace(/\*\*/g, '')) , '規則說明提到限時、綠底、紅底'); }
 // V1.32：第一次進遊戲的公平性、舊紀錄清掉、結算不會列出 9～10 行
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_timestable.js');
   ok(src.indexOf("var first = kit.once('timestable.hint'), total = FOUND + (first ? HINT_EXTRA : 0)") > 0 && src.indexOf('makeTable(null, total)') > 0 && src.indexOf('if (first) hint =') > 0, '第一次進遊戲：多改 HINT_EXTRA 格，系統引導第一格');

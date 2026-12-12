@@ -20,14 +20,6 @@
     position: static;                                   /* 一般排版（預設） */
 }
 
-/* 「wrongline-sub」這個元素的樣式 */
-.wrongline-sub {
-    text-align: center;                                 /* 文字置中 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-}
-
 /* 「wrongline-list」這個元素的樣式 */
 .wrongline-list {
     display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
@@ -68,6 +60,9 @@
 /* 「wrongline-txt」這個元素的樣式 */
 .wrongline-txt {
     flex: 1 1 auto;                                     /* 彈性縮放：放大比例 1、縮小比例 1、基本大小 auto（0 0 = 固定大小，1 1 auto = 有空間就長大） */
+    min-width: 0;                                       /* 最小寬度：0（讓它可以比內容窄，js 才量得出「放不下」然後自動縮字） */
+    overflow: hidden;                                   /* 超出範圍的內容裁掉不顯示 */
+    white-space: nowrap;                                /* 文字不換行（太長就由 js 縮小字級） */
     line-height: var(--lh-tight);                       /* 行高：主題變數 --lh-tight（文字每一行佔的高度） */
     font-variant-numeric: tabular-nums;                 /* 數字等寬顯示（數字跳動時版面不抖） */
 }

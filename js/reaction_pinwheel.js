@@ -8,8 +8,10 @@
    · 手指的轉速（angularRate）：用手指在風車周圍的「角度變化」算——每兩個相鄰的觸控點，相對風車中心的角度差（取 −180°～180°，避免跨過 ±180° 的跳躍），
      加總最近 RATE_WINDOW 秒的角度差 ÷ 窗口時間 ＝ 每秒轉幾圈（不分順時針、逆時針）。手指離風車中心太近（< R_MIN）的點不算。手指放開或停住，轉速就是 0。
    · 綠色範圍（V1.63.0 玩家意見：難度提高、範圍縮窄）：範圍下緣＝最低轉速 LOW（第 1 關 1.5 → 到頂 5.0 圈／秒），寬度＝BAND（1.0 → 0.2 圈／秒）。
-     第 DRIFT_FROM 關起，遊戲進行中綠色範圍會自己上下移動（driftPath／bandAt）：最低轉速的浮動值在第 DRIFT_FROM 關是 −1.0～+1.0，
+     第 DRIFT_FROM 關起，遊戲進行中綠色範圍會自己上下移動（driftPath／bandAt）：最低轉速的浮動值在第 DRIFT_FROM 關是 −1.0～+0.3，
      到頂是 −4.0～+1.0（DRIFT_DOWN、DRIFT_UP）。移動是平滑的、有速度上限（DRIFT_RATE），每次到定點會停一下（DRIFT_REST_S）。
+     V1.65（玩家意見：第 10 關綠色範圍移動太快）：DRIFT_UP、DRIFT_RATE、DRIFT_REST_S 都改成 [第 DRIFT_FROM 關 → 到頂] 兩個數字，
+     剛開始移動的關卡慢（速度小、停得久、往上浮得少），越後面越快。
    · 風車的轉速（stepWheel）：有慣性——風車轉速 ω 往「手指轉速 ω_in」靠近（時間常數 TAU 秒），再加上一陣一陣的陣風 g(t)（讓轉速自己飄，要一直微調）：
          dω/dt ＝ (ω_in − ω) ÷ TAU ＋ g(t)；g(t) 是兩個不同頻率正弦波的組合（gustAt），振幅隨關卡增加。
    · 過關的進度（progressStep）：轉速在綠色範圍 [lo, hi] 裡，進度每秒增加 1／HOLD_S；不在範圍裡，每秒倒退 DECAY／HOLD_S；進度滿了就過關。
@@ -31,13 +33,13 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var LOW = [1.5, 5.0];                       /* 綠色範圍的最低轉速（圈／秒）：第 1 關 → 到頂 */
-    var BAND = [1.0, 0.2];                      /* 綠色範圍的寬度（圈／秒）：第 1 關 → 到頂（越窄越難） */
+    var BAND = [0.6, 0.2];                      /* 綠色範圍的寬度（圈／秒）：第 1 關 → 到頂（越窄越難） */
     var DRIFT_FROM = 10;                        /* 第幾關起綠色範圍會在遊戲中移動 */
     var DRIFT_DOWN = [1.0, 4.0];                /* 最低轉速最多往下浮動多少（圈／秒）：第 DRIFT_FROM 關 → 到頂 */
-    var DRIFT_UP = 1.0;                         /* 最低轉速最多往上浮動多少（圈／秒） */
-    var DRIFT_RATE = 0.9;                       /* 範圍移動的平均速度上限（圈／秒，每秒）：太快手指跟不上 */
+    var DRIFT_UP = [0.3, 1.0];                  /* 最低轉速最多往上浮動多少（圈／秒）：第 DRIFT_FROM 關 → 到頂 */
+    var DRIFT_RATE = [0.2, 0.9];                /* 範圍移動的平均速度上限（圈／秒，每秒；太快手指跟不上）：第 DRIFT_FROM 關 → 到頂（V1.65：第 10 關太快，起點改成 0.2） */
     var DRIFT_START_S = 3;                      /* 開場幾秒之內不移動（讓玩家先轉起來） */
-    var DRIFT_REST_S = 1.2;                     /* 每次移到定點之後停幾秒 */
+    var DRIFT_REST_S = [3, 1.2];                /* 每次移到定點之後停幾秒：第 DRIFT_FROM 關 → 到頂（越後面停得越短） */
     var HOLD_S = [5, 30];                        /* 要在綠色範圍裡撐幾秒（進度滿）：第 1 關 → 到頂 */
     var GUST = [0, 0.5];                        /* 陣風的強度（圈／秒²）：第 1 關 → 到頂（V1.63.0：範圍變窄很多，陣風跟著調小，不然到頂時風比範圍還大） */
     var LIMIT_S = [20, 60];                     /* 限時（秒）：第 1 關 → 到頂 */
@@ -45,7 +47,7 @@
     var DECAY = 1.0;                            /* 不在綠色範圍時，進度倒退的速度（相對於增加的速度的倍數） */
     var BREAK_RATIO = 1.5;                      /* 轉速超過「綠色範圍上緣 × 這個數」就進入危險區（紅色） */
     var BREAK_PAD = 1.2;                        /* 紅線至少比綠色範圍上緣高這麼多（圈／秒）：範圍很低的時候才不會一超過就壞 */
-    var BREAK_S = 0.7;                          /* 在危險區累積超過幾秒，風車就壞了 */
+    var BREAK_S = 1.0;                          /* 在危險區累積超過幾秒，風車就壞了 */
     var RATE_WINDOW = 0.3;                      /* 算手指轉速時看最近幾秒 */
     var R_MIN = 36;                             /* 手指離風車中心至少多遠（px）才算畫圈 */
     var GAUGE_PAD = 1.15;                       /* 速度表的最大刻度＝這一關紅線最高可能的位置 × 這個數 */
@@ -56,11 +58,13 @@
     function ramp(level, pair) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     function lowFor(level) { return Math.round(ramp(level, LOW) * 1000) / 1000; }  /* Math.round：四捨五入成整數 */
     function bandFor(level) { return Math.round(ramp(level, BAND) * 1000) / 1000; }
-    /* 這一關範圍最多往下、往上浮動多少；不浮動的關卡回傳 null */
+    /* 這一關範圍的移動設定：{ down 最多往下浮多少, up 最多往上浮多少, rate 移動速度上限, rest 到定點後停幾秒 }；不浮動的關卡回傳 null。
+       四個數字都是「第 DRIFT_FROM 關 → 到頂」線性變化（t：0 → 1） */
     function driftFor(level) {
         if (level < DRIFT_FROM) return null;
         var t = kit.clamp((level - DRIFT_FROM) / (RAMP_LEVELS - DRIFT_FROM), 0, 1);   /* t：從第 DRIFT_FROM 關（0）到難度到頂（1） */
-        return { down: Math.round((DRIFT_DOWN[0] + (DRIFT_DOWN[1] - DRIFT_DOWN[0]) * t) * 1000) / 1000, up: DRIFT_UP };
+        function mix(pair) { return Math.round((pair[0] + (pair[1] - pair[0]) * t) * 1000) / 1000; }
+        return { down: mix(DRIFT_DOWN), up: mix(DRIFT_UP), rate: mix(DRIFT_RATE), rest: mix(DRIFT_REST_S) };
     }
     /* 紅線的位置（看綠色範圍上緣） */
     function breakLineFor(hi) { return Math.max(hi * BREAK_RATIO, hi + BREAK_PAD); }
@@ -68,15 +72,15 @@
     function gustFor(level) { return Math.round(ramp(level, GUST) * 1000) / 1000; }
     function limitFor(level) { return Math.round(ramp(level, LIMIT_S) * 1000) / 1000; }
     /* 範圍移動的路線：一串「路標」[時間, 浮動值]。先在原位停 DRIFT_START_S 秒，之後一段一段移到新的浮動值（每次至少移動全部範圍的三分之一，看得出來在動），
-       移到定點後停 DRIFT_REST_S 秒。回傳的陣列時間由小到大，涵蓋整個限時。 */
+       移到定點後停 d.rest 秒（速度上限 d.rate，兩個都隨關卡變，見 driftFor）。回傳的陣列時間由小到大，涵蓋整個限時。 */
     function driftPath(d, limit, rand) {
         if (!d) return null;
         var path = [[0, 0], [DRIFT_START_S, 0]], t = DRIFT_START_S, v = 0, span = d.down + d.up;
         while (t < limit) {
             var nv = v;
             for (var i = 0; i < 20 && Math.abs(nv - v) < span / 3; i++) nv = Math.round(kit.randFloat(-d.down, d.up, rand) * 1000) / 1000;  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
-            t += Math.max(1.5, Math.abs(nv - v) / DRIFT_RATE); path.push([Math.round(t * 1000) / 1000, nv]);
-            t += DRIFT_REST_S; path.push([Math.round(t * 1000) / 1000, nv]);
+            t += Math.max(1.5, Math.abs(nv - v) / d.rate); path.push([Math.round(t * 1000) / 1000, nv]);
+            t += d.rest; path.push([Math.round(t * 1000) / 1000, nv]);
             v = nv;
         }
         return path;

@@ -17,6 +17,10 @@
         都被判成掉了，很不合理。）
         stopOnOut＝true（重心疊疊樂）：一有方塊達到 outLimit 就停止模擬，並讓它至少露出 MIN_PEEK px，玩家看得到是誰出局。
      4. 浮空圓形：分毫不差地停在單一圓形正上方的方塊（perched），現實中一定會滾下來，所以推它一下讓物理繼續算。
+   【牆面（浮空疊疊樂，玩家意見 2026-12）】create({ wallH })／sim.setWalls(高度 px)：畫面左右兩邊各有一道牆（內側面剛好在 x ＝ 0 與 x ＝ W），
+   從地板往上 wallH px 高，方塊撞到會被擋住、不會滑出畫面；牆頂以上還是空的，方塊照樣可以從牆頂翻出去。wallH ＝ 0 ＝沒有牆（重心疊疊樂沒有牆）。
+   【終點（浮空疊疊樂）】drop 的 opts.goal ＝ { x, y, r }：方塊停穩之後，只要有方塊碰到這個圓形，就不再判斷「超過天花板」
+   （終點就在天花板虛線的正下方，碰到它的塔當然會頂到天花板，不能因此判失敗）。
    模擬沒有亂數、固定步長；每次放下都先把整段算完、記下每一步，畫面再照著播，所以判定跟看到的一定一致。
    ═══════════════════════════════════════════════════════════════════ */
 (function (global) {
@@ -41,6 +45,7 @@
     var NUDGE_W = 1.6, NUDGE_V = 0.4;   /* 推停在單一圓形頂端的方塊一下：給它的轉速（弧度／秒）與橫向速度（公尺／秒） */
     var PERCH_TRIES = 3;                /* 最多推幾次 */
     var TOUCH_TOL = 3;                  /* 方塊離浮空圓形幾 px 以內算「碰到」 */
+var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才不會穿過去（畫面上畫多厚是 stack_ui 的事，跟這個無關） */
 
     function copy(o) { var d = {}; for (var k in o) d[k] = o[k]; return d; }
 
@@ -152,8 +157,8 @@
        sim.blocks 是盤面上的方塊（含目前姿勢），sim.circles 是浮空圓形。
        outLimit：滑出畫面幾成算掉了（預設 1＝整塊）；stopOnOut：一有方塊掉了就停止模擬。 */
     function create(o) {
-        var sim = { W: o.W, ZH: o.ZH, trapTop: o.trapTop == null ? 0.5 : o.trapTop, outLimit: o.outLimit == null ? 1 : o.outLimit, stopOnOut: !!o.stopOnOut, blocks: [], circles: [], nextId: 1, history: [] };  /* history：做過的每一步（replay 用） */
-        var world = null, floor = null, bodies = {}, circleBodies = [];
+        var sim = { W: o.W, ZH: o.ZH, trapTop: o.trapTop == null ? 0.5 : o.trapTop, outLimit: o.outLimit == null ? 1 : o.outLimit, stopOnOut: !!o.stopOnOut, blocks: [], circles: [], nextId: 1, history: [], wallH: 0, wallH0: o.wallH > 0 ? o.wallH : 0 };  /* history：做過的每一步（replay 用）；wallH：兩側牆「現在」的高度（px），0＝沒有牆；wallH0：一開始的高度（replay 從頭重做用） */
+        var world = null, floor = null, bodies = {}, circleBodies = [], wallBodies = [];
         var rpx = planck.Settings.polygonRadius * PPM;  /* 多邊形外圈緩衝的厚度（px） */
         /* 整局沿用同一個物理世界（引擎會記住每個接觸點上一步的受力，塔才穩得住；每一步都重建的話，微斜的高塔會慢慢滑） */
         world = new planck.World(planck.Vec2(0, -GRAVITY));
@@ -161,6 +166,26 @@
         var hy = 1;
         floor = world.createBody();
         floor.createFixture(new planck.Box(1.5 * sim.W / PPM, hy, planck.Vec2(sim.W / 2 / PPM, -hy - planck.Settings.polygonRadius)), { friction: FLOOR_FRICTION });
+
+        /* 設定左右兩側牆的高度（px；0＝拆掉）。牆是很厚的靜止長方形，內側面剛好貼在畫面左右邊界（x ＝ 0、x ＝ W），
+           底下一直伸到地板下面 1 公尺，所以方塊沿著牆滑下去不會卡在牆腳。拆掉或改高度之後，盤面上的方塊都叫醒，讓物理重新算一次 */
+        sim.setWalls = function (h, internal) {
+            if (!internal) sim.history.push({ op: 'walls', h: h });
+            wallBodies.forEach(function (w) { world.destroyBody(w); });
+            wallBodies = [];
+            sim.wallH = h > 0 ? h : 0;
+            if (sim.wallH > 0) {
+                var r = planck.Settings.polygonRadius, top = sim.wallH / PPM - r, bottom = -1, hx = WALL_T / 2 / PPM;
+                [-1, 1].forEach(function (side) {
+                    var body = world.createBody();
+                    var cx = side < 0 ? -hx - r : sim.W / PPM + hx + r;        /* 內側面剛好在 x ＝ 0（左）或 x ＝ W（右）；r＝引擎多邊形外圈緩衝，往外讓一點 */
+                    body.createFixture(new planck.Box(hx, (top - bottom) / 2, planck.Vec2(cx, (top + bottom) / 2)), { friction: FLOOR_FRICTION });
+                    wallBodies.push(body);
+                });
+            }
+            sim.blocks.forEach(function (bl) { if (bodies[bl.id]) bodies[bl.id].setAwake(true); });
+        };
+        if (o.wallH > 0) sim.setWalls(o.wallH, true);
 
         function makeBody(b) {
             var body = world.createBody({ type: 'dynamic', position: planck.Vec2(b.x / PPM, b.y / PPM), angle: b.a || 0 });
@@ -287,7 +312,7 @@
         /* 目前的盤面（純資料，可以拿去複製一個新盤面做「如果放這裡會怎樣」的試算） */
         sim.snapshot = function () {
             return {
-                W: sim.W, ZH: sim.ZH, trapTop: sim.trapTop, outLimit: sim.outLimit, stopOnOut: sim.stopOnOut, nextId: sim.nextId,
+                W: sim.W, ZH: sim.ZH, trapTop: sim.trapTop, outLimit: sim.outLimit, stopOnOut: sim.stopOnOut, nextId: sim.nextId, wallH: sim.wallH,
                 circles: sim.circles.map(function (c) { var d = {}; for (var k in c) d[k] = c[k]; return d; }),
                 blocks: sim.blocks.map(function (bl) { return { id: bl.id, kind: bl.kind, w: bl.w, h: bl.h, hue: bl.hue, x: bl.x, y: bl.y, a: bl.a }; })
             };
@@ -305,6 +330,7 @@
     /* ═══ 放下一塊，算到結束 ═══
        opts.removeFallen＝true：掉下去的方塊拿掉、再繼續算（可能連帶別人也掉）——浮空疊疊樂用；
        false：只判定，不拿掉——重心疊疊樂用（一掉就結束，畫面照樣看得到怎麼倒的）。
+       opts.goal＝{ x, y, r }（浮空疊疊樂的「終」圓圈）：停穩之後只要有方塊碰到它，就不判斷「超過天花板」。
        回傳 { id, spawn, frames, fallen:[{id,reason}], removedAt:[{ frame, ids }], ceiling:[id], ok } */
     function drop(sim, spec, x0, opts) {
         opts = opts || {};
@@ -318,12 +344,14 @@
             return res;
         }
         var r = settle();
+        /* 超過天花板的方塊編號：停穩之後已經碰到終點的話，不判（玩家意見：終點就在天花板下緣，碰到終點的塔一定頂到天花板） */
+        function overCeil() { return opts.goal && sim.touching(opts.goal).length ? [] : sim.overCeiling(); }
         if (!opts.removeFallen) {
             fallen = sim.judge();
-            ceiling = sim.overCeiling().filter(function (k) { return !fallen.some(function (f) { return f.id === k; }); });
+            ceiling = overCeil().filter(function (k) { return !fallen.some(function (f) { return f.id === k; }); });
         } else {
             for (var pass = 0; pass < 6; pass++) {
-                var gone = sim.judge(), high = sim.overCeiling();
+                var gone = sim.judge(), high = overCeil();
                 high.forEach(function (k) { if (!gone.some(function (f) { return f.id === k; })) { gone.push({ id: k, reason: 'ceiling' }); ceiling.push(k); } });
                 if (!gone.length) break;
                 var ids = gone.map(function (f) { return f.id; });
@@ -339,9 +367,11 @@
     /* 把 sim 做過的每一步在全新的盤面上重做一次：得到跟 sim 完全一樣的盤面（引擎沒有亂數，同樣步驟一定同樣結果）。
        比 fromSnapshot 慢（盤面越高越慢），但結果保證跟原本的 sim 一模一樣 */
     function replay(sim) {
-        var out = create(sim);
+        var init = copy(sim); init.wallH = sim.wallH0;     /* 從頭重做：牆也要回到一開始的高度，中途改過牆的步驟（history 的 walls）會照順序重做 */
+        var out = create(init);
         sim.history.forEach(function (e) {
             if (e.op === 'circle') out.addCircle(copy(e.c));
+            else if (e.op === 'walls') out.setWalls(e.h);
             else if (e.op === 'place') out.place(copy(e.b));
             else if (e.op === 'commit') out.commit();
             else drop(out, e.spec, e.x0, e.opts);

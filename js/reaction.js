@@ -43,10 +43,11 @@
        右上角「?」重看規則時傳的是空函式（什麼都不用做，因為遊戲早就已經在進行中了）。
        opts.okText：主按鈕文字（預設「開始挑戰」）；
        opts.softSound：主按鈕只播輕觸聲（下一步不是真的開始，不播「開始」的嗶聲）；
-       opts.boardButton：多放一顆「世界排行榜」按鈕，點了可以隨時看榜。 */
+       opts.boardButton：多放一顆「世界排行榜」按鈕，點了可以隨時看榜；
+       opts.help：右上角「?」重看說明用（右上角 ✕、下面並排「我有話要說」「世界排行榜」，見 Dlg.rule）。 */
     function showRule(onClose, opts) {
         opts = opts || {};
-        Dlg.rule(game, { okText: opts.okText, softSound: opts.softSound, boardButton: opts.boardButton, onClose: onClose });
+        Dlg.rule(game, { okText: opts.okText, softSound: opts.softSound, boardButton: opts.boardButton, help: opts.help, onClose: onClose });
     }
 
     /* 喇叭按鈕：圖示跟著目前是否靜音換 */
@@ -127,7 +128,7 @@
         });
         barHelp.addEventListener('click', function () {
             Sfx.play('click');
-            showRule(function () { }, hasBoard ? { okText: '知道了', softSound: true, boardButton: true } : null);
+            showRule(function () { }, { help: true, boardButton: hasBoard });       /* V1.65：右上角 ✕、下面並排「我有話要說」「世界排行榜」（見 Dlg.rule 的 o.help） */
         });
         if (barSound) {
             paintSound();
@@ -155,6 +156,9 @@
         barTitle.textContent = game.name;
         /* 告訴共用工具「現在玩的是哪一款」：kit.result 帶 score 時，會用它把成績送到這一款的世界排行榜 */
         Reaction.current = game;
+        /* 網址帶 ?level=N（主選單長按遊戲格子，挑了「選擇關卡」）：記下「這一局想從第 N 關開始」，闖關遊戲進場時由 kit.entryLevel 取用（只用一次，最多到優待關卡） */
+        var ml = /[?&]level=([0-9]+)/.exec(location.search);
+        Reaction.startAt = ml && Number(ml[1]) >= 1 ? { id: game.id, level: Number(ml[1]) } : null;
 
         /* 世界排行榜：這款遊戲有 score 設定、而且排行榜的畫面檔有載入，才接上排行榜。
            Leaderboard.init() 會（稍後）補送上次沒送出去的成績；

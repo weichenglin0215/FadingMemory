@@ -1,74 +1,61 @@
 /* ═══════════════════════════════════════
-   reaction_dicechange.css — 骰子少一點（js/reaction_dicechange.js）的專屬樣式
+   reaction_dicechange.css — 誰被換掉了（原名骰子少一點，js/reaction_dicechange.js）的專屬樣式
    · 這個檔案裡的 class 名稱一律以「dicechange-」開頭，只給這一款遊戲用，不會跟別款撞名。
    · 共用的畫面元件（底部按鈕排、操作提示…）在 css/reaction_common.css；顏色與尺寸一律用 css/theme.css 的 CSS 變數，不直接寫色碼。
    ═══════════════════════════════════════ */
 
-/* ═══ 骰子少一點（.dicechange-）═══ */
-.dicechange-die {
+/* ═══ 誰被換掉了（.dicechange-）═══ */
+
+/* 一個方格：白底圓角卡片，圖案（emoji 貼圖）放正中間。
+   縮小／放大都以「自己的下緣」為原點（transform-origin: 下緣正中央）：縮小時往下緣收起來，放大時從下緣長出來；
+   動畫時間由 js 在每次改變時寫進 style（全部一起縮小用 SHRINK_MS，一格一格放大用 GROW_MS） */
+.dicechange-cell {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    border-radius: 18%;                                 /* 圓角：18% */
-    touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢（捲動、縮放），改由程式處理拖曳 */
-    cursor: pointer;                                    /* 滑鼠移上去變成手指（表示可以點） */
-}
-
-/* 「svg」標籤的樣式 */
-.dicechange-die svg {
-    display: block;                                     /* 獨佔一整行的區塊 */
-    width: 100%;                                        /* 寬度：100% */
-    height: 100%;                                       /* 高度：100% */
-}
-
-/* 「dicechange-face」這個元素的樣式 */
-.dicechange-face {
-    fill: var(--c-card);                                /* SVG 圖形的填色：主題變數 --c-card */
-    stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
-    stroke-width: 5;                                    /* SVG 線條粗細：5 */
-}
-
-/* 「dicechange-pip」這個元素的樣式 */
-.dicechange-pip {
-    fill: var(--c-ink);                                 /* SVG 圖形的填色：主題變數 --c-ink */
-}
-
-/* 1 點與 4 點的圓點是紅色（V1.29） */
-.dicechange-pip--red {
-    fill: hsl(0, 78%, 50%);                             /* SVG 圖形的填色：hsl(0, 78%, 50%) */
-}
-
-/* 「dicechange-back」這個元素的樣式 */
-.dicechange-back {
-    width: 100%;                                        /* 寬度：100% */
-    height: 100%;                                       /* 高度：100% */
+    box-sizing: border-box;                             /* 寬高把邊框也算進去（不會因為加了邊框就變大） */
     display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
     align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中、直排時是左右置中） */
     justify-content: center;                            /* 子元素沿排列方向置中 */
     border-radius: 18%;                                 /* 圓角：18% */
-    background: var(--c-blue);                          /* 背景：主題變數 --c-blue */
-    border: 5px solid var(--c-ink);                     /* 邊框（粗細、線型、顏色）：5px solid 主題變數 --c-ink */
-    font-size: var(--fs-xxl);                           /* 字級：主題變數 --fs-xxl */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-on-accent);                          /* 文字顏色：主題變數 --c-on-accent */
+    background: var(--c-card);                          /* 背景：主題變數 --c-card */
+    border: 4px solid var(--c-ink);                     /* 邊框（粗細、線型、顏色）：4px solid 主題變數 --c-ink */
+    transform-origin: 50% 100%;                         /* 變形的原點：下緣正中央 */
+    transition-property: transform;                     /* 只有 transform 要過渡動畫 */
+    transition-timing-function: ease-out;               /* 緩動：先快後慢 */
+    touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢（捲動、縮放），改由程式處理拖曳 */
+    cursor: pointer;                                    /* 滑鼠移上去變成手指（表示可以點） */
 }
 
-/* 「dicechange-die」的「found」變化版的樣式 */
-.dicechange-die--found {
+/* 縮小到消失的狀態（也是「還沒放大出現」的狀態）：縮成 0 倍，順便不接收點擊 */
+.dicechange-cell--gone {
+    transform: scale(0);                                /* 變形：縮放 0 倍（看不見） */
+    pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
+}
+
+/* 全部消失的時候，畫面中央的提示文字 */
+.qz-note.dicechange-center {
+    top: 42%;                                           /* 離上邊 42%（大約在畫面中央） */
+    font-size: var(--fs-xl);                            /* 字級：主題變數 --fs-xl */
+    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
+    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
+    pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
+}
+
+/* 找到了（點對的）：綠色外圈 */
+.dicechange-cell--found {
     box-shadow: 0 0 0 6px var(--c-ok);                  /* 方塊陰影（立體感） */
 }
 
-/* 「dicechange-die」的「miss」變化版的樣式 */
-.dicechange-die--miss {
+/* 沒找到的（揭曉時標出來）：橘色外圈 */
+.dicechange-cell--miss {
     box-shadow: 0 0 0 6px var(--c-orange);              /* 方塊陰影（立體感） */
 }
 
-/* 點錯（那一顆的點數沒有變）：骰子外框改成紅色虛線（V1.29） */
-.dicechange-die--wrong .dicechange-face {
-    stroke: hsl(0, 78%, 50%);                           /* SVG 線條顏色：hsl(0, 78%, 50%) */
-    stroke-width: 6;                                    /* SVG 線條粗細：6 */
-    stroke-dasharray: 12 8;                             /* SVG 虛線的「畫／空」長度：12 8 */
+/* 點錯（那一格的圖案沒有變）：方格外框改成紅色虛線（V1.29） */
+.dicechange-cell--wrong {
+    border: 6px dashed var(--c-bad);                    /* 邊框：6px 紅色虛線（主題變數 --c-bad） */
 }
 
-/* 「dicechange-chg」這個元素的樣式 */
+/* 揭曉時，被換掉的方格下方寫「原本圖案 → 換成的圖案」（兩個小圖案加一個箭頭） */
 .dicechange-chg {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     text-align: center;                                 /* 文字置中 */
@@ -80,7 +67,7 @@
     line-height: 1.2;                                   /* 行高：1.2（文字每一行佔的高度） */
 }
 
-/* 「dicechange-msg」這個元素的樣式 */
+/* 畫面下方每個階段的文字提醒 */
 .dicechange-msg {
     bottom: 40px;                                       /* 離下邊 40px */
 }

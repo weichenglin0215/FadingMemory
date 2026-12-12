@@ -11,7 +11,7 @@ import { connect, openGame, sleep } from './cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../');
 const FREE = ['sudoku4', 'sudoku6e', 'sudoku6m', 'sudoku9e', 'sudoku9m', 'sudoku9h', 'sandwich', 'takuzu', 'sumdel', 'magicsq'];
-const FAIL_TYPE = ['nim', 'fifteen', 'tianji', 'flipten'];
+const FAIL_TYPE = ['nim', 'fifteen', 'flipten'];
 const ALL = FREE.concat(FAIL_TYPE);
 const only = process.argv.slice(2);
 const ids = only.length ? only : ALL;

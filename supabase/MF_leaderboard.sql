@@ -712,7 +712,7 @@ $$;
 
 -- ─── 3-1 讀取：某款遊戲的前 N 名 ───
 --   p_player_id 可以不給；給了，回傳的每一列會多一個 mine（是不是這位玩家自己）。
---   回傳 JSON：{ game_id, better, limit, top: [ {rank, nick, score, mine}, ... ] }；永遠不回傳任何人的 player_id。
+--   回傳 JSON：{ game_id, better, limit, top: [ {rank, nick, score, at（這筆紀錄創下的時間）, mine}, ... ] }；永遠不回傳任何人的 player_id。
 --   暱稱一律從玩家表（MF_players）帶出。找不到（或停用）的遊戲回傳 null。
 create or replace function public."MF_get_top"(p_game_id text, p_player_id uuid default null)
 returns jsonb
@@ -731,10 +731,11 @@ as $$
                            'rank',  t.pos,
                            'nick',  t.nickname,
                            'score', t.score,
+                           'at',    t.achieved_at,
                            'mine',  coalesce(t.player_id = p_player_id, false)
                        ) order by t.pos)
               from (
-                    select coalesce(p.nickname, '') as nickname, s.score, s.player_id,
+                    select coalesce(p.nickname, '') as nickname, s.score, s.player_id, s.achieved_at,
                            row_number() over (order by s.rank_key, s.achieved_at, s.id) as pos
                       from public."MF_scores" s
                       join public."MF_players" p on p.player_id = s.player_id
@@ -1239,12 +1240,11 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('landolt',      'E視力檢查', 'max', 0.1, 31),
     ('lights',       '點燈記憶', 'max', 1, 32),
     ('cups',         '球在哪杯', 'max', 1, 200),
-    ('pattern',      '解鎖圖案', 'max', 3, 14),
+    ('pattern',      '解鎖圖案', 'max', 3, 16),
     ('illusion',     '錯覺大師', 'max', 1, 500),
     ('pour',         '倒到八分滿', 'min', 0, 100),
     ('coins',        '零錢分類', 'max', 1, 200),
     ('invoice',      '對發票', 'max', 1, 500),
-    ('paint',        '刷油漆', 'max', 1, 90),
     ('diff',         '哪裡怪怪的', 'max', 1, 200),
     ('bread',        '秤麵包重量', 'max', 1, 200),
     ('candy',        '幾顆糖', 'max', 1, 500),
@@ -1273,7 +1273,6 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('cake',         '分蛋糕', 'max', 1, 200),
     ('seven',        '逢七過', 'max', 1, 1000),
     ('teacher',      '老師說', 'max', 1, 1000),
-    ('dualtask',     '一心二用', 'max', 1, 90),
     ('pipes',        '接水管', 'max', 1, 200),
     ('lightsout',    '關燈', 'max', 1, 200),
     ('seq',          '猜下一個', 'max', 1, 500),
@@ -1284,7 +1283,6 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('samelen',      '畫一樣長', 'min', 0, 300),
     ('rightangle',   '畫成直角', 'min', 0, 180),
     ('stamp',        '心在正中央', 'min', 0, 200),
-    ('scratch',      '刮刮樂推理', 'max', 1, 90),
     ('mathcheck',    '算式對不對', 'max', 1, 90),
     ('fracduel',     '分數大對決', 'max', 1, 90),
     ('primetrap',    '質數陷阱', 'max', 1, 90),
@@ -1296,7 +1294,7 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('oddsock',      '落單的襪子', 'max', 1, 90),
     ('ghostleg',     '鬼腳圖', 'max', 1, 30),
     ('ghostleg2',    '鬼腳圖減一', 'max', 1, 30),
-    ('euler',        '能一筆畫嗎', 'max', 1, 90),
+    ('euler',        '一筆畫', 'max', 1, 90),
     ('colorrecall',  '記色調色', 'max', 1, 90),
     ('basket',       '菜籃總價', 'max', 1, 90),
     ('passersby',    '路人走過', 'max', 1, 30),
@@ -1322,10 +1320,9 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('timeafter',    '幾點幾分後', 'max', 1, 90),
     ('wrongline',    '哪一行算錯', 'max', 1, 90),
     ('fillop',       '挑加減乘除', 'max', 1, 90),
-    ('fastblink',    '誰閃得快', 'max', 1, 90),
     ('sneakmove',    '誰在偷偷動', 'max', 1, 90),
     ('farpair',      '哪對離最遠', 'max', 1, 90),
-    ('dicechange',   '骰子少一點', 'max', 1, 90),
+    ('dicechange',   '誰被換掉了', 'max', 1, 90),
     ('whosaid',      '誰說的', 'max', 1, 90),
     ('tapback',      '倒著點', 'max', 1, 90),
     ('nthshape',     '第幾個出現', 'max', 1, 90),
@@ -1340,22 +1337,18 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('triple100',    '三張成百', 'max', 1, 90),
     ('carpet',       '鋪地毯', 'max', 1, 90),
     ('wirelink',     '接電線', 'max', 1, 90),
-    ('oneway',       '單行道', 'max', 1, 90),
     ('mahjong3',     '缺哪一張', 'max', 1, 90),
     ('reversi',      '翻最多棋', 'max', 1, 90),
     ('gomoku',       '堵住五子', 'max', 1, 90),
     ('swapeven',     '換一張就平', 'max', 1, 90),
     ('weekday',      '推星期幾', 'max', 1, 90),
-    ('gearmark',     '齒輪對記號', 'max', 1, 90),
     ('seesaw',       '蹺蹺板比重', 'max', 1, 90),
     ('findsquare',   '找正方形', 'max', 1, 90),
     ('checkers',     '跳棋跳最遠', 'max', 1, 90),
-    ('inout',        '圈內圈外', 'max', 1, 90),
     ('gaspump',      '加到五百', 'max', 1, 90),
     ('milktea',      '奶茶調色', 'max', 1, 90),
     ('rotary',       '轉盤電話', 'max', 1, 90),
     ('swipecopy',    '反著滑', 'max', 1, 90),
-    ('knockcount',   '敲幾下', 'max', 1, 90),
     ('menuslice',    '切菜單上的', 'max', 1, 90),
     ('inkword',      '字的顏色', 'max', 1, 90),
     ('calendar',     '記行事曆', 'max', 1, 90),
@@ -1373,8 +1366,6 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('coinsort',     '零錢入筒', 'max', 1, 300),
     ('groupphoto',   '大合照', 'max', 1, 90),
     ('fishbite',     '釣魚提竿', 'max', 1, 90),
-    ('homerun',      '全壘打', 'max', 1, 90),
-    ('windblow',     '大風吹', 'max', 1, 300),
     ('pearls',       '吸珍珠', 'max', 1, 90),
     ('fishtoy',      '釣魚玩具', 'max', 1, 90),
     ('countbills',   '數鈔票', 'max', 1, 90),
@@ -1386,7 +1377,6 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('sushi',        '迴轉壽司', 'max', 1, 90),
     ('change',       '找錢', 'max', 1, 300),
     ('discount',     '打了幾折', 'max', 1, 300),
-    ('timepair',     '時間連連看', 'max', 1, 90),
     ('eyebrow',      '畫眉毛', 'max', 1, 90),
     ('dough',        '擀水餃皮', 'max', 1, 90),
     ('sudoku4',      '數獨4', 'max', 1, 90),
@@ -1401,11 +1391,9 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('magicsq',      '魔方陣', 'max', 1, 90),
     ('nim',          '取火柴', 'max', 1, 90),
     ('fifteen',      '搶十五', 'max', 1, 90),
-    ('tianji',       '田忌賽馬', 'max', 1, 90),
     ('flipten',      '翻牌湊十', 'max', 1, 90),
     ('flipcent',     '翻牌湊百', 'max', 1, 90),
     ('flip3cent',    '翻三湊百', 'max', 1, 90),
-    ('timetable',    '時刻表補字', 'max', 1, 90),
     ('piggybank',    '撲滿有多少', 'max', 1, 90),
     ('expiry',       '保存期限', 'max', 1, 90),
     ('fruitstock',   '水果進出貨', 'max', 1, 90),

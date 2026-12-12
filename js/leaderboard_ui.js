@@ -76,8 +76,11 @@
             ])
             : h('div', { 'class': 'lb-rank lb-rank--n', text: String(row.rank) });
         var nick = h('div', { 'class': 'lb-nick' }, [
-            h('span', { 'class': 'lb-nick__t', text: row.nick }),
-            row.mine ? h('span', { 'class': 'lb-you', text: '你' }) : null
+            h('div', { 'class': 'lb-nick__line' }, [
+                h('span', { 'class': 'lb-nick__t', text: row.nick }),
+                row.mine ? h('span', { 'class': 'lb-you', text: '你' }) : null
+            ]),
+            row.at && LB.fmtDate(row.at) ? h('div', { 'class': 'lb-nick__d', text: LB.fmtDate(row.at) }) : null,     /* 暱稱後面：這筆紀錄是哪天創下的（YY-MM-DD，V1.65 玩家意見） */
         ]);
         return h('div', { 'class': cls }, [rank, nick, h('div', { 'class': 'lb-score', text: LB.fmt(spec, row.score) })]);
     }

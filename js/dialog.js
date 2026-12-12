@@ -169,7 +169,8 @@
     /* ═══ 二、玩法說明彈窗 ═══
        game：Reaction.register 登記的遊戲物件（用它的 name 與 rule；rule 的排版見上面的 Dlg.richText）
        o.okText：主按鈕文字（預設「開始挑戰」）；o.softSound：只播輕觸聲（「下一步」不是真的開始，不播「開始」的嗶聲）；
-       o.boardButton：多放一顆「世界排行榜」按鈕；o.onClose：玩家按下主按鈕之後要做的事。
+       o.boardButton：多放一顆「世界排行榜」按鈕；o.onClose：玩家按下主按鈕之後要做的事；
+       o.help：遊戲中按右上角「?」重看說明用（右上角圓形「✕」、下面並排「我有話要說」「世界排行榜」，沒有主按鈕）。
        同一時間只會有一個玩法說明：已經開著的時候再呼叫，直接回傳那一個。 */
     var ruleCtl = null;
     Dlg.rule = function (game, o) {
@@ -185,7 +186,25 @@
                 onClick: function () { if (global.Leaderboard && global.Leaderboard.showBoard) global.Leaderboard.showBoard(game, {}); }
             });
         }
-        ruleCtl = Dlg.open({ low: true, cls: 'dlg--rule', title: game.name, children: [Dlg.richText(game.rule)], buttons: btns });
+        /* o.help（V1.65，玩家意見）：遊戲中按右上角「?」重看說明時——卡片右上角多一顆圓形「✕」關閉鈕，下面不放大的主按鈕，
+           改成並排兩顆：左邊「我有話要說」、右邊「世界排行榜」（這款遊戲沒有排行榜就只剩「我有話要說」）。兩顆都不會關掉說明。 */
+        if (o.help) {
+            btns = [{
+                html: global.UI.icon('chat') + '<span>我有話要說</span>', kind: 'line', keep: true,
+                onClick: function () { if (Dlg.feedback) Dlg.feedback(game); }
+            }];
+            if (o.boardButton) {
+                btns.push({
+                    html: global.UI.icon('trophy') + '<span>世界排行榜</span>', kind: 'line', keep: true,
+                    onClick: function () { if (global.Leaderboard && global.Leaderboard.showBoard) global.Leaderboard.showBoard(game, {}); }
+                });
+            }
+        }
+        ruleCtl = Dlg.open({ low: true, cls: 'dlg--rule' + (o.help ? ' dlg--rule-help' : ''), title: game.name, children: [Dlg.richText(game.rule)], buttons: btns, btnRow: !!o.help });
+        if (o.help) {
+            var x = h('button', { 'class': 'dlg__x', type: 'button', text: '✕', attrs: { 'aria-label': '關閉' }, on: { click: function () { sfx('click'); ruleCtl.close(); } } });
+            ruleCtl.card.appendChild(x);
+        }
         fitRuleCard(ruleCtl);
         return ruleCtl;
     };

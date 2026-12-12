@@ -6,7 +6,7 @@ const SEED = seedOf(20261009); const rnd = rng(SEED);
 
 // 難度曲線
 ok(T.edgesAt(1) === 6 && T.edgesAt(T.RAMP_LEVELS) === 20 && T.edgesAt(60) === 20, '邊數端點');
-ok(T.timeMs(1) === 15000 && T.timeMs(T.RAMP_LEVELS) === 8000, '限時端點');
+ok(T.timeFor(6) === Math.round((T.TIME_BASE_S + 6 * T.TIME_PER_EDGE_S) * 1000) && T.timeFor(20) > T.timeFor(6) && T.timeFor(20) <= 40000, '限時＝基本秒數＋每條邊 ' + T.TIME_PER_EDGE_S + ' 秒（線越多越久）');
 ok(near(T.counterFrac(1), 0.2) && near(T.counterFrac(T.RAMP_LEVELS), 0.6), '反直覺比例端點');
 // 已知圖形：方形（4 個偶數點，能）、K4（4 個奇數點，不能）、房子（2 個奇數點，能）、不連通（不能）
 const square = [[0, 1], [1, 5], [5, 4], [4, 0]], k4 = [[0, 1], [0, 4], [0, 5], [1, 4], [1, 5], [4, 5]], house = [[5, 6], [6, 10], [10, 9], [9, 5], [1, 5], [1, 6]];
@@ -79,4 +79,46 @@ console.log('反直覺題 ' + counter + ' / ' + total + '；能 ' + (yes / total
   ok(T.HOLD_MS === 2000, '動畫之後停 2 秒才結算');
   const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_euler.js'), 'utf8');
   ok(src.indexOf('奇數點有') < 0 && src.indexOf("dots[k].classList.add('euler-node--odd')") < 0 && src.indexOf('其實不行') < 0, '不再用文字說明奇數點'); }
+
+// ── V1.65：改成玩家用手指畫線（路線判斷 tryStep）──
+{ const house2 = [[5, 6], [6, 10], [10, 9], [9, 5], [1, 5], [1, 6]];
+  ok(G.name === '一筆畫', '遊戲名稱：' + G.name);
+  ok(T.edgeKey(6, 5) === '5-6' && T.edgeKey(5, 6) === '5-6', 'edgeKey 不分方向');
+  ok(T.tryStep(house2, [], 5) === 'none', '還沒按下起點：不動作');
+  ok(T.tryStep(house2, [5], 6) === 'add', '碰到有線相連、沒畫過的點 → 畫一條');
+  ok(T.tryStep(house2, [5], 5) === 'none', '碰到自己所在的點 → 不動作');
+  ok(T.tryStep(house2, [5], 10) === 'none', '兩點之間沒有線 → 不動作');
+  ok(T.tryStep(house2, [5, 6], 5) === 'undo', '拖回上一個點 → 收回最後一條線');
+  ok(T.tryStep(house2, [5, 6, 10], 5) === 'none', '5 不是上一個點、而且 10-5 沒有線 → 不動作');
+  ok(T.tryStep(house2, [5, 6, 10, 9], 5) === 'add', '走完一圈回到起點：9-5 還沒畫過 → 畫一條');
+  ok(T.tryStep(house2, [5, 6, 10, 9, 5], 9) === 'undo', '回到 5 之後拖回 9 → 收回');
+  ok(T.tryStep(house2, [5, 6, 10, 9, 5], 6) === 'none', '5-6 已經畫過了 → 不重複畫');
+  ok(T.allDrawn(house2, [5, 6, 10, 9, 5, 1, 6]) && !T.allDrawn(house2, [5, 6, 10, 9, 5, 1]), 'allDrawn：路線長度＝邊數＋1 才算畫完');
+}
+// 模擬：照 eulerPath 一步一步碰點，必定畫完；從錯的點出發（有 2 個奇數點時）一定畫不完
+{ let solved = 0, stuck = 0, wrongStartTried = 0;
+  for (let l = 1; l <= T.MAX_LEVEL; l += 3) for (let i = 0; i < 25; i++) {
+    const q = T.makeGraph(l, rnd, true), path = T.eulerPath(q.edges);
+    ok(q.yes && path && path.length === q.edges.length + 1, '新玩法的題目一定能一筆畫');
+    let trail = [path[0]];
+    for (let k = 1; k < path.length; k++) { ok(T.tryStep(q.edges, trail, path[k]) === 'add', '正確畫法每一步都是 add'); trail.push(path[k]); }
+    ok(T.allDrawn(q.edges, trail), '照正解走一遍＝畫完'); solved++;
+    if (q.odd.length === 2) {
+      // 從偶數點出發：用深度優先把所有走法試一遍，沒有任何一種走法能畫完
+      const start = Number(Object.keys(T.degrees(q.edges)).find(k => !q.odd.includes(Number(k))));
+      let can = false; const used = new Set();
+      (function dfs(cur, cnt) { if (can) return; if (cnt === q.edges.length) { can = true; return; } q.edges.forEach(e => { const kk = T.edgeKey(e[0], e[1]); if (used.has(kk) || (e[0] !== cur && e[1] !== cur)) return; used.add(kk); dfs(e[0] === cur ? e[1] : e[0], cnt + 1); used.delete(kk); }); })(start, 0);
+      ok(!can, '有 2 個奇數點時，從偶數點出發畫不完'); wrongStartTried++; if (!can) stuck++;
+    }
+  }
+  ok(solved > 300 && wrongStartTried > 50, '測到的題數 ' + solved + '／從偶數點出發 ' + wrongStartTried);
+}
+{ const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_euler.js'), 'utf8');
+  ok(/makeGraph\(level, api\.rand, true\)/.test(src), '每一題都是「能一筆畫」的圖');
+  ok(!/bYes|bNo|'不能'|btnrow/.test(src.split('function setup')[1]), '不再有「能／不能」按鈕');
+  ok(/onUp[\s\S]*finish\(false/.test(src), '手指提早離開＝失敗');
+  ok(/pointerdown/.test(src) && /pointermove/.test(src) && /pointercancel/.test(src), '用手指拖曳畫線');
+  ok(/touch-action:\s*none/.test(require('fs').readFileSync(require('path').resolve(__dirname, '../../css/games/reaction_euler.css'), 'utf8')), 'CSS：畫面上拖曳時不捲動');
+  ok(/api\.timer\(limit/.test(src), '有時間限制');
+}
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

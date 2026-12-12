@@ -40,37 +40,46 @@ for (const [kind, from] of T.ANS_FROM) {
 }
 
 // ④ 出題：5000 題
-const seen = {}, seenAns = {}; let minDev = 9;
+const seen = {}, seenAns = {}; let minDev = 9, ups = 0, downs = 0, minWide = 9, maxWide = 0;
 for (let i = 0; i < 5000; i++) {
-  const lv = 1 + Math.floor(rnd() * 45), c = T.makeRound(lv, rnd); seen[c.kind] = (seen[c.kind] || 0) + 1; seenAns[c.ans] = (seenAns[c.ans] || 0) + 1;
+  const lv = 1 + Math.floor(rnd() * 45), c = T.makeRound(lv, rnd, W); seen[c.kind] = (seen[c.kind] || 0) + 1; seenAns[c.ans] = (seenAns[c.ans] || 0) + 1;
   ok(c.kind !== c.ans, '題目和你的圖形不同種 ' + c.kind);
-  ok(c.sAns >= T.EQ_MIN - 1e-9 && c.sAns <= T.EQ_MAX + 1e-9 && Math.abs(c.sAns * c.sAns - c.A) < 1e-6, 'sAns²=A');
-  ok(c.s0 >= T.SQ_MIN && c.s0 <= T.SQ_MAX && c.sAns >= T.SQ_MIN && c.sAns <= T.SQ_MAX, '起始與答案都在可拖範圍內 ' + c.s0);
+  ok(Math.abs(c.sAns * c.sAns - c.A) < 1e-6, 'sAns²=A');
+  // V1.65 玩家意見：圖形盡量放大——兩個圖形（面積相同時）比較寬的那一個，寬度是舞台寬的 85～90%
+  const wT = 2 * T.shapeOf(c.kind, c.A).hw, wM = 2 * T.shapeOf(c.ans, c.A).hw, wide = Math.max(wT, wM) / W;
+  minWide = Math.min(minWide, wide); maxWide = Math.max(maxWide, wide);
+  ok(wide >= T.STAGE_FRAC[0] - 1e-9 && wide <= T.STAGE_FRAC[1] + 1e-9, '比較寬的圖形佔舞台寬 ' + (wide * 100).toFixed(1) + '%（要 ' + T.STAGE_FRAC.map(x => x * 100) + '%）');
+  ok(c.s0 >= T.SQ_MIN && c.s0 <= c.sMax + 1e-9 && c.sAns <= c.sMax + 1e-9, '起始與答案都在可拖範圍內 ' + c.s0);
+  ok(2 * T.shapeOf(c.ans, c.s0 * c.s0).hw <= W - 2 * T.EDGE + 1e-6, '你的圖形最大也不會超出舞台左右邊');
+  if (c.s0 > c.sAns) ups++; else downs++;
   ok(!T.judge(c.s0, c), '起始大小一定不過關（第 ' + lv + ' 關：差 ' + T.errPct(c.s0, c.A).toFixed(4) + '%）');
   ok(T.judge(c.sAns, c) && T.judge(c.sAns * Math.sqrt(1 + c.tol / 100 - 1e-6), c) && !T.judge(c.sAns * Math.sqrt(1 + c.tol / 100 + 1e-3), c) && !T.judge(c.sAns * Math.sqrt(1 - c.tol / 100 - 1e-3), c), '容許範圍的邊界');
   minDev = Math.min(minDev, Math.abs(c.s0 / c.sAns - 1));
 }
-ok(minDev >= 0.27, '起始大小離答案至少 27%：' + minDev);
+ok(minDev >= 0.09, '起始大小離答案至少 9%（再近就可能直接在容許範圍內）：' + minDev);
+ok(downs > 2000 && ups > 100, '起始有明顯太小的、也有（放得下時）太大的：太小 ' + downs + '／太大 ' + ups);
+ok(minWide >= 0.85 - 1e-9 && maxWide <= 0.9 + 1e-9, '最寬的圖形寬度 85～90% 舞台寬：' + minWide.toFixed(3) + '～' + maxWide.toFixed(3));
 ok(T.KINDS.every(k => seen[k] > 450), '題目圖形都常出現 ' + JSON.stringify(seen));
 ok(ANSWERS.every(k => seenAns[k] > 300), '四種「你的圖形」都常出現 ' + JSON.stringify(seenAns));
 
-// ⑤ 版面：每一關、最大的題目圖形整個在畫面內；你的圖形在答案大小時整個在畫面內、手柄抓得到
-for (const lv of [1, 8, 15, 30]) {
-  const L = T.layout(W, H, T.sepFor(lv));
-  ok(Math.abs(L.mineY - L.targetY - T.sepFor(lv)) < 1e-9 && L.cx === W / 2, '第 ' + lv + ' 關中心相距 ' + T.sepFor(lv));
-  for (const kind of T.KINDS) {
-    const sh = T.shapeOf(kind, T.EQ_MAX * T.EQ_MAX);
-    ok(L.cx - sh.hw >= 0 && L.cx + sh.hw <= W && L.targetY - sh.hh >= 0 && L.targetY + sh.hh <= H, kind + ' 最大的題目圖形在畫面內（第 ' + lv + ' 關）');
-  }
-  for (const kind of ANSWERS) {
-    const per = T.shapeOf(kind, 1), hp = T.handlePos(L.cx, L.mineY, per, T.EQ_MAX);
-    ok(L.mineY + per.hh * T.EQ_MAX <= H - 60, kind + ' 答案大小時不蓋到「確定」按鈕（第 ' + lv + ' 關）');
-    ok(hp.x - T.HANDLE / 2 >= 0 && hp.y + T.HANDLE / 4 <= H, kind + ' 答案大小時手柄在畫面內');
-    const big = T.handlePos(L.cx, L.mineY, per, T.SQ_MAX);
-    ok(big.x >= 0 && big.y <= H - 20, kind + ' 拉到最大手柄中心還抓得到：' + big.x.toFixed(0) + ',' + big.y.toFixed(0));
+// ⑤ 版面（V1.65）：題目圖形貼著上緣、你的圖形在下面；兩個圖形在答案大小時整個在畫面內、不蓋到「確定」按鈕；手柄抓得到
+for (const lv of [1, 8, 15, 30]) for (let i = 0; i < 300; i++) {
+  const c = T.makeRound(lv, rnd, W), tg = T.shapeOf(c.kind, c.A), per = T.shapeOf(c.ans, 1), hhM = per.hh * c.sAns;
+  const L = T.layout(W, H, c.sep, tg.hh, hhM);
+  ok(L.cx === W / 2 && Math.abs(L.targetY - tg.hh - T.TOP_PAD) < 1e-9, '第 ' + lv + ' 關題目圖形的上緣貼著畫面上方（' + T.TOP_PAD + 'px）');
+  ok(L.mineY >= L.targetY - 1e-9 && L.mineY - L.targetY <= c.sep + 1e-9, '你的圖形在題目下面、相距不超過 ' + c.sep);
+  ok(L.cx - tg.hw >= 0 && L.cx + tg.hw <= W && L.targetY - tg.hh >= 0 && L.targetY + tg.hh <= H, c.kind + ' 題目圖形在畫面內（第 ' + lv + ' 關）');
+  ok(L.mineY + hhM <= H - T.BOT_KEEP + 1e-9 || L.mineY === L.targetY, c.ans + ' 答案大小時不蓋到「確定」按鈕（第 ' + lv + ' 關）');
+  if (lv === 1) ok(L.mineY === L.targetY, '第 1 關兩個中心重疊');
+  // 手柄：拉到最大時整個手柄也在畫面內
+  for (const sz of [T.SQ_MIN, c.sAns, c.sMax]) {
+    const hs = T.handleShow(T.handlePos(L.cx, L.mineY, per, sz), W, H);
+    ok(hs.x - T.HANDLE / 2 >= 0 && hs.x + T.HANDLE / 2 <= W && hs.y + T.HANDLE / 2 <= H && hs.y - T.HANDLE / 2 >= 0, c.ans + ' 手柄整個在畫面內 s=' + sz.toFixed(0) + ' → ' + hs.x.toFixed(0) + ',' + hs.y.toFixed(0));
   }
 }
-ok(T.layout(W, H, 0).targetY === T.layout(W, H, 0).mineY, '第 1 關兩個中心重疊');
+{ const L = T.layout(W, H, 0, 150, 120); ok(L.targetY === L.mineY, '沒有相距時兩個中心重疊'); }
+{ const L = T.layout(W, H, 300, 100, 100); ok(L.mineY <= H - T.BOT_KEEP - 100 + 1e-9, '想要的相距太大（300）時，被畫面高度限制：mineY ' + L.mineY); }
+ok(T.maxSide('square', W) === W - 2 * T.EDGE && Math.abs(2 * T.shapeOf('circle', T.maxSide('circle', W) ** 2).hw - (W - 2 * T.EDGE)) < 1e-6, 'maxSide：寬度剛好到「舞台寬 − 左右各 EDGE」');
 
 // ⑥ 手柄在左下角、中心固定：手指沿著手柄的路徑移動，手柄就跟著手指走
 for (const kind of ANSWERS) {

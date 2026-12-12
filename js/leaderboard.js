@@ -159,6 +159,16 @@
         return String((spec && spec.format) || '{v}').replace('{v}', fmtNum(v, spec && spec.decimals, spec && spec.group));
     }
 
+    /* 把「創下紀錄的時間」（資料庫給的 ISO 時間字串，例如 '2026-01-02T08:30:00+00:00'）轉成 'yyYY-MM-DD'（例如 '2026-01-02'），顯示在世界排行榜暱稱後面。
+       用這支手機的時區算「哪一天」；時間字串壞掉、或資料庫還沒更新（沒有這個欄位）就回傳空字串，畫面就不顯示日期。 */
+    function fmtDate(at) {
+        if (at == null || at === '') return '';
+        var d = new Date(at);
+        if (isNaN(d.getTime())) return '';
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+    }
+
     /* a 是不是「嚴格」比 b 好（better：'min'＝越小越好、'max'＝越大越好） */
     function isBetter(a, b, better) {
         return better === 'min' ? a < b : a > b;
@@ -980,6 +990,7 @@
     Leaderboard.fakeTail = fakeTail;
     Leaderboard.fmt = fmt;
     Leaderboard.fmtNum = fmtNum;
+    Leaderboard.fmtDate = fmtDate;
     Leaderboard.isBetter = isBetter;
     Leaderboard.supports = supports;
     Leaderboard.load = load;

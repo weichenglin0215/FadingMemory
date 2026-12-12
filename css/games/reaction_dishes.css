@@ -71,6 +71,7 @@
     fill: var(--dsh-plate);                             /* SVG 圖形的填色：主題變數 --dsh-plate */
     stroke: var(--dsh-plate-line);                      /* SVG 線條顏色：主題變數 --dsh-plate-line */
     stroke-width: 4;                                    /* SVG 線條粗細：4 */
+    stroke-linejoin: round;                             /* SVG 線條轉角形狀：round（盤緣的折線轉角圓滑） */
 }
 
 /* 「dishes-rim」這個元素的樣式 */
@@ -80,56 +81,78 @@
     stroke-width: 3;                                    /* SVG 線條粗細：3 */
 }
 
-/* 花紋：4 種顏色級數，越後面越像污漬的醬油色 */
+/* 花紋：4 種顏色級數。第 0 級是淡灰藍的青花紋；第 1～3 級用七彩（跟污漬同一組顏色，顏色由 dishes-hue0～6 決定），
+   越後面越濃（透明度 0.35 → 0.65 → 0.9），越像污漬。花紋是清楚的規則圖案，污漬是模糊的一塊 */
+.dishes-pat {
+    fill: currentColor;                                 /* 填色跟著文字顏色（顏色由底下的 dishes-pat0／dishes-hue0～6 設定） */
+}
+
+/* 「dishes-pat0」這個元素的樣式 */
 .dishes-pat0 {
-    fill: var(--dsh-pat0);                              /* SVG 圖形的填色：主題變數 --dsh-pat0 */
+    color: var(--dsh-pat0);                             /* 文字顏色：主題變數 --dsh-pat0 */
 }
 
 /* 「dishes-pat1」這個元素的樣式 */
 .dishes-pat1 {
-    fill: var(--dsh-pat1);                              /* SVG 圖形的填色：主題變數 --dsh-pat1 */
+    opacity: 0.35;                                      /* 透明度 0.35（1＝完全不透明、0＝全透明） */
 }
 
 /* 「dishes-pat2」這個元素的樣式 */
 .dishes-pat2 {
-    fill: var(--dsh-pat2);                              /* SVG 圖形的填色：主題變數 --dsh-pat2 */
+    opacity: 0.65;                                      /* 透明度 0.65（1＝完全不透明、0＝全透明） */
 }
 
 /* 「dishes-pat3」這個元素的樣式 */
 .dishes-pat3 {
-    fill: var(--dsh-pat3);                              /* SVG 圖形的填色：主題變數 --dsh-pat3 */
+    opacity: 0.9;                                       /* 透明度 0.9（1＝完全不透明、0＝全透明） */
 }
 
 /* 「dishes-pat」裡面的「stroke」部分的樣式 */
 .dishes-pat__stroke {
     fill: none;                                         /* SVG 圖形的填色：none */
+    stroke: currentColor;                               /* SVG 線條顏色：跟著文字顏色 */
     stroke-width: 4;                                    /* SVG 線條粗細：4 */
     stroke-linecap: round;                              /* SVG 線條端點形狀：round */
 }
 
-/* 「dishes-pat」裡面的「stroke」部分的樣式 */
-.dishes-pat0 .dishes-pat__stroke {
-    stroke: var(--dsh-pat0);                            /* SVG 線條顏色：主題變數 --dsh-pat0 */
+/* 七彩：污漬與花紋的顏色（紅橙黃綠青藍紫） */
+.dishes-hue0 {
+    color: var(--dsh-rb0);                              /* 文字顏色：主題變數 --dsh-rb0 */
 }
 
-/* 「dishes-pat」裡面的「stroke」部分的樣式 */
-.dishes-pat1 .dishes-pat__stroke {
-    stroke: var(--dsh-pat1);                            /* SVG 線條顏色：主題變數 --dsh-pat1 */
+/* 「dishes-hue1」這個元素的樣式 */
+.dishes-hue1 {
+    color: var(--dsh-rb1);                              /* 文字顏色：主題變數 --dsh-rb1 */
 }
 
-/* 「dishes-pat」裡面的「stroke」部分的樣式 */
-.dishes-pat2 .dishes-pat__stroke {
-    stroke: var(--dsh-pat2);                            /* SVG 線條顏色：主題變數 --dsh-pat2 */
+/* 「dishes-hue2」這個元素的樣式 */
+.dishes-hue2 {
+    color: var(--dsh-rb2);                              /* 文字顏色：主題變數 --dsh-rb2 */
 }
 
-/* 「dishes-pat」裡面的「stroke」部分的樣式 */
-.dishes-pat3 .dishes-pat__stroke {
-    stroke: var(--dsh-pat3);                            /* SVG 線條顏色：主題變數 --dsh-pat3 */
+/* 「dishes-hue3」這個元素的樣式 */
+.dishes-hue3 {
+    color: var(--dsh-rb3);                              /* 文字顏色：主題變數 --dsh-rb3 */
+}
+
+/* 「dishes-hue4」這個元素的樣式 */
+.dishes-hue4 {
+    color: var(--dsh-rb4);                              /* 文字顏色：主題變數 --dsh-rb4 */
+}
+
+/* 「dishes-hue5」這個元素的樣式 */
+.dishes-hue5 {
+    color: var(--dsh-rb5);                              /* 文字顏色：主題變數 --dsh-rb5 */
+}
+
+/* 「dishes-hue6」這個元素的樣式 */
+.dishes-hue6 {
+    color: var(--dsh-rb6);                              /* 文字顏色：主題變數 --dsh-rb6 */
 }
 
 /* 污漬：軟軟的、邊緣模糊、形狀不規則（花紋是清楚的） */
 .dishes-spot {
-    fill: var(--dsh-sauce);                             /* SVG 圖形的填色：主題變數 --dsh-sauce */
+    fill: currentColor;                                 /* 填色跟著文字顏色（七彩，顏色由 dishes-hue0～6 設定） */
     filter: blur(1.6px);                                /* 濾鏡效果：blur(1.6px) */
 }
 

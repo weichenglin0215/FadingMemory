@@ -6,7 +6,9 @@
    V1.63.0（玩家意見）：改成關卡制；以圖形的正中央為固定點縮放、手柄在左下角；第 1 關兩個圖形的中心疊在一起，
    越後面的關卡兩個圖形上下分得越開；低關卡你的圖形是正方形，中高關卡慢慢多出圓形、三角形、五角形。
    ───────────────────────────────────────────────────────────────────
-   · 目標面積 A：等效邊長 EQ_MIN～EQ_MAX（A ＝ 等效邊長²）。
+   · V1.65（玩家意見）：圖形盡量放大——兩個圖形裡「比較寬的那一個」寬度佔舞台寬的 85～90%（STAGE_FRAC）；
+     題目圖形貼著畫面上緣（TOP_PAD 以下），下方的空間留給你的圖形（兩個中心相距 sep，但不能超出畫面，所以越後面實際相距有上限）。
+   · 目標面積 A：等效邊長 ＝ 比較寬的圖形寬度 ÷ 它的單位寬度（A ＝ 等效邊長²），由 makeRound 依舞台寬算出來。
    · 你的圖形用「等效邊長 s」描述大小（面積 ＝ s²），不管它是哪一種形狀。
    · 兩個圖形都用「外框的正中央」當中心（三角形、五角形的重心偏下，用外框中心看起來才是疊在一起的）。
    · 拖曳是「慢速微調」：手指越慢，變化量越小（kit.dragDamp）。
@@ -32,16 +34,19 @@
     var TOL = [15, 3];                              /* 容許的面積差（%）：超過就失敗 */
     var SEP = [0, 300];                             /* 兩個圖形中心上下相距（px）：第 1 關疊在一起（0），越後面分得越開 */
     var TIME_S = [30, 20];                          /* 每關限時（秒） */
-    var EQ_MIN = 110, EQ_MAX = 160;                 /* 題目圖形的等效邊長（面積 ＝ 邊長²） */
-    var SQ_MIN = 40, SQ_MAX = 240;                  /* 你的圖形等效邊長可拖動的範圍（px） */
-    var FAR = [[0.5, 0.72], [1.32, 1.55]];          /* 起始大小相對答案的倍率範圍（兩段擇一：明顯太小或明顯太大） */
+    var STAGE_FRAC = [0.85, 0.9];                   /* 兩個圖形裡比較寬的那一個，寬度佔舞台寬的比例（玩家意見：至少 85%，圖形盡量放大） */
+    var SQ_MIN = 40;                                /* 你的圖形等效邊長最小可以縮到幾 px */
+    var EDGE = 8;                                   /* 你的圖形（寬度）離舞台左右邊至少留幾 px：最大只能拉到這麼寬 */
+    var BOT_KEEP = 60;                              /* 你的圖形在答案大小時，下緣離舞台底部至少留幾 px（給「確定」按鈕） */
+    var FAR = [[0.5, 0.72], [1.32, 1.55]];          /* 起始大小相對答案的倍率範圍（兩段擇一：明顯太小或明顯太大；太大那一段會被「最大寬度」限制，放不下就只出太小那一段） */
+    var FAR_UP_MIN = 1.1;                           /* 「太大」那一段最少要大幾倍（再小起始大小可能就在容許範圍內了） */
     var HANDLE = 76, TOUCH_R = 62;                  /* 十字箭頭手柄的總寬（px）、可以抓住的半徑 */
     var KINDS = ['circle', 'triangle', 'star', 'cross', 'ell', 'pentagon'];  /* 題目圖形：圓形、三角形、星形、十字、L 形、五角形 */
     /* 「你的圖形」從第幾關開始可能是哪一種：低關卡只有正方形，之後慢慢加圓形、三角形、五角形（剛解鎖的那一關一定出新的那一種） */
     var ANS_FROM = [['square', 1], ['circle', 8], ['triangle', 14], ['pentagon', 20]];
     var ANS_NAME = { square: '正方形', circle: '圓形', triangle: '三角形', pentagon: '五角形' };
     var STAR_K = 0.4;                               /* 五角星內外半徑比 */
-    var TOP_PAD = 44, BOT_PAD = 88;                 /* 遊戲區上方（容許範圍文字）與下方（確定按鈕）保留的高度（px），圖形排在中間 */
+    var TOP_PAD = 44;                               /* 遊戲區上方（說明文字）保留的高度（px）：題目圖形的上緣貼在這裡 */
     var COUNT_MS = 1100;                            /* 面積差數字從 0 跑到答案花的時間 */
     var PASS_MS = 1300;                             /* 過關：數字停住之後多久換下一關 */
     var HOLD_MS = 2400;                             /* 失敗：數字停住之後，畫面維持多久才跳出結算彈窗 */
@@ -114,21 +119,37 @@
     }
     function areaOf(shape) { return shape.kind === 'circle' ? Math.PI * shape.r * shape.r : polyArea(shape.pts); }
     /* 出一關：{ level, ans（你的圖形種類）, kind（題目圖形種類）, A（目標面積）, sAns（答案的等效邊長）, s0（起始等效邊長）, tol, sep, timeS } */
-    function makeRound(level, rand) {
+    /* 你的圖形（種類 kind）最大可以拉到的等效邊長：寬度不超過 舞台寬 W − 左右各 EDGE */
+    function maxSide(kind, W) { return (W - 2 * EDGE) / (2 * shapeOf(kind, 1).hw); }
+    function makeRound(level, rand, W) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
+        W = W || 472;                                   /* 舞台寬（px）；沒給就用一般手機的 472 */
         var list = answerKinds(level), ans = kit.pick(list, rand);  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
         ANS_FROM.forEach(function (a) { if (a[1] === level) ans = a[0]; });          /* 剛解鎖的那一關：一定出新的形狀 */
         var kind = kit.pick(KINDS.filter(function (k) { return k !== ans; }), rand);  /* 題目和你的圖形不能同一種（同一種等於只要把邊對齊，太簡單） */
-        var eq = kit.randFloat(EQ_MIN, EQ_MAX, rand), A = eq * eq;  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
-        var sAns = Math.sqrt(A);
-        var band = FAR[rand() < 0.5 ? 0 : 1];
-        var s0 = kit.clamp(sAns * kit.randFloat(band[0], band[1], rand), SQ_MIN, SQ_MAX);  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
-        return { level: level, ans: ans, kind: kind, A: A, sAns: sAns, s0: s0, tol: tolFor(level), sep: sepFor(level), timeS: timeFor(level) };
+        /* 圖形盡量放大：兩個圖形面積相同時，比較寬的那一個寬度 ＝ 舞台寬 × STAGE_FRAC（單位面積 1 的外框半寬 hw 乘以等效邊長就是寬度的一半） */
+        var wide = Math.max(shapeOf(kind, 1).hw, shapeOf(ans, 1).hw);
+        var frac = kit.randFloat(STAGE_FRAC[0], STAGE_FRAC[1], rand);  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
+        var sAns = frac * W / (2 * wide), A = sAns * sAns;
+        var sMax = maxSide(ans, W);
+        /* 起始大小：明顯太小，或明顯太大（太大那一段不能超過最大寬度；放不下就一定出太小那一段） */
+        var upHi = Math.min(FAR[1][1], sMax / sAns), upLo = Math.min(FAR[1][0], upHi - 0.02);
+        var useUp = upLo >= FAR_UP_MIN && rand() < 0.5;
+        var s0 = useUp ? sAns * kit.randFloat(upLo, upHi, rand) : sAns * kit.randFloat(FAR[0][0], FAR[0][1], rand);
+        s0 = kit.clamp(s0, SQ_MIN, sMax);               /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
+        return { level: level, ans: ans, kind: kind, A: A, sAns: sAns, s0: s0, sMax: sMax, tol: tolFor(level), sep: sepFor(level), timeS: timeFor(level) };
     }
-    /* 兩個圖形的中心位置：遊戲區寬 W、高 H，相距 sep。回傳 { cx, targetY（題目圖形中心）, mineY（你的圖形中心） } */
-    function layout(W, H, sep) {
-        var mid = (TOP_PAD + (H - BOT_PAD)) / 2;
-        return { cx: W / 2, targetY: mid - sep / 2, mineY: mid + sep / 2 };
+    /* 兩個圖形的中心位置：遊戲區寬 W、高 H，想要相距 sep。hhT、hhM＝題目圖形、你的圖形（答案大小時）外框的半高。
+       回傳 { cx, targetY（題目圖形中心）, mineY（你的圖形中心） }：
+       題目圖形貼著畫面上緣（上緣在 TOP_PAD）；你的圖形在它下面 sep，但下緣不能低過 H − BOT_KEEP（「確定」按鈕的位置），放不下就少相距一點（至少兩個中心重疊）。 */
+    function layout(W, H, sep, hhT, hhM) {
+        var targetY = TOP_PAD + (hhT || 0);
+        var mineY = Math.max(targetY, Math.min(targetY + sep, H - BOT_KEEP - (hhM || 0)));
+        return { cx: W / 2, targetY: targetY, mineY: mineY };
+    }
+    /* 手柄畫在哪裡：本來是你的圖形外框的左下角，但圖形很寬時會超出畫面，所以限制在畫面內（整個手柄都看得到、抓得到） */
+    function handleShow(hp, W, H) {
+        return { x: kit.clamp(hp.x, HANDLE / 2 + 2, W - HANDLE / 2 - 2), y: kit.clamp(hp.y, HANDLE / 2 + TOP_PAD, H - HANDLE / 2 - 2) };
     }
     /* 手柄位置＝你的圖形「外框的左下角」。per：等效邊長每 1 px 時外框半寬、半高是多少（跟形狀有關） */
     function handlePos(cx, cy, per, s) { return { x: cx - per.hw * s, y: cy + per.hh * s }; }
@@ -170,13 +191,13 @@
        api.after（延遲執行，換關後自動作廢）、api.timer（倒數計時）、api.pass／api.fail（過關／失敗）。 */
     function setup(api) {
         var stage = api.stage, level = api.level, my = api.my;
-        var q = makeRound(level, api.rand);
+        var W = stage.clientWidth || 472, H = stage.clientHeight || 690;
+        var q = makeRound(level, api.rand, W);
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
         kit.bgStripe(stage, my, level, BG);             /* 在舞台最底下墊一層淡淡的動態條紋，干擾面積的目測 */
-        var W = stage.clientWidth || 472, H = stage.clientHeight || 690;
-        var L = layout(W, H, q.sep);
-        var s = q.s0, locked = false, hint = null;
         var per = shapeOf(q.ans, 1);                    /* 面積 1（等效邊長 1）時的外框半寬、半高：等效邊長 s 時就是它的 s 倍 */
+        var L = layout(W, H, q.sep, shapeOf(q.kind, q.A).hh, per.hh * q.sAns);
+        var s = q.s0, locked = false, hint = null;
         console.log('[面積一樣大] 第 ' + level + ' 關：題目 ' + q.kind + '、你的圖形 ' + q.ans + '，目標面積 ' + q.A.toFixed(2) + '（等效邊長 ' + q.sAns.toFixed(2) + '），起始 ' + q.s0.toFixed(2) + '，容許 ' + q.tol + '%，中心相距 ' + q.sep + 'px，限時 ' + q.timeS + ' 秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var svg = kit.svg('svg', { 'class': 'area-svg', viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
@@ -204,7 +225,7 @@
             if (sh.kind === 'circle') mineEl.setAttribute('r', sh.r);     /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
             else mineEl.setAttribute('points', sh.pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' '));
             gMine.setAttribute('transform', 'translate(' + L.cx + ' ' + L.mineY.toFixed(2) + ')');
-            var hp = handlePos(L.cx, L.mineY, per, s);
+            var hp = handleShow(handlePos(L.cx, L.mineY, per, s), W, H);
             handle.setAttribute('transform', 'translate(' + hp.x.toFixed(2) + ' ' + hp.y.toFixed(2) + ')');
         }
         paint();
@@ -213,7 +234,7 @@
 
         /* 操作提示（只在第一次玩第 1 關時）：手指＋箭頭，從手柄出發，往「面積一樣大的位置」重複移動 */
         if (level === 1 && kit.once('area.hint')) {
-            var p0 = handlePos(L.cx, L.mineY, per, s), p1 = handlePos(L.cx, L.mineY, per, q.sAns);
+            var p0 = handleShow(handlePos(L.cx, L.mineY, per, s), W, H), p1 = handleShow(handlePos(L.cx, L.mineY, per, q.sAns), W, H);
             hint = kit.fingerHint(stage, { mode: 'drag', x: p0.x, y: p0.y, dx: p1.x - p0.x, dy: p1.y - p0.y, delay: 400, text: '請拖曳十字箭頭調整圖形大小' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
         }
         function hideHint() { if (hint) { hint.remove(); hint = null; } }
@@ -221,14 +242,14 @@
         kit.dragDamp(stage, {
             enabled: function () { return !locked && !api.over; },
             start: function (p) {
-                var hp = handlePos(L.cx, L.mineY, per, s), dx = p.x - hp.x, dy = p.y - hp.y;
+                var hp = handleShow(handlePos(L.cx, L.mineY, per, s), W, H), dx = p.x - hp.x, dy = p.y - hp.y;
                 if (Math.sqrt(dx * dx + dy * dy) > TOUCH_R) return false;
                 hideHint();
                 return true;
             },
             move: function (dx, dy) {
                 if (locked) return;
-                s = kit.clamp(s + deltaSide(per, dx, dy), SQ_MIN, SQ_MAX);
+                s = kit.clamp(s + deltaSide(per, dx, dy), SQ_MIN, q.sMax);
                 paint();
             }
         });
@@ -267,8 +288,8 @@
 
         /* 給測試／debug 用：api.solve 把大小調到正解、api.wrong 故意調錯、api.setSide 指定大小（瀏覽器自動測試會呼叫它們，玩家用不到） */
         api.solve = function () { s = q.sAns; paint(); submit(false); };
-        api.wrong = function () { s = kit.clamp(q.sAns * (q.sAns > 135 ? 0.7 : 1.35), SQ_MIN, SQ_MAX); paint(); submit(false); };
-        api.setSide = function (v) { s = kit.clamp(v, SQ_MIN, SQ_MAX); paint(); };
+        api.wrong = function () { s = kit.clamp(q.sAns * 0.7, SQ_MIN, q.sMax); paint(); submit(false); };
+        api.setSide = function (v) { s = kit.clamp(v, SQ_MIN, q.sMax); paint(); };
         api.side = function () { return s; };
     }
 
@@ -276,14 +297,14 @@
     var G = {
         id: ID,
         name: '面積一樣大',
-        rule: '黃色是題目圖形，綠色是你的圖形。拖曳左下角的十字箭頭，圖形會以正中央為中心放大縮小，**讓兩個圖形的面積一樣大**，再按「確定」。沒有任何數字，**面積差在容許範圍內才過關**。越後面兩個圖形分得越開、容許範圍越小，你的圖形也會**從正方形變成其他形狀**。手指移動越慢，變化越細。',
+        rule: '黃色是題目圖形，綠色是你的圖形。拖曳左下角的十字箭頭，圖形會以正中央為中心放大縮小，**讓兩個圖形的面積一樣大**，再按「確定」。沒有任何數字，**面積差在容許範圍內才過關**。越後面兩個圖形分得越開（題目在上、你的在下）、容許範圍越小，你的圖形也會**從正方形變成其他形狀**。手指移動越慢，變化越細。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            tolFor: tolFor, sepFor: sepFor, timeFor: timeFor, answerKinds: answerKinds, polyArea: polyArea, centerBox: centerBox, regular: regular, shapeOf: shapeOf, areaOf: areaOf, makeRound: makeRound, layout: layout, handlePos: handlePos, deltaSide: deltaSide,
+            tolFor: tolFor, sepFor: sepFor, timeFor: timeFor, answerKinds: answerKinds, polyArea: polyArea, centerBox: centerBox, regular: regular, shapeOf: shapeOf, areaOf: areaOf, makeRound: makeRound, layout: layout, handlePos: handlePos, handleShow: handleShow, maxSide: maxSide, deltaSide: deltaSide,
             errPct: errPct, signedPct: signedPct, judge: judge, fmtDiff: fmtDiff, rating: rating, arrowPoints: arrowPoints,
-            RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, TOL: TOL, SEP: SEP, TIME_S: TIME_S, EQ_MIN: EQ_MIN, EQ_MAX: EQ_MAX, SQ_MIN: SQ_MIN, SQ_MAX: SQ_MAX, FAR: FAR, HANDLE: HANDLE, TOUCH_R: TOUCH_R, KINDS: KINDS, ANS_FROM: ANS_FROM, TOP_PAD: TOP_PAD, BOT_PAD: BOT_PAD, COUNT_MS: COUNT_MS, PASS_MS: PASS_MS, HOLD_MS: HOLD_MS
+            RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, TOL: TOL, SEP: SEP, TIME_S: TIME_S, STAGE_FRAC: STAGE_FRAC, SQ_MIN: SQ_MIN, EDGE: EDGE, BOT_KEEP: BOT_KEEP, FAR: FAR, FAR_UP_MIN: FAR_UP_MIN, HANDLE: HANDLE, TOUCH_R: TOUCH_R, KINDS: KINDS, ANS_FROM: ANS_FROM, TOP_PAD: TOP_PAD, COUNT_MS: COUNT_MS, PASS_MS: PASS_MS, HOLD_MS: HOLD_MS
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

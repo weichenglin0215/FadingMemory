@@ -41,6 +41,8 @@
     /* 每次交換的時間（秒）：隨關卡線性縮短（越來越快） */
     var SWAP_SEC_START = 0.6, SWAP_SEC_END = 0.15, RAMP_LEVELS = 30;
     var PAIRS_FROM_LEVEL = 10;   /* 這一關起，杯子 ≥ 4 個時會兩對同時交換 */
+    var CYCLE_FROM_CUPS = 5;    /* 杯子 ≥ 這麼多個的關卡起（V1.65 玩家意見：5 個杯子就開始），有些步驟會「三個杯子同時轉一圈」（A→B、B→C、C→A） */
+    var CYCLE_P = 0.4;          /* 每一步是「三個杯子同時轉一圈」的機率（0～1；其餘照原本一對或兩對交換）：越高越難盯 */
     var REVEAL_MS = 1500;       /* 開場掀開杯子露出球的時間 */
     var LIFT_PX = 54;           /* 掀開杯子的高度 */
     var ARC_PX = 50;            /* 交換時弧線的高度 */
@@ -80,8 +82,10 @@
        至少要有 minBall 次交換牽涉到「球所在的位置」，不然球整局都沒動就太簡單了。
        V1.34（杯子改成圓環排列）：交換的兩個位置要夠遠（farEnough：杯子移動到圓環的另一端）；
        一步有兩對同時換時，兩條路線（弦）盡量不交叉（chordsCross），杯子才不會在圓心撞在一起。條件找不到（極少）就放寬。 */
-    /* n 杯子數、count 交換次數、pairs 能不能兩對同時換、ballSlot 球一開始的位置 */
-    function makeSwaps(n, count, pairs, ballSlot, rand) {
+    /* n 杯子數、count 交換次數、pairs 能不能兩對同時換、ballSlot 球一開始的位置；
+       cycles（V1.65，可省略）：true 的話，有 CYCLE_P 的機率這一步是「三個杯子同時轉一圈」——步驟是 [[a, b, c]]（只有一組、三個位置）：
+       a 位置的杯子走到 b、b 的走到 c、c 的走到 a；算 2 次交換（一次轉圈等於連做兩次交換）。杯子數至少要 3 個。 */
+    function makeSwaps(n, count, pairs, ballSlot, rand, cycles) {
         rand = rand || Math.random;
         /* 最多重試 60 次，直到球被牽涉到足夠多次（不然球整局都沒動就太簡單） */
         for (var attempt = 0; attempt < 60; attempt++) {
@@ -91,6 +95,21 @@
             /* while：還沒湊滿 count 次就繼續產生下一步 */
             while (made < count) {
                 var two = pairs && n >= 4 && made + 2 <= count && rand() < 0.5, step = null, tr;
+                if (cycles && n >= 3 && made + 2 <= count && rand() < CYCLE_P) {      /* 三個杯子同時轉一圈：挑三個不同的位置，優先要彼此都隔開至少一格（不相鄰），挑不到就算了 */
+                    for (tr = 0; tr < 120 && !step; tr++) {
+                        var cs = kit.shuffle(Array.apply(null, Array(n)).map(function (_, i) { return i; }), rand).slice(0, 3);
+                        if (tr < 100 && (ringDist(n, cs[0], cs[1]) < 2 || ringDist(n, cs[1], cs[2]) < 2 || ringDist(n, cs[0], cs[2]) < 2)) continue;
+                        step = [cs];
+                    }
+                    if (step) { var ckey = 'c' + step[0].join(','); if (ckey === prevKey) step = null; else prevKey = ckey; }
+                }
+                if (step) {                         /* 轉圈的這一步：照 a→b、b→c、c→a 更新球的位置 */
+                    var g3 = step[0], bi = g3.indexOf(ball);
+                    if (bi >= 0) { ball = g3[(bi + 1) % 3]; touched++; }
+                    steps.push(step);
+                    made += 2;
+                    continue;
+                }
                 /* 先找「夠遠、路線不交叉」的（前 200 次，亂數抽樣；杯子多的時候夠遠又不交叉的組合比例低，要多抽幾次）；找不到就先放寬「不交叉」（接下來 50 次，只要夠遠）；再找不到才連「夠遠」也放寬（只要是不同的位置）。
                    例如 5 個杯子、一步兩對：兩對都至少相隔 2 格的組合，路線一定交叉，所以會走到第二關。 */
                 for (tr = 0; tr < 300 && !step; tr++) {
@@ -158,6 +177,7 @@
         var ball = ballSlot;
         steps.forEach(function (step) {
             step.forEach(function (p) {
+                if (p.length === 3) { var bi = p.indexOf(ball); if (bi >= 0) ball = p[(bi + 1) % 3]; return; }       /* 三個杯子轉一圈：球跟著走到下一個位置 */
                 if (ball === p[0]) ball = p[1]; else if (ball === p[1]) ball = p[0];
             });
         });
@@ -197,7 +217,7 @@
 
             /* 隨機決定球一開始在哪個位置，並先算好整串交換 */
             var ballSlot = kit.randInt(0, n - 1);       /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
-            var plan = makeSwaps(n, swapsFor(level), level >= PAIRS_FROM_LEVEL, ballSlot);
+            var plan = makeSwaps(n, swapsFor(level), level >= PAIRS_FROM_LEVEL, ballSlot, null, n >= CYCLE_FROM_CUPS);
 
             /* 杯子們：cups[c] 是第 c 號杯子（編號固定不變），slotOf[c] 是它目前站在第幾個位置 */
             /* 杯子們：cups[c] 是第 c 號杯子（編號固定不變），slotOf[c] 是它目前站的位置 */
@@ -253,6 +273,11 @@
             function doStep(step, sec) {
                 var moves = [];
                 step.forEach(function (pr) {
+                    if (pr.length === 3) {              /* 三個杯子同時轉一圈：每個杯子走到下一個位置（路線都往同一側凸出一點，三個杯子像在轉圈） */
+                        var cdir = Math.random() < 0.5 ? 1 : -1;
+                        for (var ci = 0; ci < 3; ci++) moves.push({ cup: slotOf.indexOf(pr[ci]), from: pr[ci], to: pr[(ci + 1) % 3], dir: cdir, delay: Math.random() * STAGGER });
+                        return;
+                    }
                     var ca = slotOf.indexOf(pr[0]), cb = slotOf.indexOf(pr[1]), dir = Math.random() < 0.5 ? 1 : -1;  /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */
                     /* 兩個杯子的路線方向相反，垂直方向（法線）也跟著相反，所以用同一個 dir 就會往相反的兩側凸出去；dir 每一對隨機，凸的方向才有變化 */
                     moves.push({ cup: ca, from: pr[0], to: pr[1], dir: dir, delay: Math.random() * STAGGER });
@@ -321,12 +346,14 @@
                     my.after(1700, function () {
                         var passed = level - 1;
                         var isNew = passed > 0 && Reaction.getBest(ID) === passed && bestLevel !== passed;
+                        var back = kit.resumeFrom(level);       /* 失敗後可以從「最佳關卡的前一關」繼續（V1.65 玩家意見：以前這款沒有「從第 N 關繼續」「從第 1 關重來」兩顆按鈕） */
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: passed,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
-                            level: level,         /* 記下到過第幾關，下次進場從最佳關卡 − 4 開始（kit.noteLevel） */
+                            level: level,         /* 記下到過第幾關，下次進場從最佳關卡的前一關開始（kit.noteLevel） */
                             num: '通過 ' + passed + ' 關', label: slot < 0 ? '時間到了，球在另一個杯子' : '猜錯了，球在另一個杯子', sfx: passed >= 5 ? 'win' : 'fail',
                             lines: ['這一關有 ' + n + ' 個杯子、換了 ' + swapsFor(level) + ' 次'],
-                            isNew: isNew, onAgain: function () { bestLevel = Reaction.getBest(ID); round(1); }
+                            isNew: isNew, onAgain: function () { bestLevel = Reaction.getBest(ID); round(1); },
+                            resume: { level: back, run: function () { bestLevel = Reaction.getBest(ID); round(back); } }
                         });
                     });
                 }
@@ -355,7 +382,7 @@
             };
         }
 
-        /* V1.34：從「個人最佳關卡 − 4」開始（沒玩過就是第 1 關），見 kit.enter（reaction_kit.js） */
+        /* 從「個人最佳關卡的前一關」開始（沒玩過就是第 1 關），見 kit.enter（reaction_kit.js） */
         kit.enter(ID, round);
     }
 
@@ -363,12 +390,12 @@
     var G = {
         id: ID,
         name: '球在哪杯',
-        rule: '球藏在其中一個杯子下面。杯子像時鐘一樣**圍成一圈**。先看清楚球在哪裡，杯子蓋回後會**穿過圓圈中間，成對換到對面的位置**（出發的時間還會稍微錯開），**眼睛盯緊**！**最後點出球在哪個杯子**。答對進下一關，杯子會變多（最多 12 個）、換得更多更快。杯子停下來後限時 30 秒。',
+        rule: '球藏在其中一個杯子下面。杯子像時鐘一樣**圍成一圈**。先看清楚球在哪裡，杯子蓋回後會**穿過圓圈中間，成對換到對面的位置**（出發的時間還會稍微錯開；杯子到 5 個之後，有時會三個杯子同時轉一圈），**眼睛盯緊**！**最後點出球在哪個杯子**。答對進下一關，杯子會變多（最多 12 個）、換得更多更快。杯子停下來後限時 30 秒。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { cupsFor: cupsFor, swapsFor: swapsFor, swapSecFor: swapSecFor, makeSwaps: makeSwaps, applySwaps: applySwaps, ringDist: ringDist, farEnough: farEnough, chordsCross: chordsCross, ringLayout: ringLayout, slotPoint: slotPoint, swapPos: swapPos, CUPS_START: CUPS_START, CUPS_MAX: CUPS_MAX, CUPS_EVERY: CUPS_EVERY, FAR_FRAC: FAR_FRAC, STAGGER: STAGGER, RING_PAD: RING_PAD, RING_FILL: RING_FILL, CUP_W_MAX: CUP_W_MAX, ARC_PX: ARC_PX }
+        test: { CYCLE_FROM_CUPS: CYCLE_FROM_CUPS, CYCLE_P: CYCLE_P, cupsFor: cupsFor, swapsFor: swapsFor, swapSecFor: swapSecFor, makeSwaps: makeSwaps, applySwaps: applySwaps, ringDist: ringDist, farEnough: farEnough, chordsCross: chordsCross, ringLayout: ringLayout, slotPoint: slotPoint, swapPos: swapPos, CUPS_START: CUPS_START, CUPS_MAX: CUPS_MAX, CUPS_EVERY: CUPS_EVERY, FAR_FRAC: FAR_FRAC, STAGGER: STAGGER, RING_PAD: RING_PAD, RING_FILL: RING_FILL, CUP_W_MAX: CUP_W_MAX, ARC_PX: ARC_PX }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

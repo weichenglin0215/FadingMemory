@@ -382,3 +382,42 @@
         animation: none;                                /* 播放動畫（名稱、時間、緩動、次數）：none */
     }
 }
+
+/* 玩法說明（從右上角「?」打開的那種，.dlg--rule-help）：卡片右上角的圓形「✕」關閉鈕（js/dialog.js 的 Dlg.rule o.help）。
+   標題右邊留一點空間，才不會被 ✕ 壓到。 */
+.dlg--rule-help .dlg__title {
+    padding-right: 64px;                                /* 內縮：右邊留給 ✕ 鈕 */
+}
+
+.dlg__x {
+    position: absolute;                                 /* 脫離一般排版，貼著卡片（.dlg__card 是 relative）擺放 */
+    top: var(--sp-2);                                   /* 離上邊 主題變數 --sp-2 */
+    right: var(--sp-2);                                 /* 離右邊 主題變數 --sp-2 */
+    z-index: 2;                                         /* 疊放順序：數字越大越在上面（2） */
+    display: flex;                                      /* 彈性盒子：讓 ✕ 在圓形裡上下左右置中 */
+    align-items: center;                                /* 子元素在交叉方向置中 */
+    justify-content: center;                            /* 子元素沿排列方向置中 */
+    width: 56px;                                        /* 寬度：56px（手指好按） */
+    height: 56px;                                       /* 高度：56px */
+    border: var(--bd);                                  /* 邊框：主題變數 --bd */
+    border-radius: 50%;                                 /* 圓角：50%（圓形） */
+    background: var(--c-card);                          /* 背景：主題變數 --c-card */
+    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
+    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
+    line-height: 1;                                     /* 行高：1 */
+    cursor: pointer;                                    /* 滑鼠移上去變成手指 */
+}
+
+.dlg__x:active {
+    transform: scale(0.94);                             /* 按下去縮小一點點 */
+}
+
+/* 玩法說明「?」重看時，下面並排的「我有話要說」「世界排行榜」兩顆按鈕：每顆只有半張卡片寬，
+   字級縮到 --fs-md、左右內縮縮小，而且不換行（以前會「我有話要／說」折成兩行）；圖示跟字之間的空隙也縮小。 */
+.dlg--rule-help .dlg__btns--row>.btn {
+    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
+    padding-left: var(--sp-2);                          /* 內縮（左）：主題變數 --sp-2 */
+    padding-right: var(--sp-2);                         /* 內縮（右）：主題變數 --sp-2 */
+    gap: var(--sp-1);                                   /* 圖示跟文字的空隙：主題變數 --sp-1 */
+    white-space: nowrap;                                /* 文字不換行 */
+}

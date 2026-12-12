@@ -3,9 +3,13 @@
    樣式：css/games/reaction_sumdel.css（class 一律以「sumdel-」開頭）
    ───────────────────────────────────────────────────────────────────
    · 玩法：方陣裡每格一個數字，每一排、每一列旁邊有一個「目標」。**點掉一些數字（刪除），讓每一排、每一列剩下的數字加起來剛好等於目標。**
-     再點一下可以恢復。每刪一個，所屬那一排和那一列旁邊的差額就立刻變：「−N」＝還要再少 N、「＋N」＝刪過頭了、「✓」＝剛好。
-   · 每題限時（4×4 150 秒、5×5 300 秒、7×7 720 秒，很寬裕）：全部的排和列都剛好等於目標（答案唯一）就過關，換下一題；時間到還沒解開就結束，也可以按左上角「返回」提早結束，成績＝解開幾題。
-   · 難度：方陣 4×4（第 1～6 關）→ 5×5（第 7～16 關）→ 7×7（第 17 關起）；數字範圍 1～9 一路走到 1～30（第 1 → 30 關，越大越難估）。
+     再點一下可以恢復。**只有第 1～DIFF_UNTIL（2）關**，每刪一個，所屬那一排和那一列旁邊的差額就立刻變：「−N」＝還要再少 N、「＋N」＝刪過頭了、「✓」＝剛好；
+     第 3 關起只剩目標數字，要自己心算還差多少（V1.65 玩家意見）。
+   · 每題限時（3×3 90 秒、4×4 150 秒、5×5 300 秒、6×6 500 秒，很寬裕）：全部的排和列都剛好等於目標（答案唯一）就過關，換下一題；時間到還沒解開就結束，也可以按左上角「返回」提早結束，成績＝解開幾題。
+   · 難度（V1.65 玩家意見）：方陣 3×3（第 1～2 關）→ 4×4（第 3 關起）→ 5×5（第 7 關起）→ 6×6（第 15 關起）；數字範圍 1～9 一路走到 1～30（第 1 → 30 關，越大越難估）。
+     格子的大小跟著方陣大小縮放，盡量占滿舞台的寬度；格子裡的數字寬度約占格子寬度的 NUM_FILL（90%）。
+   · 難雙胞胎（V1.65 玩家意見）：第 TWIN_FROM 關起，出題時會故意讓同一排或同一列出現「相同的數字」（3 和 3、6 和 6）或「一個數字等於另外兩個的和」（8 和 2、6，8 和 4、4），
+     玩家就不容易一眼看出該刪哪一格（答案仍然唯一，由 countSolutions 保證）。數量由 twinsFor 決定，隨關卡增加。
    · 出題：隨機數字＋隨機決定「刪哪幾格」→ 算出每排每列的目標 → 用回溯法數解的個數，**不是唯一解就重出**（所以每題只有一種刪法）。
      實測唯一解比例 90～100%。每題至少要刪掉 DEL_MIN 成的格子，不會出現「什麼都不用刪」。
    · 提示（每題 HINTS 次）：標出一個「現在跟答案不一樣」的格子（要刪卻沒刪、或不該刪卻刪了），不說該刪還是該留。
@@ -20,17 +24,22 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var STAGES = [{ n: 4, to: 6 }, { n: 5, to: 16 }, { n: 7, to: 9999 }];     /* 方陣大小的階段：n＝邊長、to＝這個階段的最後一關 */
+    var STAGES = [{ n: 3, to: 2 }, { n: 4, to: 6 }, { n: 5, to: 14 }, { n: 6, to: 9999 }];     /* 方陣大小的階段：n＝邊長、to＝這個階段的最後一關（第 1 關 3×3、第 3 關 4×4、第 7 關 5×5、第 15 關 6×6：玩家意見） */
     var RAMP_LEVELS = 30;                       /* 數字範圍走幾關到頂 */
     var NUM_MAX = [9, 30];                      /* 數字的最大值：第 1 關 → 到頂 */
     var KEEP_P = 0.55;                          /* 每一格「留下」的機率（其餘的要刪掉） */
     var DEL_MIN = 0.3;                          /* 至少要刪掉多少比例的格子 */
     var HINTS = 3;                              /* 每一題可以用幾次提示（0＝關掉提示鈕） */
-    var TIME_S = { 4: 150, 5: 300, 7: 720 };    /* 每一題的時間限制（秒，V1.58.0；依方陣邊長，給得很寬裕）：時間到還沒解開就失敗 */
+    var TIME_S = { 3: 90, 4: 150, 5: 300, 6: 500 };    /* 每一題的時間限制（秒，V1.58.0；依方陣邊長，給得很寬裕）：時間到還沒解開就失敗 */
+    var DIFF_UNTIL = 2;                         /* 第幾關（含）以前，目標旁邊會顯示「還差多少」（−N／＋N／✓）；之後只剩目標數字（玩家意見） */
+    var NUM_FILL = 0.9;                         /* 格子裡最寬的數字占格子寬度的比例（0～1，越大數字越大；數字大小會自動算，剛好填到這個寬度） */
+    var TWIN_FROM = 3;                          /* 第幾關起，出題時會故意放「相同數字」或「和」的雙胞胎（同一排／列） */
+    var TWINS = [0.6, 2.0];                     /* 雙胞胎的數量（平均每「一排或一列」放幾組，乘上邊長）：TWIN_FROM 關 → 到頂（RAMP_LEVELS 關） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var PASS_DELAY_MS = 1300;                       /* 答對（過關）後停多久才換下一關（毫秒，1300 毫秒＝1.3 秒） */
     var TRIES = 400;                            /* 找不到唯一解的題目時，最多重試幾次 */
-    var CELL_MAX = 66;                          /* 每格邊長最大值（px） */
+    var CELL_MAX = 150;                         /* 每格邊長最大值（px）：格子會依方陣大小縮放到占滿舞台寬度，這個上限只是怕格數很少時格子大得離譜 */
+    var HEAD_W = 66;                            /* 目標欄（每排左邊、每列上面）的寬（高）度（px） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 這一關屬於哪個階段（方陣邊長 n）：由上往下找第一個「關卡 ≤ to」的階段；最後一個階段一路到底 */
@@ -42,6 +51,23 @@
     function sizeFor(level) { return stageOf(level).n; }
     /* 這一關格子裡數字的最大值：從 NUM_MAX 的第一個數字線性變到第二個數字（kit.ramp 做線性插值） */
     function maxNumFor(level) { return Math.round(kit.ramp(level, NUM_MAX[0], NUM_MAX[1], RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+
+    /* 這一關有沒有顯示「還差多少」（第 1～DIFF_UNTIL 關才有） */
+    function showDiffAt(level) { return level <= DIFF_UNTIL; }
+    /* 這一關要放幾組「雙胞胎」：第 TWIN_FROM 關之前 0 組，之後從 TWINS[0] × 邊長 線性增加到 TWINS[1] × 邊長（四捨五入） */
+    function twinsFor(level, n) { return level < TWIN_FROM ? 0 : Math.round(kit.ramp(level, TWINS[0], TWINS[1], RAMP_LEVELS) * n); }
+    /* 在同一排或同一列放一組雙胞胎（直接改 nums）：50%＝兩格一樣的數字（3 和 3）、50%＝一格等於另外兩格的和（8＝2＋6、8＝4＋4）。mx＝數字上限。
+       回傳放了哪幾格（[i, j] 或 [i, j, k]）；找不到合適的位置回傳 null */
+    function plantTwin(nums, n, mx, rand) {
+        var byRow = rand() < 0.5, line = kit.randInt(0, n - 1, rand), idx = [], c;
+        for (c = 0; c < n; c++) idx.push(byRow ? line * n + c : c * n + line);      /* 這一排（或這一列）的 n 個格子編號 */
+        idx = kit.shuffle(idx, rand);                   /* kit.shuffle(陣列, rand)：隨機洗牌 */
+        if (rand() < 0.5 || mx < 3) { nums[idx[1]] = nums[idx[0]]; return [idx[0], idx[1]]; }   /* 相同的數字 */
+        var b = kit.randInt(1, Math.max(1, Math.floor((mx - 1) / 2)), rand), d = kit.randInt(1, Math.max(1, mx - b), rand);  /* 一格等於另兩格的和：b、d 是兩個加數（b 小一點，d 可以跟 b 一樣：4 和 4） */
+        if (b + d > mx) d = mx - b;
+        nums[idx[1]] = b; nums[idx[2]] = d; nums[idx[0]] = b + d;
+        return [idx[0], idx[1], idx[2]];
+    }
 
     /* 每排每列留下的數字加總 → { rowT, colT }；keep[i]＝true 表示留下 */
     /* 算每一排、每一列「留下的數字」加總：nums 是所有格子的數字、keep[i] 為 true 代表這格留下。回傳 { rowT 每排的和, colT 每列的和 }。出題時用答案算出目標 */
@@ -110,6 +136,7 @@
         for (var tr = 0; tr < TRIES; tr++) {
             var nums = [], keep = [], i, dels = 0;
             for (i = 0; i < n * n; i++) { nums.push(kit.randInt(1, mx, rand)); var kp = rand() < KEEP_P; keep.push(kp); if (!kp) dels++; }  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
+            for (var tw = twinsFor(level, n); tw > 0; tw--) plantTwin(nums, n, mx, rand);   /* 放雙胞胎（同一排／列的相同數字或和），讓玩家不容易看出該刪哪一格 */
             if (dels < Math.ceil(n * n * DEL_MIN)) continue;  /* 刪掉的格子太少（低於 DEL_MIN 比例）就重抽——題目太簡單 */
             var t = targetsOf(nums, keep, n), okLines = true, r, c;
             /* 每一排、每一列都至少要刪一格、至少要留一格，否則那一行不用算 */
@@ -155,14 +182,38 @@
         });
     }
 
+    /* 算數字大小：回傳 { cell: 格子裡的數字字級, head: 目標欄的數字字級 }（px）。
+       cell：最寬的數字（位數最多的那個）占格子寬度的 NUM_FILL，且高度不超過格子的 85%；
+       head：最大的目標（最多位數）占目標欄寬度的 90%；顯示「還差多少」的關卡，目標欄還要留位置給差額，字級最多 36px。
+       量字寬用瀏覽器真正的字型（畫在 canvas 上量），量不到就用估計值 */
+    function fitFonts(pz, cell, headW, showDiff) {
+        var maxT = 0, k;
+        for (k = 0; k < pz.n; k++) maxT = Math.max(maxT, pz.rowT[k], pz.colT[k]);
+        var dCell = String(pz.max).length, dHead = String(maxT).length;
+        var fs = { cell: Math.round(cell * (dCell >= 2 ? 0.46 : 0.6)), head: Math.round(headW * 0.5) }, probe = null;
+        try {
+            probe = document.createElement('div'); probe.className = 'sumdel-cell'; probe.style.visibility = 'hidden'; probe.style.position = 'absolute'; document.body.appendChild(probe);
+            var cs = window.getComputedStyle(probe), ctx = document.createElement('canvas').getContext('2d'), widest = 0, d;   /* getComputedStyle：讀出元素「實際算出來」的樣式 */
+            ctx.font = cs.fontWeight + ' 100px ' + cs.fontFamily;
+            for (d = 0; d <= 9; d++) widest = Math.max(widest, ctx.measureText(String(d)).width);
+            if (widest > 0) {
+                fs.cell = Math.floor(Math.min(cell * NUM_FILL / (widest * dCell) * 100, cell * 0.85));
+                fs.head = Math.floor(Math.min((headW - 6) * 0.9 / (widest * dHead) * 100, showDiff ? 36 : headW * 0.7));
+            }
+        } catch (e) { /* 量不到字寬就用估計的大小 */ }
+        if (probe && probe.parentNode) probe.parentNode.removeChild(probe);
+        return fs;
+    }
+
     /* 每一關開始時呼叫：出題、建立方陣與按鈕。api 是共用骨架給的工具（api.stage 畫面容器、api.pass 過關、api.my 計時器管理…） */
     function setup(api) {
         var stage = api.stage, level = api.level;
         var pz = makePuzzle(level, api.rand), n = pz.n;
         api.info = pz;
         console.log('[刪數湊和] 第 ' + level + ' 關：' + n + '×' + n + '，數字 1～' + pz.max);
-        var W = stage.clientWidth || 472;
-        var headW = 66, cell = Math.min(CELL_MAX, Math.floor((W * 0.96 - headW - n * 4) / n));  /* 算每格大小：舞台寬度 ×0.96 扣掉左邊目標欄（headW）與格子間距，再除以邊長，最大不超過 CELL_MAX */
+        var W = stage.clientWidth || 472, H = stage.clientHeight || 640, showDiff = showDiffAt(level);
+        /* 算每格大小：依舞台「寬度」（×0.96 扣掉左邊目標欄 headW 與格子間距，再除以邊長，盡量占滿寬度）與「高度」（扣掉目標欄、說明文字、按鈕列）取較小的，最大不超過 CELL_MAX */
+        var headW = HEAD_W, cell = Math.min(CELL_MAX, Math.floor((W * 0.96 - headW - n * 4) / n), Math.floor((H - headW - 190) / n));
         var keep = pz.nums.map(function () { return true; }), hintsLeft = HINTS, hint = -1, solved = false;  /* keep：目前每格是否「留著」（一開始全部留著，玩家點一下就刪掉）；hint：提示標出的格子；solved：已解開 */
 
         var wrap = h('div', { 'class': 'sumdel-wrap' });  /* wrap：整個遊戲畫面的外框容器；下面建好的各個區塊（盤面、按鈕…）都放進它，最後再整個放進舞台 */
@@ -170,7 +221,10 @@
         board.style.setProperty('--sumdel-n', n);       /* 用 JS 把算好的尺寸交給 CSS 變數（CSS 裡用 var(--sumdel-cell) 取得） */
         board.style.setProperty('--sumdel-cell', cell + 'px');  /* style.setProperty('--名稱', 值)：用 JS 設定 CSS 變數，CSS 裡用 var(--名稱) 取用（把算好的尺寸交給樣式） */
         board.style.setProperty('--sumdel-head', headW + 'px');
-        board.style.setProperty('--sumdel-font', Math.round(cell * 0.46) + 'px');  /* Math.round：四捨五入成整數 */
+        /* 數字大小：讓「最寬的數字」（位數最多的那個 × 最寬的一個字）剛好占格子寬度的 NUM_FILL、高度也不超過格子（量字寬用瀏覽器真正的字型）；目標欄的字同理，但寬度是目標欄的寬度 */
+        var fonts = fitFonts(pz, cell, headW, showDiff);
+        board.style.setProperty('--sumdel-font', fonts.cell + 'px');  /* 格子裡的數字大小 */
+        board.style.setProperty('--sumdel-hfont', fonts.head + 'px');  /* 目標欄的數字大小 */
         board.appendChild(h('div', { 'class': 'sumdel-corner' }));  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var colHead = [], rowHead = [], cells = [], i, r, c;
         for (c = 0; c < n; c++) { var ch = h('div', { 'class': 'sumdel-head sumdel-head--col' }); board.appendChild(ch); colHead.push(ch); }
@@ -182,7 +236,7 @@
                 board.appendChild(cl); cells.push(cl);
             }
         }
-        var tipText = '點數字刪掉它；旁邊的 −N＝還要少 N，＋N＝刪過頭了';
+        var tipText = showDiff ? '點數字刪掉它；旁邊的 −N＝還要少 N，＋N＝刪過頭了' : '點數字刪掉它，讓每排每列剩下的加起來剛好等於目標';
         var tip = h('div', { 'class': 'sumdel-tip', text: tipText });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
         var acts = h('div', { 'class': 'sumdel-tools' });
         var btnHint = h('button', { 'class': 'btn btn--line sumdel-tool', type: 'button', text: '提示 ' + hintsLeft });  /* 「提示」按鈕（文字會顯示還剩幾次提示） */
@@ -198,6 +252,7 @@
         function headText(el, target, diff) {
             el.innerHTML = '';                          /* innerHTML = ''：把元素裡面的東西全部清掉 */
             el.appendChild(h('div', { 'class': 'sumdel-target', text: String(target) }));
+            if (!showDiff) return;                      /* 第 DIFF_UNTIL + 1 關起不顯示「還差多少」，只剩目標數字 */
             el.appendChild(h('div', { 'class': 'sumdel-diff' + (diff === 0 ? ' sumdel-diff--ok' : diff < 0 ? ' sumdel-diff--over' : ''), text: diff === 0 ? '✓' : diff > 0 ? '−' + diff : '＋' + (-diff) }));
         }
         /* 重畫：先更新所有目標欄位的差值，再依狀態（被刪掉／提示／解開）設每一格的 class */
@@ -246,13 +301,13 @@
     var G = {
         id: ID,
         name: '刪數湊和',
-        rule: '方陣裡每一格有一個數字，**每一排、每一列旁邊各有一個「目標」**。**點掉一些數字（刪除），讓每一排、每一列剩下沒刪的數字加起來，剛好等於旁邊的目標**；再點一下可以恢復。目標下面的小字告訴你還差多少：「−N」是剩下的總和還要再少 N（還要再刪），「＋N」是刪過頭了（要少刪 N），變成 ✓ 就是剛好。每一題有時間限制（很寬裕），**時間到還沒解開就結束**；每一題的刪法只有一種，全部都 ✓ 就過關，想提早結束就按左上角「返回」，成績是解開幾題。',
+        rule: '方陣裡每一格有一個數字，**每一排、每一列旁邊各有一個「目標」**。**點掉一些數字（刪除），讓每一排、每一列剩下沒刪的數字加起來，剛好等於旁邊的目標**；再點一下可以恢復。前兩關目標下面的小字會告訴你還差多少：「−N」是剩下的總和還要再少 N（還要再刪），「＋N」是刪過頭了（要少刪 N），變成 ✓ 就是剛好；第 3 關起就只剩目標，要自己心算。方陣會越來越大（3×3 → 6×6），同一排、同一列還會出現相同的數字或「和」，不好認。每一題有時間限制（很寬裕），**時間到還沒解開就結束**；每一題的刪法只有一種，全部剛好就過關，想提早結束就按左上角「返回」，成績是解開幾題。',
         mount: mount,
         score: SCORE,
         test: {
-            stageOf: stageOf, sizeFor: sizeFor, maxNumFor: maxNumFor, targetsOf: targetsOf, diffsOf: diffsOf, isSolved: isSolved,
+            stageOf: stageOf, sizeFor: sizeFor, showDiffAt: showDiffAt, twinsFor: twinsFor, plantTwin: plantTwin, fitFonts: fitFonts, maxNumFor: maxNumFor, targetsOf: targetsOf, diffsOf: diffsOf, isSolved: isSolved,
             countSolutions: countSolutions, makePuzzle: makePuzzle, hintCell: hintCell, rating: rating,
-            STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, NUM_MAX: NUM_MAX, KEEP_P: KEEP_P, DEL_MIN: DEL_MIN, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL
+            STAGES: STAGES, TIME_S: TIME_S, DIFF_UNTIL: DIFF_UNTIL, NUM_FILL: NUM_FILL, TWIN_FROM: TWIN_FROM, TWINS: TWINS, CELL_MAX: CELL_MAX, HEAD_W: HEAD_W, RAMP_LEVELS: RAMP_LEVELS, NUM_MAX: NUM_MAX, KEEP_P: KEEP_P, DEL_MIN: DEL_MIN, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

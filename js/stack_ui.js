@@ -12,6 +12,7 @@
     var FALL_MS_PER_PX = 1.1, FALL_MS_MAX = 360;   /* 從預覽位置掉到「開始碰撞」的地方：每 px 幾毫秒、最多幾毫秒 */
     var FADE_MS = 420;                              /* 掉下去的方塊淡出多久（浮空疊疊樂） */
     var FLOOR_H = 18;                               /* 地板下面畫多高（px） */
+    var WALL_VIS = 10;                              /* 左右牆面畫多厚（px）：畫在畫面左右邊界的外側（舞台兩旁本來就有留白），物理上的牆內側面剛好在 x ＝ 0 與 x ＝ W */
 
     /* 找出播到第幾格就夠了：最後一個「跟最終姿勢還差超過 1px（或約 1 度）」的格子再多播 keep 格。
        後面幾乎沒在動的格子不用播，免得玩家乾等；跟「最終姿勢」比（不是跟前一格比），慢慢滑的過程才不會被剪掉、畫面也不會跳 */
@@ -34,6 +35,7 @@
         var svg = kit.svg('svg', { 'class': 'stackfield-svg', viewBox: '0 0 ' + W + ' ' + svgH, width: W, height: svgH }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素 */
         kit.svg('line', { x1: 0, x2: W, y1: sy(ZH), y2: sy(ZH), 'class': 'stackfield-ceil' }, svg);
         kit.svg('rect', { x: -4, y: sy(0), width: W + 8, height: FLOOR_H + 20, 'class': 'stackfield-floor' }, svg);
+        var gWall = kit.svg('g', {}, svg);               /* 左右牆面（浮空疊疊樂）：畫在最底層，方塊與圓形都蓋在它上面 */
         var gGuide = kit.svg('g', {}, svg), gCircle = kit.svg('g', {}, svg), gBlocks = kit.svg('g', {}, svg), gFront = kit.svg('g', {}, svg);
         var guides = [];
         (o.guide === 'edges' ? [0, 1] : [0]).forEach(function () { guides.push(kit.svg('line', { x1: 0, x2: 0, y1: 0, y2: 0, 'class': o.guide === 'edges' ? 'stackfield-guide stackfield-guide--edge' : 'stackfield-guide' }, gGuide)); });
@@ -56,14 +58,24 @@
             Object.keys(nodes).forEach(function (id) { if (!keep[id]) { nodes[id].remove(); delete nodes[id]; } });
         };
 
-        /* ── 浮空圓形 ── */
+        /* ── 左右牆面：h ＝牆高（px，從地板往上），0 ＝拿掉。畫在畫面左右邊界的外側，厚 WALL_VIS ── */
+        f.setWalls = function (h) {
+            gWall.textContent = '';                     /* 先清掉舊的牆 */
+            if (!(h > 0)) return;
+            [-WALL_VIS, W].forEach(function (x) {
+                kit.svg('rect', { x: x, y: sy(h), width: WALL_VIS, height: h + 2, 'class': 'stackfield-wall' }, gWall);
+            });
+        };
+
+        /* ── 浮空圓形（cls：選填，額外的 class，例如終點圓圈 'stackfield-circle--goal'）。回傳這個圓形的編號（collect 用） ── */
         var circles = [];
-        f.addCircle = function (c, label) {
-            var g = kit.svg('g', { 'class': 'stackfield-circle' }, gCircle);
+        f.addCircle = function (c, label, cls) {
+            var g = kit.svg('g', { 'class': 'stackfield-circle' + (cls ? ' ' + cls : '') }, gCircle);
             kit.svg('circle', { cx: c.x, cy: sy(c.y), r: c.r }, g);
             var t = kit.svg('text', { x: c.x, y: sy(c.y) + 1 }, g);
             t.textContent = label;                      /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             circles.push({ c: c, g: g, t: t });
+            return circles.length - 1;
         };
         /* 碰到了：圓形變色打勾，上面飄出「+n」 */
         f.collect = function (index, text) {

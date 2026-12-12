@@ -9,6 +9,7 @@
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 0;                                            /* 離左邊 0 */
     top: 0;                                             /* 離上邊 0 */
+    touch-action: none;                                 /* 手指在畫面上拖曳時，不要讓瀏覽器拿去捲動或縮放（要用來畫線） */
 }
 
 /* 「euler-edge」這個元素的樣式 */
@@ -67,4 +68,38 @@
     font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
     color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
     line-height: var(--lh-body);                        /* 行高：主題變數 --lh-body（文字每一行佔的高度） */
+}
+
+/* ═══ V1.65：玩家用手指畫線 ═══ */
+/* 玩家畫的線：粗藍線，蓋在灰黑色的原圖上；全部畫完時變綠色 */
+.euler-mine {
+    stroke: var(--c-blue);                              /* SVG 線條顏色：主題變數 --c-blue */
+    stroke-width: 11;                                   /* SVG 線條粗細：比原圖的線（7）粗，才蓋得住 */
+    stroke-linecap: round;                              /* SVG 線條端點形狀：round */
+    fill: none;                                         /* SVG 圖形的填色：none */
+}
+
+/* 全部畫完的樣子 */
+.euler-mine--ok {
+    stroke: var(--c-green);                             /* SVG 線條顏色：主題變數 --c-green */
+}
+
+/* 手指正在拖的那一小段（從目前所在的點到手指的位置）：半透明的藍色細線 */
+.euler-live {
+    stroke: var(--c-blue);                              /* SVG 線條顏色：主題變數 --c-blue */
+    stroke-width: 6;                                    /* SVG 線條粗細：6 */
+    stroke-linecap: round;                              /* SVG 線條端點形狀：round */
+    stroke-opacity: 0.45;                               /* 線條透明度：45% */
+    pointer-events: none;                               /* 不擋住手指事件 */
+}
+
+/* 走過的點：填藍色 */
+.euler-node--on {
+    fill: var(--c-blue-light);                          /* SVG 圖形的填色：主題變數 --c-blue-light */
+}
+
+/* 目前所在的點：外圈放大、橘色粗框，一眼看出筆停在哪 */
+.euler-node--cur {
+    stroke: var(--c-orange);                            /* SVG 線條顏色：主題變數 --c-orange */
+    stroke-width: 8;                                    /* SVG 線條粗細：8 */
 }

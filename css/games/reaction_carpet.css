@@ -45,6 +45,11 @@
     background: var(--c-card-alt);                      /* 背景：主題變數 --c-card-alt */
 }
 
+/* 放家具的格子（不能走）：深色底色（V1.65 玩家意見），讓可以走的路線更明顯。要比 --ok（鋪滿變綠）更優先，所以寫成兩個 class 疊在一起 */
+.carpet-cell.carpet-cell--stone {
+    background: var(--crp-stone);                       /* 背景：主題變數 --crp-stone（深色） */
+}
+
 /* 家具（不能走的格子）：一個表情符號放在格子正中央，字級由 JS 依格子大小設定（格子的 62%） */
 .carpet-stone {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */

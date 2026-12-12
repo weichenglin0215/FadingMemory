@@ -43,34 +43,34 @@ ok(Reaction.beginRun('', 9, 1) === null && Reaction.beginRun(null, 9, 1) === nul
 
 // ── 2. kit.entryLevel 一進場就登記 ──
 reset(); mem[kit.lvKey('g')] = 21;
-ok(kit.entryLevel('g') === 17 && Reaction.entryRun.id === 'g' && Reaction.entryRun.from === 17 && Reaction.entryRun.credit === 16, 'kit.entryLevel：最佳關卡 21 → 從第 17 關，優惠送的成績 16');
+ok(kit.entryLevel('g') === 20 && Reaction.entryRun.id === 'g' && Reaction.entryRun.from === 20 && Reaction.entryRun.credit === 19, 'kit.entryLevel：最佳關卡 21 → 從第 20 關（前一關），優惠送的成績 19');
 reset(); mem[kit.lvKey('g')] = 21;
-ok(kit.entryLevel('g', 0) === 17 && Reaction.entryRun.credit === 17, 'kit.entryLevel(id, 0)（成績＝撐到第幾關）→ 優惠送的成績 17');
-reset(); mem[kit.lvKey('g')] = 3;
-ok(kit.entryLevel('g') === 1 && Reaction.entryRun === null, '最佳關卡很低 → 從第 1 關、沒有優惠');
+ok(kit.entryLevel('g', 0) === 20 && Reaction.entryRun.credit === 20, 'kit.entryLevel(id, 0)（成績＝撐到第幾關）→ 優惠送的成績 20');
+reset(); mem[kit.lvKey('g')] = 2;
+ok(kit.entryLevel('g') === 1 && Reaction.entryRun === null, '最佳關卡很低（第 2 關）→ 從第 1 關、沒有優惠');
 
-// ── 3. 玩家回報的情形：最佳關卡 21、最佳成績沒有（或比 16 低）→ 第 17 關失敗 ＝ 16 → 不能被記成最高紀錄 ──
+// ── 3. 玩家回報的情形：最佳關卡 21、最佳成績沒有（或比 19 低）→ 第 20 關失敗 ＝ 19 → 不能被記成最高紀錄 ──
 reset(); mem[kit.lvKey('swipecopy')] = 21;
 Reaction.current = { id: 'swipecopy' };
 let from = kit.entryLevel('swipecopy');
-ok(from === 17, '進場從第 17 關開始');
-ok(Reaction.setBest('swipecopy', 16, gt) === false && Reaction.getBest('swipecopy') === null && Reaction.pendingBest === null, '第 17 關失敗（成績 16）：不記最佳（最佳成績還是沒有）、也不會變成「待結算」');
-ok(kit.leaveVerdict('swipecopy', 16, 'max') === 'none', '按「返回」：成績 16 是優惠送的 → 當作沒有刷新個人最佳');
+ok(from === 20, '進場從第 20 關開始');
+ok(Reaction.setBest('swipecopy', 19, gt) === false && Reaction.getBest('swipecopy') === null && Reaction.pendingBest === null, '第 20 關失敗（成績 19）：不記最佳（最佳成績還是沒有）、也不會變成「待結算」');
+ok(kit.leaveVerdict('swipecopy', 19, 'max') === 'none', '按「返回」：成績 19 是優惠送的 → 當作沒有刷新個人最佳');
 submitted.length = 0;
-kit.result(root, { score: 16, num: '16 關', label: '很準', isNew: true, lines: ['正確答案是「甲」'], level: 17, onAgain() { } });
+kit.result(root, { score: 19, num: '19 關', label: '很準', isNew: true, lines: ['正確答案是「甲」'], level: 20, onAgain() { } });
 ok(submitted.length === 0, '結算：沒有送世界排行榜');
 { const t = textsOf(lastDlg).join('｜');
-  ok(!/16 關/.test(t) && /正確答案是「甲」/.test(t) && /這次從第 17 關開始，還沒有通過新的關卡，不計入最佳紀錄/.test(t) && !/新紀錄/.test(t), '結算畫面：沒有大數字與「新紀錄」、遊戲自己的說明行（正確答案…）留著，加上說明「這次從第 17 關開始，還沒有通過新的關卡」：' + t); }
+  ok(!/19 關/.test(t) && /正確答案是「甲」/.test(t) && /這次從第 20 關開始，還沒有通過新的關卡，不計入最佳紀錄/.test(t) && !/新紀錄/.test(t), '結算畫面：沒有大數字與「新紀錄」、遊戲自己的說明行（正確答案…）留著，加上說明「這次從第 20 關開始，還沒有通過新的關卡」：' + t); }
 ok(kit.levelBest('swipecopy') === 21, '最佳關卡沒被改（仍是 21）');
 // 最佳成績比優惠送的低（本機成績被清過、在另一台同步來的…）也一樣不能被優惠蓋過去
 mem[Reaction.bestKey('swipecopy')] = 9;
-ok(Reaction.setBest('swipecopy', 16, gt) === false && Reaction.getBest('swipecopy') === 9, '最佳成績 9 比優惠送的 16 低，也不能被蓋成 16');
+ok(Reaction.setBest('swipecopy', 19, gt) === false && Reaction.getBest('swipecopy') === 9, '最佳成績 9 比優惠送的 19 低，也不能被蓋成 19');
 // 真的通過了一關（成績 17）：照舊算
-ok(Reaction.setBest('swipecopy', 17, gt) === true && Reaction.getBest('swipecopy') === 17 && Reaction.pendingBest.val === 17, '真的通過第 17 關（成績 17）→ 照舊記成新紀錄');
-ok(kit.leaveVerdict('swipecopy', 18, 'max') !== 'none', '返回：真的通過了新的關卡（18）→ 照舊判斷進榜');
+ok(Reaction.setBest('swipecopy', 20, gt) === true && Reaction.getBest('swipecopy') === 20 && Reaction.pendingBest.val === 20, '真的通過第 20 關（成績 20）→ 照舊記成新紀錄');
+ok(kit.leaveVerdict('swipecopy', 21, 'max') !== 'none', '返回：真的通過了新的關卡（21）→ 照舊判斷進榜');
 submitted.length = 0;
-kit.result(root, { score: 18, num: '18 關', isNew: true, level: 19, onAgain() { } });
-ok(submitted.length === 1 && submitted[0][1] === 18, '結算：真的通過了 → 照舊送世界排行榜（18）');
+kit.result(root, { score: 21, num: '21 關', isNew: true, level: 22, onAgain() { } });
+ok(submitted.length === 1 && submitted[0][1] === 21, '結算：真的通過了 → 照舊送世界排行榜（21）');
 
 // ── 4. 一般狀態（最佳成績跟最佳關卡對得上）：行為跟以前一樣 ──
 reset(); mem[kit.lvKey('c')] = 21; mem[Reaction.bestKey('c')] = 20; Reaction.current = { id: 'c' };

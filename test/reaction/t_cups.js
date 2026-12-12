@@ -7,7 +7,7 @@ ok(T.CUPS_MAX === 12 && T.CUPS_START === 3, '杯子數 3 → 12（圓環像鐘�
 for (let l = 1; l <= 99; l++) ok(T.cupsFor(l) === cupsExp(l), 'cups lvl' + l + '：' + T.cupsFor(l));
 ok(T.cupsFor(99) === 12 && T.cupsFor(28) === 12 && T.cupsFor(27) === 11, 'cups 到頂（第 28 關起 12 個）');
 ok(T.swapsFor(1) === 5 && T.swapsFor(2) === 7 && T.swapsFor(100) === 60, 'swaps');
-ok(Math.abs(T.swapSecFor(50) - T.swapSecFor(20)) < 1e-9 && Math.abs(T.swapSecFor(10.5) - (T.swapSecFor(1) + T.swapSecFor(20)) / 2) < 1e-9 && T.swapSecFor(1) > T.swapSecFor(20), 'swap seconds shrink linearly and clamp');
+ok(Math.abs(T.swapSecFor(50) - T.swapSecFor(30)) < 1e-9 && Math.abs(T.swapSecFor(15.5) - (T.swapSecFor(1) + T.swapSecFor(30)) / 2) < 1e-9 && T.swapSecFor(1) > T.swapSecFor(30), 'swap seconds shrink linearly and clamp（到頂關卡 RAMP_LEVELS ＝ 30）');
 let pairsSeen = 0, total = 0;
 for (let lvl = 1; lvl <= 30; lvl++) {
   const n = T.cupsFor(lvl), cnt = T.swapsFor(lvl);
@@ -71,3 +71,37 @@ for (let i = 0; i < 2000; i++) { const delay = Math.random() * T.STAGGER, u = 1,
   ok(src.indexOf('kit.enter(ID, round)') > 0 && src.indexOf('level: level,') > 0, '進場從最佳關卡 − 4、結算記下關卡');
   ok(/圍成一圈/.test(G.rule) && /最多 12 個/.test(G.rule), '玩法說明提到圍成一圈、最多 12 個'); }
 console.log('runs', total, 'pairs', pairsSeen, bad ? 'FAILED ' + bad : 'ALL PASS');
+// ───────── V1.65.0.0 玩家意見：杯子 5 個以上時，有些步驟「三個杯子同時轉一圈」（A→B、B→C、C→A）─────────
+{ const mulberry = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const rnd = mulberry(20261212);
+  ok(T.CYCLE_FROM_CUPS === 5 && T.CYCLE_P > 0 && T.CYCLE_P <= 1, '杯子 5 個起有三杯同轉，機率 ' + T.CYCLE_P);
+  let cyc = 0, steps0 = 0, bad3 = 0, spread = 0, cyc6 = 0;
+  for (let n = 3; n <= 12; n++) for (let k = 0; k < 150; k++) {
+    const cnt = 6 + (k % 20), ball = Math.floor(rnd() * n);
+    const { steps, finalBall } = T.makeSwaps(n, cnt, true, ball, rnd, true);
+    ok(T.applySwaps(steps, ball) === finalBall, '三杯同轉：算出來的最終球位置跟 applySwaps 一致 n=' + n);
+    let made = 0;
+    steps.forEach(st => {
+      steps0++;
+      if (st.length === 1 && st[0].length === 3) {             // 三杯同轉：一組、三個不同位置
+        cyc++; made += 2;
+        const g = st[0];
+        if (new Set(g).size !== 3 || g.some(p => !(p >= 0 && p < n))) bad3++;
+        if (n >= 6) { cyc6++; if (T.ringDist(n, g[0], g[1]) >= 2 && T.ringDist(n, g[1], g[2]) >= 2 && T.ringDist(n, g[0], g[2]) >= 2) spread++; }      // 5 個以下的圓環放不下三個互相不相鄰的位置
+      } else made += st.length;
+    });
+    ok(made === cnt, '三杯同轉算兩次交換，總數要剛好 ' + cnt + '（得 ' + made + '，n=' + n + '）');
+  }
+  ok(cyc > 0 && bad3 === 0, '真的會出現三杯同轉，且三個位置都不同、都在範圍內（共 ' + cyc + ' 步，壞的 ' + bad3 + '）');
+  ok(cyc / steps0 > 0.1 && cyc / steps0 < 0.6, '三杯同轉佔所有步驟的比例合理：' + (cyc / steps0).toFixed(3));
+  ok(spread / cyc6 > 0.9, '（6 個杯子以上）三個杯子彼此隔開至少一格（不相鄰）：' + (spread / cyc6).toFixed(3));
+  // 手算：位置 0、1、2 轉一圈（0→1、1→2、2→0）
+  ok(T.applySwaps([[[0, 1, 2]]], 0) === 1 && T.applySwaps([[[0, 1, 2]]], 1) === 2 && T.applySwaps([[[0, 1, 2]]], 2) === 0 && T.applySwaps([[[0, 1, 2]]], 5) === 5, 'applySwaps：球在 a→b、b→c、c→a，不在其中的不動');
+  // 不開 cycles 的呼叫（舊行為）絕不會出現三杯同轉
+  let none = 0; for (let k = 0; k < 200; k++) T.makeSwaps(8, 20, true, 0, rnd).steps.forEach(st => st.forEach(p => { if (p.length !== 2) none++; }));
+  ok(none === 0, '沒開 cycles 時只有兩兩交換');
+  // 接線：5 個杯子起才開、結算有「從第 N 關繼續」
+  const fs = require('fs'), src = fs.readFileSync(__dirname + '/../../js/reaction_cups.js', 'utf8');
+  ok(/n >= CYCLE_FROM_CUPS\)/.test(src) && /kit\.resumeFrom\(level\)/.test(src) && /resume: \{ level: back/.test(src), 'cups 接線：5 個杯子起三杯同轉、結算有 resume（從第 N 關繼續／從第 1 關重來）');
+}
+console.log(bad ? 'FAILED ' + bad : 'ALL PASS');

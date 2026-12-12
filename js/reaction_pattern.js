@@ -8,10 +8,14 @@
      沒走過的點（例如左上角連到右上角，中間的點在線上），中間那個點會被自動吃進去；
      已經走過的中間點可以直接「跳過」。產生圖案時用同一套規則，所以每個圖案
      都只有「唯一一種」畫法，不會有玩家畫得跟答案不同、其實也合法的模糊情形。
-   · 判定很即時：畫到第 k 個點時，只要跟答案的第 k 個點不一樣就立刻判錯（不用畫完）；
-     畫滿長度就立刻判對（不用等放開手指）。
+   · 放開手指才判斷對錯（V1.65 玩家意見：4×4 拖曳時很容易不小心碰到旁邊的點，以前碰到就立刻失敗）：
+     手指拖過的點依序記下來（不會中途判錯），放開時跟答案完全一樣才算對。
+     拖錯了不用重來：手指拖回「上一個點」就會把最後那一個點取消（像橡皮擦）。
+   · 每一關有 3 次機會（CHANCES；全站只有這一款可以錯 3 次）：放開手指時畫得不對，扣一次機會，
+     橘色的線閃一下就清掉，直接再畫一次——不會重新表演正確的畫法；第 3 次錯就是「手機鎖住了」，遊戲結束。
+     只輕點一下（連一條線都沒畫成）不算。
    · 關卡：第 1～6 關在 3×3 點陣，圖案 4～9 個點；第 7 關起換 4×4 點陣，圖案
-     8 個點起，每關 +1，最長 14 個點。示範每段的時間、回想的時限都線性調整。
+     8 個點起，每關 +1，最長 16 個點（4×4 全部的點，學歷「博士」）。示範每段的時間、回想的時限都線性調整。
    ═══════════════════════════════════════════════════════════════════ */
 
 /* （檔案結構說明見 js/reaction_sticks.js 開頭的「新手導讀」） */
@@ -22,16 +26,20 @@
 
     /* 世界排行榜的成績規格（欄位說明見 js/leaderboard.js 開頭）；資料庫 MF_games 裡 pattern 那一列要一致
        （node test/leaderboard/gen_games_sql.cjs 會從這裡產生 insert，test/reaction/t_leaderboard.js 會檢查兩邊是否一致）。 */
-    var SCORE = { better: 'max', decimals: 0, format: '{v} 點', label: '最長圖案', min: 3, max: 14 };
+    var SCORE = { st: [3, 5, 7, 10, 13, 16], better: 'max', decimals: 0, format: '{v} 點', label: '最長圖案', min: 3, max: 16 };   /* st：學歷階段門檻（V1.65：16 點＝4×4 全部的點才是博士，原本 10 點就博士太容易） */
     var h = UI.h;
     var kit = Reaction.kit;
 
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
     /* 最後一關（過了就全破） */
-    var LEVEL_MAX = 13;         /* 最後一關（過了就是全破） */
+    var LEVEL_MAX = 15;         /* 最後一關（過了就是全破）：第 15 關 4×4 全部 16 個點 */
     var RAMP_LEVELS = LEVEL_MAX;                /* 第幾關起難度到頂：這款只有 LEVEL_MAX 關，示範速度到最後一關才最快 */
     var BIG_FROM_LEVEL = 7;     /* 這一關起換 4×4 點陣 */
+    var LEN_MAX = 16;           /* 圖案最長幾個點（4×4 點陣全部的點） */
+    var CHANCES = 3;            /* 每一關可以錯幾次（放開手指時畫得不對算一次；第 CHANCES 次錯就鎖手機）；全站只有這一款可以錯超過 1 次 */
+    var MIN_JUDGE_NODES = 2;    /* 放開手指時至少畫了幾個點才判斷對錯（只點一下、只碰到一個點不算） */
+    var WRONG_FLASH_MS = 750;   /* 畫錯時，橘色的線停留多久才清掉讓玩家重畫（毫秒；這段時間時間橫條暫停） */
     /* 示範每段線的時間，隨關卡線性縮短 */
     var DEMO_STEP_START = 420, DEMO_STEP_END = 230;   /* 示範每一段線的時間（毫秒），線性縮短 */
     /* 回想時限＝基本秒數 + 每個點加的秒數 × 圖案長度 */
@@ -50,7 +58,7 @@
     /* 這一關點陣邊長（3×3 或 4×4） */
     function gridFor(level) { return level >= BIG_FROM_LEVEL ? 4 : 3; }
     /* 這一關圖案有幾個點 */
-    function lenFor(level) { return level >= BIG_FROM_LEVEL ? Math.min(14, level + 1) : 3 + level; }
+    function lenFor(level) { return level >= BIG_FROM_LEVEL ? Math.min(LEN_MAX, level + 1) : 3 + level; }
     /* 最大公因數（輾轉相除法）：用來算兩點之間有幾個格點 */
     function gcd(a, b) { return b ? gcd(b, a % b) : a; }
     /* 線段 a→b 之間（不含兩端）正好落在其他格點上的點，依序列出：例如左上角連到右上角，中間那個點就在線上 */
@@ -61,6 +69,17 @@
         var out = [];
         for (var i = 1; i < k; i++) out.push((ra + dr / k * i) * g + (ca + dc / k * i));
         return out;
+    }
+    /* 玩家畫的路徑跟答案是不是完全一樣（長度、每一個點的順序都要一樣） */
+    function samePath(a, b) {
+        if (!a || !b || a.length !== b.length) return false;
+        for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+        return true;
+    }
+    /* 手指拖回「上一個點」＝取消最後一個點：回傳新的路徑（沒有取消就回傳原本的）。n 是手指現在碰到的點 */
+    function stepBack(path, n) {
+        if (path.length >= 2 && path[path.length - 2] === n) return path.slice(0, path.length - 1);
+        return path;
     }
     /* 圖案是否合法：不重複，而且每一段線中間的點都已經走過（跟手機的規則一樣） */
     /* 這個節點序列是否是合法圖案：不重複，且每一段線中間的點都已經走過 */
@@ -119,6 +138,7 @@
         /* bestLen：這一局最長成功的圖案長度 */
         var bestLen = 0;           /* 這一局最長成功的圖案長度 */
         var newRec = false;
+        var errors = 0;            /* 這一關已經錯了幾次（換關歸零） */
 
         /* round：開一關 */
         function round(level) {
@@ -126,6 +146,7 @@
             R = kit.round();
             var my = R;
             level = level || 1;
+            errors = 0;
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
             ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))]));  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
@@ -135,6 +156,7 @@
             /* 建立畫面元素：最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、點陣場地 */
             var T = kit.top(root, { tip: '看好圖案怎麼連…' });
             T.setHead('第 ' + level + ' 關');
+            T.setInfo('機會 ' + CHANCES + '／' + CHANCES);
             var cd = null;                              /* cd：回想階段的倒數（kit.countdown 的回傳物件） */
             var field = h('div', { 'class': 'pattern-field' });
             root.appendChild(field);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -199,7 +221,7 @@
                 state = 'recall';
                 /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，從圖案的「起點」往「第二個點」重複移動（第一關的正確連法） */
                 if (Reaction.kit.once('pattern.hint')) Reaction.kit.hintOn(root, nodes[target[0]], { mode: 'drag', to: nodes[target[1]], text: '請依序拖過每個點' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
-                T.setTip('換你畫！手指拖過每個點');
+                T.setTip('換你畫！拖過每個點，放開手指才算');
                 Sfx.play('go');
                 /* 回想的倒數（kit.countdown：時間橫條由左向右增長）；時間到就失敗 */
                 cd = kit.countdown(my, T.time, (RECALL_BASE + RECALL_PER * len) * 1000, function () { if (state === 'recall') fail('時間到了'); });
@@ -221,9 +243,9 @@
                 var r = field.getBoundingClientRect();  /* getBoundingClientRect：取得元素在螢幕上的位置與大小（算點擊位置、版面用） */
                 return { x: (e.clientX - r.left) * FW / r.width, y: (e.clientY - r.top) * FH / r.height };
             }
-            /* 加一個點到玩家路徑：先把中間沒走過的點也吃進去（手機規則），每加一個都檢查是否正確 */
+            /* 加一個點到玩家路徑：先把中間沒走過的點也吃進去（手機規則）。這裡只記路徑、不判斷對錯——放開手指（onUp）才判斷 */
             function addNode(n) {
-                /* 先吃進中間沒走過的點（手機的規則），再加 n；每加一個就檢查對不對 */
+                /* 先吃進中間沒走過的點（手機的規則），再加 n */
                 var chain = [];
                 if (path.length) {
                     between(g, path[path.length - 1], n).forEach(function (m) { if (path.indexOf(m) < 0) chain.push(m); });  /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */
@@ -236,11 +258,21 @@
                     path.push(m);
                     nodes[m].classList.add('pattern-node--on');
                     Sfx.play('tick');
-                    /* 和答案的第 k 個點不一樣 → 立刻失敗，不用畫完 */
-                    if (path[path.length - 1] !== target[path.length - 1]) { fail('這個點不對喔'); return; }
-                    /* 畫滿長度 → 立刻判對，不用等放開手指 */
-                    if (path.length === target.length) { succeed(); return; }
                 }
+            }
+            /* 手指拖回上一個點：取消最後一個點（把最後一段線與點的亮起拿掉） */
+            function undoLast() {
+                var gone = path[path.length - 1];
+                path = path.slice(0, path.length - 1);
+                if (gLines.lastChild) gLines.removeChild(gLines.lastChild);      /* 每個點（除了第一個）剛好對應一條線，最後畫的那條就是最後一個點的 */
+                nodes[gone].classList.remove('pattern-node--on');
+                Sfx.play('tick');
+            }
+            /* 把畫面上玩家畫的線與亮起的點全部清掉（重畫用） */
+            function clearMine() {
+                path = [];
+                gLines.innerHTML = '';
+                nodes.forEach(function (n) { n.setAttribute('class', 'pattern-node'); });
             }
             /* 手指按下：只有「還沒開始畫」時才從按下的位置的點開始 */
             function onDown(e) {
@@ -263,7 +295,9 @@
                 for (var s = 1; s <= steps && state === 'recall'; s++) {
                     var x = from.x + (p.x - from.x) * s / steps, y = from.y + (p.y - from.y) * s / steps;
                     var n = nodeNear(x, y);
-                    if (n >= 0 && path.indexOf(n) < 0) addNode(n);
+                    if (n < 0) continue;
+                    if (path.indexOf(n) < 0) addNode(n);
+                    else if (stepBack(path, n) !== path) undoLast();      /* 拖回上一個點：取消最後一個點 */
                 }
                 finger = p;
                 if (state === 'recall' && path.length) {
@@ -273,20 +307,34 @@
                     live.setAttribute('visibility', 'visible');
                 }
             }
-            /* 手指放開 */
+            /* 手指放開：這時才判斷對錯（V1.65）。跟答案完全一樣＝過關；不一樣＝扣一次機會，橘色的線閃一下就清掉，直接再畫（不重新示範）。
+               只點了一下（不到 MIN_JUDGE_NODES 個點）、或系統取消了這次觸控（pointercancel）：不算，靜靜清掉。 */
             function onUp(e) {
                 if (e.pointerId !== activeId) return;
                 activeId = null; finger = null;
                 live.setAttribute('visibility', 'hidden');
-                /* 放開時圖案還沒畫完：不算錯，清掉讓玩家在時限內重畫（手滑是常有的事） */
-                /* 放開手指時圖案還沒畫完：不算錯，把畫到一半的線清掉，讓玩家在時限內重畫
-                   （手滑放開是常有的事，直接判失敗太苛刻） */
-                if (state === 'recall' && path.length > 0 && path.length < target.length) {
-                    path = [];
-                    gLines.innerHTML = '';
-                    nodes.forEach(function (n) { n.setAttribute('class', 'pattern-node'); });
-                    Sfx.play('bad');
-                }
+                if (state !== 'recall') return;
+                if (e.type === 'pointercancel' || path.length < MIN_JUDGE_NODES) { clearMine(); return; }
+                if (samePath(path, target)) { succeed(); return; }
+                wrong();
+            }
+            /* 畫錯了：扣一次機會；機會用完＝手機鎖住（失敗），還有機會＝橘色的線停一下、清掉、再畫一次 */
+            function wrong() {
+                errors++;
+                Array.prototype.forEach.call(gLines.children, function (l) { l.setAttribute('class', 'pattern-seg pattern-seg--bad'); });
+                Sfx.play('bad');
+                var left = CHANCES - errors;
+                T.setInfo('機會 ' + left + '／' + CHANCES);
+                if (left <= 0) { fail('錯了 ' + CHANCES + ' 次，手機鎖住了'); return; }
+                state = 'judge';                          /* 橘色的線閃一下的這段時間不收手指 */
+                if (cd) cd.pause();                       /* 時間橫條也暫停，不要讓玩家因為看錯誤的線而吃掉時間 */
+                T.setTip('畫錯了，還有 ' + left + ' 次機會，再畫一次');
+                my.after(WRONG_FLASH_MS, function () {
+                    if (state !== 'judge') return;
+                    clearMine();
+                    state = 'recall';
+                    if (cd) cd.resume();
+                });
             }
             /* 綁定手指事件 */
             field.addEventListener('pointerdown', onDown);  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
@@ -328,6 +376,7 @@
                 live.setAttribute('visibility', 'hidden');
                 if (cd) cd.stop();                      /* 時間橫條停在原地（時間到的話就是整條紅色） */
                 T.setTip(reason + '，正確的圖案是這樣：');
+                T.setInfo('手機鎖住了');
                 /* 把我畫的線標橘色，再疊上正確答案（綠色虛線） */
                 Array.prototype.forEach.call(gLines.children, function (l) { l.setAttribute('class', 'pattern-seg pattern-seg--bad'); });
                 for (var k = 1; k < target.length; k++) seg(target[k - 1], target[k], 'pattern-seg--answer');
@@ -337,7 +386,7 @@
                         score: bestLen,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: bestLen ? '最長 ' + bestLen + ' 點' : '再試一次',
                         label: reason,
-                        lines: ['這一關的圖案有 ' + len + ' 個點'],
+                        lines: ['這一關的圖案有 ' + len + ' 個點，用掉 ' + errors + ' 次機會'],
                         sfx: bestLen >= 6 ? 'win' : 'fail', isNew: newRec, onAgain: restart
                     });
                 });
@@ -345,7 +394,7 @@
 
             /* G.debug：測試用後門 */
             G.debug = {
-                state: function () { return { level: level, g: g, len: len, state: state, path: path.slice(), target: target.slice() }; },
+                state: function () { return { level: level, g: g, len: len, state: state, path: path.slice(), target: target.slice(), errors: errors }; },
                 nodePos: function (i) { var r = field.getBoundingClientRect(); return { x: r.left + nx(i) * r.width / FW, y: r.top + ny(i) * r.height / FH }; },
                 field: field
             };
@@ -360,12 +409,12 @@
     var G = {
         id: ID,
         name: '解鎖圖案',
-        rule: '像手機的圖案解鎖：**先看一次示範的連線**，再用手指在點陣上**畫出同樣的圖案**，不能重複經過同一個點。圖案一關比一關長，看你最長能記住幾個點！',
+        rule: '像手機的圖案解鎖：**先看一次示範的連線**，再用手指在點陣上**畫出同樣的圖案**，**放開手指**才判斷對錯。不能重複經過同一個點，拖錯了可以拖回上一個點取消。每一關**可以錯 3 次**，第 3 次錯手機就鎖住了！圖案一關比一關長，看你最長能記住幾個點！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { gridFor: gridFor, lenFor: lenFor, between: between, validPath: validPath, genPath: genPath, LEVEL_MAX: LEVEL_MAX, RAMP_LEVELS: RAMP_LEVELS }
+        test: { gridFor: gridFor, lenFor: lenFor, between: between, validPath: validPath, genPath: genPath, samePath: samePath, stepBack: stepBack, LEVEL_MAX: LEVEL_MAX, RAMP_LEVELS: RAMP_LEVELS, CHANCES: CHANCES, LEN_MAX: LEN_MAX, MIN_JUDGE_NODES: MIN_JUDGE_NODES, SCORE: SCORE }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

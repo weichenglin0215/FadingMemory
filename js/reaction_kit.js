@@ -378,10 +378,10 @@
             cls: 'dlg--result' + (o.dock ? ' dlg--dock dlg--dock-' + o.dock : '')
         });
         if (!o.dock) fitResult(ctl);
-        /* V1.34.0 記住這一局停在第幾關（只增不減），下次進場從「最佳關卡 − 5」開始（見檔尾的 kit.entryLevel）。
+        /* V1.34.0 記住這一局停在第幾關（只增不減），下次進場從「最佳關卡的前一關」開始（見檔尾的 kit.entryLevel）。
            o.level：遊戲明確告知的關卡（kit.run 一律會給，全破給最後一關）；
-           沒給的話，用 o.resume 反推——o.resume.level 是「失敗關卡 − 5」（大於 1 才有意義，所以 ＋5 就是失敗那一關）。 */
-        var lvReached = o.level != null ? o.level : (o.resume && o.resume.level > 1 ? o.resume.level + kit.RESUME_BACK : 0);
+           沒給的話，用 o.resume 反推——o.resume.level 是「max(失敗關卡, 最佳關卡) − 1」（大於 1 才有意義，所以 ＋1 就是失敗那一關或更高的最佳關卡）。 */
+        var lvReached = o.level != null ? o.level : (o.resume && o.resume.level > 1 ? o.resume.level + kit.ENTRY_BACK : 0);
         if (lvReached > 1 && Reaction.current) kit.noteLevel(Reaction.current.id, lvReached);
         /* 世界排行榜：一定要等結算卡片「已經在畫面上」才送——排行榜靠畫面上有沒有結算卡片
            （Reaction.resultShowing）判斷玩家是不是還在看結果，太早送的話，進榜的恭喜就只剩小提示。 */
@@ -687,29 +687,37 @@
         };
     };
 
-    /* kit.resumeFrom：失敗後預設從「失敗關卡 − 5」繼續（最少第 1 關） */
-    /* 闖關式遊戲失敗後，預設從「失敗關卡的前 RESUME_BACK 關」繼續（最少第 1 關）。
-       進度只存在各遊戲頁面的記憶體裡，回主選單再進來就是第 1 關。 */
-    kit.RESUME_BACK = 5;
-    kit.resumeFrom = function (failLevel) { return Math.max(1, failLevel - kit.RESUME_BACK); };
+    /* ═══ 優待關卡：一律從「最佳關卡的前一關」開始（V1.65，玩家意見）═══
+       以前進場是「最佳關卡 − 4」、失敗後是「失敗關卡 − 5」，兩個數字不一樣、也會越玩越退。現在統一：
+         · 進場（kit.entryLevel）：最佳關卡到過第 10 關 → 從第 9 關開始；到過第 3 關 → 從第 2 關開始（到過第 2 關以下沒有優待，從第 1 關開始）；
+         · 失敗之後「從第 N 關繼續」（kit.resumeFrom）：N ＝「失敗關卡」與「最佳關卡」比較大的那個 − 1，所以優待從第 9 關開始，
+           在第 9 關失敗也不會被罰退到第 8 關，照樣從第 9 關繼續；闖到更高的新關卡再失敗，就從「新最佳的前一關」繼續。
+         · 想從更前面的關卡練習：主選單的遊戲格子長按兩秒，會跳出「選擇關卡」（js/menu.js），可以挑 1 ～ 優待關卡之間的任一關。
+       改成別的差距只要改 ENTRY_BACK（js/menu.js 的長按選關卡也有同一個數字，t_entrylevel.js 會檢查兩邊一樣）。 */
+    kit.ENTRY_BACK = 1;
+    kit.RESUME_BACK = kit.ENTRY_BACK;
+    kit.resumeFrom = function (failLevel) {
+        var id = Reaction.current && Reaction.current.id;
+        var lv = Math.max(failLevel, id ? kit.levelBest(id) : 0);
+        return Math.max(1, lv - kit.ENTRY_BACK);
+    };
 
     /* ═══ 「提示」按鈕只出現在前幾關（V1.47.0，使用者要求）═══
        有「提示」功能的遊戲（疊箱子、形色不相鄰、魔方陣、數獨系列…）只在前 HINT_LEVELS 關畫出「提示」按鈕，
        第 HINT_LEVELS + 1 關起連按鈕都不放（玩家要自己推理）。想改成別的關數，只要改這個數字（全部遊戲一起變）。
        用法：遊戲建按鈕的地方寫  if (HINTS > 0 && kit.hintsAllowed(level)) tools.appendChild(btnHint);
-       （從「最佳關卡 − 4」進場時也一樣照關卡判斷：進場關卡 > HINT_LEVELS 就沒有提示按鈕。） */
+       （從「最佳關卡的前一關」進場時也一樣照關卡判斷：進場關卡 > HINT_LEVELS 就沒有提示按鈕。） */
     kit.HINT_LEVELS = 4;
     kit.hintsAllowed = function (level) { return level <= kit.HINT_LEVELS; };
 
-    /* ═══ 記住每一款闖關遊戲「個人最佳到過第幾關」，下次進來直接從「最佳關卡 − 5」開始（V1.34.0）═══
+    /* ═══ 記住每一款闖關遊戲「個人最佳到過第幾關」，下次進來直接從「最佳關卡的前一關」開始（V1.34.0；V1.65 起差距改成 1）═══
        為什麼：資深玩家每次都從第 1 關慢慢打上來很浪費時間。
-       例：最佳到過第 30 關，下次進這款遊戲就從第 26 關開始——第 26、27、28、29、30 這 5 關再熱身一遍（使用者指定的例子）。
-       （注意跟「失敗後從前 5 關繼續」不同：那個是失敗關卡 − 5 ＝ 第 25 關；進場這個是 ENTRY_BACK ＝ 4，讓最佳關卡剛好是熱身的第 5 關。）
+       例：最佳到過第 30 關，下次進這款遊戲就從第 29 關開始（V1.34 時是 −4＝第 26 關，玩家覺得退太多，V1.65 改成前一關）。
+       （V1.65：進場與失敗後繼續，現在都是「最佳關卡 − ENTRY_BACK（1）」，見上面「優待關卡」那一段。）
        存在哪：瀏覽器的 localStorage（key：fm.reaction.lvbest.<遊戲 id>），只存「最大值」，只增不減；
        跟 Reaction.setBest 的「最佳成績」是兩份獨立的資料——成績有的遊戲是累計分數、不是關卡數。
        誰負責寫：kit.result（結算彈窗）一律會呼叫 kit.noteLevel，所以每款遊戲不用自己處理；
        誰負責讀：闖關遊戲開場時呼叫 kit.entryLevel(遊戲 id)，拿到「該從第幾關開始」。 */
-    kit.ENTRY_BACK = kit.RESUME_BACK - 1;
     kit.lvKey = function (id) { return 'fm.reaction.lvbest.' + id; };
     /* 讀這款遊戲「到過的最高關卡」；沒玩過回傳 0 */
     kit.levelBest = function (id) {
@@ -739,6 +747,13 @@
             if (byBest > lv) { lv = byBest; kit.noteLevel(id, lv); }
         }
         var from = Math.max(1, lv - kit.ENTRY_BACK);
+        /* 玩家在主選單長按遊戲格子挑了「從第 N 關開始」（網址 ?level=N，js/reaction.js 記在 Reaction.startAt）：只用一次，而且最多到優待關卡 */
+        var pick = Reaction.startAt;
+        if (pick && pick.id === id) {
+            Reaction.startAt = null;
+            var want = Math.floor(pick.level);
+            if (want >= 1 && want < from) from = want;
+        }
         Reaction.beginRun(id, from, legacyAdd);              /* 登記這一局從第幾關開始：優惠送的關卡不算成績（見 reaction_core.js） */
         return from;
     };

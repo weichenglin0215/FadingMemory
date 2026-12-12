@@ -2,7 +2,7 @@
    reaction_dough.js — 秒反應・擀水餃皮（企劃 417，V1.63.0 重新設計）
    樣式：css/games/reaction_dough.css（這款專屬的 class 一律以「dough-」開頭；共用元件在 css/reaction_common.css）
    一張形狀不規則的水餃皮放在撒了麵粉的木桌上。**按住邊緣往外拉、往裡推**，把它整成和虛線圓一樣大的圓。
-   做好按「好了」：圓度 91.2318%、大小差 3.1%，**圓度和大小差都要達到及格線才過關**。
+   做好按「好了」：吻合度 91.2318%、大小差 3.1%，**吻合度和大小差都要達到及格線才過關**。
    ───────────────────────────────────────────────────────────────────
    · 麵皮的邊緣是一條封閉曲線，由 N＝64 個看不見的控制點決定。每個控制點固定在一個角度（12 點鐘方向起每 5.625° 一個），
      只改「離中心多遠」（半徑 rs[i]），所以麵皮怎麼拉都不會打結。畫的時候用平滑曲線（Catmull-Rom）把 64 個點串起來。
@@ -13,10 +13,12 @@
      沒有這個的話，很筋道的麵皮反覆拉會變成鋸齒狀、永遠修不圓）。
    · 難度（線性，到 RAMP_LEVELS 關到頂）：拉一點時左右各帶動 SPREAD_PTS 個點（12 → 3，越少越難拉圓）、
      圓度及格線 80% → 95%、大小差上限 15% → 3%、一開始越不規則（IRREG）、越小（START_FRAC）。每關限時 TIME_S 秒。
-   · 圓度（roundness）＝ 100 × 2·r最小 ÷ (r最小 ＋ r最大)，r 是邊緣到麵皮重心的距離（用畫出來的平滑曲線量）。
-     大小差（sizeDiff）＝ |麵皮面積 − 樣品圓面積| ÷ 樣品圓面積 × 100%。
+   · V1.65（玩家意見）：第 3 關起目標不再只是圓形，會隨機出橢圓形、圓角三角形、圓角四方形、菱形、圓角五角星、飛碟型、「凸」字型、香蕉、菱角、
+     元寶型、不規則形（見 SHAPES、targetRadii）。每一種都是「從中心看得到全部邊緣」的形狀，所以也能用 64 個半徑描述，麵皮就整成它。
+   · 形狀吻合度（fitPct）＝ 麵皮和目標形狀重疊的面積 ÷ 兩個形狀合起來的面積 × 100（兩個形狀共用同一個中心，所以用每個方向較小／較大半徑的平方和相除）。
+     大小差（sizeDiffTo）＝ |麵皮面積 − 目標形狀面積| ÷ 目標形狀面積 × 100%。
    · 畫面：麵皮有影子、中間厚邊緣薄的漸層、會跟著麵皮一起被拉開的麵粉顆粒、拉扯處的皺摺、手指按下的凹痕。
-   · 揭曉：麵皮、樣品圓（虛線）和「平均大小的圓」疊在一起，寫出圓度和大小差各自有沒有達到。
+   · 揭曉：麵皮和目標形狀（虛線）疊在一起，缺的地方橘色、多的地方藍色，寫出吻合度和大小差各自有沒有達到。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
     /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
@@ -32,7 +34,7 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var TIME_S = 60;                            /* 每一關的時間限制（秒）：時間到就用麵皮目前的樣子判定 */
-    var ROUND_MIN = [80, 95];                   /* 圓度及格線（%）：第 1 關 → 到頂（使用者企劃 80% → 95%） */
+    var FIT_MIN = [80, 95];                     /* 形狀吻合度及格線（%）：第 1 關 → 到頂（使用者企劃 80% → 95%；V1.65 起目標不只是圓形，所以改叫吻合度，算法見 fitPct） */
     var SIZE_MAX = [15, 3];                     /* 大小差上限（%）：第 1 關 → 到頂（使用者企劃 15% → 3%） */
     var SPREAD_PTS = [12, 3];                   /* 拉一個控制點時，左右各帶動幾個點：第 1 關 → 到頂（越少越難拉圓） */
     var IRREG = [0.24, 0.34];                   /* 一開始的不規則程度（最長和最短半徑相差的程度：0.24 ≈ 圓度 76%）：第 1 關 → 到頂 */
@@ -40,6 +42,9 @@
     var SAMPLE_R = 168;                         /* 樣品圓的半徑（px） */
     var N = 64;                                 /* 麵皮邊緣的控制點數（畫面上看不到） */
     var R_LO = 40, R_HI = 226;                  /* 控制點半徑的下限、上限（px）：不會縮成一點、也不會拉出畫面 */
+    var CIRCLE_GAP = 4;                         /* 目標形狀的及格線至少比「整成圓的吻合度」高幾個百分點（見 fitNeed） */
+    var FIT_CAP = 97;                           /* 吻合度及格線的上限（%）：再高就連手很穩也拉不到了 */
+    var SLOPE_MAX = 16;                         /* 目標形狀相鄰兩個控制點的半徑最多差幾 px（要小於 NEIGHBOR_MAX，玩家才拉得出來） */
     var NEIGHBOR_MAX = 20;                      /* 拉扯時相鄰兩點的半徑最多差幾 px（超過就帶著旁邊一起動） */
     var SPRING = 0.08;                          /* 放手時縮回拉動量的幾成（麵皮的筋性） */
     var RELAX = 0.5;                            /* 放手後把剛拉過那一段的小皺摺撫平的程度 0～1（麵皮的表面張力；0＝不撫平） */
@@ -49,7 +54,7 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function ramp(level, pair) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function roundMinFor(level) { return Math.round(ramp(level, ROUND_MIN) * 10000) / 10000; }  /* Math.round：四捨五入成整數 */
+    function fitMinFor(level) { return Math.round(ramp(level, FIT_MIN) * 10000) / 10000; }  /* Math.round：四捨五入成整數 */
     function sizeMaxFor(level) { return Math.round(ramp(level, SIZE_MAX) * 10000) / 10000; }
     function spreadFor(level) { return Math.round(ramp(level, SPREAD_PTS)); }
     function irregFor(level) { return Math.round(ramp(level, IRREG) * 1000) / 1000; }
@@ -64,12 +69,6 @@
     }
     /* 把多邊形的重心移到原點 */
     function recenter(pts) { var c = centroid(pts); return pts.map(function (p) { return { x: p.x - c.x, y: p.y - c.y }; }); }  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
-    /* 頂點到原點的距離（半徑）的最小、最大、平均 */
-    function radii(pts) { var mn = 1e18, mx = 0, sum = 0; pts.forEach(function (p) { var r = Math.hypot(p.x, p.y); if (r < mn) mn = r; if (r > mx) mx = r; sum += r; }); return { min: mn, max: mx, mean: sum / pts.length }; }  /* forEach：對陣列的每個元素各做一次 */
-    /* 圓度（%）：2·r最小 ÷ (r最小 ＋ r最大) × 100 */
-    function roundness(pts) { var r = radii(recenter(pts)); return Math.round(200 * r.min / (r.min + r.max) * 10000) / 10000; }
-    /* 大小差（%）：跟樣品圓面積差多少 */
-    function sizeDiff(pts, sampleR) { var A0 = Math.PI * sampleR * sampleR; return Math.round(Math.abs(area(pts) - A0) / A0 * 100 * 10000) / 10000; }
     /* 第 i 個控制點的角度（弧度）：0 號在 12 點鐘方向，順時針 */
     function angleOf(i) { return -Math.PI / 2 + i / N * 2 * Math.PI; }
     /* 64 個半徑 → 64 個點（以麵皮中心為原點） */
@@ -141,15 +140,138 @@
         var i = Math.floor(f), u = f - i;
         return rs[i % N] * (1 - u) + rs[(i + 1) % N] * u;
     }
-    /* 一張麵皮：{ level, rs（64 個半徑）, sampleR, spread, roundMin, sizeMax, irreg, specks（麵粉顆粒） } */
-    function makeDough(level, rand) {
+    /* ═══ 目標形狀（V1.65，玩家意見：第 3 關起目標不只是圓形，要整成橢圓、三角形、星形、香蕉……）═══
+       每一種形狀都用「半徑函式」描述：站在形狀中心往 θ 方向看，邊緣離你多遠 r(θ)（形狀必須是「從中心看得到全部邊緣」的，
+       像圓、橢圓、圓角多邊形、星形都是；麵皮的 64 個控制點也是一個角度一個半徑，所以麵皮可以整成這些形狀）。
+       做法：形狀先用多邊形（一串頂點）或橢圓公式描述 → 往 640 個方向各射一條線量出半徑（rayRadius）→
+       用「高斯模糊」把尖角磨圓（circBlur，σ 是幾度；星形的角要留著所以磨得少）→ 取 64 個控制點的方向 →
+       整體縮放成面積約等於樣品圓（SAMPLE_R），但最大半徑不能超過 R_HI − 6（不然麵皮拉不到）。 */
+    var TARGET_FROM = 3;                        /* 第幾關起目標形狀不再只是圓形 */
+    var SHAPE_M = 640;                          /* 描述形狀時往幾個方向量半徑（要是 N 的倍數） */
+    /* 一條從原點出發、朝 (dx, dy) 的射線，跟多邊形 pts（[[x,y]…]，封閉）相交，回傳「最遠的那個交點」離原點多遠（沒有交點回傳 0） */
+    function rayRadius(pts, dx, dy) {
+        var best = 0;
+        for (var i = 0; i < pts.length; i++) {
+            var a = pts[i], b = pts[(i + 1) % pts.length], ex = b[0] - a[0], ey = b[1] - a[1];
+            var den = dx * ey - dy * ex;                /* 射線與這條邊的方向的外積：0＝平行 */
+            if (Math.abs(den) < 1e-12) continue;        /* Math.abs：取絕對值（去掉負號） */
+            var t = (a[0] * ey - a[1] * ex) / den, u = (a[0] * dy - a[1] * dx) / den;   /* t：沿射線走多遠；u：在這條邊上的位置（0～1 才在邊上） */
+            if (t > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && t > best) best = t;
+        }
+        return best;
+    }
+    /* 橢圓（半長軸 a 在水平、b 在垂直）上，θ 方向的半徑 */
+    function ellipseR(a, b, th) { var c = Math.cos(th) / a, s = Math.sin(th) / b; return 1 / Math.sqrt(c * c + s * s); }
+    /* 正 n 邊形（朝上，外接圓半徑 R）的頂點 */
+    function regPoly(n, R) { var out = []; for (var i = 0; i < n; i++) { var a = -Math.PI / 2 + i * 2 * Math.PI / n; out.push([R * Math.cos(a), R * Math.sin(a)]); } return out; }
+    /* 一種形狀：{ name 中文名, blur 磨圓的程度（度）, r(θ) 半徑函式（量到的原始半徑，尖角還沒磨）} */
+    var STAR_INNER = 0.58;                      /* 五角星凹進去的地方離中心多遠（外面的尖角是 1）：越小越尖，但麵皮軟（一下帶動很多點）的前幾關就拉不出尖角，0.58 是前幾關也拉得出來的程度 */
+    var DOME_R = polyFn(domePts());             /* 飛碟的圓頂 */
+    var TU_BASE = polyFn([[-1, -0.2], [1, -0.2], [1, 0.6], [-1, 0.6]]), TU_BUMP = polyFn([[-0.45, -0.78], [0.45, -0.78], [0.45, -0.2], [-0.45, -0.2]]);   /* 「凸」字：底下寬的一塊、上面突出的一塊（兩塊取較遠的） */
+    var SHAPES = {
+        ellipse:  { name: '橢圓形',   blur: 1, r: function (th) { return ellipseR(1.32, 0.76, th); } },
+        triangle: { name: '圓角三角形', blur: 9, r: polyFn(regPoly(3, 1)) },
+        square:   { name: '圓角四方形', blur: 8, r: polyFn([[-0.86, -0.86], [0.86, -0.86], [0.86, 0.86], [-0.86, 0.86]]) },
+        rhombus:  { name: '菱形',     blur: 3, r: polyFn([[0, -1.1], [0.8, 0], [0, 1.1], [-0.8, 0]]) },
+        star:     { name: '圓角五角星', blur: 3.5, r: polyFn(starPts(1, STAR_INNER)) },
+        ufo:      { name: '飛碟型',   blur: 2, r: function (th) { return Math.max(ellipseR(1.05, 0.26, th), DOME_R(th)); } },
+        tu:       { name: '「凸」字型', blur: 2.5, r: function (th) { return Math.max(TU_BASE(th), TU_BUMP(th)); } },
+        banana:   { name: '香蕉',     blur: 2.5, r: polyFn(bananaPts()) },
+        caltrop:  { name: '菱角',     blur: 3, r: polyFn([[0, -0.32], [0.62, -0.98], [1.0, -0.22], [0.58, 0.5], [0, 1.0], [-0.58, 0.5], [-1.0, -0.22], [-0.62, -0.98]]) },
+        ingot:    { name: '元寶型',   blur: 3, r: polyFn([[-1.05, -0.5], [-0.6, -0.3], [-0.25, -0.38], [0, -0.62], [0.25, -0.38], [0.6, -0.3], [1.05, -0.5], [0.85, 0.22], [0.5, 0.58], [0, 0.68], [-0.5, 0.58], [-0.85, 0.22]]) }
+    };
+    var SHAPE_KINDS = ['ellipse', 'triangle', 'square', 'rhombus', 'star', 'ufo', 'tu', 'banana', 'caltrop', 'ingot', 'blob'];   /* 第 TARGET_FROM 關起隨機挑；blob＝不規則形（每次隨機長一個） */
+    var SHAPE_NAME = { circle: '圓形', blob: '不規則形' };
+    function polyFn(pts) { return function (th) { return rayRadius(pts, Math.cos(th), Math.sin(th)); }; }
+    function starPts(R, r) { var out = []; for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r : R; out.push([rr * Math.cos(a), rr * Math.sin(a)]); } return out; }
+    /* 飛碟上面的圓頂（半橢圓，底邊在圓盤中間偏上） */
+    function domePts() { var out = []; for (var i = 0; i <= 24; i++) { var a = Math.PI + i * Math.PI / 24; out.push([0.52 * Math.cos(a), -0.06 + 0.62 * Math.sin(a)]); } return out; }
+    /* 香蕉：一條彎彎的帶子（圓心在原點正下方，中央剛好經過原點），兩頭細、中間粗 */
+    function bananaPts() {
+        var Rc = 2.1, half = 0.5, out = [], i, k = 18;
+        function w(f) { return 0.07 + 0.36 * Math.pow(Math.cos(f * Math.PI / 2), 0.7); }   /* f：−1（左端）～ 1（右端）；帶子半寬 */
+        for (i = 0; i <= k; i++) { var f = -1 + 2 * i / k, ph = f * half; out.push([(Rc + w(f)) * Math.sin(ph), Rc - (Rc + w(f)) * Math.cos(ph)]); }   /* 外緣（凸的那一側）*/
+        for (i = k; i >= 0; i--) { var f2 = -1 + 2 * i / k, ph2 = f2 * half; out.push([(Rc - w(f2)) * Math.sin(ph2), Rc - (Rc - w(f2)) * Math.cos(ph2)]); }   /* 內緣 */
+        return out;
+    }
+    /* 圓周上的高斯模糊（把尖角磨圓）：arr 是繞一圈的數字，sigma 是標準差（幾個取樣點） */
+    function circBlur(arr, sigma) {
+        if (sigma < 0.3) return arr.slice();            /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
+        var n = arr.length, rad = Math.ceil(sigma * 3), ker = [], sum = 0, j, i, out = [];
+        for (j = -rad; j <= rad; j++) { var wv = Math.exp(-j * j / (2 * sigma * sigma)); ker.push(wv); sum += wv; }
+        for (i = 0; i < n; i++) { var s = 0; for (j = -rad; j <= rad; j++) s += ker[j + rad] * arr[((i + j) % n + n) % n]; out.push(s / sum); }
+        return out;
+    }
+    /* 限制坡度：相鄰兩個控制點的半徑最多差 lim px（兩點各讓一半，半徑的總和不變，所以面積幾乎不變）。
+       麵皮拉扯時相鄰兩點最多差 NEIGHBOR_MAX（橡皮筋，見 pull），目標形狀如果有比這更陡的角，玩家怎麼拉都拉不出來，所以先把太陡的角磨緩 */
+    function limitSlope(arr, lim) {
+        var out = arr.slice(), n = out.length;
+        for (var pass = 0; pass < 400; pass++) {
+            var moved = false;
+            for (var i = 0; i < n; i++) {
+                var j = (i + 1) % n, d = out[j] - out[i];
+                if (Math.abs(d) > lim + 1e-6) { var e = (Math.abs(d) - lim) / 2 * (d > 0 ? 1 : -1); out[i] += e; out[j] -= e; moved = true; }   /* Math.abs：取絕對值 */
+            }
+            if (!moved) break;
+        }
+        return out;
+    }
+    /* 一種形狀 kind 的 64 個控制點半徑（已縮放好）。不規則形（blob）每次隨機長一個 */
+    function targetRadii(kind, rand) {
+        rand = rand || Math.random;
+        var raw = [], i, tr;
+        if (kind === 'circle') return new Array(N).fill(SAMPLE_R);
+        if (kind === 'blob') {
+            tr = blob(0.3, 150, rand);                  /* 平均半徑 150 的隨機起伏（blob 會把半徑夾在 R_LO～R_HI，所以先用 150，下面再縮放成面積一樣大） */
+        } else {
+            var S = SHAPES[kind], M = SHAPE_M, per = M / N;
+            for (i = 0; i < M; i++) raw.push(S.r(angleOf(i / per)));
+            var blurred = circBlur(raw, S.blur * M / 360);
+            tr = []; for (i = 0; i < N; i++) tr.push(blurred[i * per]);
+        }
+        /* 縮放：面積＝樣品圓面積，但最大半徑 ≤ R_HI − 6、最小半徑 ≥ R_LO + 10 */
+        var A0 = Math.PI * SAMPLE_R * SAMPLE_R, a = area(smooth(points(tr), 4)), s = Math.sqrt(A0 / a);
+        var mx = Math.max.apply(null, tr);              /* apply：把整個陣列當成一個個參數傳進去 */
+        if (mx * s > R_HI - 6) s = (R_HI - 6) / mx;
+        tr = limitSlope(tr.map(function (r) { return r * s; }), SLOPE_MAX);   /* 太陡的角磨緩（拉得出來才公平） */
+        return tr.map(function (r) { return Math.round(r * 1000) / 1000; });
+    }
+    /* 這一關的目標形狀種類：前 TARGET_FROM − 1 關是圓形，之後隨機（不跟上一題同一種由呼叫的人處理） */
+    function targetKindFor(level, rand) { return level < TARGET_FROM ? 'circle' : kit.pick(SHAPE_KINDS, rand || Math.random); }
+    /* 麵皮跟目標形狀的「吻合度」（%）：兩個形狀重疊的面積 ÷ 合起來的面積（IoU）× 100。
+       兩個形狀都是「從中心看得到全部邊緣」的，所以在每個方向取較小半徑的平方和、較大半徑的平方和（扇形面積 ½r²dθ）相除就是了。 */
+    function fitPct(rs, tr) {
+        var M = 256, inter = 0, uni = 0;
+        for (var i = 0; i < M; i++) { var a = angleOf(i / M * N), r1 = radiusAt(rs, a), r2 = radiusAt(tr, a); inter += Math.min(r1, r2) * Math.min(r1, r2); uni += Math.max(r1, r2) * Math.max(r1, r2); }
+        return Math.round(inter / uni * 100 * 10000) / 10000;
+    }
+    /* 「整成一個圓」最多能有多吻合（%）：掃過各種半徑的圓，取最高的。方形、菱形、不規則形跟圓本來就很像，如果及格線比這個還低，
+       玩家把麵皮整成一個大小剛好的圓就過關了（失去「整成目標形狀」的意義），所以這種目標的及格線要比它高 */
+    function circleFit(tr) {
+        var best = 0, mean = Math.sqrt(area(smooth(points(tr), 4)) / Math.PI), r;
+        for (r = Math.floor(mean * 0.85); r <= Math.ceil(mean * 1.15); r += 2) best = Math.max(best, fitPct(new Array(N).fill(r), tr));
+        return best;
+    }
+    /* 這一題實際的吻合度及格線（%）：關卡的及格線，跟「整成圓就能拿到的吻合度 + CIRCLE_GAP」取較高的，但最高 FIT_CAP */
+    function fitNeed(level, tr) {
+        var need = fitMinFor(level);
+        if (tr && tr.length === N && Math.max.apply(null, tr) - Math.min.apply(null, tr) > 0.5) need = Math.max(need, circleFit(tr) + CIRCLE_GAP);   /* 目標本身就是圓（半徑全一樣）就不用加 */
+        return Math.round(Math.min(need, FIT_CAP) * 10000) / 10000;
+    }
+    /* 麵皮面積跟目標形狀面積差多少（%） */
+    function sizeDiffTo(rs, tr) { var A0 = area(smooth(points(tr), 4)), A = area(smooth(points(rs), 4)); return Math.round(Math.abs(A - A0) / A0 * 100 * 10000) / 10000; }
+
+    /* 一張麵皮：{ level, rs（64 個半徑）, kind（目標形狀種類）, tr（目標形狀的 64 個半徑）, sampleR, spread, fitMin, sizeMax, irreg, specks（麵粉顆粒） } */
+    function makeDough(level, rand, kind) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var amp = irregFor(level), r0 = SAMPLE_R * startFracFor(level), i, rs, tries = 0;
-        /* 抽到「一開始就快要夠圓」的形狀就重抽（最多抽 30 次），保證每一關都真的要動手整形 */
-        do { rs = blob(amp, r0, rand); tries++; } while (tries < 30 && roundness(smooth(points(rs), 4)) > roundMinFor(level) - 1.5);
+        kind = kind || targetKindFor(level, rand);      /* 這一關的目標形狀（kind 可以指定，測試用） */
+        var tr = targetRadii(kind, rand), trMean = tr.reduce(function (a, b) { return a + b; }, 0) / N;
+        var amp = irregFor(level), r0 = trMean * startFracFor(level), need = fitNeed(level, tr), i, rs, tries = 0;
+        /* 抽到「一開始就快要吻合」的形狀就重抽（最多抽 30 次），保證每一關都真的要動手整形 */
+        do { rs = blob(amp, r0, rand); tries++; } while (tries < 30 && fitPct(rs, tr) > need - 1.5);
         var specks = [];
         for (i = 0; i < SPECKS; i++) specks.push({ a: kit.randFloat(0, 6.28, rand), f: Math.sqrt(rand()) * 0.9, s: kit.randFloat(1, 3.4, rand), dark: rand() < 0.25 });
-        return { level: level, rs: rs, sampleR: SAMPLE_R, spread: spreadFor(level), roundMin: roundMinFor(level), sizeMax: sizeMaxFor(level), irreg: amp, specks: specks };
+        return { level: level, rs: rs, kind: kind, tr: tr, sampleR: SAMPLE_R, spread: spreadFor(level), fitMin: need, sizeMax: sizeMaxFor(level), irreg: amp, specks: specks };
     }
     /* 抽一個不規則的麵皮形狀（64 個半徑）：amp＝不規則程度、r0＝平均半徑 */
     function blob(amp, r0, rand) {
@@ -169,16 +291,17 @@
         var mean = shape.reduce(function (s, v) { return s + v; }, 0) / N;
         return shape.map(function (v) { return kit.clamp(r0 * v / mean, R_LO, R_HI); });
     }
-    /* 判定：{ round, size, okRound, okSize, ok } */
-    function judge(rs, level, sampleR) {
-        sampleR = sampleR || SAMPLE_R;
-        var line = smooth(points(rs), 4), rd = roundness(line), sz = sizeDiff(line, sampleR);
-        return { round: rd, size: sz, okRound: rd >= roundMinFor(level), okSize: sz <= sizeMaxFor(level), ok: rd >= roundMinFor(level) && sz <= sizeMaxFor(level) };
+    /* 判定：{ fit 吻合度, size 大小差, okFit, okSize, ok }。tr＝目標形狀的 64 個半徑（沒給就是樣品圓） */
+    function judge(rs, level, tr) {
+        tr = tr && tr.length === N ? tr : new Array(N).fill(SAMPLE_R);
+        var ft = fitPct(rs, tr), sz = sizeDiffTo(rs, tr);
+        var need = fitNeed(level, tr), okFit = ft >= need, okSize = sz <= sizeMaxFor(level);
+        return { fit: ft, size: sz, need: need, okFit: okFit, okSize: okSize, ok: okFit && okSize };
     }
     function whyText(j, level) {
-        var t = '圓度 ' + j.round.toFixed(4) + '%（及格線 ' + roundMinFor(level).toFixed(4) + '%）、大小差 ' + j.size.toFixed(4) + '%（上限 ' + sizeMaxFor(level).toFixed(4) + '%）';
+        var t = '吻合度 ' + j.fit.toFixed(4) + '%（及格線 ' + (j.need != null ? j.need : fitMinFor(level)).toFixed(4) + '%）、大小差 ' + j.size.toFixed(4) + '%（上限 ' + sizeMaxFor(level).toFixed(4) + '%）';
         if (j.ok) return t + '——過關！';
-        return (j.okRound ? '' : '不夠圓！') + (j.okSize ? '' : '大小不對！') + t;
+        return (j.okFit ? '' : '形狀不太像！') + (j.okSize ? '' : '大小不對！') + t;
     }
     /* 這一關麵皮的軟硬（給提示列用） */
     function softText(spread) { return spread >= 9 ? '麵皮很軟：拉一下，附近一大片跟著動' : (spread >= 6 ? '麵皮有點筋：只帶動附近一段' : '麵皮很筋道：只有手指附近會動'); }
@@ -210,13 +333,14 @@
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
         var q = makeDough(level, api.rand), rs = q.rs.slice();  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        var j0 = judge(rs, level, q.sampleR);
-        console.log('[擀水餃皮] 第 ' + level + ' 關：拉一下帶動左右各 ' + q.spread + ' 點、不規則 ' + q.irreg + '；及格線 圓度 ' + q.roundMin + '%、大小差 ≤ ' + q.sizeMax + '%；一開始圓度 ' + j0.round.toFixed(2) + '%、大小差 ' + j0.size.toFixed(2) + '%');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        var j0 = judge(rs, level, q.tr);
+        var kindName = SHAPES[q.kind] ? SHAPES[q.kind].name : SHAPE_NAME[q.kind];
+        console.log('[擀水餃皮] 第 ' + level + ' 關：目標形狀 ' + kindName + '；拉一下帶動左右各 ' + q.spread + ' 點、不規則 ' + q.irreg + '；及格線 吻合度 ' + q.fitMin + '%、大小差 ≤ ' + q.sizeMax + '%；一開始吻合度 ' + j0.fit.toFixed(2) + '%、大小差 ' + j0.size.toFixed(2) + '%');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640, cx = Math.round(W / 2), cy = Math.round(H * 0.47);
         var field = h('div', { 'class': 'dough-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-        var tip = h('div', { 'class': 'qz-note dough-tip', text: level === 1 ? '按住麵皮邊緣往外拉、往裡推，整成虛線圓' : softText(q.spread) });
+        var tip = h('div', { 'class': 'qz-note dough-tip', text: level === 1 ? '按住麵皮邊緣往外拉、往裡推，整成虛線圓' : (q.kind !== 'circle' ? '把麵皮整成虛線的「' + kindName + '」' : softText(q.spread)) });
         field.appendChild(tip);
         var svg = kit.svg('svg', { 'class': 'dough-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
         /* 麵皮的漸層：中間厚（亮白）、邊緣薄（偏黃、透一點） */
@@ -238,8 +362,8 @@
         var specks = q.specks.map(function (s) { return kit.svg('circle', { 'class': 'dough-speck' + (s.dark ? ' dough-speck--dark' : ''), r: (s.dark ? s.s * 0.55 : s.s).toFixed(1) }, gSpeck); });
         var creases = [];
         for (var c = -3; c <= 3; c++) creases.push(kit.svg('path', { 'class': 'dough-crease', opacity: 0 }, svg));
-        kit.svg('circle', { 'class': 'dough-sample', cx: cx, cy: cy, r: q.sampleR }, svg);
-        var cut = kit.svg('circle', { 'class': 'dough-best', cx: cx, cy: cy, r: 0 }, svg);
+        kit.svg('path', { 'class': 'dough-sample', d: pathD(points(q.tr), cx, cy) }, svg);      /* 目標形狀（虛線）：圓形或第 3 關起的各種形狀，用跟麵皮同一種平滑曲線畫 */
+        var miss = kit.svg('path', { 'class': 'dough-miss' }, svg), extra = kit.svg('path', { 'class': 'dough-extra' }, svg);   /* 揭曉時：橘色＝目標有、麵皮沒蓋到的地方；藍色＝麵皮多出來的地方 */
         var press = kit.svg('ellipse', { 'class': 'dough-press', rx: 30, ry: 24, opacity: 0 }, svg);
         var info = h('div', { 'class': 'qz-note dough-info' }); info.style.display = 'none'; field.appendChild(info);  /* 結果卡：圓度、大小差各一行（揭曉時才出現，蓋在按鈕的位置） */
         var btn = kit.btnGrid(field, [{ text: '好了！', kind: 'primary', cls: 'dough-btn', onTap: function () { done(); } }], { cols: 1, h: 84, bottom: 10 });  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
@@ -299,23 +423,36 @@
 
         /* 操作提示（只在第一次進遊戲時）：從麵皮比較凹的地方往虛線圓拉 */
         if (level === 1 && kit.once('dough.hint')) {
-            var low = 0; rs.forEach(function (r, i) { if (r < rs[low]) low = i; });
+            var low = 0; rs.forEach(function (r, i) { if (q.tr[i] - r > q.tr[low] - rs[low]) low = i; });       /* 麵皮離目標最缺的那一個方向 */
             var a0 = angleOf(low), x0 = cx + rs[low] * Math.cos(a0), y0 = cy + rs[low] * Math.sin(a0);
-            kit.hintOn(stage, null, { mode: 'drag', x: x0, y: y0, dx: (q.sampleR - rs[low]) * Math.cos(a0), dy: (q.sampleR - rs[low]) * Math.sin(a0), delay: 800, text: '按住邊緣往外拉' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
+            kit.hintOn(stage, null, { mode: 'drag', x: x0, y: y0, dx: (q.tr[low] - rs[low]) * Math.cos(a0), dy: (q.tr[low] - rs[low]) * Math.sin(a0), delay: 800, text: '按住邊緣往外拉' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
         }
 
-        /* 結果：寫出圓度和大小差各自有沒有達到；疊上「平均大小的圓」 */
+        /* 揭曉時畫出麵皮跟目標形狀差在哪裡：把圓周切成 192 個小扇形，目標比麵皮遠的那幾塊（缺的）併成橘色一條路徑、麵皮比目標遠的那幾塊（多的）併成藍色 */
+        function diffWedges(missEl, extraEl) {
+            var M = 192, dm = '', de = '';
+            for (var i = 0; i < M; i++) {
+                var a0 = angleOf(i / M * N), a1 = angleOf((i + 1) / M * N), am = (a0 + a1) / 2, rd = radiusAt(rs, am), rt = radiusAt(q.tr, am);
+                if (Math.abs(rd - rt) < 0.8) continue;
+                var lo = Math.min(rd, rt), hi = Math.max(rd, rt);
+                var d = 'M' + (cx + lo * Math.cos(a0)).toFixed(1) + ',' + (cy + lo * Math.sin(a0)).toFixed(1) + ' L' + (cx + hi * Math.cos(a0)).toFixed(1) + ',' + (cy + hi * Math.sin(a0)).toFixed(1) +
+                    ' L' + (cx + hi * Math.cos(a1)).toFixed(1) + ',' + (cy + hi * Math.sin(a1)).toFixed(1) + ' L' + (cx + lo * Math.cos(a1)).toFixed(1) + ',' + (cy + lo * Math.sin(a1)).toFixed(1) + ' Z ';
+                if (rt > rd) dm += d; else de += d;
+            }
+            missEl.setAttribute('d', dm); extraEl.setAttribute('d', de);
+        }
+        /* 結果：寫出吻合度和大小差各自有沒有達到；疊上缺的（橘）、多的（藍） */
         function finish() {
             if (phase !== 'roll' || api.over) return;
             phase = 'end'; api.stopTimer(); down = null; press.setAttribute('opacity', 0); paint(); btn.el.style.display = 'none';  /* 揭曉時把按鈕收起來，讓出位置給結果卡 */
-            var j = judge(rs, level, q.sampleR), line = smooth(points(rs), 4), ce = centroid(line), rr = radii(recenter(line));
-            cut.setAttribute('cx', (cx + ce.x).toFixed(1)); cut.setAttribute('cy', (cy + ce.y).toFixed(1)); cut.setAttribute('r', rr.mean.toFixed(1));
+            var j = judge(rs, level, q.tr);
+            diffWedges(miss, extra);                    /* 畫出缺的、多的 */
             var why = whyText(j, level);
-            [[j.okRound, '圓度 ' + j.round.toFixed(4) + '%（需 ≥' + q.roundMin.toFixed(4) + '%）'], [j.okSize, '大小差 ' + j.size.toFixed(4) + '%（需 ≤' + q.sizeMax.toFixed(4) + '%）']].forEach(function (row) {
+            [[j.okFit, '吻合度 ' + j.fit.toFixed(4) + '%（需 ≥' + q.fitMin.toFixed(4) + '%）'], [j.okSize, '大小差 ' + j.size.toFixed(4) + '%（需 ≤' + q.sizeMax.toFixed(4) + '%）']].forEach(function (row) {
                 info.appendChild(h('div', { 'class': 'dough-row ' + (row[0] ? 'dough-row--ok' : 'dough-row--bad'), text: (row[0] ? '✔ ' : '✘ ') + row[1] }));
             });
             info.style.display = '';
-            tip.textContent = j.ok ? '又圓又剛好，可以包了！' : (j.okRound ? '大小不對' : '麵皮不夠圓（紅色虛線是平均大小的圓）');
+            tip.textContent = j.ok ? '形狀對、大小剛好，可以包了！' : (j.okFit ? '大小不對' : '形狀不太像（橘色＝缺的、藍色＝多的）');
             if (j.ok) { kit.flash(stage, true, api.my); Sfx.play('ok'); api.pass({ delay: 2300 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             kit.flash(stage, false, api.my);
             api.fail({ delay: 4200, lines: [why, '拉了 ' + pulls + ' 下', '凹進去的往外拉、凸出來的往裡推；越後面麵皮越筋道，要一小段一小段修'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
@@ -323,9 +460,9 @@
         /* 驗證用：solve＝一次一次把差最多的那一點拉到虛線圓上（跟玩家用同一個 pull），及格就按好了；wrong＝直接按好了（形狀不對） */
         api.solve = function () {
             if (phase !== 'roll') return;
-            for (var n = 0; n < 600 && !judge(rs, level, q.sampleR).ok; n++) {
-                var worst = 0; rs.forEach(function (r, i) { if (Math.abs(r - q.sampleR) > Math.abs(rs[worst] - q.sampleR)) worst = i; });
-                rs = release(rs, pull(rs, worst, (q.sampleR - rs[worst]) / (1 - SPRING), q.spread), worst, q.spread); pulls++;
+            for (var n = 0; n < 600 && !judge(rs, level, q.tr).ok; n++) {
+                var worst = 0; rs.forEach(function (r, i) { if (Math.abs(r - q.tr[i]) > Math.abs(rs[worst] - q.tr[worst])) worst = i; });
+                rs = release(rs, pull(rs, worst, (q.tr[worst] - rs[worst]) / (1 - SPRING), q.spread), worst, q.spread); pulls++;
             }
             finish();
         };
@@ -338,14 +475,15 @@
     var G = {
         id: ID,
         name: '擀水餃皮',
-        rule: '桌上有一張形狀不規則的水餃皮。**按住邊緣往外拉、往裡推**，附近的麵皮會像橡皮筋一樣跟著動，放手時還會縮回一點。整成和虛線圓一樣大的圓（位置偏一點沒關係），按「好了」。**圓度和大小都要及格**才過關（圓度 ' + ROUND_MIN[0] + '% → ' + ROUND_MIN[1] + '%、大小差 ' + SIZE_MAX[0] + '% → ' + SIZE_MAX[1] + '%）。越後面麵皮越筋道，**拉一下只帶動附近一點點**。每一關限時 ' + TIME_S + ' 秒。',
+        rule: '桌上有一張形狀不規則的水餃皮。**按住邊緣往外拉、往裡推**，附近的麵皮會像橡皮筋一樣跟著動，放手時還會縮回一點。整成和虛線一樣的形狀、一樣大，按「好了」。前兩關虛線是圓，第 ' + TARGET_FROM + ' 關起會是橢圓、三角、星形、香蕉、元寶、「凸」字……**形狀吻合度和大小都要及格**才過關（吻合度 ' + FIT_MIN[0] + '% → ' + FIT_MIN[1] + '%、大小差 ' + SIZE_MAX[0] + '% → ' + SIZE_MAX[1] + '%；形狀跟圓很像的題目，吻合度要求會再高一點，不能整成圓蒙混）。越後面麵皮越筋道，**拉一下只帶動附近一點點**。每一關限時 ' + TIME_S + ' 秒。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            roundMinFor: roundMinFor, sizeMaxFor: sizeMaxFor, spreadFor: spreadFor, irregFor: irregFor, startFracFor: startFracFor, area: area, centroid: centroid, recenter: recenter, radii: radii, roundness: roundness, sizeDiff: sizeDiff,
+            fitMinFor: fitMinFor, sizeMaxFor: sizeMaxFor, spreadFor: spreadFor, irregFor: irregFor, startFracFor: startFracFor, area: area, centroid: centroid, recenter: recenter,
+            SHAPES: SHAPES, STAR_INNER: STAR_INNER, SHAPE_KINDS: SHAPE_KINDS, TARGET_FROM: TARGET_FROM, SHAPE_M: SHAPE_M, rayRadius: rayRadius, circBlur: circBlur, limitSlope: limitSlope, SLOPE_MAX: SLOPE_MAX, targetRadii: targetRadii, targetKindFor: targetKindFor, fitPct: fitPct, sizeDiffTo: sizeDiffTo, circleFit: circleFit, fitNeed: fitNeed, CIRCLE_GAP: CIRCLE_GAP, FIT_CAP: FIT_CAP,
             angleOf: angleOf, points: points, smooth: smooth, pathD: pathD, circDist: circDist, weight: weight, pull: pull, springBack: springBack, relax: relax, release: release, nearestIndex: nearestIndex, radiusAt: radiusAt, makeDough: makeDough, judge: judge, whyText: whyText, softText: softText, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, ROUND_MIN: ROUND_MIN, SIZE_MAX: SIZE_MAX, SPREAD_PTS: SPREAD_PTS, IRREG: IRREG, START_FRAC: START_FRAC, SAMPLE_R: SAMPLE_R, N: N, R_LO: R_LO, R_HI: R_HI, NEIGHBOR_MAX: NEIGHBOR_MAX, SPRING: SPRING, RELAX: RELAX, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, FIT_MIN: FIT_MIN, SIZE_MAX: SIZE_MAX, SPREAD_PTS: SPREAD_PTS, IRREG: IRREG, START_FRAC: START_FRAC, SAMPLE_R: SAMPLE_R, N: N, R_LO: R_LO, R_HI: R_HI, NEIGHBOR_MAX: NEIGHBOR_MAX, SPRING: SPRING, RELAX: RELAX, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

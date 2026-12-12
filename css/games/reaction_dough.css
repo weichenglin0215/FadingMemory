@@ -68,12 +68,16 @@
     stroke-dasharray: 12 9;                             /* SVG 虛線的「畫／空」長度：12 9 */
 }
 
-/* 「平均大小的圓」（紅色虛線） */
-.dough-best {
-    fill: none;                                         /* SVG 圖形的填色：none */
-    stroke: var(--dgh-best);                            /* SVG 線條顏色：主題變數 --dgh-best */
-    stroke-width: 3;                                    /* SVG 線條粗細：3 */
-    stroke-dasharray: 6 6;                              /* SVG 虛線的「畫／空」長度：6 6 */
+/* 揭曉時麵皮跟目標形狀的差別（V1.65）：橘色＝目標有、麵皮沒蓋到（缺的）；藍色＝麵皮多出來的 */
+.dough-miss {
+    fill: var(--dgh-miss);                              /* SVG 圖形的填色：主題變數 --dgh-miss */
+    stroke: none;                                       /* 不畫邊線 */
+    pointer-events: none;                               /* 不擋住手指事件 */
+}
+.dough-extra {
+    fill: var(--dgh-extra);                             /* SVG 圖形的填色：主題變數 --dgh-extra */
+    stroke: none;                                       /* 不畫邊線 */
+    pointer-events: none;                               /* 不擋住手指事件 */
 }
 
 /* 麵皮本體：填色是 js 做的放射漸層（中間厚＝亮、邊緣薄＝偏黃），外面一圈柔和的邊 */

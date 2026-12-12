@@ -29,7 +29,7 @@
     box-shadow: var(--shadow-card);                     /* 方塊陰影（立體感） */
 }
 
-/* 小朋友（臉＋對話泡泡）：寫著總和 */
+/* 小朋友（臉＋對話泡泡）：寫著這一排算出來的答案 */
 .swapeven-who {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 10px;                                         /* 離左邊 10px */
@@ -73,7 +73,7 @@
     transition: background 0.3s;                        /* 狀態改變時的過渡動畫（屬性、時間、緩動）：background 0.3s */
 }
 
-/* 「swapeven-bub」在「隱藏總和（第 HIDE_SUM_FROM 關起）」時的樣子：整個泡泡看不見，但位置還在 */
+/* 「swapeven-bub」在「隱藏答案（第 HIDE_SUM_FROM 關起）」時的樣子：整個泡泡看不見，但位置還在 */
 .swapeven-bub--hide {
     visibility: hidden;                                 /* 看不見（但還佔著位置，版面不會跳動）：hidden */
 }
@@ -107,6 +107,19 @@
     line-height: 1;                                     /* 行高：1（文字每一行佔的高度） */
     cursor: pointer;                                    /* 滑鼠移上去變成手指（表示可以點） */
     transition: left 0.5s ease-in-out, top 0.5s ease-in-out, transform 0.15s, border-color 0.15s;  /* 狀態改變時的過渡動畫（屬性、時間、緩動）：left 0.5s ease-in-out, top 0.5s ease-in-out, trans */
+}
+
+/* 牌與牌之間的運算符號（＋ − × ÷）：寫在綠色牌桌上，不會跟著牌換位 */
+.swapeven-op {
+    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
+    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
+    align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中、直排時是左右置中） */
+    justify-content: center;                            /* 子元素沿排列方向置中 */
+    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
+    font-size: var(--fs-xl);                            /* 字級：主題變數 --fs-xl */
+    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
+    line-height: 1;                                     /* 行高：1（文字每一行佔的高度） */
+    pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
 
 /* 「swapeven-card」在「被選中時」的樣子的樣式 */

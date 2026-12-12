@@ -142,5 +142,10 @@ for (const [n, ns] of [[4, 3], [5, 6], [6, 10], [7, 14], [8, 17], [9, 20], [5, 0
   ok(lay.stones.length === ns && st.size === ns && !st.has(lay.start) && Math.abs(freeA - freeB) <= 1, 'pickLayout(' + n + ',' + ns + ')：家具 ' + ns + ' 個不重複、兩色空地相差不超過 1（' + freeA + '／' + freeB + '）');
   const blocked = new Uint8Array(total); lay.stones.forEach(i => { blocked[i] = 1; }); ok(T.parityOk(n, blocked, lay.start), 'pickLayout(' + n + ',' + ns + ')：起點過奇偶檢查');
 }
+// V1.65 玩家意見：放家具的格子改成深色底色，可以走的路線更明顯
+{ const rd = pth => require('fs').readFileSync(require('path').resolve(__dirname, pth), 'utf8'), src = rd('../../js/reaction_carpet.js'), css = rd('../../css/games/reaction_carpet.css').split(/\s+/).join(' '), theme = rd('../../css/theme.css');
+  ok(/st\.vis\[i\] === 2 \? 'carpet-cell--stone'/.test(src), '家具格子加上 carpet-cell--stone');
+  ok(/\.carpet-cell\.carpet-cell--stone \{ background: var\(--crp-stone\);/.test(css), '家具格子的底色用 --crp-stone（兩個 class 疊在一起，鋪滿變綠時也不會被蓋掉）');
+  const lum = /--crp-stone: hsl\((\d+), (\d+)%, (\d+)%\)/.exec(theme); ok(lum && +lum[3] <= 40, '--crp-stone 是深色（亮度 ' + (lum && lum[3]) + '% ≤ 40%）'); }
 ok(T.rating(2) !== T.rating(5) && T.rating(5) !== T.rating(10) && T.rating(10) !== T.rating(20) && T.rating(20) !== T.rating(30), '評語分級');
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

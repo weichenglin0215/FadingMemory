@@ -2,7 +2,7 @@
    reaction_sumdel.css — 刪數湊和（js/reaction_sumdel.js）的專屬樣式
    · 這個檔案裡的 class 名稱一律以「sumdel-」開頭，只給這一款遊戲用，不會跟別款撞名。
    · 顏色與尺寸一律用 css/theme.css 的 CSS 變數。方陣邊長 --sumdel-n、每格邊長 --sumdel-cell、目標那一排／欄的寬 --sumdel-head、
-     數字大小 --sumdel-font 由 js 依畫面寬度算好寫在 .sumdel-board 上；下面的值是備用值。
+     格子裡的數字大小 --sumdel-font、目標欄的數字大小 --sumdel-hfont 由 js 依畫面寬度算好寫在 .sumdel-board 上；下面的值是備用值。
    ═══════════════════════════════════════ */
 
 .sumdel-wrap {
@@ -43,7 +43,7 @@
 
 /* 「sumdel-target」這個元素的樣式 */
 .sumdel-target {
-    font-size: var(--sumdel-font, var(--fs-lg));        /* 字級：var(--sumdel-font, 主題變數 --fs-lg) */
+    font-size: var(--sumdel-hfont, var(--fs-lg));       /* 字級：var(--sumdel-hfont, 主題變數 --fs-lg)（js 依目標欄寬度算好） */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
 }
 

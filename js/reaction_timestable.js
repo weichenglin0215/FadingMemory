@@ -10,8 +10,10 @@
    · 被改的格子：不在第 1 列、第 1 行，也不在對角線（對角線沒有對稱格可以交叉檢查）；
      每一格的對稱格（b×a）保持正確，也不會被選成被改的格子（所以任何一格都可以用對稱格交叉檢查）；
      乘法表只有 8 列（2～9）可以改，9～10 格放不進「每列每行各一格」，所以同一列、同一行最多 LINE_MAX（2）格，盡量平均分散在整張表。
-   · V1.28（玩家意見）揭曉動畫：找齊 3 格之後，3 個被改的答案一起改成「紅底白字」閃爍 BLINK_MS（1.5 秒），
-     閃完維持紅底白字 HOLD_MS（1.5 秒），讓玩家看清楚，才跳出結算彈窗。
+   · V1.65（玩家意見）限時與揭曉：加上時間限制 TIME_LIMIT_S 秒（按下開始才倒數，時間橫條在畫面最上方）。
+     ① 在時間限制之內找齊：所有被改的格子改成**綠底白字**（寫出「被改的答案→正確答案」）維持 HOLD_MS，才結算（成績還是用時）；
+     ② 超過時間限制：**還沒點到的被改格子**改成紅底白字閃爍 BLINK_MS 再維持 HOLD_MS（已經找到的維持綠色），才顯示「時間到了」（沒有成績）。
+     （V1.28 的舊做法是不管對錯都用紅底白字閃爍。）
    · 改法（每格隨機一種）：個位 ±1（42→43）、十位 ±1（42→52）、取鄰格的答案（6×7 寫成 6×8＝48）、
      兩位數對調（63→36）；改後一定不等於正解、是正數。
    ═══════════════════════════════════════════════════════════════════ */
@@ -32,8 +34,9 @@
     var HINT_EXTRA = 1;                         /* 第一次進遊戲時，系統會引導玩家找出第一格；為了公平，這時多改幾格（玩家自己還是要找 FOUND 格） */
     var LINE_MAX = 2;                           /* 同一列、同一行最多幾格被改（乘法表只有 8 列可以改，格數多就放不進每列每行各一格） */
     var PENALTY_MS = 3000;                      /* 點錯一格罰幾毫秒 */
-    var BLINK_MS = 1500;                        /* 找齊之後，錯誤答案紅底白字閃爍多久 */
-    var HOLD_MS = 1500;                         /* 閃完之後，維持紅底白字多久才出現結算 */
+    var TIME_LIMIT_S = 180;                     /* 時間限制（秒，V1.65 玩家意見）：按下開始才倒數；時間到還沒找齊就算失敗（沒有成績） */
+    var BLINK_MS = 1500;                        /* 時間到：還沒找到的答案紅底白字閃爍多久 */
+    var HOLD_MS = 1500;                         /* 找齊：綠色維持多久才出現結算；時間到：閃完之後維持紅底白字多久才出現結算 */
     var CELL = 46;                              /* 每格大小（px） */
     var TYPES = ['ones', 'tens', 'neighbor', 'swap'];  /* 乘法表答案被動手腳（tamper）的四種方式的代號：ones、tens、neighbor、swap */
 
@@ -98,6 +101,8 @@
         Reaction.migrateBest(ID, function () { return null; }, '.v132');
         kit.single(root, ctx, {
             id: ID, G: G, better: 'min', max: SCORE.max,
+            timeSec: TIME_LIMIT_S, timeManual: true,     /* 時間限制：按下「開始」才倒數（setup 的 begin 會呼叫 api.startTimer）；時間到先呼叫 onTimeout 把沒找到的答案標紅，再結算 */
+            onTimeout: function (api, showResult) { if (api.timeUp) api.timeUp(showResult); else showResult(); },
             title: '乘法表的答案被偷偷改過，把它們全部找出來',
             numText: function (v) { return v.toFixed(4) + ' 秒'; },
             rating: rating,
@@ -133,7 +138,7 @@
 
         function begin() {
             if (started) return;
-            started = true; clock.start();
+            started = true; clock.start(); api.startTimer();   /* 碼表開始跑，時間限制的倒數也開始 */
             /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在「被偷改的格子」上（第一次的正確答案之一） */
             if (first) hint = kit.hintOn(stage, els[tb.tampered[0].a + ',' + tb.tampered[0].b], { mode: 'tap', delay: 300, text: '請點擊答案算錯的格子' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
         }
@@ -141,7 +146,7 @@
         function hideHint() { if (hint) { hint.remove(); hint = null; } }
 
         function tap(r, c) {
-            if (!started || found >= total) return;
+            if (!started || found >= total || api.over) return;     /* 還沒開始、已經找齊、或時間到了：不理 */
             hideHint();
             var key = r + ',' + c, el = els[key], cell = bad[key];
             if (cell) {
@@ -158,29 +163,42 @@
                 info.textContent = '還有 ' + (total - found) + ' 格　點錯 ' + errors + ' 次（每次 + 3 秒）';
             }
         }
-        /* 這一局結束：算出成績並進入結算畫面 */
+        /* 在時間限制之內找齊：所有被改的格子綠底白字（寫「被改的→正確的」）維持 HOLD_MS，才結算 */
         function finish() {
-            var sec = clock.stop() / 1000;
-            /* 揭曉：被改的答案一起變成紅底白字閃爍 BLINK_MS，再維持 HOLD_MS，才結算 */
+            var sec = clock.stop() / 1000; api.stopTimer();     /* 碼表停、時間限制的倒數也停 */
             tb.tampered.forEach(function (c) {
                 var el = els[c.a + ',' + c.b];
-                el.classList.remove('timestable-cell--found'); el.classList.add('timestable-cell--wrong', 'timestable-cell--blink');
+                el.classList.remove('timestable-cell--found'); el.classList.add('timestable-cell--right');
             });
-            Sfx.play('bad');
-            my.after(BLINK_MS, function () { tb.tampered.forEach(function (c) { els[c.a + ',' + c.b].classList.remove('timestable-cell--blink'); }); });
-            my.after(BLINK_MS + HOLD_MS, function () {
-                /* 被改的格子很多（9～10 格），結算只列前 3 格當例子（全部都已經用紅底白字標在表上了） */
+            Sfx.play('ok');
+            my.after(HOLD_MS, function () {
+                /* 被改的格子很多（9～10 格），結算只列前 3 格當例子（全部都已經用綠底標在表上了） */
                 var ex = tb.tampered.slice(0, 3).map(function (c) { return c.a + '×' + c.b + ' 被改成 ' + c.shown + '，應該是 ' + c.truth + '（' + TYPE_NAME[c.type] + '）'; });
-                if (tb.tampered.length > 3) ex.push('…一共 ' + tb.tampered.length + ' 格被改過，都標成紅底白字了');
+                if (tb.tampered.length > 3) ex.push('…一共 ' + tb.tampered.length + ' 格被改過，都標成綠底了');
                 api.finish(sec, { lines: ex.concat(['點錯 ' + errors + ' 次，罰時 ' + (errors * PENALTY_MS / 1000).toFixed(4) + ' 秒']) });
             });
         }
+        /* 超過時間限制（kit.single 的 onTimeout 會呼叫它）：還沒點到的被改格子紅底白字閃爍 BLINK_MS、再維持 HOLD_MS（已經找到的改成綠底），才顯示「時間到了」 */
+        api.timeUp = function (showResult) {
+            clock.stop();
+            var missed = 0;
+            tb.tampered.forEach(function (c) {
+                var el = els[c.a + ',' + c.b];
+                if (el.classList.contains('timestable-cell--found')) { el.classList.remove('timestable-cell--found'); el.classList.add('timestable-cell--right'); return; }
+                missed++; el.textContent = c.shown + '→' + c.truth; el.classList.add('timestable-cell--wrong', 'timestable-cell--blink');
+            });
+            info.textContent = '時間到！還有 ' + missed + ' 格沒找到（紅底）';
+            Sfx.play('bad');
+            my.after(BLINK_MS, function () { tb.tampered.forEach(function (c) { els[c.a + ',' + c.b].classList.remove('timestable-cell--blink'); }); });
+            my.after(BLINK_MS + HOLD_MS, showResult);
+        };
 
         G.debug = {
             state: function () { return { tampered: tb.tampered, found: found, errors: errors, started: started }; },
             start: function () { cover.remove(); begin(); },
             solve: function () { cover.remove(); begin(); tb.tampered.forEach(function (c) { tap(c.a, c.b); }); },
-            wrong: function () { cover.remove(); begin(); tap(1 + (tb.tampered[0].a % 9 || 1), 1); tb.tampered.forEach(function (c) { tap(c.a, c.b); }); }
+            wrong: function () { cover.remove(); begin(); tap(1 + (tb.tampered[0].a % 9 || 1), 1); tb.tampered.forEach(function (c) { tap(c.a, c.b); }); },
+            timeUp: function () { cover.remove(); begin(); tap(tb.tampered[0].a, tb.tampered[0].b); api.timeUp(function () { }); }   /* 驗證用：找到 1 格就當作時間到，看揭曉的畫面（不進結算） */
         };
     }
 
@@ -188,10 +206,10 @@
     var G = {
         id: ID,
         name: '乘法表抓錯',
-        rule: '9×9 乘法表裡**有 9 格的答案被偷偷改過，找出它們**。背過九九乘法表的人很有利，也可以利用對稱（3×7 和 7×3 一樣）來檢查。**點錯一格加 3 秒**，找齊 9 格就結束，用時越短越好。第一次玩時會多改 1 格（共 10 格），系統先指出第 1 格，你只要再找 9 格。',
+        rule: '9×9 乘法表裡**有 9 格的答案被偷偷改過，找出它們**。背過九九乘法表的人很有利，也可以利用對稱（3×7 和 7×3 一樣）來檢查。**點錯一格加 3 秒**，找齊 9 格就結束，用時越短越好；限時 ' + TIME_LIMIT_S + ' 秒，找齊的格子會亮**綠底白字**，時間到還沒找到的會亮**紅底白字**。第一次玩時會多改 1 格（共 10 格），系統先指出第 1 格，你只要再找 9 格。',
         mount: mount,
         score: SCORE,
-        test: { BLINK_MS: BLINK_MS, HOLD_MS: HOLD_MS, tamper: tamper, makeTable: makeTable, rating: rating, N: N, FOUND: FOUND, HINT_EXTRA: HINT_EXTRA, LINE_MAX: LINE_MAX, PENALTY_MS: PENALTY_MS, TYPES: TYPES }
+        test: { TIME_LIMIT_S: TIME_LIMIT_S, BLINK_MS: BLINK_MS, HOLD_MS: HOLD_MS, tamper: tamper, makeTable: makeTable, rating: rating, N: N, FOUND: FOUND, HINT_EXTRA: HINT_EXTRA, LINE_MAX: LINE_MAX, PENALTY_MS: PENALTY_MS, TYPES: TYPES }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

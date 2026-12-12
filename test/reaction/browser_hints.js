@@ -17,19 +17,19 @@
     var LIST = [
         ['spot', 'tap', 900, 1], ['speed', null, 600], ['drop', null, 600], ['impossible', 'tap', 900, 1], ['shapes', 'tap', 900, 1], ['matchcolor', 'tap', 900, 1],
         ['rainbow', 'tap', 900, 1], ['pendulum', 'tap', 900, 1], ['tissue', 'drag', 900, 1], ['landolt', 'drag4', 900, 1], ['lights', 'tap', 12000, 1], ['cups', 'tap', 16000, 1],
-        ['pattern', 'drag', 12000, 1], ['illusion', 'tap', 1500, 1], ['pour', 'hold', 900, 1], ['coins', 'tap', 1200, 1], ['invoice', null, 600], ['paint', 'tap', 900, 1],
+        ['pattern', 'drag', 12000, 1], ['illusion', 'tap', 1500, 1], ['pour', 'hold', 900, 1], ['coins', 'tap', 1200, 1], ['invoice', null, 600], 
         ['diff', 'tap', 1200, 1], ['bread', 'drag', 900, 1], ['candy', null, 600], ['curves', null, 600], ['rps', null, 600], ['balloon', 'hold', 900, 1],
         ['price', 'tap', 1500, 1], ['heartbeat', 'tap', 1800, 1], ['sticks', 'tap', 900, 1], ['schulte', 'tap', 900, 1], ['same', null, 600], ['backnum', 'tap', 16000, 1],
         ['setclock', 'drag', 1200, 1], ['tearcal', 'tap', 1200, 1], ['pillbox', 'drag', 16000, 1], ['fridge', null, 600], ['scallion', 'tap', 900, 1],
         /* V1.20.0 的 28 款裡有提示的（kit.fingerHint／kit.hintOn） */
         ['area', 'drag', 900], ['blindcircle', 'drag', 900], ['rightangle', 'drag', 900], ['samelen', 'drag', 900], ['stamp', 'drag', 900], ['colorrecall', 'drag', 4500],
-        ['halfvol', 'drag', 900], ['scratch', 'tap', 900, 1], ['ghostleg', 'drag', 900], ['ghostleg2', 'tap', 900, 1], ['twobags', 'drag', 900], ['fadee', 'drag', 900],
+        ['halfvol', 'drag', 900], ['ghostleg', 'drag', 900], ['ghostleg2', 'tap', 900, 1], ['twobags', 'drag', 900], ['fadee', 'drag', 900],
         ['basket', 'tap', 900, 1], ['maxexpr', 'tap', 900, 1], ['oddsock', 'tap', 900, 1], ['sum100', 'tap', 900, 1], ['timestable', 'tap', 900, 1],
         /* V1.21.0 的 7 款復活遊戲 */
         ['stackup', 'drag', 900], ['floatstack', 'drag', 900], ['halfcrowd', 'drag', 900], ['catroad', 'drag', 900], ['numline', 'drag', 900], ['twinsock', 'tap', 900, 1], ['mixcolor', 'hold', 900, 1],
         /* V1.22.0 的 23 款（全部用 kit.hintOn：容器一碰就消失；等的時間＝記憶／預備階段＋提示延遲） */
         ['copycurve', 'drag', 900, 1], ['isequal', 'tap', 900, 1], ['orderops', 'tap', 900, 1], ['remainder', 'tap', 900, 1], ['hiddendigit', 'tap', 900, 1], ['timeafter', 'tap', 900, 1],
-        ['wrongline', 'tap', 900, 1], ['fillop', 'tap', 900, 1], ['fastblink', 'tap', 900, 1], ['sneakmove', 'tap', 1200, 1], ['farpair', 'tap', 900, 1], ['dicechange', 'tap', 7000, 1],
+        ['wrongline', 'tap', 900, 1], ['fillop', 'tap', 900, 1], ['sneakmove', 'tap', 1200, 1], ['farpair', 'tap', 900, 1], ['dicechange', 'tap', 7000, 1],
         ['whosaid', 'tap', 4500, 1], ['nthshape', 'tap', 6500, 1], ['spingap', 'tap', 900, 1], ['sudokuone', 'tap', 1200, 1], ['chequeamt', 'tap', 900, 1],
         ['mergechar', 'tap', 1200, 1], ['flashlight', 'drag', 900, 1], ['racefirst', 'tap', 3600, 1], ['spinpick', 'tap', 6200, 1], ['alignchar', 'tap', 1300, 1],
         /* V1.25.0 新增 */
@@ -37,22 +37,22 @@
         /* V1.34 新增 */
         ['carpet', 'drag', 900, 1],
         ['wirelink', 'drag', 900, 1],
-        ['oneway', 'drag', 900, 1],
+        
         ['mahjong3', 'tap', 900, 1],
         ['reversi', 'tap', 900, 1],
         ['gomoku', 'tap', 900, 1],
         ['swapeven', 'tap', 900, 1],
         ['weekday', 'tap', 900, 1],
-        ['gearmark', 'drag', 900, 1],
+        
         ['seesaw', 'drag', 900, 1],
         ['findsquare', 'tap', 900, 1],
         ['checkers', 'tap', 900, 1],
-        ['inout', 'tap', 900, 1],
+        
         ['gaspump', 'hold', 900, 1],
         ['milktea', 'hold', 900, 1],
         ['rotary', 'drag', 900, 1],
         ['swipecopy', 'drag', 900, 1],
-        ['knockcount', 'tap', 5000, 1],
+        
         ['menuslice', 'drag', 6000, 1],
         ['inkword', 'tap', 8000, 1],
         ['calendar', 'tap', 5000, 1],
@@ -70,8 +70,8 @@
         ['coinsort', 'drag', 1500, 1],
         ['groupphoto', 'tap', 1800, 1],
         ['fishbite', 'drag', 1500, 1],
-        ['homerun', 'tap', 1500, 1],
-        ['windblow', 'tap', 5000, 1],
+        
+        
         ['pearls', 'hold', 900, 1],
         ['fishtoy', 'tap', 1500, 1],
         ['countbills', 'tap', 1200, 1],
@@ -83,7 +83,7 @@
         ['sushi', 'tap', 2500, 1],
         ['change', 'tap', 1500, 1],
         ['discount', 'tap', 1500, 1],
-        ['timepair', 'tap', 1500, 1],
+        
         ['eyebrow', 'drag', 1500, 1],
         ['dough', 'drag', 1500, 1]
     ];

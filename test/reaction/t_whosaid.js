@@ -3,13 +3,35 @@ const G = game('reaction_whosaid.js'); const T = G.test;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } };
 const SEED = seedOf(20261023); const rnd = rng(SEED);
 
-ok(T.peopleFor(1) === 2 && T.peopleFor(T.RAMP_LEVELS) === 5 && T.peopleFor(60) === 5, '小人 2 → 5');
+// 玩家意見 2026-12：第 1、2 關各 2 個小人，第三題就改成三個人，到頂 5 個
+ok(T.PEOPLE_FIRST === 2 && T.PEOPLE_FROM === 3 && T.PEOPLE[0] === 3 && T.PEOPLE[1] === 5, '參數：前兩關 2 人，第 3 關起 3 → 5');
+ok(T.peopleFor(1) === 2 && T.peopleFor(2) === 2 && T.peopleFor(3) === 3 && T.peopleFor(T.RAMP_LEVELS) === 5 && T.peopleFor(60) === 5, '小人 2、2、3 … → 5');
 ok(T.saysFor(1) === 1 && T.saysFor(T.RAMP_LEVELS) === 3 && T.saysFor(60) === 3, '每人句數 1 → 3');
 ok(T.sayMs(1) === 900 && T.sayMs(T.RAMP_LEVELS) === 600 && T.sayMs(60) === 600, '每句 900 → 600 ms');
 for (let l = 2; l <= 60; l++) ok(T.peopleFor(l) >= T.peopleFor(l - 1) && T.saysFor(l) >= T.saysFor(l - 1) && T.sayMs(l) <= T.sayMs(l - 1), '單調 ' + l);
 for (let l = 1; l <= 60; l++) ok(T.ansMs(l) >= 5000 && T.sayMs(l) >= 500, '限時與每句時間下限 ' + l + '：' + T.ansMs(l));
 const total = (lv) => T.peopleFor(lv) * T.saysFor(lv);
 ok(total(1) === 2 && total(T.RAMP_LEVELS) === 15, '總句數 2 → 15');
+// 版面（玩家意見 2026-12）：按鈕高度是原本 84 的 60%；一排最多 4 個人，超過分上下兩排；小人與泡泡放大；都放得進舞台
+ok(T.BTN_H === Math.round(84 * 0.6), '下方按鈕高度縮短成 60%：' + T.BTN_H);
+for (const H of [640, 667, 700, 760]) for (let n = 2; n <= 5; n++) {
+  const W = 472, L = T.layoutPeople(n, W, H), tag = ' n=' + n + ' H=' + H;
+  ok(L.items.length === n && L.rows === (n > T.ROW_MAX ? 2 : 1), '排數' + tag);
+  ok(L.counts.every(c => c <= T.ROW_MAX) && L.counts.reduce((a, b) => a + b, 0) === n, '一排最多 4 個' + tag + JSON.stringify(L.counts));
+  if (n === 5) ok(L.counts.join() === '3,2', '5 個人分成上 3 下 2');
+  ok(L.big === (L.rows === 1), '一排才用大泡泡' + tag);
+  ok(L.items.every(it => it.left >= 0 && it.left + it.width <= W + 1 && L.svgW <= it.width), '每個人在舞台寬度內' + tag);
+  const by = {}; L.items.forEach(it => { (by[it.top] = by[it.top] || []).push(it); });
+  Object.values(by).forEach(row => row.forEach((a, k) => { if (k) ok(a.left >= row[k - 1].left + row[k - 1].width - 1, '同一排的格子不重疊' + tag); }));
+  const bz = T.BUBBLE_ZONE[L.rows > 1 ? 1 : 0], lastBottom = Math.max(...L.items.map(it => it.top + L.svgH));
+  ok(Math.min(...L.items.map(it => it.top)) - bz >= T.TOP_PAD - 1, '最上排的泡泡不蓋到提示文字' + tag);
+  if (H >= 667) ok(lastBottom <= L.slotsTop - 4, '最下排的小人在答案格上方' + tag + '：' + lastBottom + '／' + L.slotsTop);
+  ok(L.slotsTop + T.SLOT_H + 12 + L.gridH <= H + 1, '答案格與按鈕放得進舞台' + tag);
+  ok(L.svgW >= 70, '小人不會縮得太小（以前 5 人時寬 70）' + tag + '：' + L.svgW);
+}
+{ const a = T.layoutPeople(4, 472, 700), b = T.layoutPeople(5, 472, 700), c = T.layoutPeople(2, 472, 700);
+  ok(c.svgW >= a.svgW && a.svgW >= b.svgW, '人少的時候小人比較大：' + [c.svgW, a.svgW, b.svgW]);
+  ok(a.svgW >= 100 && b.svgW >= 90, '一排 4 人（以前寬 78）、兩排 5 人（以前寬 70）都比以前大：' + [a.svgW, b.svgW]); }
 // 整關驗證
 const askCnt = {}, consec = { n: 0 };
 for (let i = 0; i < 6000; i++) {

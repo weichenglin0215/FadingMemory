@@ -14,7 +14,7 @@ import http from 'node:http';
 // 產生 n 筆假意見（id 從 1 到 n，時間每筆差 stepMin 分鐘，整分整點＋小數 .123456 秒，跟 Postgres 回傳的格式一樣）
 export function makeRows(n, opts) {
   const o = Object.assign({ startMs: Date.UTC(2026, 9, 1, 2, 0, 0), stepMin: 41 }, opts || {});
-  const games = [['coins', '零錢分類'], ['paint', '刷油漆'], ['sudokuone', '數獨猜一格'], ['rainbow', '七彩陷阱'], ['invoice', '對發票'], ['pillbox', '分藥盒']];
+  const games = [['coins', '零錢分類'], ['sudokuone', '數獨猜一格'], ['rainbow', '七彩陷阱'], ['invoice', '對發票'], ['pillbox', '分藥盒']];
   const rows = [];
   for (let i = 1; i <= n; i++) {
     const g = games[i % games.length];
