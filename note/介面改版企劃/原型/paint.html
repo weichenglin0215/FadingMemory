@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>畫室油畫調色盤（原型）</title>
+<style>
+:root{--ink:#3a2f24;--paper:#fbf6ea;--line:#cdbb9a;--go:#3f7d5a;--accent:#c8621c;--font:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;background:#2c2b29;font-family:var(--font);color:var(--ink);user-select:none;-webkit-user-select:none}
+#st{position:absolute;left:0;top:0;width:500px;height:850px;transform-origin:0 0;overflow:hidden;touch-action:none}
+#cv{position:absolute;inset:0;width:500px;height:850px}
+#card{position:absolute;left:22px;top:22px;width:158px;height:142px;padding:9px 9px 0;background:var(--paper);border-radius:4px;box-shadow:0 5px 12px #0007;transform:rotate(-3deg);transition:left .35s,top .35s,transform .35s;touch-action:none;cursor:grab;z-index:3}
+#card i{display:block;height:88px;border-radius:2px}#card b{display:block;text-align:center;font-size:24px;line-height:42px;letter-spacing:3px}
+#card.cmp{transform:rotate(0)}
+#msg{position:absolute;left:200px;top:30px;width:284px;color:#fff;font-size:24px;line-height:1.45;text-shadow:0 1px 4px #000a}
+#bar{position:absolute;left:14px;right:14px;bottom:14px;display:flex;gap:9px}
+button{flex:1;height:58px;border:1px solid var(--line);border-radius:14px;background:var(--paper);font:700 22px var(--font);color:var(--ink);box-shadow:0 3px 0 #0004}button:active{transform:translateY(2px);box-shadow:none}
+button:disabled{opacity:.45}#ok{flex:1.25;background:var(--go);color:#fff;border-color:transparent}#ok:disabled{background:#8c8c86;opacity:.75}
+.pip{position:absolute;width:9px;height:9px;margin:-4px;border-radius:50%;background:var(--paper);box-shadow:0 1px 3px #000a}
+#res{position:absolute;left:30px;right:30px;top:250px;padding:22px;border-radius:22px;background:var(--paper);box-shadow:0 14px 40px #000a;text-align:center;z-index:4;opacity:0;transform:scale(.9);pointer-events:none;transition:.3s}
+#res.on{opacity:1;transform:none;pointer-events:auto}#res .two{display:flex;border-radius:14px;overflow:hidden;height:150px;margin:0 0 14px}#res .two i{flex:1}#res big{display:block;font-size:50px;font-weight:700;color:var(--accent)}#res p{margin:4px 0 16px;font-size:24px}
+</style></head><body>
+<div id="st"><canvas id="cv" width="1000" height="1700"></canvas>
+<div id="card"><i></i><b></b></div><div id="msg"></div><div id="pips"></div>
+<div id="bar"><button id="un">復原</button><button id="hf">刮掉一半</button><button id="cl">清空</button><button id="ok" disabled>完成</button></div>
+<div id="res"><div class="two"><i></i><i></i></div><big></big><p></p><button id="ag" style="width:100%">再調一色</button></div></div>
+<script src="../../../js/color_sense.js"></script><script src="gl.js"></script><script src="paint_gl.js"></script><script src="paint.js"></script>
+</body></html>

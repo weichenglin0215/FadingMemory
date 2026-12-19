@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>流體模擬（牛奶與渦流）</title>
+<style>
+:root{--ink:#3a2f24;--paper:#fbf6ea;--line:#cdbb9a;--font:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#2c2b29;font-family:var(--font);color:var(--ink);user-select:none;-webkit-user-select:none}
+#st{position:absolute;left:0;top:0;width:500px;height:850px;transform-origin:0 0;overflow:hidden;touch-action:none}#cv{position:absolute;inset:0;width:500px;height:850px}
+#tt{color:#fff;text-shadow:0 1px 4px #000b;position:absolute;left:0;right:0;top:0;padding:10px 0 9px;background:#2b241cb8;text-align:center;font-size:24px;font-weight:700;line-height:1.3}#tt small{display:block;font-size:17px;font-weight:400;padding:0 26px}
+#ui{position:absolute;left:12px;right:12px;bottom:10px;display:flex;gap:8px}#ui *{height:40px;font:600 17px var(--font);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:0 10px}#ui select{flex:1;min-width:0}
+#ms{display:flex;align-items:center;white-space:nowrap}
+#ar{position:absolute;left:250px;top:450px;width:0;height:0;display:none}#ar i{position:absolute;left:-5px;top:0;width:10px;height:60px;background:#c8621c;border-radius:5px}#ar i:after{content:"";position:absolute;left:-9px;bottom:-20px;border:14px solid transparent;border-top:22px solid #c8621c;border-bottom:0}
+.rec #ui{display:none}
+</style></head><body><div id="st"><canvas id="cv" width="1000" height="1700"></canvas><div id="tt"></div><div id="ar"><i></i></div><div id="ui"><select aria-label="選場景"></select><button>重來</button><span id="ms"></span></div></div>
+<script src="gl.js"></script><script src="ink.js"></script>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search), $ = function (s) { return document.querySelector(s); }, st = $('#st'), cv = $('#cv'), sel = $('#ui select'), up, sc, t, f = { x: 0, y: 0, on: false }, rec = q.has('rec');
+  if (q.has('lo')) { cv.width = 500; cv.height = 850; } if (rec) document.body.className = 'rec';
+  var S = new InkFluid(cv); Object.keys(INKS).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = INKS[k].n; sel.append(o); });
+  function go(k) { sc = INKS[k]; t = 0; up = sc.make(S); sel.value = k; $('#tt').innerHTML = sc.n + '<small>' + sc.d + '</small>'; }
+  var cost = 0, fps = 60, touched = false;   // 沒有人操作時，場景演完就自動重來
+  function frame(dt) { var t0 = performance.now(), r = up(t, dt, f) || {}; S.step(dt); t += dt; var a = $('#ar'); if (r.g) { a.style.display = 'block'; a.style.transform = 'rotate(' + (-Math.atan2(r.g[0], r.g[1])) + 'rad)'; } else a.style.display = 'none'; cost += (performance.now() - t0 - cost) * .05; S.draw(); }
+  sel.onchange = function () { f.on = touched = false; go(sel.value); }; $('#ui button').onclick = function () { f.on = touched = false; go(sel.value); };
+  st.addEventListener('pointerdown', function (e) { if (e.target.closest('#ui')) return; st.setPointerCapture(e.pointerId); var p = stagePos(st, e); f = { x: p[0], y: p[1], on: true }; touched = true; }); st.addEventListener('pointermove', function (e) { if (f.on) { var p = stagePos(st, e); f.x = p[0]; f.y = p[1]; } }); ['pointerup', 'pointercancel'].forEach(function (n) { st.addEventListener(n, function () { if (!sc.hold) f.on = false; }); });
+  fitStage(st); go(q.get('s') || 'stir');
+  if (!rec) (function loop(prev) { requestAnimationFrame(function (now) { var d = now - prev; fps += (1000 / Math.max(1, d) - fps) * .05; if (!touched && t > (sc.end || 24)) go(sel.value); frame(1 / 60); if (Math.random() < .1) $('#ms').textContent = Math.round(fps) + ' fps　計算 ' + cost.toFixed(1) + ' ms'; loop(now); }); })(performance.now());
+  window.INK = { go: go, frame: frame, f: f, S: function () { return S; }, t: function () { return t; } };
+})();
+</script></body></html>
