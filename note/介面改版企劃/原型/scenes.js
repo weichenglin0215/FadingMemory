@@ -19,7 +19,7 @@ window.SCENES = (function () {
 
   return {
     slosh: {
-      n: '重力與外力：晃動水缸', d: '水缸傾斜、倒轉、左右甩', v: { op: .42, bg: [.82, .78, .70] },
+      n: '重力與外力：晃動水缸', d: '水缸傾斜、倒轉、左右甩', two: { c: PINK, at: function (x) { return x > 250; } }, v: { op: .42, bg: [.82, .78, .70] },
       make: function (S) {
         S.walls(function (x, y) { return Math.min(room(x, y, 44, 130, 456, 770, 60), Math.min(box(x, y, 250, 300, 60, 11, 10), box(x, y, 250, 600, 60, 11, 10))); });
         S.foam = .8; S.fill(50, 470, 450, 766, WATER); var ball = S.body(0, 150, 420, [30], { dens: .35, col: ORG, pat: 1 });
@@ -38,13 +38,12 @@ window.SCENES = (function () {
           return Math.min(m, Math.abs(x - 250) - 8, x - 12, 488 - x, 800 - y, y < 640 ? 1e9 : 1e9);
         });
         S.foam = .9; S.visc = .03; S.body(1, 70, 112, [24, 12], { col: WATER, ghost: 1 }); S.body(1, 320, 112, [24, 12], { col: HONEY, ghost: 1 }); var w = tap(S, 70, 114, 26, 30, 330, WATER), hn = tap(S, 320, 114, 30, 12, 130, HONEY);
-        // 只有右半邊（蜂蜜）很黏
-        S.force = function (i, dt) { if (S.x[i] > 250) { var k = Math.exp(-dt * 3.2); S.vx[i] *= k; S.vy[i] *= k; } }; S.honey = 1;
-        return function (t, dt) { if (S.n < 4300) { if (t < 13) w(dt); if (t < 24) hn(dt); } return {}; };
+        S.split = 250; S.sticky2 = .87;   // 只有右半邊（蜂蜜）很黏
+        return function (t, dt) { if (S.n < 4300 * S.q) { if (t < 13) w(dt); if (t < 24) hn(dt); } return {}; };
       }
     },
     push: {
-      n: '幾何圖形推動流體', d: '球、推板、轉輪把水擠開、捲起', v: { op: .5, bg: [.78, .80, .78] },
+      n: '幾何圖形推動流體', d: '球、推板、轉輪把水擠開、捲起', two: { c: YEL, at: function (x) { return x > 250; } }, v: { op: .5, bg: [.78, .80, .78] },
       make: function (S) {
         S.walls(function (x, y) { return room(x, y, 24, 110, 476, 780, 46); }); S.foam = 1;
         var ball = S.body(0, 120, 250, [40], { col: RED, pat: 1 }), wheel = S.body(2, 335, 590, [74, 4, 9], { col: YEL }), slab = S.body(1, 60, 600, [13, 78], { col: TEAL });
@@ -52,7 +51,7 @@ window.SCENES = (function () {
         return function (t, dt, f) {
           var T = t % 22, x = 130, y = 300; wheel.w = T < 6 ? 0 : T < 13 ? 5.5 : T < 20 ? -5.5 : 0;
           slab.vx = ((T > 13 && T < 20 ? 110 + 62 * Math.sin((T - 13) * 2.7 - 1.57) : 48) - slab.x) * 6;
-          if (f.on) { x = f.x; y = f.y; } else if (T < 5.6) { x = 150 + 50 * Math.sin(T * 1.2); y = 300 + 330 * Math.pow(Math.sin(T * 1.12), 2); } else if (T < 13) { x = 130; y = 190; } else { x = 250 + 60 * Math.sin(T); y = 190; }
+          if (f.on) { x = f.x; y = f.y; } else if (T < 5.6) { x = 150 + 50 * Math.sin(T * 1.2); y = 250 + 390 * Math.pow(Math.sin(T * 1.12), 4); } else if (T < 13) { x = 130; y = 190; } else { x = 250 + 60 * Math.sin(T); y = 190; }
           ballFollow(ball, Math.max(66, Math.min(434, x)), Math.max(152, Math.min(738, y)), dt); return {};
         };
       }
@@ -69,13 +68,13 @@ window.SCENES = (function () {
       }
     },
     carry: {
-      n: '流體推動幾何圖形', d: '水流轉動水車，沖走球和木箱', v: { op: .46, bg: [.80, .79, .70], wall: [.47, .36, .27] },
+      n: '流體推動幾何圖形', d: '水流轉動水車，沖走球和木箱', two: { c: PINK, at: function (x, y) { return y > 600 && x > 200; } }, v: { op: .46, bg: [.80, .79, .70], wall: [.47, .36, .27] },
       make: function (S) {
         S.walls(function (x, y) { return Math.min(x - 10, 490 - x, 812 - y, seg(x, y, 0, 236, 178, 262) - 9, seg(x, y, 500, 408, 190, 470) - 10, seg(x, y, 500, 330, 500, 408) - 8); });
         S.foam = .9; S.fill(14, 690, 486, 808, WATER); S.visc = .04;
         var wheel = S.body(2, 262, 318, [72, 6, 7], { dens: .5, pin: 1, col: WOOD, pat: 2, drag: .997 }), src = tap(S, 26, 204, 34, 400, 30, WATER), next = 3, k = 0;
         var items = [[0, [20], .45, RED, 1], [1, [22, 22], .5, WOOD, 2], [0, [15], .4, YEL, 1], [3, [28], .45, TEAL, 0], [1, [30, 17], .5, WOOD, 2], [0, [24], .4, BLUE, 1], [3, [24], .4, PINK, 0]];
-        return function (t, dt) { if (t < 22) src(dt); for (var i = S.n - 1; i >= 0 && S.n > 2500; i--) if (S.y[i] > 796 && Math.random() < .04) S.del(i);   /* 池底排水，水位才不會一直漲 */ if (t > next && k < items.length) { var q = items[k++]; S.body(q[0], 430 - k % 2 * 40, 350, q[1], { dens: q[2], col: q[3], pat: q[4], a: k }); next += 2.1; } return { w: wheel.w }; };
+        return function (t, dt) { if (t < 22) src(dt); for (var i = S.n - 1; i >= 0 && S.n > 2500 * S.q; i--) if (S.y[i] > 796 && Math.random() < .04) S.del(i);   /* 池底排水，水位才不會一直漲 */ if (t > next && k < items.length) { var q = items[k++]; S.body(q[0], 430 - k % 2 * 40, 350, q[1], { dens: q[2], col: q[3], pat: q[4], a: k }); next += 2.1; } return { w: wheel.w }; };
       }
     },
     pipe: {
@@ -88,7 +87,7 @@ window.SCENES = (function () {
         S.walls(function (x, y) { var d = Math.min(poly(x, y, L), poly(x, y, R), poly(x, y, M)), pipe = Math.abs(d - rad - wallT / 2) - wallT / 2; if (d < rad) pipe = rad - d; if (y > 656 && y < 700 && d > rad) pipe = Math.max(pipe, y - 656);
           var jar = Math.min(seg(x, y, 104, 696, 104, 812), seg(x, y, 416, 696, 416, 812), seg(x, y, 104, 812, 416, 812)) - 7; return Math.min(pipe, jar); });
         S.mixc = .06; S.visc = .05; S.foam = .25; S.fric = .004; var a = tap(S, 96, 70, 32, 0, 250, BLUE), b = tap(S, 404, 70, 32, 0, 250, YEL); S.body(1, 96, 60, [30, 14], { col: BLUE, ghost: 1 }); S.body(1, 404, 60, [30, 14], { col: YEL, ghost: 1 });
-        return function (t, dt) { if (t < 16) { a(dt); b(dt); } var n = 0, i; for (i = 0; i < S.n; i++) if (S.y[i] > 700) n++; for (i = S.n - 1; i >= 0 && n > 610; i--) if (S.y[i] > 798 && Math.random() < .15) { S.del(i); n--; }   /* 瓶底排水，免得滿出來 */ return {}; };
+        return function (t, dt) { if (t < 16) { a(dt); b(dt); } var n = 0, i; for (i = 0; i < S.n; i++) if (S.y[i] > 700) n++; for (i = S.n - 1; i >= 0 && n > 610 * S.q; i--) if (S.y[i] > 798 && Math.random() < .15) { S.del(i); n--; }   /* 瓶底排水，免得滿出來 */ return {}; };
       }
     },
     pump: {
@@ -105,7 +104,7 @@ window.SCENES = (function () {
       }
     },
     cup: {
-      n: '傾倒：把茶倒進杯子', hold: true, d: '水柱落進杯子，液面晃動後平靜', v: { op: .55, bg: [.82, .76, .66], wall: [.46, .32, .22] },
+      n: '傾倒：把茶倒進杯子', hold: true, d: '水柱落進杯子，液面晃動後平靜', two: { c: CREAM, at: function (x) { return x > 250; } }, v: { op: .55, bg: [.82, .76, .66], wall: [.46, .32, .22] },
       make: function (S) {
         S.walls(function (x, y) { return Math.min(790 - y, x + 30, 530 - x); }); S.foam = .5; S.visc = .05; S.fric = .03; S.sub = 3;
         var G1 = S.body(4, 138, 700, [66, 84, 7], { col: CREAM, pat: 3 }), G2 = S.body(4, 362, 700, [66, 84, 7], { col: CREAM, pat: 3 }), jug = S.body(4, 250, 300, [70, 96, 6], { col: CREAM, pat: 3 });

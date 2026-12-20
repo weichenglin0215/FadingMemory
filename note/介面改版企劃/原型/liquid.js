@@ -7,17 +7,24 @@
   'use strict';
   var W = 500, H = 850;
   window.Liquid = function (o) {
-    o = o || {}; var S = this, MAX = 9000, h = o.h || 14, d0 = h * .56, GW = Math.ceil(W / h) + 5, GH = Math.ceil(H / h) + 5;
-    S.n = 0; S.h = h; S.rp = h * .2; S.g = [0, 1500]; S.sub = 2; S.iter = 3; S.visc = .04; S.fric = .02; S.coh = .06; S.mixc = 0; S.bodies = []; S.force = null; S.bfric = .12;
-    var F = function () { return new Float32Array(MAX); }, x = S.x = F(), y = S.y = F(), px = F(), py = F(), vx = S.vx = F(), vy = S.vy = F(), lam = F(), rho = F(), gx = F(), gy = F(), g2 = F(), ax = F(), ay = F();
+    o = o || {}; var S = this, MAX = 16000, h = o.h || 14, d0 = h * .56, GW = Math.ceil(W / h) + 5, GH = Math.ceil(H / h) + 5;
+    S.n = 0; S.h = h; S.rp = h * .2; S.g = [0, 1500]; S.sub = 2; S.iter = 3; S.visc = .04; S.fric = .02; S.coh = .06; S.mixc = 0; S.bodies = []; S.force = null; S.bfric = .12; S.sticky = 0; S.split = 0; S.sticky2 = 0; S.eddy = [60, 0]; S.auto = 0; S.spray = null;   // sticky 黏稠度 0～1（split 右邊用 sticky2）；eddy 漩渦[大小, 強度]；auto 自動攪動
+    var F = function () { return new Float32Array(MAX); }, x = S.x = F(), y = S.y = F(), px = F(), py = F(), vx = S.vx = F(), vy = S.vy = F(), lam = F(), qx = F(), qy = F(), rho = F(), gx = F(), gy = F(), g2 = F(), ax = F(), ay = F();
     S.c = [F(), F(), F()]; S.k = new Uint8Array(MAX);
     var cell = new Int32Array(MAX), start = new Int32Array(GW * GH + 1), order = new Int32Array(MAX), PI = new Int32Array(MAX * 16), PJ = new Int32Array(MAX * 16), np = 0;
     // 標準擁擠度：用六角排列、間距 d0 算出來
     var r0 = 0; for (var a = -4; a <= 4; a++) for (var b = -4; b <= 4; b++) { var X = (a + b * .5) * d0, Y = b * d0 * .866, r = Math.hypot(X, Y); if (r > 0 && r < h) { var q = 1 - r / h; r0 += q * q; } }
-    S.d0 = d0; S.mp = 1;
-    S.add = function (X, Y, c, VX, VY) { if (S.n >= MAX) return -1; var i = S.n++; x[i] = px[i] = X; y[i] = py[i] = Y; vx[i] = VX || 0; vy[i] = VY || 0; for (var q = 0; q < 3; q++) S.c[q][i] = -Math.log(Math.max(.015, c[q])); return i;   /* 存「吸收多少光」，混色才像顏料：藍＋黃＝綠 */ };
+    S.d0 = d0; S.mp = 1; S.q = 196 / (h * h);   // q：水滴變小時，同樣的水量需要幾倍的顆數
+    S.add = function (X, Y, c, VX, VY) { if (S.n >= MAX) return -1; if (S.two && S.two.at(X, Y)) c = S.two.c; var i = S.n++; x[i] = px[i] = X; y[i] = py[i] = Y; vx[i] = VX || 0; vy[i] = VY || 0; for (var q = 0; q < 3; q++) S.c[q][i] = -Math.log(Math.max(.015, c[q])); return i;   /* 存「吸收多少光」，混色才像顏料：藍＋黃＝綠 */ };
     S.del = function (i) { var l = --S.n; [x, y, px, py, vx, vy, S.c[0], S.c[1], S.c[2]].forEach(function (A) { A[i] = A[l]; }); };
     S.fill = function (x0, y0, x1, y1, c) { for (var j = 0, Y = y0; Y < y1; j++, Y += d0 * .866) for (var X = x0 + (j & 1) * d0 / 2; X < x1; X += d0) if (sd(X, Y) > S.rp && S.bodies.every(function (b) { return bsd(b, X, Y) > S.rp; })) { var q = typeof c === 'function' ? c(X, Y) : c; if (q) S.add(X + Math.random() * .5, Y, q); } };
+
+    /* ── 漩渦推力：幾層正弦波疊起來的「旋轉場」（天生不會把水擠扁）；lam＝漩渦大小（像素） ── */
+    function swirl(i, dts) {
+      var k = 6.283 / S.eddy[0] / 2, X = x[i], Y = y[i], t = S.T, e = S.eddy[1], sp = Math.hypot(vx[i], vy[i]), a = e * 1500 * Math.min(1, sp / 220) + S.auto * 900; if (a < 1) return; a *= dts;
+      vx[i] += a * (Math.sin(k * Y + 1.3 * t + 1.7 * Math.sin(k * X * .7 + t)) + .6 * Math.sin(k * 1.9 * Y - 1.1 * t + 2)); vy[i] += a * (Math.sin(k * X - 1.1 * t + 1.7 * Math.sin(k * Y * .7 - t * .8)) + .6 * Math.sin(k * 1.9 * X + 1.4 * t + 4));
+    }
+    var stickAt = function (i) { return S.split && x[i] > S.split ? S.sticky2 : S.sticky; };
 
     /* ── 固定形狀：距離圖（每 2 像素一格） ── */
     var DW = 251, DH = 426, D = new Float32Array(DW * DH).fill(999); S.D = D; S.DW = DW; S.DH = DH;
@@ -96,19 +103,21 @@
       for (s = 0; s < S.sub; s++) {
         n = S.n;
         S.bodies.forEach(function (b) { if (b.im) { var u = 1 - .95 * b.wet / b.dens; b.vx += S.g[0] * dts * u; b.vy += S.g[1] * dts * u; } b.ox = b.x; b.oy = b.y; b.oa = b.a; b.hit = 0; b.x += b.vx * dts; b.y += b.vy * dts; b.a += b.w * dts; });
-        for (i = 0; i < n; i++) { vx[i] += S.g[0] * dts; vy[i] += S.g[1] * dts; if (S.force) S.force(i, dts); var sp = vx[i] * vx[i] + vy[i] * vy[i]; if (sp > 1.7e6) { sp = 1300 / Math.sqrt(sp); vx[i] *= sp; vy[i] *= sp; } px[i] = x[i]; py[i] = y[i]; x[i] += vx[i] * dts; y[i] += vy[i] * dts; }
+        for (i = 0; i < n; i++) { vx[i] += S.g[0] * dts; vy[i] += S.g[1] * dts; if (S.force) S.force(i, dts); if (S.eddy[1] || S.auto) swirl(i, dts); if (S.sticky || S.sticky2) { var dk = stickAt(i); dk = Math.exp(-dts * 4.2 * dk * dk); vx[i] *= dk; vy[i] *= dk; } qx[i] = vx[i]; qy[i] = vy[i]; var sp = vx[i] * vx[i] + vy[i] * vy[i]; if (sp > 1.7e6) { sp = 1300 / Math.sqrt(sp); vx[i] *= sp; vy[i] *= sp; } px[i] = x[i]; py[i] = y[i]; x[i] += vx[i] * dts; y[i] += vy[i] * dts; }
         build();
         for (k = 0; k < S.iter; k++) { density(); contact(k === S.iter - 1); bodySolve(); }
         for (i = 0; i < n; i++) { vx[i] = (x[i] - px[i]) * idt; vy[i] = (y[i] - py[i]) * idt; }
+        if (S.spray) S.spray.scan(S, qx, qy, rho, r0, gx, gy, start, order, GW, bsd, dts);
         S.bodies.forEach(function (b) { if (!b.im && !b.ii) return; if (b.im) { b.vx = (b.x - b.ox) * idt; b.vy = (b.y - b.oy) * idt; } b.w = (b.a - b.oa) * idt; var f = b.hit ? .985 : .999; b.vx *= f; b.vy *= f; b.w *= f * (b.drag || 1); });
         var hit = S.bodies.map(function () { return 0; }); for (k = 0; k < CB.length; k++) if (CB[k] >= 0) hit[CB[k]]++;
         S.bodies.forEach(function (b, q) { if (b.im) b.wet += (Math.min(1, hit[q] / (b.per / d0 * .8)) - b.wet) * .2; });   // 泡在水裡的比例（浮力用）
         // 黏性：跟鄰居的速度互相拉近；同時讓顏色慢慢混在一起
-        var v = S.visc, mc = S.mixc, c0 = S.c[0], c1 = S.c[1], c2 = S.c[2], rep = v > .3 ? 3 : 1;
-        for (var z = 0; z < rep; z++) for (k = 0; k < np; k++) { i = PI[k]; var j = PJ[k], dx = x[i] - x[j], dy = y[i] - y[j], q = 1 - Math.sqrt(dx * dx + dy * dy) / h; if (q <= 0) continue; var f = v * q; dx = (vx[j] - vx[i]) * f; dy = (vy[j] - vy[i]) * f; vx[i] += dx; vy[i] += dy; vx[j] -= dx; vy[j] -= dy; if (mc && !z) { f = mc * q; dx = (c0[j] - c0[i]) * f; c0[i] += dx; c0[j] -= dx; dx = (c1[j] - c1[i]) * f; c1[i] += dx; c1[j] -= dx; dx = (c2[j] - c2[i]) * f; c2[i] += dx; c2[j] -= dx; } }
+        var v = S.visc, mc = S.mixc, c0 = S.c[0], c1 = S.c[1], c2 = S.c[2], vA = v + .62 * S.sticky, vB = v + .62 * S.sticky2, rep = Math.max(vA, S.split ? vB : 0) > .3 ? 3 : 1;
+        for (var z = 0; z < rep; z++) for (k = 0; k < np; k++) { i = PI[k]; var j = PJ[k], dx = x[i] - x[j], dy = y[i] - y[j], q = 1 - Math.sqrt(dx * dx + dy * dy) / h; if (q <= 0) continue; var f = (S.split && x[i] > S.split ? vB : vA) * q; f = Math.min(f, .42); dx = (vx[j] - vx[i]) * f; dy = (vy[j] - vy[i]) * f; vx[i] += dx; vy[i] += dy; vx[j] -= dx; vy[j] -= dy; if (mc && !z) { f = mc * q; dx = (c0[j] - c0[i]) * f; c0[i] += dx; c0[j] -= dx; dx = (c1[j] - c1[i]) * f; c1[i] += dx; c1[j] -= dx; dx = (c2[j] - c2[i]) * f; c2[i] += dx; c2[j] -= dx; } }
         // 摩擦：碰到牆會被拖慢，碰到形狀會被帶著走（也會反過來帶動形狀）
-        for (k = 0; k < CI.length; k++) { i = CI[k]; if (CB[k] < 0) { vx[i] *= 1 - S.fric; vy[i] *= 1 - S.fric; continue; } var b = S.bodies[CB[k]], rx = x[i] - b.x, ry = y[i] - b.y, dvx = vx[i] - (b.vx - b.w * ry), dvy = vy[i] - (b.vy + b.w * rx), fr = S.bfric; vx[i] -= dvx * fr; vy[i] -= dvy * fr; fr *= S.mp; b.vx += dvx * fr * b.im; b.vy += dvy * fr * b.im; b.w += (rx * dvy - ry * dvx) * fr * b.ii; }
+        for (k = 0; k < CI.length; k++) { i = CI[k]; if (CB[k] < 0) { var fk = 1 - Math.min(.6, S.fric + .4 * stickAt(i)); vx[i] *= fk; vy[i] *= fk; continue; } var b = S.bodies[CB[k]], rx = x[i] - b.x, ry = y[i] - b.y, dvx = vx[i] - (b.vx - b.w * ry), dvy = vy[i] - (b.vy + b.w * rx), fr = S.bfric; vx[i] -= dvx * fr; vy[i] -= dvy * fr; fr *= S.mp; b.vx += dvx * fr * b.im; b.vy += dvy * fr * b.im; b.w += (rx * dvy - ry * dvx) * fr * b.ii; }
       }
+      if (S.spray) S.spray.move(S, dt, start, order, GW, bsd);
       for (i = S.n - 1; i >= 0; i--) if (y[i] > H + 20 || y[i] < -260 || x[i] < -30 || x[i] > W + 30 || x[i] !== x[i]) S.del(i);
     };
     S.stats = function () { var m = 0, c = 0; for (var i = 0; i < S.n; i++) { if (rho[i] / r0 > .8) { m += rho[i] / r0; c++; } } return { n: S.n, pairs: np, '平均擁擠度': c ? +(m / c).toFixed(3) : 0 }; };
@@ -117,11 +126,11 @@
   /* ═══ 畫面 ═══ */
   window.LiquidView = function (cv) {
     var G = GLX(cv), gl = G.gl, V = this, fld = G.tex(500, 850, '16F', 1), wall = null;
-    var buf = gl.createBuffer(), vao = gl.createVertexArray(), data = new Float32Array(9000 * 5);
+    var buf = gl.createBuffer(), vao = gl.createVertexArray(), data = new Float32Array(16000 * 5);
     gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 20, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 20, 8); gl.bindVertexArray(null);
     var pS = G.prog('#version 300 es\nlayout(location=0) in vec2 a;layout(location=1) in vec3 c;uniform float uR;out vec3 vc;out vec2 uv;void main(){vc=c;uv=a;gl_Position=vec4(a.x/250.-1.,a.y/425.-1.,0.,1.);gl_PointSize=uR*2.;}', 'in vec3 vc;out vec4 o;void main(){vec2 p=gl_PointCoord*2.-1.;float w=1.-dot(p,p);if(w<=0.)discard;w=w*w*w;o=vec4(vc*w,w);}');
     var pV = G.prog(null, GLX_NOISE + `
-uniform sampler2D T,D;uniform vec4 uA[16],uB[16];uniform vec3 uC[16];uniform int uN;uniform float uOp,uGl,uTh;uniform vec3 uBg,uW;uniform vec2 uGv;uniform float uT;out vec4 o;
+uniform sampler2D T,D;uniform vec4 uA[16],uB[16];uniform vec3 uC[16];uniform int uN;uniform float uOp,uGl,uTh;uniform vec3 uBg,uW;uniform vec2 uGv;uniform float uT,uEd;out vec4 o;
 const vec2 S=vec2(500.,850.);const vec3 L=vec3(-.50,-.66,.56);
 float seg(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));}
 float loc(int t,vec2 q,vec3 p){
@@ -144,7 +153,7 @@ void main(){
   float a=t.a,ax=texture(T,(p+vec2(e,0.))/S).a-texture(T,(p-vec2(e,0.))/S).a,ay=texture(T,(p+vec2(0.,e))/S).a-texture(T,(p-vec2(0.,e))/S).a;
   // 牆裡面不應該看到水：用距離圖把水的邊修乾淨
   float dw=wd(p);
-  float k=clamp((a-uTh)/1.05,0.,1.);float dome=(1.-k);vec3 n=normalize(vec3(-vec2(ax,ay)*dome*3.6,1.));
+  float k=clamp((a-uTh)/1.05,0.,1.);float dome=(1.-k);vec3 n=normalize(vec3(-vec2(ax,ay)*dome*3.6*uEd,1.));
   vec3 c=wallc(p);float m=smoothstep(uTh-.07,uTh+.07,a)*smoothstep(-1.5,.5,dw);
   // 形狀（球、箱子…）先畫，水再蓋上去
   vec3 ob=vec3(0.);float om=0.;
@@ -166,8 +175,8 @@ void main(){
   w*=mix(1.16,.74,dp);w+=lc*cst*.30*(1.-.55*dp)*uGl*(1.-.6*uOp);
   w=mix(w,ob*mix(vec3(1.),lc*1.3,.35),om*.72);
   vec3 nl=normalize(L);float sp=pow(max(0.,dot(n,normalize(nl+vec3(0.,0.,1.)))),60.);float rim=smoothstep(.55,0.,k);
-  w+=uGl*(sp*.0+rim*(.34*max(0.,dot(normalize(n.xy+1e-5),nl.xy))*length(n.xy)*1.6));w*=1.-.30*rim*max(0.,-dot(normalize(n.xy+1e-5),nl.xy));
-  w+=uGl*.5*smoothstep(.80,.97,dot(n,normalize(vec3(-.62,-.70,.52))))*step(.12,dome);
+  w+=uGl*(sp*.0+rim*(.34*max(0.,dot(normalize(n.xy+1e-5),nl.xy))*length(n.xy)*1.6));w*=1.-.30*min(uEd,1.5)*rim*max(0.,-dot(normalize(n.xy+1e-5),nl.xy));
+  w+=uGl*.5*min(uEd*1.4,1.4)*smoothstep(.80,.97,dot(n,normalize(vec3(-.62,-.70,.52))))*step(.12,dome);
   c=mix(c,w,m);
   // 固定的牆：陶土質感，邊緣有圓角受光
   if(dw<1.5){vec2 g=vec2(wd(p+vec2(2.,0.))-wd(p-vec2(2.,0.)),wd(p+vec2(0.,2.))-wd(p-vec2(0.,2.)))*.25;float L2=length(g);if(L2>.2)g/=L2;vec3 s=shade(uW*(.90+.16*fbm(p*.05)),g,dw,7.,.22);c=mix(c,s,smoothstep(.7,-.7,dw));}
@@ -183,7 +192,8 @@ void main(){
       if (S.dirtyWall) { gl.bindTexture(gl.TEXTURE_2D, wall); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, S.DW, S.DH, 0, gl.RED, gl.FLOAT, S.D); S.dirtyWall = false; }
       var A = new Float32Array(64), B = new Float32Array(64), C = new Float32Array(48), m = 0;
       S.bodies.forEach(function (b) { if (b.hide || m > 15) return; A.set([b.x, b.y, b.a, b.t + b.pat / 10 + .001], m * 4); B.set([b.p[0], b.p[1] || 0, b.p[2] || 0, b.R], m * 4); C.set(b.col, m * 3); m++; });
-      G.draw(pV, null, { T: fld, D: wall, uA: A, uB: B, uC: C, uN: m, uOp: o.op, uGl: o.gloss == null ? 1 : o.gloss, uTh: o.th || .55, uGv: (function () { var L = Math.hypot(S.g[0], S.g[1]) || 1; return [S.g[0] / L, S.g[1] / L]; })(), uT: S.T || 0, uBg: o.bg || [.80, .74, .64], uW: o.wall || [.50, .36, .26] });
+      G.draw(pV, null, { T: fld, D: wall, uA: A, uB: B, uC: C, uN: m, uOp: o.op, uGl: o.gloss == null ? 1 : o.gloss, uTh: o.th || .55, uEd: o.edge == null ? 1 : o.edge, uGv: (function () { var L = Math.hypot(S.g[0], S.g[1]) || 1; return [S.g[0] / L, S.g[1] / L]; })(), uT: S.T || 0, uBg: o.bg || [.80, .74, .64], uW: o.wall || [.50, .36, .26] });
+      if (S.spray) S.spray.draw(G, S, cv.width / 500);
     };
   };
 })();

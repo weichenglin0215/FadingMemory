@@ -52,7 +52,7 @@ void main(){
 }`,
     /* 刮＋塌＋滲：全部寫成「相鄰兩格互相交換」，這格少多少、鄰格就多多少 */
     flux: OUT3 + FLOW + N + `
-uniform float uScr,uMix,uTal,uSeed;
+uniform float uScr,uMix,uTal,uSeed,uSr;
 struct C{vec4 a,b,c;float h;};
 C at(ivec2 i){C r;i=clamp(i,ivec2(0),textureSize(P[0],0)-1);r.a=texelFetch(P[0],i,0);r.b=texelFetch(P[1],i,0);r.c=texelFetch(P[2],i,0);r.h=dot(r.a,vec4(1.))+dot(r.b,vec4(1.))+r.c.x;return r;}
 vec2 fr(vec2 x,float h){
@@ -60,7 +60,7 @@ vec2 fr(vec2 x,float h){
   vec2 r=x-uP,d=uD/D;float s=dot(r,uX),n=dot(r,d);
   float m=smoothstep(uL+9.,uL-3.,abs(s))*smoothstep(13.,2.,abs(n))*min(1.,D/1.5);
   float stri=vn(vec2(s*.42+uSeed,uSeed*3.1))*.55+vn(vec2(s*1.1,uSeed))*.3;
-  float hb=.16+.75*stri;float e=max(0.,h-hb)/max(h,1e-4);
+  float hb=.16+.32*(1.-uSr)+.75*stri*uSr;float e=max(0.,h-hb)/max(h,1e-4);
   return m*e*uScr*(d+uX*(s/uL)*.75);
 }
 void main(){
@@ -76,6 +76,31 @@ void main(){
     // 滲混：跟遠一點（3 格）的鄰居交換配方、不改變厚度；兩邊算出來的量一樣，所以也守恆
     C m=at(i+e*3);float q=uMix*(mv+clamp(length(vel(x+ef*3.))*.5,0.,1.))*.5*min(c.h,m.h);
     if(c.h>1e-3&&m.h>1e-3){A+=q*(m.a/m.h-c.a/c.h);B+=q*(m.b/m.h-c.b/c.h);D+=q*(m.c/m.h-c.c/c.h);}
+  }
+  o0=max(A,0.);o1=max(B,0.);o2=max(D,0.);
+}`,
+    /* 流平：高的往低的流。流量跟厚度成正比（薄的地方流得慢），所以邊緣是一條清楚的線，不會暈開。
+       uSt＝跟幾格外的鄰居交換（大步走得快）、uTh＝每像素允許的坡度（越稠越能撐住高低差）、uRt＝流的速度；
+       uBl＝1 時只作用在畫刀底下（畫刀把顏料壓平）。兩格算出來的量一樣，所以顏料總量不變。 */
+    level: OUT3 + `uniform float uSt,uTh,uRt,uBl,uL,uHw;uniform vec2 uP,uX,uE[9];
+struct C{vec4 a,b,c;float h;};
+C at(ivec2 i){C r;i=clamp(i,ivec2(0),textureSize(P[0],0)-1);r.a=texelFetch(P[0],i,0);r.b=texelFetch(P[1],i,0);r.c=texelFetch(P[2],i,0);r.h=dot(r.a,vec4(1.))+dot(r.b,vec4(1.))+r.c.x;return r;}
+float wt(vec2 x){for(int k=0;k<9;k++)if(distance(x,uE[k])<44.)return 0.;vec2 q=x-vec2(250.,535.);if(length(q/vec2(206.,206.))>1.)return 0.;
+  if(uBl<.5)return 1.;vec2 r=x-uP;float s=dot(r,uX),n=dot(r,vec2(-uX.y,uX.x));return smoothstep(uL+8.,uL-8.,abs(s))*smoothstep(uHw,uHw*.3,abs(n));}
+vec4 w4(float t){return vec4(((-.5*t+1.)*t-.5)*t,(1.5*t-2.5)*t*t+1.,((-1.5*t+2.)*t+.5)*t,(.5*t-.5)*t*t);}
+void main(){
+  ivec2 i=ivec2(gl_FragCoord.xy);vec2 x=gl_FragCoord.xy;C c=at(i);vec4 A=c.a,B=c.b,D=c.c;float w=wt(x);vec2 u=vec2(0.);o0=A;o1=B;o2=D;if(w<=0.)return;
+  for(int k=0;k<4;k++){
+    ivec2 e=k==0?ivec2(1,0):k==1?ivec2(-1,0):k==2?ivec2(0,1):ivec2(0,-1);e*=int(uSt);C n=at(i+e);float s=c.h-n.h;
+    float f=min(w,wt(x+vec2(e)))*uRt*clamp((max(c.h,n.h)-.055)*1.8,0.,1.)*max(0.,abs(s)-uTh*uSt);
+    if(s>0.&&c.h>1e-4){f=min(f/c.h,.22);A-=f*c.a;B-=f*c.b;D-=f*c.c;u+=f*vec2(e);}else if(n.h>1e-4){f=min(f/n.h,.22);A+=f*n.a;B+=f*n.b;D+=f*n.c;u-=f*vec2(e)*min(1.,n.h/max(c.h,1e-3));}
+  }
+  // 厚度照上面的交換算（總量不變）；顏色改成「沿著流動方向往回找來源」，條紋才不會糊掉
+  float H=dot(A,vec4(1.))+dot(B,vec4(1.))+D.x;
+  if(dot(u,u)>1e-6&&c.h>.03){
+    vec2 s=x-u-.5,f=fract(s);ivec2 b=ivec2(floor(s));vec4 wx=w4(f.x),wy=w4(f.y),q0=vec4(0.),q1=q0,q2=q0;
+    for(int j=0;j<4;j++)for(int k=0;k<4;k++){ivec2 q=b+ivec2(k-1,j-1);float g=wx[k]*wy[j];q0+=g*texelFetch(P[0],q,0);q1+=g*texelFetch(P[1],q,0);q2+=g*texelFetch(P[2],q,0);}
+    q0=max(q0,0.);q1=max(q1,0.);q2=max(q2,0.);float h=dot(q0,vec4(1.))+dot(q1,vec4(1.))+q2.x;if(h>.03){A=q0*H/h;B=q1*H/h;D=q2*H/h;}
   }
   o0=max(A,0.);o1=max(B,0.);o2=max(D,0.);
 }`,
@@ -136,7 +161,7 @@ void main(){
 }`,
     /* 最後上色：厚度 → 表面朝向 → 高光與陰影；再畫畫刀 */
     show: N + `
-uniform sampler2D T,B;uniform vec4 uKn;uniform vec3 uKc;uniform float uKp;out vec4 o;
+uniform sampler2D T,B;uniform vec4 uKn;uniform vec3 uKc;uniform float uKp;uniform float uHi,uCon,uBmp,uSmo;out vec4 o;
 const vec2 S=vec2(500.,850.);
 vec4 bs(vec2 x){ // 平滑取樣（B 樣條），高光才不會一格一格
   x-=.5;vec2 f=fract(x),b=x-f;vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,w2=1.-w0-w1-w3;
@@ -146,6 +171,12 @@ vec4 bs(vec2 x){ // 平滑取樣（B 樣條），高光才不會一格一格
 float win(vec2 r){ // 窗戶映在濕顏料上的亮塊
   vec2 q=(r-vec2(-.62,-.72))/vec2(.40,.46);q=mat2(.96,.28,-.28,.96)*q;
   return smoothstep(1.,.82,abs(q.x))*smoothstep(1.,.82,abs(q.y))*(1.-.8*smoothstep(.10,.05,abs(q.x)))*(1.-.8*smoothstep(.09,.04,abs(q.y+.1)));
+}
+vec2 grad(vec2 p){ // 表面斜度；uSmo 越大，看越遠的高低差來算，小刀痕就被抹平
+  vec2 g=vec2(bs(p+vec2(1.,0.)).a-bs(p-vec2(1.,0.)).a,bs(p+vec2(0.,1.)).a-bs(p-vec2(0.,1.)).a)*.5;if(uSmo<.3)return g;
+  vec2 q=vec2(0.);float w=0.;
+  for(int i=0;i<24;i++){float f=float(i)+.5,r=sqrt(f/24.)*uSmo*2.2,a=f*2.39996;vec2 d=vec2(cos(a),sin(a));float k=r*exp(-r*r/(2.*uSmo*uSmo));q+=d*k*texture(T,(p+d*r)/S).a;w+=k*r*.5;}
+  return mix(g,q/w,smoothstep(0.,1.6,uSmo));
 }
 vec3 kn(vec2 l){ // 畫刀外形（x 沿刀身，0＝刀尖）：到刀身／刀頸／刀柄的距離
   float x=l.x,y=abs(l.y),t=clamp(x/112.,0.,1.);
@@ -157,18 +188,18 @@ vec3 kn(vec2 l){ // 畫刀外形（x 沿刀身，0＝刀尖）：到刀身／刀
 }
 void main(){
   vec2 p=vec2(uv.x,1.-uv.y)*S;vec3 wood=texture(B,p/S).rgb;vec4 c=bs(p);float h=c.a;
-  vec2 g=vec2(bs(p+vec2(1.,0.)).a-bs(p-vec2(1.,0.)).a,bs(p+vec2(0.,1.)).a-bs(p-vec2(0.,1.)).a)*.5;
+  vec2 g=grad(p);
   vec3 L=normalize(vec3(-.52,-.62,.62));float sh=1.;
-  for(int i=1;i<=9;i++){float t=float(i)*2.1;float hh=texture(T,(p+L.xy*t*1.2)/S).a*9.;sh=min(sh,1.-smoothstep(0.,4.5,hh-(h*9.+t*L.z)));}
+  for(int i=1;i<=9;i++){float t=float(i)*2.1;float hh=texture(T,(p+L.xy*t*1.2)/S).a*9.*uBmp;sh=min(sh,1.-smoothstep(0.,4.5,hh-(h*9.*uBmp+t*L.z)));}
   vec2 ca=vec2(cos(uKn.w),sin(uKn.w)),cb=vec2(-ca.y,ca.x);float z=uKn.z;
   vec2 sp=p-uKn.xy-vec2(9.,12.)*(.35+z*.11);vec3 sk=kn(vec2(dot(sp,ca),dot(sp,cb)));float bl=3.+z*.5;
   float ks=smoothstep(bl,-bl,min(sk.x,min(sk.y,sk.z)));
-  float cov=smoothstep(.012,.11,h);vec3 alb=c.rgb;
-  vec3 n3=normalize(vec3(-g*6.4,1.));
-  vec3 col=alb*(.46+.12*n3.z-.06*n3.y+.86*max(0.,dot(n3,L))*mix(.30,1.,sh));
+  float cov=smoothstep(.012,.07,h);vec3 alb=c.rgb;
+  vec3 n3=normalize(vec3(-g*6.4*uBmp,1.));
+  float li0=.46+.12*n3.z-.06*n3.y+.86*max(0.,dot(n3,L))*mix(.30,1.,sh);vec3 col=alb*(1.08+(li0-1.08)*uCon);   // 1.08＝平面的亮度；uCon 越小，暗面越不暗
   vec3 V=vec3(0.,0.,1.),R=2.*n3.z*n3-V;float fr=.045+.5*pow(1.-n3.z,4.);vec2 rr=R.xy/(.55+max(R.z,0.));
-  col+=win(rr)*(.26+fr)*mix(.4,1.,sh);
-  col+=pow(max(0.,dot(n3,normalize(L+V))),70.)*.30*sh;
+  col+=uHi*win(rr)*(.26+fr)*mix(.4,1.,sh);
+  col+=pow(max(0.,dot(n3,normalize(L+V))),70.)*.30*sh*uHi;
   vec3 base=wood*(1.-.40*(1.-sh))*mix(vec3(1.),alb*.9+.18,smoothstep(0.,.02,h)*.6);
   col=mix(base,col,cov);col*=1.-.58*ks;
   vec2 q=p-uKn.xy;vec2 l=vec2(dot(q,ca),dot(q,cb));vec3 k=kn(l);const float aa=.7;

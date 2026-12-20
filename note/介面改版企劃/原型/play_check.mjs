@@ -29,4 +29,5 @@ await one('ink.html?s=stir', 'stir', ring(250, 430, 120), `INK.S().maxDiv()|0`, 
 await one('ink.html?s=milk', 'milk', ring(250, 560, 80), `INK.S().maxDiv()|0`, B('INK'));
 await one('ink.html?s=vortex', 'vortex', ring(250, 600, 100), `INK.S().bodies[3].x|0`, B('INK'));
 await one('paint.html', 'paint', ring(250, 560, 60), `PAINT.state?1:0`, `(()=>{${sync}F();const a=performance.now();PAINT.scoop(2);PAINT.press(200,560);for(let i=0;i<60;i++){PAINT.drag(200+i*2,560+30*Math.sin(i/5));PAINT.frame(1/60)}PAINT.release();F();return +((performance.now()-a)/60).toFixed(2)})()`);
+await one('dough.html', 'dough', Array.from({ length: 25 }, (_, i) => [250 + i * 6, 430]), `DOUGH.S.area()|0`, `(()=>{${sync}F();const a=performance.now();DOUGH.press(200,440);for(let i=0;i<60;i++){DOUGH.drag(200+i*2,440+30*Math.sin(i/5));DOUGH.frame(1/60)}DOUGH.release();F();return +((performance.now()-a)/60).toFixed(2)})()`);
 for (const k in out) console.log(k, JSON.stringify(out[k]));

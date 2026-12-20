@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>擀水餃皮（原型）</title>
+<style>
+:root{--ink:#3a2f24;--paper:#fbf6ea;--line:#cdbb9a;--go:#3f7d5a;--accent:#c8621c;--lack:#e8781e;--more:#2f7fd0;--font:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;background:#2c2b29;font-family:var(--font);color:var(--ink);user-select:none;-webkit-user-select:none}
+#st{position:absolute;left:0;top:0;width:500px;height:850px;transform-origin:0 0;overflow:hidden;touch-action:none}
+#cv,#ov{position:absolute;inset:0;width:500px;height:850px}#ov{pointer-events:none}
+#tt{position:absolute;left:74px;right:74px;top:10px;text-align:center;color:#fff;text-shadow:0 1px 4px #000b;font-size:28px;font-weight:700;line-height:1.3}#tt small{display:block;font-size:20px;font-weight:400}
+#fit{position:absolute;left:14px;right:14px;top:92px;display:flex;gap:10px;justify-content:center}#fit span{flex:1;text-align:center;background:#fbf6eae6;border-radius:12px;padding:5px 4px 6px;font-size:18px;line-height:1.2}#fit b{display:block;font-size:28px;color:var(--accent);font-variant-numeric:tabular-nums}
+.row{position:absolute;left:14px;right:14px;display:flex;gap:9px}#pins{bottom:84px}#bar{bottom:14px}
+.row button{flex:1;height:58px;border:1px solid var(--line);border-radius:14px;background:var(--paper);font:700 22px var(--font);color:var(--ink);box-shadow:0 3px 0 #0004;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}.row button:active{transform:translateY(2px);box-shadow:none}
+#pins button{height:64px;gap:5px;font-size:20px}#pins i{display:block;border-radius:20px;background:linear-gradient(#e9bd84,#b87a3f)}#pins .on{background:#ffe7b8;border:3px solid var(--accent)}
+#ok{background:var(--go)!important;color:#fff!important;border-color:transparent!important}
+#res{position:absolute;left:14px;right:14px;bottom:14px;padding:14px 18px 16px;border-radius:20px;background:var(--paper);box-shadow:0 14px 40px #000a;text-align:center;z-index:4;opacity:0;transform:translateY(30px);pointer-events:none;transition:.3s}#res.on{opacity:1;transform:none;pointer-events:auto}
+#res big{display:block;font-size:46px;font-weight:700;color:var(--accent);line-height:1.15}#res p{margin:2px 0 10px;font-size:21px;line-height:1.45}#res em{font-style:normal;font-weight:700}#res .l{color:var(--lack)}#res .m{color:var(--more)}#res .row{position:static}
+</style></head><body>
+<div id="st"><canvas id="cv" width="1000" height="1700"></canvas><svg id="ov" viewBox="0 0 500 850"></svg>
+<div id="tt"></div><div id="fit"></div>
+<div id="pins" class="row"><button data-p="0"><i style="width:56px;height:6px"></i>細棍</button><button data-p="1"><i style="width:76px;height:12px"></i>中棍</button><button data-p="2"><i style="width:100px;height:19px"></i>粗棍</button></div>
+<div id="bar" class="row"><button id="un">復原</button><button id="rs">重來</button><button id="nx">換題目</button><button id="ok">完成</button></div>
+<div id="res"><big></big><p></p><div class="row"><button id="ag">再擀一次</button><button id="nx2">下一個形狀</button></div></div></div>
+<script src="gl.js"></script><script src="panel.js"></script><script src="dough_sim.js"></script><script src="dough_auto.js"></script><script src="dough.js"></script>
+</body></html>

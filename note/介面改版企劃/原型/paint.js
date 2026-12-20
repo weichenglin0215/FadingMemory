@@ -17,6 +17,31 @@
   var READY_DE = 3.2;      // 顏色離散度低於這個值才算攪勻（ΔE）
   var MIX = [250, 535, 158, 158];  // 可以攪拌的橢圓範圍：中心 x、y、半寬、半高
 
+  /* ═══ 左上角漢堡選單裡的滑桿（v＝預設值） ═══ */
+  var PN = PANEL($('#st')), V;
+  var ITEMS = [
+    { g: '顏料的手感' },
+    { k: 'visc', n: '黏稠度（稀 → 濃稠）', min: 0, max: 100, v: 55 },
+    { k: 'press', n: '畫刀攤平的力道', min: 0, max: 100, v: 45 },
+    { k: 'streak', n: '刀痕深淺', min: 0, max: 100, v: 55 },
+    { k: 'push', n: '畫刀推動的範圍', min: 10, max: 30, v: 18 },
+    { k: 'blade', n: '畫刀寬度', min: 16, max: 60, v: 38 },
+    { k: 'amount', n: '每一坨的份量', min: 30, max: 160, step: 5, v: 90 },
+    { g: '混色與攪動' },
+    { k: 'mix', n: '顏色混合速度（慢 → 快）', min: 0, max: 100, v: 40 },
+    { k: 'fine', n: '攪動的條紋粗細（細 → 粗）', min: 0, max: 100, v: 30 },
+    { k: 'auto', n: '自動攪動（挖完顏料，畫刀自己攪）', check: true, v: false },
+    { k: 'autoS', n: '自動攪動幾秒', min: 1, max: 12, v: 5 },
+    { g: '顏料的材質' },
+    { k: 'hi', n: '高光亮度', min: 0, max: 200, v: 80 },
+    { k: 'con', n: '亮面與暗面的差異', min: 0, max: 150, v: 55 },
+    { k: 'bump', n: '凹凸高度（厚度感）', min: 0, max: 200, v: 90 },
+    { k: 'smooth', n: '表面平滑', min: 0, max: 8, step: .5, v: 2 }
+  ];
+  function tune() { // 滑桿的數字 → 程式真正用的參數
+    V = PN.v; BLADE = V.blade; SIG = V.push; var m = Math.pow(2, (V.mix - 40) / 14); MIXD = V.mix ? Math.min(.2, .11 * m) : 0; ASSIST = [1200 / m, 5200 / m, V.mix ? Math.min(.02, .0016 * m) : 0]; redraw = true; settle = Math.max(settle || 0, 40);
+  }
+
   /* ═══ 九種顏料：反射曲線（假設值，不是實測顏料）、散射力 s（越大越蓋得住別人） ═══ */
   var sg = function (x, c, w) { return 1 / (1 + Math.exp(-(x - c) / w)); }, be = function (x, c, w) { return Math.exp(-.5 * Math.pow((x - c) / w, 2)); };
   var PIG = [
@@ -73,12 +98,19 @@
   function region(x, y, r) { var a = Math.max(0, Math.floor(x - r)), b = Math.max(0, Math.floor(y - r)); return [a, b, Math.min(W, Math.ceil(x + r)) - a, Math.min(H, Math.ceil(y + r)) - b]; }
   function join(a, b) { if (!a) return b; var x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]); return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y]; }
   function pass(P, U, box) { U.P = F.a; G.draw(P, F.b, U, box); G.copy(F.b, F.a, box); dirty = join(dirty, box); }
-  function calm(tal, box) { pass(pr.flux, { uP: [0, 0], uD: [0, 0], uX: [1, 0], uL: BLADE, uSg: SIG, uScr: 0, uMix: 0, uTal: tal, uSeed: 0 }, box); }  // 太陡的地方自己塌下來一點
+  function calm(tal, box) { pass(pr.flux, { uP: [0, 0], uD: [0, 0], uX: [1, 0], uL: BLADE, uSg: SIG, uScr: 0, uMix: 0, uTal: tal, uSeed: 0, uSr: 1 }, box); }  // 太陡的地方自己塌下來一點
+  var LV = { uE: new Float32Array(18) };
+  function level(st, th, rate, box, bl) { pass(pr.level, { uSt: st, uTh: th, uRt: rate, uBl: bl ? 1 : 0, uP: bl ? bl[0] : [0, 0], uX: bl ? bl[1] : [1, 0], uL: BLADE, uHw: 20, uE: LV.uE }, box); }
+  function flow() { // 自己流平：越稀，允許的坡度越小、流得越快。大步 → 小步各走一次，才攤得遠又不會一格一格
+    if (V.visc > 98) return calm(.12, MBOX); var u = V.visc / 100, th = .0005 + .12 * u * u * u + .006 * u, r = .22 * Math.pow(1 - u, 1.4) + .012;
+    level(5, th, r, MBOX); level(3, th, r, MBOX); level(1, th, r, MBOX);
+  }
+  var MBOX = [36, 326, 428, 418];
   function addBlob(x, y, R, i, h, seed) { var a = new Float32Array(12); a[i] = 1; pass(pr.add, { uB: [x, y, R], uA0: a.subarray(0, 4), uA1: a.subarray(4, 8), uA2: a.subarray(8, 12), uH: h, uSeed: seed }, region(x, y, R * 1.3)); }
 
   /* ═══ 九坨顏料沿著盤緣排 ═══ */
   var ORDER = [7, 2, 1, 0, 6, 5, 4, 3, 8], DOL = [];
-  ORDER.forEach(function (p, k) { var a = Math.PI * (1.02 + .96 * k / 8); DOL[p] = [250 + 196 * Math.cos(a), 472 + 218 * Math.sin(a)]; });
+  ORDER.forEach(function (p, k) { var a = Math.PI * (1.02 + .96 * k / 8); DOL[p] = [250 + 196 * Math.cos(a), 472 + 218 * Math.sin(a)]; LV.uE.set(DOL[p], p * 2); });
   var EDGE = DOL[7].concat(DOL[8]);   // 最靠近攪拌區的兩坨（白、黑）：刮掉、攪勻時不可以動到
   var counts, tgt, hist = [], knife, anim, settle, info, over, stirred, nScoop, seedN = 1, stirSum = 0;
 
@@ -125,12 +157,13 @@
     want = BASE + Math.max(-.62, Math.min(.62, want - BASE)); knife.a += (want - knife.a) * (1 - Math.exp(-L / 38));
     for (var i = 1; i <= n; i++) {
       var px = knife.x + dx * (i - .5) / n, py = knife.y + dy * (i - .5) / n, box = region(px, py, BLADE + SIG * 3 + 6);
-      var U = { uP: [px, py], uD: [dx / n, dy / n], uX: [Math.cos(knife.a), Math.sin(knife.a)], uL: BLADE, uSg: SIG };
-      pass(pr.adv, U, box); U.uScr = SCRAPE; U.uMix = MIXD; U.uTal = .10; U.uSeed = seedN; pass(pr.flux, U, box);
+      var U = { uP: [px, py], uD: [dx / n, dy / n], uX: [Math.cos(knife.a), Math.sin(knife.a)], uL: BLADE, uSg: 9 + (SIG - 9) * (.35 + .022 * V.fine) };
+      pass(pr.adv, U, box); U.uScr = SCRAPE * (.6 + .9 * V.press / 100); U.uMix = MIXD; U.uTal = .10; U.uSeed = seedN; U.uSr = V.streak / 100; pass(pr.flux, U, box);
+      if (V.press) { var bl = [[px, py], U.uX], pf = V.press / 100 * .45; level(4, .002, pf, box, bl); level(2, .002, pf, box, bl); }
     }
     stirSum += L; var as = Math.min(1, Math.max(0, (stirSum - ASSIST[0]) / (ASSIST[1] - ASSIST[0])));
     if (as > 0 && info.amt) pass(pr.blend, { uA0: info.amt.slice(0, 4), uA1: info.amt.slice(4, 8), uA2: [info.amt[8], 0, 0, 0], uM: MIX, uQ: EDGE, uE: 1 - Math.exp(-L * as * ASSIST[2]) }, [56, 330, 388, 410]);
-    knife.x = x; knife.y = y; stirred += L; settle = 14; redraw = true;
+    knife.x = x; knife.y = y; stirred += L; settle = 14 + Math.round(170 * (1 - V.visc / 100)); redraw = true;
     if (info.rgb) { knife.c = info.rgb; knife.paint = Math.min(1, knife.paint + L / 160); }
   }
 
@@ -149,8 +182,8 @@
       if (t < .26) { q = ease(t / .26); knife.x = lerp(a.s.x, d[0], q); knife.y = lerp(a.s.y, d[1], q); knife.z = 4 + 10 * Math.sin(Math.PI * q); knife.a = lerp(a.s.a, BASE, q); }
       else if (t < .40) { knife.z = 1; knife.x = d[0] + (t - .26) * 60; knife.paint = 1; knife.c = mixRgb(one(a.i)); }
       else if (t < .66) { q = ease((t - .40) / .26); knife.x = lerp(d[0] + 8, a.to[0], q); knife.y = lerp(d[1], a.to[1], q); knife.z = 1 + 13 * Math.sin(Math.PI * q); }
-      else if (t < .82 || !a.h || a.h < 1) { knife.z = 1; var g = Math.min(1, (t - .66) / .13); addBlob(a.to[0], a.to[1], SCOOP_R, a.i, 1.15 * (g - (a.h || 0)), a.seed); a.h = g; settle = 16; knife.x = a.to[0] + 6 * g; knife.y = a.to[1]; }
-      else { knife.z = 5; stirSum = Math.min(stirSum, ASSIST[0]); counts[a.i]++; anim.shift(); info = measure(); ui(); }
+      else if (t < .82 || !a.h || a.h < 1) { knife.z = 1; var g = Math.min(1, (t - .66) / .13); addBlob(a.to[0], a.to[1], SCOOP_R, a.i, 1.15 * V.amount / 100 * (g - (a.h || 0)), a.seed); a.h = g; settle = 16 + Math.round(170 * (1 - V.visc / 100)); knife.x = a.to[0] + 6 * g; knife.y = a.to[1]; }
+      else { knife.z = 5; stirSum = Math.min(stirSum, ASSIST[0]); counts[a.i]++; anim.shift(); info = measure(); ui(); if (V.auto) autoT = V.autoS; }
     } else {
       var end = MIX[0] + MIX[2] + 50, x1 = Math.min(end, a.x + dt * 620);
       while (a.x < x1) { pass(pr.wipe, { uX0: a.x + 4, uK: a.f, uM: MIX, uQ: EDGE }, [a.x, 330, 8, 420]); a.x += 8; }
@@ -165,16 +198,22 @@
   }
 
   /* ═══ 每一格畫面 ═══ */
-  var fc = 0;
+  var fc = 0, autoT = 0, autoP = 0;
+  function autoStir(dt) { // 自動攪動：畫刀自己繞著顏料畫花瓣形的圈
+    if (!V.auto || over || knife.down || anim.length || autoT <= 0 || !info.mass) return; autoT -= dt; autoP += dt;
+    var r = 30 + 58 * Math.abs(Math.sin(autoP * 1.7)), a = autoP * 6.1, x = MIX[0] + r * Math.cos(a), y = MIX[1] + r * .9 * Math.sin(a), d = Math.hypot(x - knife.x, y - knife.y), k = Math.min(1, 620 * dt / (d || 1));
+    if (knife.z > 1.2) { knife.z += (.4 - knife.z) * .3; if (!knife.au) { knife.x = x; knife.y = y; } knife.au = 1; redraw = true; return; }
+    moveKnife(knife.x + (x - knife.x) * k, knife.y + (y - knife.y) * k); if (autoT <= 0) { knife.au = 0; info = measure(); ui(); }
+  }
   function frame(dt) {
-    fc++; stepAnim(dt);
-    if (!anim.length) { var tz = knife.down ? .4 : 5; if (Math.abs(tz - knife.z) > .05) { knife.z += (tz - knife.z) * Math.min(1, dt * 14); redraw = true; } }
-    if (settle > 0) { settle--; calm(.12, [60, 330, 380, 410]); }
+    fc++; stepAnim(dt); autoStir(dt);
+    if (!anim.length) { var tz = knife.down || V.auto && autoT > 0 ? .4 : 5; if (Math.abs(tz - knife.z) > .05) { knife.z += (tz - knife.z) * Math.min(1, dt * 14); redraw = true; } }
+    if (settle > 0) { settle--; flow(); }
     if (stirred > 60 && fc % 12 === 0) { stirred = 0; info = measure(); ui(); if (info.mass && info.dev < READY_DE && !over) say('攪勻了！\n按住色卡比比看'); }
     if (!dirty && !redraw) return false;              // 什麼都沒動就不重畫（省電）
     if (dirty) { G.draw(pr.comp, comp, Object.assign({ P: F.a }, UKM), dirty); dirty = null; }
     var li = [knife.c.r, knife.c.g, knife.c.b].map(function (v) { return Math.pow(v / 255, 2.2); });
-    G.draw(pr.show, null, { T: comp, B: bg, uKn: [knife.x - Math.cos(knife.a) * CONTACT, knife.y - Math.sin(knife.a) * CONTACT - knife.z * .6, knife.z, knife.a], uKc: li, uKp: knife.paint }); redraw = false; return true;
+    G.draw(pr.show, null, { T: comp, B: bg, uKn: [knife.x - Math.cos(knife.a) * CONTACT, knife.y - Math.sin(knife.a) * CONTACT - knife.z * .6, knife.z, knife.a], uKc: li, uKp: knife.paint, uHi: V.hi / 100, uCon: V.con / 100, uBmp: V.bump / 100, uSmo: V.smooth }); redraw = false; return true;
   }
 
   /* ═══ 手指 ═══ */
@@ -182,7 +221,7 @@
   function press(x, y) {
     if (over || y > 775) return; var hit = -1; DOL.forEach(function (d, i) { if (Math.hypot(x - d[0], y - d[1]) < 41) hit = i; }); if (hit >= 0) return scoop(hit);
     if (anim.length || Math.hypot((x - MIX[0]) / (MIX[2] + 40), (y - MIX[1]) / (MIX[3] + 40)) > 1) return;
-    snap(); seedN = Math.random() * 50; var t = clampMix(x, y); knife.x = t[0]; knife.y = t[1]; knife.down = true; redraw = true;
+    autoT = 0; knife.au = 0; snap(); seedN = Math.random() * 50; var t = clampMix(x, y); knife.x = t[0]; knife.y = t[1]; knife.down = true; redraw = true;
   }
   function drag(x, y) { if (knife.down) moveKnife(x, y); }
   function release() { if (knife.down) { knife.down = false; info = measure(); ui(); } }
@@ -192,10 +231,11 @@
   function cmp(on) { card.classList.toggle('cmp', on); card.style.left = on ? '171px' : ''; card.style.top = on ? '300px' : ''; }  // 按住色卡：飛到顏料旁邊比對
   card.addEventListener('pointerdown', function (e) { card.setPointerCapture(e.pointerId); cmp(true); });
   $('#un').onclick = undo; $('#hf').onclick = function () { wipe(.5); }; $('#cl').onclick = function () { wipe(0); }; $('#ok').onclick = finish; $('#ag').onclick = function () { reset(); };
-  fitStage(st); reset();
+  PN.show('調色盤', ITEMS, function (k) { tune(); if (k === 'auto' && V.auto && info.mass) autoT = V.autoS; });
+  fitStage(st); tune(); reset(); dispatchEvent(new Event('resize'));
   if (!REC) (function loop(prev) { requestAnimationFrame(function (now) { frame(Math.min(.04, (now - prev) / 1000)); loop(now); }); })(performance.now());
   window.PAINT = {
-    frame: frame, reset: reset, press: press, drag: drag, release: release, scoop: scoop, wipe: wipe, undo: undo, finish: finish, cmp: cmp, measure: measure, mixRgb: mixRgb, nameOf: nameOf, newTarget: newTarget, one: one, dE: dE, tune: function (b, s, sc, m) { BLADE = b; SIG = s; SCRAPE = sc; MIXD = m; }, PIG: PIG, DOL: DOL, MIX: MIX, G: G, F: F,
+    PN: PN,    frame: frame, reset: reset, press: press, drag: drag, release: release, scoop: scoop, wipe: wipe, undo: undo, finish: finish, cmp: cmp, measure: measure, mixRgb: mixRgb, nameOf: nameOf, newTarget: newTarget, one: one, dE: dE, tune: function (b, s, sc, m) { BLADE = b; SIG = s; SCRAPE = sc; MIXD = m; }, PIG: PIG, DOL: DOL, MIX: MIX, G: G, F: F,
     state: function () { return { info: info, counts: counts, tgt: tgt, knife: knife, anim: anim.length }; },
     total: function () { var s = zero(), A = [0, 1, 2].map(function (i) { return G.read(F.a, i); }); for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) { var k = (y * W + x) * 4; for (var i = 0; i < 9; i++) s[i] += A[i >> 2][k + (i & 3)]; } return s; }
   };
