@@ -5,12 +5,18 @@
    **要下在「這一步能翻最多顆」的那一格**（並列最多也算對）。點下去之後，把每一個合法位置能翻幾顆都標出來（最多的是綠色），你下的不是最多就失敗。
    ───────────────────────────────────────────────────────────────────
    · 難度（都是線性）：盤面上的棋子數（STONES，越後面盤面越滿）、限時（TIME_S）、最多與「第二多」只差幾顆的上限（GAP_MAX；到最後只差剛好 1 顆）、
-     最多的那一手同時夾住幾個方向（BEST_DIRS，5 → 8）、誘餌個數（DECOYS）、「藏起來」的機率（TRICK_P）。
+     最多的那一手同時夾住幾個方向（BEST_DIRS，5 → 8；方向陷阱裡是 TRAP_DIRS_X）、誘餌個數（DECOYS）、陷阱題的機率（TRICK_P）。
    · 出題（makeLevel → planLevel，V1.44.1 重寫）：不是隨機下棋碰運氣，而是先「規劃」再「填滿」——
      ① 挑一個靠中間的空格當最佳位置 X，擺出它八個方向裡 BEST_DIRS 個方向都「一排白棋 + 收尾黑棋」，一格就能翻很多顆，而且要把每個方向都數過才知道；
      ② 擺一個誘餌 Y：翻的顆數剛好比 X 少 gap 顆（最後關卡一律是 1 顆），但方向少、每個方向比較長；再擺幾個差一點點的次要誘餌；
      ③ 沒夾住的方向放黑棋、空格、或「一排白棋卻沒有黑棋收尾」的假象；其餘格子隨機填白黑（黑白大約各一半、有點成群），再重新算一次確認 X 是唯一最多、差距在範圍內、黑棋至少有 MIN_MOVES 個下法。
-   · TRICK_P＝「藏起來」的機率：這種題目裡，最多的 X 每個方向都很短（≤ TRICK_LEN 顆，看不出特別），誘餌 Y 卻有一條比它們都長的白棋長線，眼睛很容易被長線騙過去。
+   · **陷阱題（V1.71 重做）**：以前最多的那一格永遠是「夾住的方向最多」的那一格，玩家只要數方向、不用數顆數，每一關都對（電腦實測 100%）。
+     現在陷阱題有三種，專門騙人的兩種直覺（出題後會重新確認「照那種直覺選，一定不會選到 X」才出）：
+       'line'（長線陷阱）：最多的 X 每個方向都很短（≤ TRICK_LEN 顆），誘餌 Y 卻有一條更長的白棋長線——憑「看起來最長」選會錯；
+       'dirs'（方向陷阱）：誘餌 Y 夾住的方向比 X 還多，但每條都很短——憑「方向最多」選會錯；
+       'both'（兩種都有）：兩個誘餌，一個方向更多、一個有更長的線——兩種直覺都會錯，只能真的把顆數加起來。
+     第 TRAP_FROM 關以前沒有陷阱（方向多、又長的那格就是答案，差距也大），讓新手先看懂玩法。
+     陷阱題的比例 TRICK_P 走鋸齒曲線（kit.wave：每 5 關有一個喘息關），種類依低、中、高三段（TRAP_MIX）。
    · 偷吃步「下在角落」：題目不保證角落最多（角落翻得多不多是隨機的）。
    · 判定：flipsFor 算出每個位置能翻幾顆；點的那格 ＝ 最多（含並列）才算對；點在不能下的格子（夾不到白棋）不算、也不扣——只提醒一下。
    · 揭曉：每個合法位置浮出一個數字（綠色是最多）、你點的格子標色（對＝綠、錯＝紅），夾住的白棋翻面，停格 2.8 秒。
@@ -30,11 +36,16 @@
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var STONES = [30, 60];                      /* 盤面上的棋子總數：第 1 關 → 到頂（開局 4 顆，下 N 步會多 N 顆） */
     var TIME_S = [60, 120];                       /* 每題限時（秒）：第 1 關 → 到頂 */
-    var GAP_MAX = [1, 1];                       /* 「最多」與「第二多」差距的上限：第 1 關 → 到頂（最後只差剛好 1） */
-    var TRICK_P = [0.0, 0.9];                     /* 「藏起來」題目的機率：第 1 關 → 到頂。藏起來＝最多的那一手每個方向都很短（≤ TRICK_LEN 顆），誘餌卻有一條更長的白棋長線，騙眼睛往長線去 */
+    var GAP_MIN = [2, 1];                       /* 「最多」與「第二多」差距的下限：第 1 關 → 第 GAP_EASY_TO 關（前幾關差 2 顆以上，一眼看得出來） */
+    var GAP_MAX = [3, 1];                       /* 「最多」與「第二多」差距的上限：第 1 關 → 第 GAP_EASY_TO 關（之後都只差剛好 1 顆） */
+    var GAP_EASY_TO = 5;                        /* 第幾關起，最多與第二多只差剛好 1 顆 */
+    var TRAP_FROM = 4;                          /* 第幾關起才有陷阱題（之前「方向最多」的那格就是答案，讓新手先學會） */
+    var TRICK_P = [0.1, 1.0];                   /* 陷阱題的機率：第 1 關 → 到頂（鋸齒曲線；TRAP_FROM 之前一律 0） */
+    var TRAP_MIX = [[0.6, 0.4, 0], [0.4, 0.5, 0.1], [0.1, 0.3, 0.6]];   /* 陷阱的種類 [長線, 方向, 兩種都有] 的比例：低、中、高三段各一組 */
+    var TRAP_DIRS_X = [3, 5];                   /* 方向陷阱裡，真正最多的那一格夾幾個方向（隨機；誘餌會比它多 1～2 個方向） */
     var BEST_DIRS = [5, 8];                     /* 最多的那一手，同時夾住幾個方向：第 1 關 → 到頂（最多 8 個；方向越多，越要每個方向都數） */
     var BEST_LEN = 3;                           /* 最多的那一手，每個方向最多夾幾顆（實際 1～這個數，短的機率大） */
-    var TRICK_LEN = 2;                          /* 「藏起來」的題目裡，最多的那一手每個方向最多夾幾顆（要比誘餌那條長線短，眼睛才會被騙去看長線） */
+    var TRICK_LEN = 2;                          /* 長線陷阱裡，最多的那一手每個方向最多夾幾顆（要比誘餌那條長線短，眼睛才會被騙去看長線） */
     var DECOYS = [1, 4];                        /* 「誘餌」（顆數只比最多少一點點的其他下法）總共幾個，含第二多那一個：第 1 關 → 到頂 */
     var DEAD_P = 0.33;                          /* 沒夾住的方向，擺成「一排白棋卻沒有黑棋收尾」假象的機率（看起來能夾、其實夾不到） */
 
@@ -46,8 +57,11 @@
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function stonesFor(level) { return Math.round(kit.ramp(level, STONES[0], STONES[1], RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     function timeMs(level) { return Math.round(kit.ramp(level, TIME_S[0], TIME_S[1], RAMP_LEVELS) * 1000); }  /* Math.round：四捨五入成整數 */
-    function gapMaxFor(level) { return Math.max(1, Math.round(kit.ramp(level, GAP_MAX[0], GAP_MAX[1], RAMP_LEVELS))); }
-    function trickPFor(level) { return kit.ramp(level, TRICK_P[0], TRICK_P[1], RAMP_LEVELS); }
+    function gapMaxFor(level) { return Math.max(1, Math.round(kit.ramp(level, GAP_MAX[0], GAP_MAX[1], GAP_EASY_TO))); }
+    function gapMinFor(level) { return Math.min(gapMaxFor(level), Math.max(1, Math.round(kit.ramp(level, GAP_MIN[0], GAP_MIN[1], GAP_EASY_TO)))); }
+    function trickPFor(level) { return level < TRAP_FROM ? 0 : kit.wave(level, TRICK_P[0], TRICK_P[1], RAMP_LEVELS); }  /* kit.wave：鋸齒難度，用法跟 kit.ramp 一樣，但每 5 關有一個喘息關 */
+    /* 這一題用哪一種陷阱：'line' 長線、'dirs' 方向、'both' 兩種都有 */
+    function trapKindFor(level, rand) { var m = TRAP_MIX[kit.band(level)], x = rand() * (m[0] + m[1] + m[2]); return x < m[0] ? 'line' : x < m[0] + m[1] ? 'dirs' : 'both'; }  /* kit.band(關卡)：低 0、中 1、高 2 */
     function isDiagonal(d) { return DIRS[d][0] !== 0 && DIRS[d][1] !== 0; }
     /* 標準開局：中間四顆（白黑／黑白交叉）。棋盤是 64 格的陣列：1 黑、−1 白、0 空 */
     function initBoard() {
@@ -138,6 +152,14 @@
         }
         return true;
     }
+    /* 方向陷阱用：方向少、但每個方向 2～3 顆（夾得多，方向卻比誘餌少） */
+    function thickLens(cell, k, rand) {
+        var ds = [], d, lens = [0, 0, 0, 0, 0, 0, 0, 0];
+        for (d = 0; d < 8; d++) if (capOf(cell, d) >= 2) ds.push(d);
+        if (ds.length < k) return null;
+        kit.shuffle(ds, rand).slice(0, k).forEach(function (x) { lens[x] = Math.min(rand() < 0.55 ? 2 : 3, capOf(cell, x)); });
+        return lens;
+    }
     /* 最佳位置的各方向夾幾顆：從「至少能夾 1 顆」的方向裡挑 k 個，每個方向 1～maxLen 顆（短的機率大）；方向不夠就回傳 null */
     function spreadLens(cell, k, maxLen, rand) {
         var ds = [], d, lens = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -184,31 +206,48 @@
         });
         return b;
     }
-    /* 規劃一盤：回傳 { board, X（最佳位置）, Y（第二多的誘餌）, tricky } 或 null（這次規劃失敗，重來）。kb：最佳位置要幾個方向；trick：要不要讓誘餌用「單一方向特別長」騙人 */
-    function planLevel(level, kb, trick, rand) {
-        var total = N * N, E = total - Math.min(stonesFor(level), total - 8), gap = kit.randInt(1, gapMaxFor(level), rand), p = newPlan(), i;
+    /* 規劃一盤：回傳 { board, X（最佳位置）, Y（第二多的誘餌）, trap } 或 null（這次規劃失敗，重來）。
+       kb：最佳位置要幾個方向；trap：陷阱種類（'' 沒有、'line' 長線、'dirs' 方向、'both' 兩種都有，見檔頭） */
+    function planLevel(level, kb, trap, rand) {
+        var total = N * N, E = total - Math.min(stonesFor(level), total - 8), gap = kit.randInt(gapMinFor(level), gapMaxFor(level), rand), p = newPlan(), i;
+        var line = trap === 'line', wide = trap === 'dirs' || trap === 'both';
+        if (wide) kb = kit.randInt(TRAP_DIRS_X[0], TRAP_DIRS_X[1], rand);
         /* ① 最佳位置 X：從能夠展開 kb 個方向的格子裡隨機挑一格 */
         var cand = [];
         for (i = 0; i < total; i++) { var n8 = 0; for (var d = 0; d < 8; d++) if (capOf(i, d) >= 1) n8++; if (n8 >= kb) cand.push(i); }
         if (!cand.length) return null;
-        var X = kit.pick(cand, rand), lensX = spreadLens(X, kb, trick ? TRICK_LEN : BEST_LEN, rand);
+        var X = kit.pick(cand, rand), lensX = wide ? thickLens(X, kb, rand) : spreadLens(X, kb, line ? TRICK_LEN : BEST_LEN, rand);
         if (!lensX || !plantMove(p, X, lensX, rand)) return null;
         var nb = sumOf(lensX), want = nb - gap;
         if (want < 2) return null;
-        /* ② 第二多的誘餌 Y：顆數 = nb − gap；一般是 2～4 個方向，「藏起來」那種只有 1～3 個方向，而且要有一個方向比 X 任何方向都長 */
+        /* ② 第二多的誘餌 Y：顆數 = nb − gap；一般是 2～4 個方向；長線陷阱只有 1～3 個方向，而且要有一個方向比 X 任何方向都長；方向陷阱的方向數比 X 多 1～2 個 */
         var Y = -1, lensY = null, tries;
         for (tries = 0; tries < 40 && Y < 0; tries++) {
             var cy = kit.randInt(0, total - 1, rand);
             if (p.set[cy]) continue;
-            var ky = trick ? kit.randInt(1, 3, rand) : kit.randInt(2, Math.min(4, Math.max(2, kb - 1)), rand), ly = longLens(cy, ky, want, rand);
-            if (!ly || (trick && maxOf(ly) <= maxOf(lensX))) continue;
+            var ky = line ? kit.randInt(1, 3, rand) : wide ? Math.min(8, kb + kit.randInt(1, 2, rand)) : kit.randInt(2, Math.min(4, Math.max(2, kb - 1)), rand), ly = longLens(cy, ky, want, rand);
+            if (!ly || (line && maxOf(ly) <= maxOf(lensX))) continue;
             var q = copyPlan(p);
             if (!plantMove(q, cy, ly, rand)) continue;
             p = q; Y = cy; lensY = ly;
         }
         if (Y < 0) return null;
+        /* ②之二 兩種都有的陷阱：再擺一個「有一條比 X 任何方向都長」的誘餌，顆數跟 Y 差不多 */
+        if (trap === 'both') {
+            var found = false;
+            for (tries = 0; tries < 60 && !found; tries++) {
+                var cl = kit.randInt(0, total - 1, rand);
+                if (p.set[cl]) continue;
+                var ll = longLens(cl, kit.randInt(1, 3, rand), Math.max(2, want - kit.randInt(0, 1, rand)), rand);
+                if (!ll || maxOf(ll) <= maxOf(lensX)) continue;
+                var ql = copyPlan(p);
+                if (!plantMove(ql, cl, ll, rand)) continue;
+                p = ql; found = true;
+            }
+            if (!found) return null;
+        }
         /* ③ 次要誘餌：顆數是 want、want−1、want−2 之一，數量隨關卡增加 */
-        var extra = Math.round(kit.ramp(level, DECOYS[0], DECOYS[1], RAMP_LEVELS)) - 1, made = 0;
+        var extra = Math.round(kit.ramp(level, DECOYS[0], DECOYS[1], RAMP_LEVELS)) - (trap === 'both' ? 2 : 1), made = 0;
         for (tries = 0; tries < 60 && made < extra; tries++) {
             var cz = kit.randInt(0, total - 1, rand);
             if (p.set[cz]) continue;
@@ -219,28 +258,40 @@
             p = q2; made++;
         }
         var b = fillBoard(p, E, rand);
-        return b ? { board: b, X: X, Y: Y, tricky: trick } : null;
+        return b ? { board: b, X: X, Y: Y, trap: trap } : null;
     }
-    /* 出一關：{ board, moves（黑棋所有合法下法）, best, second, gap, bestIdxs, tricky（這一題有沒有要求藏起來）, stones, level, bestDirs（最多那一手夾了幾個方向）, decoy（第二多的誘餌位置） } */
+    /* 照直覺選的人會選哪一格：by＝'line' 挑「有最長一條線」的、'dirs' 挑「方向最多」的；一樣多就挑實際翻最多的（對玩家最有利的情況） */
+    function habitPick(moves, by) {
+        function longest(m) {
+            var r0 = Math.floor(m.idx / N), c0 = m.idx % N, n = {}, best = 0;
+            m.flips.forEach(function (x) { var k = Math.sign(Math.floor(x / N) - r0) + ',' + Math.sign(x % N - c0); n[k] = (n[k] || 0) + 1; if (n[k] > best) best = n[k]; });
+            return best;
+        }
+        var score = by === 'line' ? longest : function (m) { return m.dirs; };
+        return moves.slice().sort(function (a, b) { return score(b) - score(a) || b.n - a.n; })[0].idx;
+    }
+    /* 出一關：{ board, moves（黑棋所有合法下法）, best, second, gap, bestIdxs, trap（陷阱種類，沒有＝''）, tricky（有沒有陷阱）, stones, level, bestDirs（最多那一手夾了幾個方向）, decoy（第二多的誘餌位置） } */
     function makeLevel(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var gapMax = gapMaxFor(level), wantTrick = rand() < trickPFor(level), kb = Math.round(kit.ramp(level, BEST_DIRS[0], BEST_DIRS[1], RAMP_LEVELS));
+        var gapMax = gapMaxFor(level), gapMin = gapMinFor(level), want = rand() < trickPFor(level) ? trapKindFor(level, rand) : '', kb = Math.round(kit.ramp(level, BEST_DIRS[0], BEST_DIRS[1], RAMP_LEVELS));
         for (var tr = 0; tr < 6000; tr++) {
-            /* 多次做不出來就放寬：每 800 次少要一個方向，超過 1500 次就不要求「藏起來」 */
-            var kNow = Math.max(3, kb - Math.floor(tr / 800)), trick = wantTrick && tr < 1500;
-            var pl = planLevel(level, kNow, trick, rand);
+            /* 多次做不出來就放寬：每 800 次少要一個方向；「兩種都有」試 2500 次不行就只要方向陷阱，超過 4500 次就不要求陷阱 */
+            var kNow = Math.max(3, kb - Math.floor(tr / 800)), trap = tr >= 4500 ? '' : (want === 'both' && tr >= 2500 ? 'dirs' : want);
+            var pl = planLevel(level, kNow, trap, rand);
             if (!pl) continue;
             var b = pl.board, moves = legalMoves(b, BLACK);
             if (moves.length < MIN_MOVES) continue;
             var rk = ranking(moves);
             if (rk.bestIdxs.length !== 1 || rk.bestIdxs[0] !== pl.X) continue;                   /* 唯一最多，而且就是規劃的那一格 */
-            if (rk.gap < 1 || rk.gap > gapMax) continue;                                           /* 最多與第二多的差距 */
+            if (rk.gap < gapMin || rk.gap > gapMax) continue;                                      /* 最多與第二多的差距 */
+            if ((trap === 'dirs' || trap === 'both') && habitPick(moves, 'dirs') === pl.X) continue;   /* 方向陷阱：挑方向最多的人一定會選錯 */
+            if ((trap === 'line' || trap === 'both') && habitPick(moves, 'line') === pl.X) continue;   /* 長線陷阱：挑最長一條的人一定會選錯 */
             var bm = moves.filter(function (m) { return m.idx === pl.X; })[0];  /* filter：留下符合條件的元素，回傳新陣列 */
-            return { board: b, moves: moves, best: rk.best, second: rk.second, gap: rk.gap, bestIdxs: rk.bestIdxs, tricky: pl.tricky, stones: countStones(b), level: level, bestDirs: bm.dirs, decoy: pl.Y };
+            return { board: b, moves: moves, best: rk.best, second: rk.second, gap: rk.gap, bestIdxs: rk.bestIdxs, trap: pl.trap, tricky: !!pl.trap, stones: countStones(b), level: level, bestDirs: bm.dirs, decoy: pl.Y };
         }
         /* 保底（極少用到）：開局，黑棋 4 個下法各翻 1 顆（全部並列最多） */
         var b0 = initBoard(), m0 = legalMoves(b0, BLACK), r0 = ranking(m0);
-        return { board: b0, moves: m0, best: r0.best, second: r0.second, gap: r0.gap, bestIdxs: r0.bestIdxs, tricky: false, stones: 4, level: level, bestDirs: 1, decoy: -1 };
+        return { board: b0, moves: m0, best: r0.best, second: r0.second, gap: r0.gap, bestIdxs: r0.bestIdxs, trap: '', tricky: false, stones: 4, level: level, bestDirs: 1, decoy: -1 };
     }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
@@ -268,7 +319,7 @@
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
         var q = makeLevel(level, api.rand), b = q.board;
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        console.log('[翻最多棋] 第 ' + level + ' 關：棋子 ' + q.stones + ' 顆，黑棋有 ' + q.moves.length + ' 個下法，最多翻 ' + q.best + '（在 ' + q.bestIdxs.map(function (i) { return '(' + Math.floor(i / N) + ',' + i % N + ')'; }).join('、') + '），第二多 ' + q.second + '（差 ' + q.gap + '）' + (q.tricky ? '；藏起來' : '') + '；限時 ' + timeMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[翻最多棋] 第 ' + level + ' 關：棋子 ' + q.stones + ' 顆，黑棋有 ' + q.moves.length + ' 個下法，最多翻 ' + q.best + '（在 ' + q.bestIdxs.map(function (i) { return '(' + Math.floor(i / N) + ',' + i % N + ')'; }).join('、') + '），第二多 ' + q.second + '（差 ' + q.gap + '）' + (q.trap ? '；陷阱：' + { line: '長線', dirs: '方向', both: '長線＋方向' }[q.trap] : '') + '；限時 ' + timeMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640, cell = Math.floor(Math.min((W - 16) / N, 60)), BS = cell * N, bx = Math.round((W - BS) / 2), by = 64;
         var tip = h('div', { 'class': 'qz-note reversi-tip', text: '你是黑棋：下在能翻最多顆的格子' });
@@ -322,7 +373,9 @@
             info.textContent = k >= 0 ? '你下的翻了 ' + chosen + ' 顆；最多是 ' + q.best + ' 顆（第二多 ' + q.second + ' 顆）' : '時間到！最多是 ' + q.best + ' 顆（綠色數字）';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 1800 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             kit.flash(stage, false, api.my);
-            api.fail({ delay: 2800, lines: [k >= 0 ? '你下的只翻 ' + chosen + ' 顆，最多的位置能翻 ' + q.best + ' 顆' : '時間到！', '最多 ' + q.best + ' 顆、第二多 ' + q.second + ' 顆（差 ' + q.gap + '），黑棋共有 ' + q.moves.length + ' 個下法'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+            /* 踩到陷阱時，告訴玩家剛才是被哪一種直覺騙了 */
+            var why = k < 0 ? '' : k === habitPick(q.moves, 'dirs') && q.trap !== 'line' && q.trap ? '方向最多，不一定翻最多——要把每一條的顆數加起來' : k === habitPick(q.moves, 'line') && q.trap !== 'dirs' && q.trap ? '有一條特別長，不一定翻最多——短的好幾條加起來可能更多' : '';
+            api.fail({ delay: 2800, lines: [k >= 0 ? '你下的只翻 ' + chosen + ' 顆，最多的位置能翻 ' + q.best + ' 顆' : '時間到！'].concat(why ? [why] : [], ['最多 ' + q.best + ' 顆、第二多 ' + q.second + ' 顆（差 ' + q.gap + '），黑棋共有 ' + q.moves.length + ' 個下法']) });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
         /* 給測試／debug 用：api.solve 自動走出正解、api.wrong 故意走錯一步、api.state 回報目前狀態（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
         api.solve = function () { judge(q.bestIdxs[0]); };
@@ -336,14 +389,14 @@
     var G = {
         id: ID,
         name: '翻最多棋',
-        rule: '這是黑白棋（奧賽羅）的殘局，**你是黑棋**。點一個空格下黑棋，**夾住的白棋全部會翻過來**。**要下在「這一步能翻最多顆」的那一格**（並列最多也算對）。下完會把每個位置能翻幾顆都標出來，你下的不是最多就結束，看你能過幾關。越後面，棋盤越滿，最多的那一手往往八個方向都夾一點，第二多的只差 1 顆，而且常常有一條特別長的白棋在騙你！',
+        rule: '這是黑白棋（奧賽羅）的殘局，**你是黑棋**。點一個空格下黑棋，**夾住的白棋全部會翻過來**。**要下在「這一步能翻最多顆」的那一格**（並列最多也算對）。下完會把每個位置能翻幾顆都標出來，你下的不是最多就結束，看你能過幾關。越後面，棋盤越滿，第二多的只差 1 顆；有的格子方向最多、有的有一條特別長的白棋，都可能是在騙你，要把每一條的顆數加起來！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             stonesFor: stonesFor, timeMs: timeMs, gapMaxFor: gapMaxFor, trickPFor: trickPFor, isDiagonal: isDiagonal, initBoard: initBoard, flipsFor: flipsFor, legalMoves: legalMoves, applyMove: applyMove, countStones: countStones, ranking: ranking, isCorner: isCorner,
-            makeLevel: makeLevel, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, STONES: STONES, TIME_S: TIME_S, GAP_MAX: GAP_MAX, TRICK_P: TRICK_P, BEST_DIRS: BEST_DIRS, BEST_LEN: BEST_LEN, TRICK_LEN: TRICK_LEN, DECOYS: DECOYS, DEAD_P: DEAD_P, MIN_MOVES: MIN_MOVES, MAX_LEVEL: MAX_LEVEL, N: N, BLACK: BLACK, WHITE: WHITE
+            makeLevel: makeLevel, rating: rating, gapMinFor: gapMinFor, habitPick: habitPick,
+            RAMP_LEVELS: RAMP_LEVELS, STONES: STONES, TIME_S: TIME_S, GAP_MIN: GAP_MIN, GAP_MAX: GAP_MAX, TRAP_FROM: TRAP_FROM, TRAP_MIX: TRAP_MIX, TRAP_DIRS_X: TRAP_DIRS_X, TRICK_P: TRICK_P, BEST_DIRS: BEST_DIRS, BEST_LEN: BEST_LEN, TRICK_LEN: TRICK_LEN, DECOYS: DECOYS, DEAD_P: DEAD_P, MIN_MOVES: MIN_MOVES, MAX_LEVEL: MAX_LEVEL, N: N, BLACK: BLACK, WHITE: WHITE
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

@@ -11,6 +11,11 @@
     -webkit-user-select: none;                          /* 文字不能被選取（避免拖曳時誤選） */
 }
 
+/* 共用骨架的 .rx-stage 會把超出範圍的內容裁掉，這裡改成照樣顯示：板子歪得很厲害時，坐在最旁邊那隻的重量圓圈才不會被切掉（舞台兩旁本來就有留白） */
+.rx-stage.seesaw-stage {
+    overflow: visible;                                  /* 超出範圍的內容照樣顯示 */
+}
+
 /* 這一關專用的容器（換關時整個丟掉，事件監聽也跟著丟掉） */
 .seesaw-field {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
@@ -79,22 +84,10 @@
     border-radius: 50%;                                 /* 圓形（或膠囊形）的圓角 */
 }
 
-/* 「seesaw-pintag」這個元素的樣式 */
-.seesaw-pintag {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 50%;                                          /* 離左邊 50% */
-    top: -66px;                                         /* 離上邊 -66px（重量數字圈放大成 56px、上緣在 -38px，所以標籤要放在圈的上面：再往上 22px 高 ＋ 6px 空隙） */
-    /* 放在重量數字圈的上面：放下面會蓋住木板上離支點幾格的刻度數字 */
-    transform: translateX(-50%);                        /* 變形：水平移動 -50% */
-    padding: 0 6px;                                     /* 內縮（padding，內容跟邊框的距離）：上下 0、左右 6px */
-    background: var(--c-ink-soft);                      /* 背景：主題變數 --c-ink-soft */
-    color: var(--c-card);                               /* 文字顏色：主題變數 --c-card */
-    border-radius: var(--r-sm);                         /* 圓角：主題變數 --r-sm */
-    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    line-height: 22px;                                  /* 行高：22px（文字每一行佔的高度） */
-    white-space: nowrap;                                /* 文字不換行 */
-    pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
+/* 被固定的動物：數字圓圈改成黑底白字，一眼就知道不能動（V1.71 以前是圓圈上面再掛一個「固定」小標籤，板子很歪時會被畫面邊緣切掉、被旁邊的圓圈壓住） */
+.seesaw-an--pin .seesaw-badge {
+    background: var(--c-ink);                           /* 背景：主題變數 --c-ink（一般動物的字色，剛好反過來） */
+    color: var(--c-card);                               /* 文字顏色：主題變數 --c-card（一般動物的底色） */
 }
 
 /* 座位的刻度：木板下面寫著離支點幾格（隨木板一起傾斜） */

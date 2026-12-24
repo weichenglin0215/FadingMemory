@@ -170,7 +170,7 @@ const T = {
     await start('seesaw', 12);
     const q2 = await info();
     ok(q2.fixed.some(Boolean), '第 12 關有被固定的動物');
-    ok((await count('.seesaw-pintag')) === q2.fixed.filter(Boolean).length, '固定的動物有「固定」標籤');
+    ok((await count('.seesaw-an--pin')) === q2.fixed.filter(Boolean).length, '固定的動物有標示（虛線框、數字黑底白字）');
     await shot('seesaw_4_pinned');
     await cdp.evalJs('Reaction.current.debug.wrong(); 1'); await sleep(900);
     // V1.63.1.0：失敗時動物留在原位，放錯的用紅圈框起來，蹺蹺板下方另外畫出縮小的「正確放法」（舊的綠框與虛線圓圈已拿掉）

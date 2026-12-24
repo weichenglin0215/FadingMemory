@@ -7,6 +7,7 @@
    · 內容：
        kit.svg()          建 SVG 元素
        kit.ramp()         線性難度（start → end，不是等比例縮小）
+       kit.wave()         鋸齒難度（整體往上，每 5 關有一個喘息關；V1.71）／ kit.band() 低、中、高三段
        kit.rng()          可重現亂數（mulberry32）＋ pick／shuffle／randInt
        kit.sec()          毫秒 → 「X.XXXX」秒字串（畫面一律用秒，不用毫秒；小數 4 位）
        kit.round()        一局的「生命週期物件」：這一局排的計時器、動畫迴圈，
@@ -86,6 +87,28 @@
         var p = Math.min(1, Math.max(0, (level - 1) / (maxLevel - 1)));
         return start + (end - start) * p;
     };
+
+    /* ─── 鋸齒難度（V1.71，見 note/難度設計報告.md 第 4 節）：跟 kit.ramp 用法一樣，但每 5 關一個起伏 ───
+       前 5 關直線往上（讓新手穩穩學會）；之後每 5 關一組：喘息 → 上坡 → 上坡 → 上坡 → 小高峰。
+       第 10、15、20、25、30 關是小高峰，第 11、16、21、26 關是喘息關（比前一關簡單，讓人享受剛學會的本事）。
+       到頂之後（第 31 關起）維持最難，每 5 關還是有一個稍微輕鬆的喘息關。
+       只用在「陷阱、反直覺、起手點」這類拉桿；盤面大小與時間多半仍用 kit.ramp。 */
+    kit.WAVE_EVERY = 5;                               /* 幾關一個起伏 */
+    kit.WAVE_FROM = 6;                                /* 第幾關起才有起伏（之前是直線） */
+    kit.WAVE_SHAPE = [-0.06, -0.02, 0, 0.02, 0.05];   /* 每一組 5 關，各關比直線多（少）多少（整條曲線＝1）：第一個是喘息關，最後一個是小高峰 */
+    kit.WAVE_TOP_REST = -0.08;                        /* 到頂之後，喘息關比最難少多少 */
+    kit.waveAt = function (level, maxLevel) {
+        if (maxLevel <= 1) return 1;
+        var p = Math.min(1, Math.max(0, (level - 1) / (maxLevel - 1)));
+        if (level < kit.WAVE_FROM) return p;
+        var k = (level - 1) % kit.WAVE_EVERY;
+        if (level > maxLevel) return k === 0 ? 1 + kit.WAVE_TOP_REST : 1;
+        return Math.min(1, Math.max(0, p + (kit.WAVE_SHAPE[k] || 0)));
+    };
+    kit.wave = function (level, start, end, maxLevel) { return start + (end - start) * kit.waveAt(level, maxLevel); };
+    /* 三段：低（第 1～6 關）＝0、中（第 7～20 關）＝1、高（第 21 關起）＝2 */
+    kit.BAND_MID = 7; kit.BAND_HIGH = 21;
+    kit.band = function (level) { return level >= kit.BAND_HIGH ? 2 : (level >= kit.BAND_MID ? 1 : 0); };
 
     /* ─── 亂數 ─── */
     /* 可重現的亂數 mulberry32：給同一個種子就產生同一串「看起來隨機」的數字（測試時很有用） */

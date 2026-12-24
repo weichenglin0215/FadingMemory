@@ -8,9 +8,13 @@
    ───────────────────────────────────────────────────────────────────
    · 出題（規範 Q1：先決定結果、再反推畫面）：先挑除數 d、商 q、餘數 r，再算被除數 N ＝ q × d ＋ r，
      所以正確答案一定是 r，不會算錯。
-   · 除數隨題號解鎖：{5, 10}（只看個位）→ 加 {6, 9} → {6,7,8,9,11} → 加 {12,13} → 加 {14～19}。
+   · 除數隨題號解鎖（DIV_STEPS 的 from），太好算的也會退場（until，V1.71）：
+     {5, 10, 2}（只看個位數）→ {4, 3, 6, 9, 8}（有小招：看最後兩位、把各位數字加起來）→ {7, 11～19}（要真的除）。
      除數是 5 時五顆按鈕剛好是 0～4，其他除數的選項是「正確答案 ＋ 4 個其他合理餘數」。
-   · 被除數的位數隨題號線性變多（3 位 → 4 位）；作答限時 12 秒 → 7 秒。
+   · 只看個位數的捷徑（V1.71）：除數是偶數時，看個位數就知道餘數是奇數還是偶數；除數是 15 時，看個位數就知道餘數除以 5 剩多少。
+     以前第 30 題還有不少題可以這樣刪掉幾顆按鈕。現在 TIGHT_P（鋸齒曲線 kit.wave）這麼多比例的題目，錯的選項也都符合個位數（全是同樣的奇偶），刪不掉。
+   · 「把各位數字加起來」只對 3 和 9 有用，很多人會拿去用在別的除數上：SUM_P 這麼多比例的題目，會把這樣算出來的（錯的）餘數放進選項。
+   · 被除數的位數隨題號線性變多（3 位 → 4 位）；作答限時 ANS_S（15 秒 → 20 秒）。
    · 答錯／逾時：揭曉 N ＝ d × 商 ＋ 餘數（例如 4521 ＝ 7 × 645 ＋ 6）。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -31,40 +35,54 @@
     var N_MIN = 100;                                /* 被除數最小是多少（至少三位數） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var OPTIONS = 5;                            /* 幾顆答案按鈕 */
-    /* 除數清單：從第 from 題起加入 divs 這些除數 */
+    var TIGHT_P = [0, 1];                       /* 錯的選項也符合個位數（刪不掉）的題目占多少：第 1 題 → 到頂（鋸齒曲線） */
+    var SUM_P = [0, 0.7];                       /* 選項裡放「把各位數字加起來再除」的錯誤答案的題目占多少：第 1 題 → 到頂（鋸齒曲線；除數 3 和 9 不放，因為那是對的） */
+    /* 除數清單：從第 from 題起加入 divs 這些除數，過了第 until 題就不再出（沒寫 until＝一直都有） */
     var DIV_STEPS = [
-        { from: 1, divs: [5, 10] },
-        { from: 3, divs: [2, 4] },
-        { from: 5, divs: [3, 6, 9] },
-        { from: 8, divs: [7, 8, 11] },
+        { from: 1, until: 10, divs: [5, 10] },
+        { from: 3, until: 10, divs: [2] },
+        { from: 3, until: 20, divs: [4] },
+        { from: 5, until: 20, divs: [3, 6, 9] },
+        { from: 8, until: 20, divs: [8] },
+        { from: 8, divs: [7, 11] },
         { from: 11, divs: [12, 13] },
         { from: 16, divs: [14, 15] },
         { from: 21, divs: [16, 17, 18, 19] }
     ];
 
+    /* 答錯時教一招：這個除數怎麼算比較快 */
+    var TRICK = { 2: '除以 2 只要看個位數是奇數還是偶數', 5: '除以 5 只要看個位數', 10: '除以 10，個位數就是餘數', 4: '除以 4 只要看最後兩位數', 8: '除以 8 只要看最後三位數',
+        3: '除以 3：各位數字加起來再除，餘數一樣', 9: '除以 9：各位數字加起來再除，餘數一樣', 11: '除以 11：從個位數開始，一加一減輪流算' };
+    var TRICK_ELSE = '先拿掉好算的整倍數，再看剩下多少';
+
     /* ═══ 純函式（也給 Node 測試用）═══ */
+    function gcd(a, b) { return b ? gcd(b, a % b) : a; }     /* 最大公因數（輾轉相除法） */
+    function digitSum(n) { var s = 0; while (n) { s += n % 10; n = Math.floor(n / 10); } return s; }   /* 各位數字加起來 */
+    function pAt(range, level) { return kit.wave(level, range[0], range[1], RAMP_LEVELS); }  /* kit.wave(關卡, 起始值, 到頂值, 到頂關卡)：鋸齒難度，整體越來越難、每 5 題有一題喘息 */
     function ansMs(level) { return Math.round(kit.ramp(level, ANS_S[0], ANS_S[1], RAMP_LEVELS) * 1000); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     function nMaxFor(level) { return Math.round(kit.ramp(level, N_MAX[0], N_MAX[1], RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     function divsFor(level) {
         var out = [];
-        DIV_STEPS.forEach(function (s) { if (level >= s.from) out = out.concat(s.divs); });  /* forEach：對陣列的每個元素各做一次 */
+        DIV_STEPS.forEach(function (s) { if (level >= s.from && (!s.until || level <= s.until)) out = out.concat(s.divs); });  /* forEach：對陣列的每個元素各做一次 */
         return out;
     }
     /* 選項：正確餘數 r ＋ OPTIONS−1 個其他合理餘數（0～d−1），越接近正確答案（差 1、差 2、互補 d−r）越容易被選上；
-       由小到大排好。除數剛好等於 OPTIONS（5）時，就是 0～4 全部。 */
-    function makeOptions(d, r, rand) {
+       由小到大排好。除數剛好等於 OPTIONS（5）時，就是 0～4 全部。
+       tight＝true：盡量挑「看個位數刪不掉」的（跟 r 差的是「除數和 10 的最大公因數」的倍數：偶數除數就是同樣奇偶）；lure：一定要放進去的錯誤答案（沒有就給 null） */
+    function makeOptions(d, r, rand, tight, lure) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
         var all = [], i;
         for (i = 0; i < d; i++) if (i !== r) all.push(i);
         var need = OPTIONS - 1;
         if (all.length <= need) return [r].concat(all).sort(function (a, b) { return a - b; });  /* sort：排序；比較函式回傳負數代表 a 排前面、回傳正數代表 b 排前面 */
-        var picked = [];
+        var picked = [], g = gcd(d, 10);
+        if (lure != null && all.indexOf(lure) >= 0) { picked.push(lure); all.splice(all.indexOf(lure), 1); }
         while (picked.length < need) {
             /* 權重：離 r 越近越大；互補數（d − r，與 r 互補的那個餘數）額外加權 */
             var weights = all.map(function (v) {        /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
                 var w = 1 / Math.pow(1 + Math.abs(v - r), 2);  /* Math.abs：取絕對值（去掉負號） */
                 if (v === d - r) w += 0.5;
-                return w;
+                return tight && (v - r) % g !== 0 ? w * 1e-9 : w;
             });
             var total = weights.reduce(function (a, b) { return a + b; }, 0), x = rand() * total, idx = 0;  /* reduce：把陣列的元素一個一個累積成一個值（例如加總） */
             for (i = 0; i < all.length; i++) { x -= weights[i]; if (x <= 0) { idx = i; break; } idx = i; }
@@ -83,7 +101,8 @@
             if (qHi < qLo) continue;
             var q = kit.randInt(qLo, qHi, rand), n = q * d + r;  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
             if (n < N_MIN || n > nMax) continue;
-            return { d: d, q: q, r: r, n: n, options: makeOptions(d, r, rand), explain: n + ' ＝ ' + d + ' × ' + q + ' ＋ ' + r };
+            var tight = rand() < pAt(TIGHT_P, level), sum = digitSum(n) % d, lure = d !== 3 && d !== 9 && sum !== r && rand() < pAt(SUM_P, level) && !(tight && (sum - r) % gcd(d, 10) !== 0) ? sum : null;
+            return { d: d, q: q, r: r, n: n, options: makeOptions(d, r, rand, tight, lure), explain: n + ' ＝ ' + d + ' × ' + q + ' ＋ ' + r };
         }
         return { d: 7, q: 35, r: 2, n: 247, options: makeOptions(7, 2, rand), explain: '247 ＝ 7 × 35 ＋ 2' };
     }
@@ -142,7 +161,8 @@
             api.fail({                                  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
                 delay: 2800, lines: [
                     (v == null ? '時間到！' : '你選了 ' + v) + '，正確餘數是 ' + q.r,
-                    q.explain
+                    q.explain,
+                    TRICK[q.d] || TRICK_ELSE
                 ]
             });
         }
@@ -155,12 +175,12 @@
     var G = {
         id: ID,
         name: '求餘數',
-        rule: '畫面上有一個除法，例如 4521 ÷ 7，**請點出「餘數」是多少**。下面有五顆數字按鈕，**錯的選項都只差一點點**。答錯或來不及就結束，看你能連續答對幾題。越後面，被除數越大、除數越難、限時越短！',
+        rule: '畫面上有一個除法，例如 4521 ÷ 7，**請點出「餘數」是多少**。下面有五顆數字按鈕，**錯的選項都只差一點點**。答錯或來不及就結束，看你能連續答對幾題。越後面，被除數越大、除數越難，**只看個位數是刪不掉選項的**！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            ansMs: ansMs, nMaxFor: nMaxFor, divsFor: divsFor, makeOptions: makeOptions, makeQuestion: makeQuestion, rating: rating,
+            gcd: gcd, digitSum: digitSum, pAt: pAt, TIGHT_P: TIGHT_P, SUM_P: SUM_P, DIV_STEPS: DIV_STEPS, TRICK: TRICK, ansMs: ansMs, nMaxFor: nMaxFor, divsFor: divsFor, makeOptions: makeOptions, makeQuestion: makeQuestion, rating: rating,
             RAMP_LEVELS: RAMP_LEVELS, ANS_S: ANS_S, N_MAX: N_MAX, N_MIN: N_MIN, OPTIONS: OPTIONS, MAX_LEVEL: MAX_LEVEL
         }
     };

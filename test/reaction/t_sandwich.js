@@ -39,7 +39,7 @@ T.STAGES.forEach((st, i) => {
   if (from + st.len - 1 <= st.to) ok(T.givensFor(from + st.len - 1) === st.givens[1], st.n + '：走完提示 ' + st.givens[1]);
 });
 // 出題：答案唯一（算夾心的回溯器數得出 1 個解）
-for (const lv of [1, 3, 5, 6, 10, 16, 17, 30]) for (let i = 0; i < (lv >= 17 ? 3 : 8); i++) {
+for (const lv of [1, 3, 5, 6, 10, 15, 16, 30]) for (let i = 0; i < (lv >= 16 ? 3 : 8); i++) {
   const p = T.makePuzzle(lv, rnd), g = T.geoOf(T.stageOf(lv).st);
   ok(p.givens.every((v, k) => v === 0 || v === p.solution[k]), '第 ' + lv + ' 關：提示對');
   ok(T.countSolutions(g, p.givens, p.clues, 2, 5000000) === 1, '第 ' + lv + ' 關：加上夾心數字，答案唯一');
@@ -50,10 +50,15 @@ for (const lv of [1, 3, 5, 6, 10, 16, 17, 30]) for (let i = 0; i < (lv >= 17 ? 3
 }
 // 夾心數字確實有用：拿掉夾心數字，同樣的提示通常就不唯一了
 {
-  const lv = 16, p = T.makePuzzle(lv, rnd), g = T.geoOf(T.stageOf(lv).st);
+  const lv = 15, p = T.makePuzzle(lv, rnd), g = T.geoOf(T.stageOf(lv).st);
   const noClue = SE.solve(g, p.givens, 2).count;
   ok(noClue >= 2, '6×6：只有這些提示、沒有夾心數字，答案不唯一（夾心數字是必要線索）：' + noClue);
 }
+// V1.71 難度設計：一眼線（1 和最大數一定在兩端）前面一定有、最後完全沒有；4×4、6×6 不看夾心就解不出來；換大盤面都在喘息關
+ok(T.STAGES.slice(0, -1).every(s => s.to % 5 === 0), '換大盤面都在喘息關（第 6、16 關）');
+{ const ends = p => { const n = p.n; let c = 0; for (let i = 0; i < n; i++) [[...Array(n).keys()].map(k => i * n + k), [...Array(n).keys()].map(k => k * n + i)].forEach(u => { const a = p.solution[u[0]], b = p.solution[u[n - 1]]; if ((a === 1 && b === n) || (a === n && b === 1)) c++; }); return c; };
+  const L = [1, 3, 5, 8, 12, 15, 16, 20, 25, 26, 30], R = L.map(l => { const N = l > 15 ? 12 : 30, gf = T.GIFTS.filter(x => l <= x[0])[0]; let s = 0, c = 0, worst = 0; for (let i = 0; i < N; i++) { const t0 = Date.now(), p = T.makePuzzle(l, rnd); worst = Math.max(worst, Date.now() - t0); const e = ends(p); ok(e === p.gifts && e === T.giftLines(p.clues, p.n), '一眼線＝1 和 ' + p.n + ' 在兩端的線'); ok(e >= gf[1] && e <= gf[2], '第 ' + l + ' 關：一眼線 ' + e + ' 條'); s += e; c += p.count; if (p.n < 9) ok(SE.solve(T.geoOf(T.stageOf(l).st), p.givens, 2).count >= 2, '第 ' + l + ' 關：不看夾心數字就解不出來'); } return [s / N, c / N, worst]; });
+  console.log('一眼線（平均）／提示數／最慢 ms：' + L.map((l, i) => '第 ' + l + ' 關 ' + R[i][0].toFixed(2) + '／' + R[i][1].toFixed(1) + '／' + R[i][2]).join('、')); ok(R.every(r => r[2] < 1500), '出題夠快'); }
 ok(T.rating(30) !== T.rating(1) && T.MAX_LEVEL === 90, '評語與上限');
 
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

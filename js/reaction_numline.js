@@ -1,14 +1,22 @@
 /* ═══════════════════════════════════════════════════════════════════
    reaction_numline.js — 秒反應・數線落點（原企劃「031 數線落點」的復活版）
    樣式：css/games/reaction_numline.css（這款專屬的 class 一律以「numline-」開頭；共用元件在 css/reaction_common.css）
-   出現一個 0～1 之間的數（可能寫成小數 0.37、分數 3/8、或百分比 37%），數線上只標了 0 和 1，
-   用手指把圓點拖到你覺得它該在的位置，按「確定」。誤差在容許範圍內才過關，容許範圍一關比一關小。
+   出現一個數（可能寫成小數 0.37、分數 3/8、百分比 37%，或 13、140 這種數），數線上只標了兩端的數字，
+   用手指把圓點拖到你覺得它該在的位置，按「確定」。誤差在容許範圍內才過關。
    關卡制：答錯就結束，成績＝過了幾關。
    ───────────────────────────────────────────────────────────────────
-   · 一關只用一種寫法（不再混雜）：小數／分數／百分比隨機。前幾關的數字比較「整」（0.35、1/4、40%），
-     越後面越「碎」（0.37、5/13、37%）。數字一律離 0 與 1 至少 0.05，也離「畫面中央的起點」至少 0.12，
+   · 難度（V1.71 重做）：以前只有 0～1 一種數線，難度＝容許誤差在第 15 關就縮到 ±1%（約 4 px），一般人落點本來就會差 4% 左右，
+     所以第 15 關以後只剩「手準不準」。現在難在「換尺度」：人是靠兩端和中間（0、一半、1）當參考點的，兩端一換就會亂。
+       第 1～5 關   0～1，都是 1/4、0.75、80% 這種整齊的數（第 1 關一定是四分之一或四分之三）；
+       第 6 關起    數線換成 0～10、0～5、0～20、0～100；
+       第 11 關起   再加上 0～60、0～24、0～200、0～1000；
+       第 16 關起   數字變碎（0.37、5/13、62）；
+       第 21 關起   兩端都不是 0（30～80、−4～6、1950～2050…），而且答案避開一半、四分之一這些好認的位置；
+       第 26 關起   有些數線左右顛倒（左邊大、右邊小）——習慣「右邊比較大」的人會放錯邊。
+     新的數線都在喘息關（第 6、11、16、21、26 關）登場。種類在 LINES，數字的細碎程度見 stepOf。
+   · 容許誤差 TOL：第 1 關 ±10% → 第 RAMP_LEVELS 關 ±2.5%（數線全長的百分比），鋸齒曲線 kit.wave；再小就變成考手指。
+   · 一關只用一種寫法：小數／分數／百分比／一般的數。答案離兩端至少 5%，也離「畫面中央的起點」至少 12%，
      所以圓點一開始不會剛好就在答案附近。
-   · 容許誤差 TOL：第 1 關 ±0.10（10%）→ 第 RAMP_LEVELS 關 ±0.01（1%），線性。
    · 圓點跟著手指的橫向位置走（手指在數線下方的拖曳區，不會擋住圓點）；可以反覆拖、按「確定」才算。
    · 揭曉：正確位置畫一根綠色刻度並標出數字，你的圓點與它的距離用 4 位小數寫出來。
    ═══════════════════════════════════════════════════════════════════ */
@@ -24,43 +32,82 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var TOL = [0.10, 0.01];                     /* 容許誤差（數線全長 ＝ 1）：第 1 關 → 到頂 */
-    var RAMP_LEVELS = 15;                       /* 第幾關起難度到頂（容許誤差縮到最小） */
+    var TOL = [0.10, 0.025];                    /* 容許誤差（數線全長 ＝ 1）：第 1 關 → 到頂（V1.71 由 0.01 改成 0.025：難在換尺度，不在手抖） */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（容許誤差縮到最小） */
+    /* 數線的種類：from 第幾關起會出現、ends 兩端的數字 [左, 右]。會從「已經開放的」裡面挑，最新開放的那一組機率是舊的 NEW_W 倍 */
+    var LINES = [
+        { from: 6, ends: [[0, 10], [0, 5], [0, 20], [0, 100]] },
+        { from: 11, ends: [[0, 60], [0, 24], [0, 200], [0, 1000]] },
+        { from: 16, ends: [[0, 30], [0, 40], [0, 80], [0, 300]] },
+        { from: 21, ends: [[20, 50], [30, 80], [-4, 6], [3, 11], [100, 180], [1950, 2050], [-10, 30], [45, 120]] }
+    ];
+    var NEW_W = 3;                              /* 剛開放的那一組數線，被挑中的機率是舊的幾倍 */
+    var LINE_P = [0.5, 0.8];                    /* 第 6 關起，這一關用「不是 0～1 的數線」的機率：第 6 關 → 到頂（其餘還是 0～1 的小數、分數、百分比） */
+    var FINE_FROM = 16;                         /* 第幾關起數字變碎（0.37、5/13、62；之前都是 0.35、1/4、60 這種整齊的數） */
+    var OFF_MARK_FROM = 21;                     /* 第幾關起，答案避開四分之一、一半、四分之三這些好認的位置 */
+    var OFF_MARK = 0.045;                       /* 至少避開多遠（數線全長 ＝ 1） */
+    var FLIP_FROM = 26, FLIP_P = 0.35;          /* 第幾關起會出現左右顛倒的數線、出現的機率 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var V_MIN = 0.05, V_MAX = 0.95;             /* 數字離 0 與 1 至少多遠 */
     var TIME_S = 60;                            /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就用圓點目前的位置判定 */
     var START = 0.5;                            /* 圓點一開始的位置 */
     var START_GAP = 0.12;                       /* 答案離起點至少多遠 */
+    var LABEL_CH = 22;                          /* 兩端數字的一個字大約幾 px 寬（字級 34px），用來算會不會超出畫面 */
     var LINE_PAD = 36;                          /* 數線左右兩端離畫面邊緣 */
     var FORMS = ['decimal', 'fraction', 'percent'];  /* 數字的三種寫法：decimal 小數、fraction 分數、percent 百分比 */
     /* 干擾用的動態條紋背景（共用元件 js/reaction_bgstripe.js，各欄位的意思見該檔開頭）：from 是從第幾關開始出現（想關掉改成 0，想晚一點出現就調大）；數字寫成 [起, 終] 會從第 from 關起漸漸變強 */
     var BG = { from: 6, type: 'vstripe', diff: [1, 6], width: [96, 24], move: 'x', speed: [8, 24] };  /* 第 6 關起出現：直條紋、亮度差 3% → 6%（20 關內漸強）、條寬 24px、左右捲動 18px／秒（直條紋會讓數線上的位置感變得模糊） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function tolAt(level) { return kit.ramp(level, TOL[0], TOL[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function tolAt(level) { return kit.wave(level, TOL[0], TOL[1], RAMP_LEVELS); }  /* kit.wave(關卡, 起始值, 到頂值, 到頂關卡)：鋸齒難度，整體越來越難、每 5 關有一個喘息關 */
+    /* 數字顯示：負號用「−」；最多一位小數 */
+    function numText(x) { x = Math.round(x * 10) / 10; return (x < 0 ? '−' : '') + Math.abs(x); }
+    /* 這條數線上的數字一格跳多少：整齊的數大約分 20 格（0～20 → 1、0～100 → 5、0～5 → 0.1），零碎的數大約分 100 格（但 20 以上的數線不出小數） */
+    function stepOf(span, fine) {
+        var want = span / (fine ? 100 : 20), s = 0.1;
+        [0.5, 1, 5, 10, 50].forEach(function (x) { if (x <= want + 1e-9) s = x; });
+        return span >= 20 ? Math.max(1, s) : s;
+    }
+    /* 這一關用哪條數線：回傳 [左, 右]；0～1 的小數、分數、百分比就回傳 null */
+    function pickLine(level, rand) {
+        var open = LINES.filter(function (g) { return level >= g.from; });   /* filter：留下符合條件的元素，回傳新陣列 */
+        if (!open.length || rand() >= kit.ramp(level - LINES[0].from + 1, LINE_P[0], LINE_P[1], RAMP_LEVELS - LINES[0].from + 1)) return null;
+        var pool = [];
+        open.forEach(function (g, i) { for (var k = 0; k < (i === open.length - 1 ? NEW_W : 1); k++) pool = pool.concat(g.ends); });
+        return kit.pick(pool, rand).slice();
+    }
     function gcd(a, b) { return b ? gcd(b, a % b) : a; }
-    /* 這一關的題目：{ form, v（0～1 的真值）, text（畫面上的寫法）, tol } */
+    /* 這一關的題目：{ form 寫法, v（圓點該在的位置：0＝最左、1＝最右）, text（畫面上的寫法）, value 這個數的大小, left／right 兩端的數字, span 兩端差多少, flip 左右有沒有顛倒, tol 容許誤差 } */
     function makeQuestion(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var form = kit.pick(FORMS, rand), tol = tolAt(level), fine = kit.ramp(level, 0, 1, 10);   /* fine：0＝整齊的數、1＝零碎的數 */
-        for (var tr = 0; tr < 200; tr++) {
-            var v, text;
-            if (form === 'decimal') {
-                var k = fine < 0.5 ? kit.randInt(1, 19, rand) * 5 : kit.randInt(5, 95, rand);  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
-                v = k / 100; text = v.toFixed(2);
+        var line = pickLine(level, rand), form = line ? 'number' : kit.pick(level >= OFF_MARK_FROM ? FORMS.concat(['fraction', 'fraction']) : FORMS, rand), tol = tolAt(level), fine = level >= FINE_FROM;   /* 高段的 0～1 數線多出分數（5/13 要先換算，小數、百分比直接就知道在哪） */   /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
+        var ends = line || [0, 1], flip = level >= FLIP_FROM && rand() < FLIP_P;
+        function pack(v, text, value) { return { form: form, v: flip ? 1 - v : v, text: text, value: value, left: flip ? ends[1] : ends[0], right: flip ? ends[0] : ends[1], span: ends[1] - ends[0], flip: flip, tol: tol }; }
+        if (level === 1) { var q1 = kit.pick([['1/4', 0.25], ['3/4', 0.75], ['0.25', 0.25], ['0.75', 0.75], ['25%', 0.25], ['75%', 0.75]], rand); form = q1[0].indexOf('/') > 0 ? 'fraction' : q1[0].indexOf('%') > 0 ? 'percent' : 'decimal'; return pack(q1[1], q1[0], q1[1]); }
+        for (var tr = 0; tr < 300; tr++) {
+            var v, text, value;
+            if (form === 'number') {
+                var st = stepOf(ends[1] - ends[0], fine), cnt = Math.round((ends[1] - ends[0]) / st);
+                value = Math.round((ends[0] + kit.randInt(1, cnt - 1, rand) * st) * 10) / 10;   /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
+                v = (value - ends[0]) / (ends[1] - ends[0]); text = numText(value);
+            } else if (form === 'decimal') {
+                var k = fine ? kit.randInt(5, 95, rand) : kit.randInt(1, 19, rand) * 5;
+                v = value = k / 100; text = v.toFixed(2);
             } else if (form === 'percent') {
-                var p = fine < 0.5 ? kit.randInt(1, 19, rand) * 5 : kit.randInt(5, 95, rand);
-                v = p / 100; text = p + '%';
+                var p = fine ? kit.randInt(5, 95, rand) : kit.randInt(1, 19, rand) * 5;
+                v = value = p / 100; text = p + '%';
             } else {
-                var dens = fine < 0.5 ? [2, 3, 4, 5, 6, 8, 10] : [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16];
-                var d = kit.pick(dens, rand), n = kit.randInt(1, d - 1, rand);  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
+                var dens = !fine ? [2, 3, 4, 5, 6, 8, 10] : level < OFF_MARK_FROM ? [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16] : [7, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23];
+                var d = kit.pick(dens, rand), n = kit.randInt(1, d - 1, rand);
                 if (gcd(n, d) !== 1) continue;
-                v = n / d; text = n + '/' + d;
+                v = value = n / d; text = n + '/' + d;
             }
             if (v < V_MIN || v > V_MAX || Math.abs(v - START) < START_GAP) continue;  /* Math.abs：取絕對值（去掉負號） */
-            return { form: form, v: v, text: text, tol: tol };
+            if (level >= OFF_MARK_FROM && (Math.abs(v - 0.25) < OFF_MARK || Math.abs(v - 0.75) < OFF_MARK)) continue;   /* 高段避開好認的四分之一、四分之三（一半已經被上面那行避開） */
+            return pack(v, text, value);
         }
-        return { form: 'decimal', v: 0.75, text: '0.75', tol: tol };
+        form = 'decimal'; ends = [0, 1];
+        return pack(0.7, '0.70', 0.7);
     }
     /* 判定：誤差在容許範圍內（含邊界）就過 */
     function judge(pos, v, tol) { var err = Math.abs(pos - v); return { ok: err <= tol + 1e-12, err: err }; }
@@ -94,16 +141,18 @@
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
         var X0 = LINE_PAD, X1 = W - LINE_PAD, LY = Math.round(H * 0.36), LEN = X1 - X0;  /* Math.round：四捨五入成整數 */
-        console.log('[數線落點] 第 ' + level + ' 關：' + q.text + '（＝' + q.v.toFixed(4) + '）；容許 ±' + q.tol.toFixed(4) + '（±' + (q.tol * LEN).toFixed(1) + 'px）');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[數線落點] 第 ' + level + ' 關：' + q.text + '（＝' + q.v.toFixed(4) + '）；數線 ' + q.left + '～' + q.right + '；容許 ±' + q.tol.toFixed(4) + '（±' + (q.tol * LEN).toFixed(1) + 'px）');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var big = h('div', { 'class': 'numline-big', text: q.text });
-        var tip = h('div', { 'class': 'numline-tip', text: '拖到這個數該在的位置，再按「確定」' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
+        var plain = q.left === 0 && q.right === 1;      /* 一般的 0～1 數線：不用特別提醒兩端是多少 */
+        var tip = h('div', { 'class': 'numline-tip', text: plain ? '拖到這個數該在的位置，再按「確定」' : (q.flip ? '注意：左邊是 ' + numText(q.left) + '、右邊是 ' + numText(q.right) : '這條數線是 ' + numText(q.left) + ' 到 ' + numText(q.right)) });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
         stage.appendChild(big); stage.appendChild(tip); /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var svg = kit.svg('svg', { 'class': 'numline-svg', viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
         kit.svg('line', { x1: X0, x2: X1, y1: LY, y2: LY, 'class': 'numline-line' }, svg);
-        [[X0, '0'], [X1, '1']].forEach(function (t) {   /* forEach：對陣列的每個元素各做一次 */
+        [[X0, numText(q.left)], [X1, numText(q.right)]].forEach(function (t) {   /* forEach：對陣列的每個元素各做一次 */
             kit.svg('line', { x1: t[0], x2: t[0], y1: LY - 16, y2: LY + 16, 'class': 'numline-tick' }, svg);
-            var tx = kit.svg('text', { x: t[0], y: LY + 46, 'text-anchor': 'middle', 'class': 'numline-label' }, svg); tx.textContent = t[1];  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+            var half = t[1].length * LABEL_CH / 2;       /* 這個數字大約有多寬（一半）：四位數（1950、1000）往裡面挪一點，才不會被畫面邊緣切掉 */
+            var tx = kit.svg('text', { x: kit.clamp(t[0], half, W - half), y: LY + 46, 'text-anchor': 'middle', 'class': 'numline-label' }, svg); tx.textContent = t[1];  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
         });
         var gAns = kit.svg('g', {}, svg);
         var pos = START;
@@ -154,11 +203,12 @@
             var ax = xOf(q.v);
             kit.svg('rect', { x: Math.max(X0, xOf(q.v - q.tol)), y: LY - 16, width: Math.min(X1, xOf(q.v + q.tol)) - Math.max(X0, xOf(q.v - q.tol)), height: 32, 'class': 'numline-tol' }, gAns);
             kit.svg('line', { x1: ax, x2: ax, y1: LY - 34, y2: LY + 34, 'class': 'numline-ans' }, gAns);
-            var tx = kit.svg('text', { x: ax, y: LY + 78, 'text-anchor': 'middle', 'class': 'numline-anslabel' }, gAns); tx.textContent = q.text + '＝' + q.v.toFixed(4);
-            msg.textContent = (r.ok ? '落在容許範圍內！' : '超出容許範圍了') + '　差 ' + r.err.toFixed(4) + '（容許 ' + q.tol.toFixed(4) + '）';
+            var tx = kit.svg('text', { x: ax, y: LY + 78, 'text-anchor': 'middle', 'class': 'numline-anslabel' }, gAns); tx.textContent = q.form === 'number' ? q.text : q.text + '＝' + q.value.toFixed(4);
+            var errV = (r.err * q.span).toFixed(4), tolV = (q.tol * q.span).toFixed(4);   /* 把「差了數線的幾分之幾」換算成這條數線上的數字 */
+            msg.textContent = (r.ok ? '落在容許範圍內！' : '超出容許範圍了') + '　差 ' + errV + '（容許 ' + tolV + '）';
             msg.classList.add(r.ok ? 'numline-msg--ok' : 'numline-msg--bad');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             if (r.ok) { Sfx.play('ok'); api.pass({ gain: 1, delay: 1500 }); }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
-            else api.fail({ delay: 2200, lines: ['第 ' + level + ' 關：' + q.text + '＝' + q.v.toFixed(4), '你的圓點在 ' + pos.toFixed(4) + '，差 ' + r.err.toFixed(4) + '（容許 ±' + q.tol.toFixed(4) + '）'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+            else api.fail({ delay: 2200, lines: ['第 ' + level + ' 關：在 ' + numText(q.left) + '～' + numText(q.right) + ' 的數線上找 ' + q.text + (q.form === 'number' ? '' : '＝' + q.value.toFixed(4)), '你的圓點在 ' + ((q.flip ? 1 - pos : pos) * q.span + Math.min(q.left, q.right)).toFixed(4) + '，差 ' + errV + '（容許 ±' + tolV + '）'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
         kit.onTap(okBtn, submit);                       /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
 
@@ -173,10 +223,10 @@
     var G = {
         id: ID,
         name: '數線落點',
-        rule: '畫面上有一條數線，只標了 0 和 1。上方出現一個 0 到 1 之間的數（可能是小數、分數或百分比），在數線下方的拖曳區左右拖曳，**把圓點移到你覺得它該在的位置**，按「確定」。**誤差在容許範圍內才過關**，容許範圍一關比一關小，答錯就結束。每一關限時 1 分鐘，時間到就用圓點目前的位置判定。',
+        rule: '畫面上有一條數線，只標了兩端的數字。上方出現一個數，在數線下方的拖曳區左右拖曳，**把圓點移到你覺得它該在的位置**，按「確定」，**誤差在容許範圍內才過關**，答錯就結束。一開始是 0 到 1 的小數、分數、百分比；之後**數線的兩端會換成別的數字**（例如 0 到 20、30 到 80），最後連左右都可能顛倒，要先看清楚兩端再放！每一關限時 1 分鐘，時間到就用圓點目前的位置判定。',
         mount: mount,
         score: SCORE,
-        test: { tolAt: tolAt, makeQuestion: makeQuestion, judge: judge, gcd: gcd, TOL: TOL, RAMP_LEVELS: RAMP_LEVELS, V_MIN: V_MIN, V_MAX: V_MAX, START: START, START_GAP: START_GAP }
+        test: { tolAt: tolAt, makeQuestion: makeQuestion, judge: judge, gcd: gcd, numText: numText, stepOf: stepOf, pickLine: pickLine, LINES: LINES, FINE_FROM: FINE_FROM, OFF_MARK_FROM: OFF_MARK_FROM, OFF_MARK: OFF_MARK, FLIP_FROM: FLIP_FROM, TOL: TOL, RAMP_LEVELS: RAMP_LEVELS, V_MIN: V_MIN, V_MAX: V_MAX, START: START, START_GAP: START_GAP }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

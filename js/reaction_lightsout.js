@@ -8,9 +8,14 @@
    · 最少步數：把「按哪些格」當成 GF(2) 上的線性方程式 A·x = 盤面，用高斯消去法（化成列簡階梯形）求出一組解，
      再列舉零空間（自由變數的所有組合）取按的格數最少的那一組。
        3×3：零空間 0 維（解唯一）；4×4：4 維（16 組解）；5×5：2 維（4 組解）。
-   · 題目篩選：至少有 1 盞亮、而且最少步數 ≥ max(2, k 的一半)，避免一按就過的無聊題。
-   · 難度（第 1 → RAMP_LEVELS 關）：棋盤 3×3（1–5 關）→ 4×4（6–10 關）→ 5×5（11 關以後，解鎖點），
-     打亂次數 k 3 → 12、每關限時 60 → 35 秒（線性）。
+   · 難度（V1.71 重做）：人玩這款的習慣是「看到亮的就按，哪一盞能關掉最多就先按哪一盞」。難不難，看的是這個習慣管不管用：
+       habitWins(盤面)＝照這個習慣一直按，最後關不關得掉。以前沒有控制它，電腦實測照習慣玩的過關率是
+       第 1～5 關 4～10%、第 6～10 關（4×4 有 16 種解法）突然變 50%、第 11 關以後又掉到 5%——第一關就難，中間反而簡單。
+       現在每一關先決定「這一題讓不讓習慣過關」（habitPFor：第 1 關 100% → 到頂 5%，鋸齒曲線 kit.wave），再去找符合的題目。
+       低（3×3，第 1～5 關）  第 1 關按一下就全暗，看清楚「一盞帶動五盞」；要按的都是亮著的燈。
+       中（4×4，第 6～15 關；5×5，第 16～20 關）  開始有題目得先按「暗的燈」。
+       高（5×5，第 21 關起）  照習慣按幾乎一定卡住；解法裡至少三到五成要按暗的燈（DARK_SHARE），得先讓它變亂才會變好。
+     每一關最少要按幾下見 STEPS；盤面變大的那幾關（第 6、16 關）步數先放少。限時 60 → 120 秒（越後面要想越久，不靠縮時間變難）。
    · V1.25（玩家意見）：取消「機會」，時間到就失敗、直接結束，並把最少步數的解法疊在盤面上給你看。
    · 成績：通過的關數（越大越好）；副榜：剛好用最少步數的「完美」關數。
    ═══════════════════════════════════════════════════════════════════ */
@@ -30,11 +35,16 @@
     /* 設定集中在這一區 */
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                            /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
-    /* 第 1 關起 3×3、第 6 關起 4×4、第 11 關起 5×5 */
-    var SIZE_AT = [1, 6, 11];                 /* 第幾關開始變成 3×3、4×4、5×5 */
-    /* 打亂次數 k 與每關限時，隨關卡線性變化 */
-    var K_START = 3, K_END = 12;
-    var TIME_START = 60, TIME_END = 35;             /* 每關限時（秒）：第 1 關 60 秒 → 到頂 35 秒（越後面越短） */
+    /* 第 1 關起 3×3、第 6 關起 4×4、第 16 關起 5×5 */
+    var SIZE_AT = [1, 6, 16];                 /* 第幾關開始變成 3×3、4×4、5×5 */
+    /* 每一關最少要按幾下（第 1～30 關一格一個數字；第 31 關起用最後一個，喘息關少 STEPS_REST 下） */
+    var STEPS = [1, 2, 2, 3, 3,  3, 3, 4, 4, 5,  4, 5, 5, 6, 6,  5, 5, 6, 7, 8,  7, 8, 9, 9, 10,  9, 10, 10, 11, 12];
+    var STEPS_REST = 2;
+    var HABIT_P = [1, 0.05];                  /* 「看到亮的就按」也過得了的題目占多少：第 1 關 → 到頂（鋸齒曲線） */
+    var DARK_SHARE = [0, 0.5];                /* 習慣過不了的題目裡，最少步數的解法至少有多少比例要按「暗的燈」：第 1 關 → 到頂 */
+    var DARK_FROM = 6;                        /* 這一關以前，要按的燈全部都是亮著的（新手看到亮的就按，一定對） */
+    var TIME_START = 60, TIME_END = 120;            /* 每關限時（秒）：第 1 關 60 秒 → 到頂 120 秒（V1.71 由 60→35 改：越後面要想越久） */
+    var TRIES = 1200;                         /* 出題時最多抽幾次，找到「步數、習慣過不過得了」都符合的盤面；找不到就用最接近的一題 */
     var CELL = 100;                           /* SVG 單位：一格邊長 */
     var NEXT_MS = 1500, ANSWER_MS = 2800;
     var DEMO_FIRST_MS = 1200, DEMO_STEP_MS = 1100;  /* 失敗後示範解法：第一步前停多久、之後每一步隔多久（毫秒） */           /* NEXT_MS：過關後停多久才換下一關（毫秒，1500＝1.5 秒）；ANSWER_MS：時間到、亮出答案後停多久才結算（毫秒，2800＝2.8 秒） */
@@ -43,10 +53,12 @@
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 這一關棋盤邊長 */
     function sizeFor(level) { return level >= SIZE_AT[2] ? 5 : (level >= SIZE_AT[1] ? 4 : 3); }
-    /* 這一關打亂幾下 */
-    function kFor(level) { return Math.round(kit.ramp(level, K_START, K_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    /* 這一關最少要按幾下（出題時就是打亂幾下） */
+    function kFor(level) { return level <= STEPS.length ? STEPS[level - 1] : STEPS[STEPS.length - 1] - ((level - 1) % kit.WAVE_EVERY === 0 ? STEPS_REST : 0); }
+    /* 這一關「照習慣按也過得了」的題目占多少 */
+    function habitPFor(level) { return kit.wave(level, HABIT_P[0], HABIT_P[1], RAMP_LEVELS); }  /* kit.wave(關卡, 起始值, 到頂值, 到頂關卡)：鋸齒難度，整體越來越難、每 5 關有一個喘息關 */
     /* 這一關限時 */
-    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }
+    function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     /* 【位元遮罩（bit mask）小常識】整個棋盤用一個整數表示：第 i 格的燈亮不亮就是這個整數的第 i 個 bit（1＝亮）。1 << j 是「把 1 左移 j 位」＝只有第 j 個 bit 是 1 的數字。| 是「或」，把多個格子合起來。 */
     /* 按第 j 格會反轉哪幾格（bit mask）*/
     /* 按第 j 格會反轉哪幾格：它自己、左、右、上、下（不能超出棋盤） */
@@ -103,20 +115,41 @@
         }
         return best;
     }
-    /* 出題：從全暗開始，隨機按 k 個不同的格子，得到的盤面就是題目（所以一定有解） */
+    /* 照人的習慣玩：每次都按「能讓亮燈減少最多」的那一盞（一樣多就按最前面的），走過的盤面不再走；
+       如果不管按哪一盞都會變得更亮，人就會停下來想——算卡住了，回傳 false；全部關掉回傳 true */
+    function habitWins(N, board) {
+        var seen = {}, n = N * N; seen[board] = true;
+        for (var s = 0; s < n * 2 && board; s++) {
+            var best = -1, next = -1, lit = popcount(board);           /* best 從 −1 開始：只按「不會變得更亮」的 */
+            for (var j = 0; j < n; j++) { var b = board ^ toggleMask(N, j), gain = lit - popcount(b); if (!seen[b] && gain > best) { best = gain; next = b; } }
+            if (next < 0) return false;
+            board = next; seen[board] = true;
+        }
+        return board === 0;
+    }
+    /* 最少步數的解法裡，有多少比例要按「暗的燈」（跟直覺相反） */
+    function darkShare(board, mask) { var c = popcount(mask); return c ? popcount(mask & ~board) / c : 0; }  /* mask & ~board：要按、而且現在是暗的那幾格 */
+    /* 出題：從全暗開始，隨機按 k 個不同的格子，得到的盤面就是題目（所以一定有解）。
+       先決定這一題讓不讓「照習慣按」過關，再重抽到符合為止；抽太久還找不到就用最接近的一題 */
     function makePuzzle(level, rand) {
         rand = rand || Math.random;
-        var N = sizeFor(level), k = Math.min(kFor(level), N * N), n = N * N, board = 0, sol = null, presses = 0;
-        /* 最多試 300 次，直到題目夠難（最少步數 ≥ 一半的打亂次數） */
-        for (var tries = 0; tries < 300; tries++) {
-            presses = 0;
-            kit.shuffle(Array.apply(null, Array(n)).map(function (_, i) { return i; }), rand).slice(0, k).forEach(function (j) { presses |= 1 << j; });  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
-            board = applyPresses(N, 0, presses);
+        var N = sizeFor(level), k = Math.min(kFor(level), N * N), n = N * N, habit = rand() < habitPFor(level), needDark = level < DARK_FROM ? 0 : kit.wave(level, DARK_SHARE[0], DARK_SHARE[1], RAMP_LEVELS);
+        var best = null, bestMiss = 1e9, order = [];
+        for (var i = 0; i < n; i++) order.push(i);
+        for (var tries = 0; tries < TRIES && bestMiss > 0; tries++) {
+            var presses = 0;
+            kit.shuffle(order, rand).slice(0, k).forEach(function (j) { presses |= 1 << j; });  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
+            var board = applyPresses(N, 0, presses);
             if (board === 0) continue;
-            sol = solveMin(N, board);
-            if (sol && sol.count >= Math.max(2, Math.floor(k / 2))) break;
+            var win = habitWins(N, board);
+            if (win !== habit && bestMiss < 10) continue;                     /* 已經有步數對的備案，就不用再花時間解「習慣不合」的盤面 */
+            var sol = solveMin(N, board), dark = sol ? darkShare(board, sol.mask) : 0;
+            if (!sol) continue;
+            /* miss：跟想要的差多少（0＝完全符合）。步數一定要對；新手關要按的燈都得是亮的；習慣過不過得了要跟抽到的一樣 */
+            var miss = (k - sol.count) * 10 + (win === habit ? 0 : 5) + (level < DARK_FROM ? dark * 8 : (habit ? 0 : Math.max(0, needDark - dark) * 4));
+            if (miss < bestMiss) { bestMiss = miss; best = { level: level, N: N, k: k, board: board, made: presses, min: sol.count, minMask: sol.mask, nullity: sol.nullity, habit: win, dark: dark, time: timeFor(level) }; }
         }
-        return { level: level, N: N, k: k, board: board, made: presses, min: sol.count, minMask: sol.mask, nullity: sol.nullity, time: timeFor(level) };
+        return best;
     }
     /* 依通過關數給評語 */
     function rating(n) {
@@ -187,7 +220,7 @@
                 build(); meta();
                 t0 = performance.now();                 /* performance.now()：高精度的時間（毫秒），計時用 */
                 /* 主控台印出這關的實際資料（棋盤、打亂次數、最少步數、限時） */
-                try { console.info('[關燈] 第 ' + level + ' 關：' + P.N + '×' + P.N + '、打亂 ' + P.k + ' 下、最少 ' + P.min + ' 步（零空間 ' + P.nullity + ' 維）、限時 ' + P.time.toFixed(1) + ' 秒'); } catch (e) { }
+                try { console.info('[關燈] 第 ' + level + ' 關：' + P.N + '×' + P.N + '、最少 ' + P.min + ' 步、看到亮的就按' + (P.habit ? '過得了' : '過不了') + '、要按暗燈 ' + Math.round(P.dark * 100) + '%、限時 ' + P.time.toFixed(1) + ' 秒'); } catch (e) { }
                 /* 倒數：kit.countdown 讓時間橫條由左向右增長，每個畫面更新一次「剩幾秒」（資訊區右上角） */
                 cd = kit.countdown(my, T.time, P.time * 1000, function () { if (id === token && state === 'play') timeUp(); },
                     function (left) { T.setInfo('剩 ' + Math.max(0, Math.ceil(left / 1000)) + ' 秒'); });  /* Math.ceil：無條件進位成整數 */
@@ -279,12 +312,12 @@
     var G = {
         id: ID,
         name: '關燈',
-        rule: '點一盞燈，它和上下左右的燈都會「亮變暗、暗變亮」。想辦法在時間內**把所有的燈都關掉**！剛好用**最少的步數**過關，會得到「完美」。**時間到就失敗**，一次失敗就結束（失敗後會一步一步示範當時的盤面要怎麼解）。',
+        rule: '點一盞燈，它和上下左右的燈都會「亮變暗、暗變亮」。想辦法在時間內**把所有的燈都關掉**！越後面，光按亮著的燈會關不完，**有時候要先按暗的燈**。剛好用**最少的步數**過關，會得到「完美」。**時間到就失敗**，一次失敗就結束（失敗後會一步一步示範當時的盤面要怎麼解）。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { sizeFor: sizeFor, kFor: kFor, timeFor: timeFor, toggleMask: toggleMask, popcount: popcount, applyPresses: applyPresses, solveMin: solveMin, makePuzzle: makePuzzle, rating: rating, RAMP_LEVELS: RAMP_LEVELS }
+        test: { sizeFor: sizeFor, kFor: kFor, timeFor: timeFor, toggleMask: toggleMask, popcount: popcount, applyPresses: applyPresses, solveMin: solveMin, habitPFor: habitPFor, habitWins: habitWins, darkShare: darkShare, makePuzzle: makePuzzle, rating: rating, RAMP_LEVELS: RAMP_LEVELS, SIZE_AT: SIZE_AT, STEPS: STEPS, DARK_FROM: DARK_FROM, HABIT_P: HABIT_P, TIME: [TIME_START, TIME_END] }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

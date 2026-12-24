@@ -58,12 +58,20 @@ for (let lv = 1; lv <= 40; lv++) for (let k = 0; k < (lv > 24 ? 4 : 10); k++) {
   // 暖身的圖形用完（extra＝0）之後，每一個先放好的圖形都是必要的（拿掉任何一個就不唯一）
   const extra = Math.round(Reaction.kit.ramp(s.idx, s.st.extra[0], s.st.extra[1], Math.max(2, s.len)));
   const ng = p.given.filter(x => x >= 0).length, key = n + (p.diag ? 'd' : 'o');
-  (hist[key] = hist[key] || { min: 1e9, n: 0, sum: 0 }); if (extra === 0) { hist[key].min = Math.min(hist[key].min, ng); hist[key].n++; hist[key].sum += ng; }
-  if (extra === 0) p.given.forEach((x, i) => { if (x < 0) return; const g2 = p.given.slice(); g2[i] = -1; ok(!T.isUnique(g2, n, p.diag, 300000), '第 ' + lv + ' 關：先放好的每一個都不能拿掉'); });
+  (hist[key] = hist[key] || { min: 1e9, n: 0, sum: 0 }); if (extra === 0 && !p.easy) { hist[key].min = Math.min(hist[key].min, ng); hist[key].n++; hist[key].sum += ng; }
+  if (extra === 0 && !p.easy) p.given.forEach((x, i) => { if (x < 0) return; const g2 = p.given.slice(); g2[i] = -1; ok(!T.isUnique(g2, n, p.diag, 300000), '第 ' + lv + ' 關：先放好的每一個都不能拿掉'); });
   ok(Date.now() - t0 < 3000, '第 ' + lv + ' 關：出題＋求解不到 3 秒（' + (Date.now() - t0) + ' ms）');
 }
 Object.keys(hist).forEach(k => { const a = hist[k]; if (a.n) console.log('  ' + k + ' 最少個數 平均 ' + (a.sum / a.n).toFixed(1) + '（最少 ' + a.min + '）'); });
-ok(T.stageOf(1).st.n === 3 && !T.stageOf(1).st.diag && T.stageOf(5).st.n === 4 && !T.stageOf(5).st.diag && T.stageOf(13).st.n === 4 && T.stageOf(13).st.diag && T.stageOf(25).st.n === 5 && T.stageOf(25).st.diag, '階段：3×3 → 4×4 → 4×4 含斜角 → 5×5 含斜角');
+ok(T.stageOf(1).st.n === 3 && !T.stageOf(1).st.diag && T.stageOf(5).st.n === 3 && T.stageOf(6).st.n === 4 && !T.stageOf(6).st.diag && T.stageOf(13).st.n === 4 && T.stageOf(13).st.diag && T.stageOf(25).st.n === 5 && T.stageOf(25).st.diag, '階段：3×3 → 4×4 → 4×4 含斜角 → 5×5 含斜角');
+// V1.71 難度設計：一步一步（只剩一種圖形能放／只剩一格能放）填不填得完；這裡另外寫一個「像人一樣填」的，跟程式對照
+{
+  const look = (g, n, d) => { const left = [...Array(n * n).keys()].filter(p => !g.includes(p)), cell = {}, piece = {}; for (let k = 0; k < n * n; k++) if (g[k] < 0) { cell[k] = left.filter(p => T.neighbors(k, n, d).every(q => g[q] < 0 || (Math.floor(p / n) !== Math.floor(g[q] / n) && p % n !== g[q] % n))); cell[k].forEach(p => (piece[p] = piece[p] || []).push(k)); } return { cell, piece }; };
+  const human = p => { const g = p.given.slice(); let first = -1; for (;;) { const { cell, piece } = look(g, p.n, p.diag), s = {}; Object.keys(cell).forEach(k => { if (cell[k].length === 1) s[k] = cell[k][0]; }); Object.keys(piece).forEach(x => { if (piece[x].length === 1) s[piece[x][0]] = +x; }); const ks = Object.keys(s); if (first < 0) first = ks.length; if (!ks.length) return { first, g }; ks.forEach(k => g[k] = s[k]); } };
+  const L = [1, 3, 5, 6, 8, 10, 11, 15, 20, 21, 25, 30], R = L.map(l => { const N = l > 20 ? 25 : 60; let f = 0, d = 0, e = 0, worst = 0; for (let i = 0; i < N; i++) { const t0 = Date.now(), p = T.makePuzzle(l, rnd); worst = Math.max(worst, Date.now() - t0); const r = human(p), done = r.g.every(x => x >= 0); ok(done === p.easy && T.stepByStep(p.given, p.n, p.diag).first === r.first, '第 ' + l + ' 關：跟獨立寫的一步一步填一樣'); if (done) ok(r.g.join() === p.sol.join(), '一步一步填出來的就是答案'); f += r.first; d += done; e += p.given.filter(x => x < 0).length; } return [d / N, f / N, e / N, worst]; });
+  console.log('一步一步填得完／起手點／空格／最慢出題 ms：\n' + L.map((l, i) => '  第 ' + l + ' 關 ' + R[i].map((x, k) => k === 3 ? x : x.toFixed(2)).join('／')).join('\n'));
+  ok([0, 1, 2, 3].every(i => R[i][0] === 1) && R[0][1] >= 2 && R[11][0] < 0.1 && R[8][0] < 0.65, '前面一定填得完、起手點多；到頂要往下想'); ok(R.every(r => r[3] < 1200), '出題夠快');
+}
 // 擺不完的局面：求解器回傳 null（不會當作可以）
 {
   const g = new Array(9).fill(-1); g[4] = 0; g[1] = 4; g[3] = 8; g[5] = 5;      /* 中間圓紅；上下左右只能放 4、5、7、8，這裡故意少放 7 換成別的 */

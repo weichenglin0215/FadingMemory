@@ -15,9 +15,11 @@
    · 出題（規範 Q1、Q2）：先做出一個完整正確的盤面（解答：用「基本圖形＋洗牌」，一定合法），挑一格當目標，
      再把其他格子一個一個拿掉，每拿一格就用「推理器」deduce() 檢查：只靠邏輯（排除法＋橫排／直排／宮裡的「唯一能放的位置」）
      還能不能推出目標那一格？能才真的拿掉，不能就放回去。所以每一題「可以靠推理得到唯一答案」，不用靠猜。
-   · 難度線性（每個階段各自從第 1 關走到頂）：盤面上留下的提示數字個數
-        4×4：11 → 5 個（GIVENS4，第 1 → 6 關）；9×9：34 → 12 個（GIVENS9，9×9 的第 1 關 → 第 RAMP_LEVELS 關走到頂）；
-     越少越要多繞幾步推理；作答限時 4×4 20 → 14 秒、9×9 40 → 24 秒。
+   · 難度（每個階段各自從第 1 關走到頂）：
+        ① V1.71 起最重要的是「目標格要推幾層才輪得到」（LAYERS、layersOf）：第 1 層＝只看題目給的數字就能確定的格子，全部填上之後才能確定的是第 2 層…。
+           4×4 1 → 2 層、6×6 1 → 3 層、9×9 1 → 7 層（每 5 關喘息一次）。以前只靠減少提示數，量出來第 11～16 關全部一眼就看得出來、
+           第 40 關提示最少卻有一半一眼就看得出來——數獨的研究也說提示數跟難度幾乎沒有關係，關鍵是「要先推出多少別的格子」；
+        ② 盤面上留下的提示數字個數（GIVENS4／6／9）與作答限時（ANS4_S／ANS6_S／ANS9_S）照使用者調好的，沒有動。
      盤面上會用淡黃色標出目標那一格所在的橫排、直排和宮，幫你看該看哪裡（不會揭露答案）。
    · 揭曉：整個盤面的解答都填出來（目標那一格用大字標出）。
    · V1.47（玩家意見）：(1) 6×6 階段（見上面）；(2) 底色統一：**沒有數字的格子一律是淡黃色**（原本只有「跟目標同排、同欄、同宮」的格子是淡黃色，
@@ -45,6 +47,9 @@
     var MEMO_UNTIL = 15;                        /* V1.47：到第幾關（含）為止，點沒有數字的格子可以做「記憶」（跳出 1～N 的選單，選一個數字，那格用灰色顯示）；更後面的關卡點了只會出現「此關卡不提供記憶功能」。設 0＝全部關卡都沒有記憶功能 */
     var MEMO_TIP_MS = 2000;                     /* 「此關卡不提供記憶功能」這行提示停多久（毫秒）才換回原本的說明 */
     var RAMP_LEVELS = 40;                       /* 第幾關起難度到頂（4×4、6×6 之後的 9×9 走到這一關：提示最少、限時最長、推理最深） */
+    /* V1.71 主要的難度來源：目標格要推幾「層」才輪得到（說明見 layersOf）。每個階段：[階段第 1 關, 到頂]。
+       提示數變少幾乎不會變難（量過：第 40 關提示最少，卻有一半的題目一眼就看得出來），要先推出別格才輪到目標，才是真的難 */
+    var LAYERS = { 4: [1, 2], 6: [1, 3], 9: [1.6, 7] };        /* 有小數就無條件捨去（1.6＝先 1 層，過兩三關變 2 層） */
     var DEEP_P = [0, 0.9];                      /* 出「要先推出別格、再推目標」這種題目的機率：階段的第 1 關 → 到頂 */
     var GIVENS4 = [12, 6];                      /* 4×4：盤面上留下幾個提示數字（不含目標那格，共 15 格可留）：第 1 關 → 第 FOUR_LEVELS 關；留不下這麼少時，留到不能再拿為止 */
     var GIVENS6 = [24, 9];                     /* 6×6：盤面上留下幾個提示數字（不含目標那格，共 35 格可留）：階段第 1 關 → 第 SIX_LEVELS 關；留不下這麼少時，留到不能再拿為止 */
@@ -56,7 +61,8 @@
     var BOARD_FRAC = 0.96;                      /* 盤面寬度佔遊戲畫面寬度的比例 */
     var BORDER = 4;                             /* 盤面左、上外框粗細（px，跟 css 的 .sudokuone-board 一致） */
     var REVEAL_FAIL_MS = 6000;                  /* 答錯或逾時：顯示正確答案要停多久才跳出結算彈窗 */
-    var SLACK = 4;                              /* 提示個數離目標不超過這麼多就收題，否則多試幾次、用提示最少的那次 */
+    var DIG_CHECK = 34;                         /* 提示剩這麼多以下時，每拿掉一個就檢查層數有沒有掉（太早檢查會很慢，也沒有必要） */
+    var SLACK = 10;                             /* 提示個數離目標不超過這麼多就收題，否則多試幾次、用「層數最接近」的那次 */
 
     /* ═══ 盤面的幾何（4×4、6×6、9×9 各做一份）═══
        makeGeom(BR, BC)：宮的高 BR 排、寬 BC 欄，盤面邊長 N＝BR×BC。只給一個數字＝正方形的宮（makeGeom(2)＝4×4、makeGeom(3)＝9×9）；
@@ -104,6 +110,11 @@
     function givensFor(level) { var s = stageOf(level); return Math.round(kit.ramp(s.idx, s.givens[0], s.givens[1], s.len)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     function ansMs(level) { var s = stageOf(level); return Math.round(kit.ramp(s.idx, s.ans[0], s.ans[1], s.len) * 1000); }
     function deepP(level) { var s = stageOf(level); return kit.ramp(s.idx, DEEP_P[0], DEEP_P[1], s.len); }
+    /* 這一關的目標格要推幾層：4×4、6×6 線性；9×9 用 kit.wave（鋸齒狀，每 5 關喘息一次） */
+    function layersFor(level) {
+        var s = stageOf(level), a = LAYERS[s.g.N];
+        return Math.max(1, Math.floor((s.g.N === 9 ? kit.wave : kit.ramp)(s.idx, a[0], a[1], s.len) + 1e-9));
+    }
     function bitCount(m) { var c = 0; while (m) { c += m & 1; m >>= 1; } return c; }
     function onlyDigit(m) { for (var d = 1; d <= 9; d++) if (m === (1 << d)) return d; return 0; }
     /* 做出一個完整正確的盤面（N×N，每個數字 1～N）。
@@ -126,12 +137,23 @@
         }
         return sol;
     }
+    /* 這個單位（一排、一欄、一宮）裡「只剩一格能放」的數字有哪些：用二進位的每一位代表一個數字（第 d 位＝數字 d）。
+       做法：把空格的候選一格一格疊上去，出現過一次的記在 one、出現過兩次以上的記在 two，剩下「剛好一次、而且還沒填」的就是答案（V1.71：比一個數字一個數字找快很多） */
+    function onlyOnce(u, gr, cand) {
+        for (var i = 0, have = 0, one = 0, two = 0; i < u.length; i++) {
+            var c = u[i];
+            if (gr[c]) have |= 1 << gr[c]; else { two |= one & cand[c]; one |= cand[c]; }
+        }
+        return one & ~two & ~have;
+    }
+    /* 二進位裡最小的那個數字 */
+    function lowDigit(m) { for (var d = 1; ; d++) if (m & (1 << d)) return d; }
     /* 推理器：givens＝每格的數字（0＝空格）。只用兩種邏輯——
          ① 排除法：某格的候選數字只剩一個，就填它；
          ② 單位裡的唯一位置：某個數字在某一排／某一欄／某一個宮裡只剩一格能放，就填它。
        反覆做到推不動為止。回傳 { grid（推理後的盤面，0＝推不出）, steps（用了幾輪）, solved（目標是否推出）, value（推出的目標數字或 0） } */
     function deduce(g, givens, target) {
-        var cand = [], gr = givens.slice(), i, d, N = g.N;  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
+        var cand = [], gr = givens.slice(), i, d;  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
         for (i = 0; i < g.cells; i++) cand.push(g.ALL);
         function place(idx, dg) {
             gr[idx] = dg; cand[idx] = 1 << dg;
@@ -145,10 +167,9 @@
                 if (!gr[i] && bitCount(cand[i]) === 1) { place(i, onlyDigit(cand[i])); changed = true; }
             }
             g.UNITS.forEach(function (u) {
-                for (d = 1; d <= N; d++) {
-                    if (u.some(function (c) { return gr[c] === d; })) continue;  /* some：陣列裡「只要有一個」元素符合條件就回傳 true */
-                    var spots = u.filter(function (c) { return !gr[c] && (cand[c] & (1 << d)); });  /* filter：留下符合條件的元素，回傳新陣列 */
-                    if (spots.length === 1) { place(spots[0], d); changed = true; }
+                for (var m = onlyOnce(u, gr, cand); m; m = onlyOnce(u, gr, cand)) {     /* 還有「只剩一格能放」的數字，就填最小的那一個，再重看一次這個單位 */
+                    d = lowDigit(m);
+                    place(u.filter(function (c) { return !gr[c] && (cand[c] & (1 << d)); })[0], d); changed = true;  /* filter：留下符合條件的元素，回傳新陣列 */
                 }
             });
             if (changed) steps++;
@@ -156,21 +177,45 @@
         }
         return { grid: gr, steps: steps, solved: target != null ? !!gr[target] : false, value: target != null ? gr[target] : 0 };
     }
+    /* 要推幾「層」才輪到目標：第 1 層＝只看題目給的數字就能確定的格子；把它們全部填上再看一次，這時能確定的是第 2 層…。
+       目標在第幾層被確定，就是這一題有多難（1＝直接看得出來；5＝要先推出四層別的格子）。推不出來回傳 99。
+       用的兩招跟 deduce 一樣（只剩一個候選、單位裡只剩一格能放），差別是 deduce 一填就馬上往下連鎖，這裡是一層一層來。 */
+    function layersOf(g, givens, target) {
+        var gr = givens.slice();
+        for (var n = 1; n < 99; n++) {
+            var cand = gr.map(function () { return g.ALL; }), sure = {};    /* cand[i]：第 i 格還能放哪些數字（二進位的每一位代表一個數字） */
+            g.UNITS.forEach(function (u) {
+                var have = 0; u.forEach(function (c) { if (gr[c]) have |= 1 << gr[c]; });
+                u.forEach(function (c) { cand[c] &= ~have; });
+            });
+            gr.forEach(function (v, i) { if (!v && bitCount(cand[i]) === 1) sure[i] = onlyDigit(cand[i]); });
+            g.UNITS.forEach(function (u) {
+                var m = onlyOnce(u, gr, cand);
+                if (m) u.forEach(function (c) { if (!gr[c] && (cand[c] & m)) sure[c] = lowDigit(cand[c] & m); });
+            });
+            if (sure[target]) return n;
+            var ks = Object.keys(sure);                 /* Object.keys：取出物件所有的鍵（這裡是格子編號） */
+            if (!ks.length) return 99;
+            ks.forEach(function (k) { gr[k] = sure[k]; });
+        }
+        return 99;
+    }
     /* 出一題：{ g, N, solution（完整解答）, target（要猜的那一格）, givens（提示盤面，0＝空格，目標那格一定是 0）, steps（推理需要幾輪）, answer, count（提示個數） }
-       做法：試最多 40 次，每次「做出解答 → 挑目標 → 能拿的提示都拿掉」；提示個數離目標（givensFor）不超過 SLACK 個就收，
-       否則記下提示最少的那次，最後用它。「繞一圈」題型（先拿目標的鄰居、留下不相干的格子）前 10 次試不到才改用普通的拿法。 */
+       做法：試最多 40 次，每次「做出解答 → 挑目標 → 能拿的提示都拿掉」；提示個數離目標（givensFor）不超過 SLACK 個、
+       而且推理層數（layersOf）剛好是這一關要的（layersFor；要 5 層以上時，更多層也可以）就收；
+       否則記下「層數最接近」的那次，最後用它。「繞一圈」題型：先拿目標的鄰居、留下不相干的格子，目標就比較晚才輪得到。 */
     function makePuzzle(level, rand) {
         rand = rand || Math.random;
-        var g = stageOf(level).g, want = givensFor(level), best = null;
+        var g = stageOf(level).g, want = givensFor(level), wantLay = layersFor(level), best = null, bestScore = 1e9;
         for (var tr = 0; tr < 40; tr++) {
             var sol = makeSolution(g, rand), target = kit.randInt(0, g.cells - 1, rand);  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
             var givens = sol.slice(); givens[target] = 0;
             var others = [];
             for (var i = 0; i < g.cells; i++) if (i !== target) others.push(i);
-            var count = others.length;
+            var count = others.length, now = 0;                         /* now：目前要推幾層 */
             var order = kit.shuffle(others, rand);
             /* 「繞一圈」的題目：先拿「跟目標同橫排、同直排、同宮」的提示，留下不相干的格子，推理就得先靠它們推出別格，再推目標 */
-            if (tr < 10 && rand() < deepP(level)) {
+            if (rand() < deepP(level)) {
                 var near = order.filter(function (c) { return g.PEERS[target].indexOf(c) >= 0; }), far = order.filter(function (c) { return g.PEERS[target].indexOf(c) < 0; });  /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */
                 order = near.concat(far);
             }
@@ -178,18 +223,26 @@
                 if (count <= want) return;
                 var save = givens[c]; givens[c] = 0;
                 var r = deduce(g, givens, target);
-                if (r.solved && r.value === sol[target]) count--; else givens[c] = save;
+                if (!r.solved || r.value !== sol[target]) { givens[c] = save; return; }
+                if (wantLay >= 3 && count <= DIG_CHECK) {               /* 提示已經不多時：拿掉它反而讓目標變得比較好推（層數掉到不夠），就放回去 */
+                    var l2 = layersOf(g, givens, target);
+                    if (l2 < Math.min(wantLay, now)) { givens[c] = save; return; }
+                    now = l2;
+                }
+                count--;
             });
             var fin = deduce(g, givens, target);
             if (!fin.solved || fin.value !== sol[target]) continue;
-            var pz = { g: g, N: g.N, solution: sol, target: target, givens: givens, steps: fin.steps, answer: sol[target], count: count };
-            if (count <= want + SLACK) return pz;
-            if (!best || count < best.count) best = pz;
+            var lay = layersOf(g, givens, target), off = lay > wantLay && wantLay >= 5 ? 0 : Math.abs(lay - wantLay);  /* off：層數差多少（0＝剛好） */
+            var pz = { g: g, N: g.N, solution: sol, target: target, givens: givens, steps: fin.steps, layers: lay, answer: sol[target], count: count };
+            if (count <= want + SLACK && !off) return pz;
+            var score = off + Math.max(0, count - want - SLACK) * 2;
+            if (score < bestScore) { best = pz; bestScore = score; }
         }
         if (best) return best;
         /* 保底：只拿掉目標那一格，其他全是提示 */
         var fbSol = makeSolution(g, rand), fbT = 0, fbG = fbSol.slice(); fbG[fbT] = 0;
-        return { g: g, N: g.N, solution: fbSol, target: fbT, givens: fbG, steps: deduce(g, fbG, fbT).steps, answer: fbSol[fbT], count: g.cells - 1 };
+        return { g: g, N: g.N, solution: fbSol, target: fbT, givens: fbG, steps: deduce(g, fbG, fbT).steps, layers: 1, answer: fbSol[fbT], count: g.cells - 1 };
     }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
@@ -336,7 +389,7 @@
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            boardMetrics: boardMetrics, BOARD_FRAC: BOARD_FRAC, REVEAL_FAIL_MS: REVEAL_FAIL_MS, GEO4: GEO4, GEO6: GEO6, GEO9: GEO9, makeGeom: makeGeom, stageOf: stageOf, memoAllowed: memoAllowed, SIX_LEVELS: SIX_LEVELS, GIVENS6: GIVENS6, ANS6_S: ANS6_S, MEMO_UNTIL: MEMO_UNTIL, givensFor: givensFor, ansMs: ansMs, deepP: deepP, makeSolution: makeSolution, deduce: deduce, makePuzzle: makePuzzle, rating: rating,
+            boardMetrics: boardMetrics, BOARD_FRAC: BOARD_FRAC, REVEAL_FAIL_MS: REVEAL_FAIL_MS, GEO4: GEO4, GEO6: GEO6, GEO9: GEO9, makeGeom: makeGeom, stageOf: stageOf, memoAllowed: memoAllowed, SIX_LEVELS: SIX_LEVELS, GIVENS6: GIVENS6, ANS6_S: ANS6_S, MEMO_UNTIL: MEMO_UNTIL, givensFor: givensFor, ansMs: ansMs, deepP: deepP, layersFor: layersFor, layersOf: layersOf, LAYERS: LAYERS, SLACK: SLACK, makeSolution: makeSolution, deduce: deduce, makePuzzle: makePuzzle, rating: rating,
             FOUR_LEVELS: FOUR_LEVELS, RAMP_LEVELS: RAMP_LEVELS, GIVENS4: GIVENS4, GIVENS9: GIVENS9, ANS4_S: ANS4_S, ANS9_S: ANS9_S, MAX_LEVEL: MAX_LEVEL
         }
     };

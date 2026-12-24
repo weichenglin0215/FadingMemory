@@ -14,7 +14,11 @@
    · 一定有解：出題（makeLevel）用窮舉（solve）算出「有幾種放法會平衡」（重量一樣的動物互換座位算同一種），第 1 關很多種，到頂只剩 MAX_SOLS[1] 種以內；
      而且從現在的放法到平衡，**最少要換 MOVES 隻的座位**，初始的力矩差不超過 DIFF_MAX（傾斜角才不會超過上限而看不出來）。
    · 難度（線性）：動物 3 → 7 隻（ANIMALS）、重量上限 3 → 9（WEIGHT_MAX）、每邊 4 個座位（SLOTS；動物越多座位越擠）、第 PIN_FROM 關起有 0 → 3 隻被固定（PINNED）、
-     會平衡的放法上限 40 → 3 種（MAX_SOLS）、最少要換座位的隻數 1 → 2（MOVES_MIN）、限時 60 → 30 秒（TIME_S）。
+     會平衡的放法上限 40 → 3 種（MAX_SOLS）、最少要換座位的隻數 1 → 2（MOVES_MIN）、限時 60 → 90 秒（TIME_S；V1.71 以前是 60 → 30，現在難在想，時間給夠）。
+   · 直覺陷阱（V1.71）：人的習慣是「每換一次，都要讓板子比剛才平一點」。habitWins(題目) 就是照這個習慣玩的人過不過得了。
+     以前沒有控制它，電腦實測到了第 30 關還有 43% 的題目，不用想就這樣一路靠過去就平衡了。
+     現在每一關先決定「這一題讓不讓習慣過關」（HABIT_P：第 1 關 100% → 到頂 15%，鋸齒曲線 kit.wave，每 5 關一個喘息關），再去找符合的題目：
+     過不了的題目，得先讓板子**更歪**（例如先把重的搬近支點、空出遠的座位給輕的），才擺得平。
    · 操作：把動物拖到板子上，放開時會**吸附到最近的座位**；放在別隻動物的座位上＝兩隻換位置（被固定的動物不能換）；放到板子外面＝回到原來的座位。
      拿起一隻動物，板子馬上重新計算、跟著傾斜，所以看傾斜角變了多少，就知道那隻的力矩是多少。
    · 過關：所有動物都坐在板上（沒有被拿在手上）、兩邊力矩一樣、板子靜止，就過關；動物們都笑了。
@@ -48,7 +52,8 @@
     var MOVES = [1, 4];                         /* 從初始放法到平衡「最少要換幾隻的座位」的上限：第 1 關 → 到頂 */
     var MOVES_MIN = [1, 2];                     /* 同上的下限：第 1 關 → 到頂（太少＝只要動一下就好，太簡單） */
     var MAX_SOLS = [40, 3];                     /* 「會平衡的放法」（重量一樣的動物互換座位算同一種）最多有幾種：第 1 關 → 到頂（放法越少越難試出來） */
-    var TIME_S = [60, 30];                      /* 每關限時（秒）：第 1 關 → 到頂 */
+    var TIME_S = [60, 90];                      /* 每關限時（秒）：第 1 關 → 到頂（V1.71 由 60→30 改：後面的題目要先算再動，時間給夠） */
+    var HABIT_P = [1, 0.15];                    /* 「每一步都讓板子更平」就過得了的題目占多少：第 1 關 → 到頂（鋸齒曲線）；其餘的題目要先讓它更歪才擺得平 */
     var TILT_PER_UNIT = 1.5, TILT_MAX = 36;     /* 力矩差每 1 單位，蹺蹺板傾斜幾度；最多傾斜幾度 */
     var DIFF_MAX = Math.floor(TILT_MAX / TILT_PER_UNIT);      /* 初始力矩差上限（再大傾斜角就卡在上限、量不出來） */
     var SIZE_BASE = 48, SIZE_STEP = 6;          /* 動物的大小（px）＝ SIZE_BASE ＋ SIZE_STEP × 重量：越重越大（重 1 ＝ 54px、重 9 ＝ 102px；V1.63.1.0 放大，原本是 22／5＝27～67px；實測一階只差 4px 時，重 3 和重 5 看起來幾乎一樣大，而且動物的圖有留白，畫出來比方框小。要全部放大 200% 就改成 44／10，但重的會超出舞台） */
@@ -73,6 +78,7 @@
     function pinnedFor(level) { return level < PIN_FROM ? 0 : ramp(level, PINNED); }
     function movesRange(level) { return [ramp(level, MOVES_MIN), ramp(level, MOVES)]; }
     function maxSolsFor(level) { return ramp(level, MAX_SOLS); }
+    function habitPFor(level) { return kit.wave(level, HABIT_P[0], HABIT_P[1], RAMP_LEVELS); }  /* kit.wave(關卡, 起始值, 到頂值, 到頂關卡)：鋸齒難度，整體越來越難、每 5 關有一個喘息關 */
     function timeMs(level) { return Math.round(kit.ramp(level, TIME_S[0], TIME_S[1], RAMP_LEVELS) * 1000); }  /* Math.round：四捨五入成整數 */
     /* 動物的大小（px）：越重越大 */
     function sizeOf(weight) { return SIZE_BASE + SIZE_STEP * weight; }
@@ -157,10 +163,33 @@
         }
         return 0;
     }
-    /* 出一關：{ n, kinds（動物編號，對應 SPECIES）, weights, pos（初始座位）, fixed（被固定的動物：true／false 陣列）, S（每邊座位數）, net（初始力矩差，右 − 左）, sols（會平衡的放法有幾種）, best（solve 的結果）, level } */
+    /* 照人的習慣玩：每次都換「讓板子最平」的那一步（搬到空位、或跟別隻互換），而且一定要比現在更平才換；
+       limit 次以內換到平衡就回傳 true，找不到更平的一步（卡住）或次數用完就回傳 false */
+    function habitWins(weights, pos0, fixed, S, limit) {
+        var pos = pos0.slice(), n = weights.length;
+        for (var k = 0; k < limit; k++) {
+            var now = Math.abs(torqueOf(weights, pos).net), best = now, next = null;
+            for (var a = 0; a < n; a++) {
+                if (fixed[a]) continue;
+                for (var s = -S; s <= S; s++) {
+                    if (!s || s === pos[a]) continue;
+                    var other = pos.indexOf(s);         /* indexOf：這個座位現在是哪一隻坐的（−1 ＝沒人坐） */
+                    if (other >= 0 && fixed[other]) continue;
+                    var p2 = pos.slice(); if (other >= 0) p2[other] = pos[a]; p2[a] = s;
+                    var v = Math.abs(torqueOf(weights, p2).net);
+                    if (v < best) { best = v; next = p2; }
+                }
+            }
+            if (!next) return false;
+            pos = next;
+            if (best === 0) return true;
+        }
+        return false;
+    }
+    /* 出一關：{ n, kinds（動物編號，對應 SPECIES）, weights, pos（初始座位）, fixed（被固定的動物：true／false 陣列）, S（每邊座位數）, net（初始力矩差，右 − 左）, sols（會平衡的放法有幾種）, best（solve 的結果）, habit（照習慣玩過不過得了）, level } */
     function makeLevel(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var n = nFor(level), W = weightMaxFor(level), S = slotsFor(level), np = Math.min(pinnedFor(level), n - 2), mr = movesRange(level), maxSols = maxSolsFor(level);
+        var n = nFor(level), W = weightMaxFor(level), S = slotsFor(level), np = Math.min(pinnedFor(level), n - 2), mr = movesRange(level), maxSols = maxSolsFor(level), habit = rand() < habitPFor(level);
         var allSlots = []; for (var q = -S; q <= S; q++) if (q) allSlots.push(q);
         for (var tr = 0; tr < 4000; tr++) {
             var weights = [], i;
@@ -175,12 +204,13 @@
             var sol = solve(weights, fixedPos, pos, S, maxSols);
             if (sol.count < 1 || sol.count > maxSols) continue;                            /* 沒有解，或放法太多（太容易試出來） */
             if (sol.moves < mr[0] || sol.moves > mr[1]) continue;
+            if (tr < 3000 && habitWins(weights, pos, fixed, S, moveLimit(level, sol.moves)) !== habit) continue;    /* 直覺陷阱：這一題讓不讓「一路靠平」的人過（抽了 3000 次都沒有就不要求） */
             var kinds = kit.shuffle(SPECIES.map(function (sp, k) { return k; }), rand).slice(0, n);  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
-            return { n: n, kinds: kinds, weights: weights, pos: pos, fixed: fixed, S: S, net: net, sols: sol.count, best: sol, level: level };
+            return { n: n, kinds: kinds, weights: weights, pos: pos, fixed: fixed, S: S, net: net, sols: sol.count, best: sol, habit: habit, level: level };
         }
         /* 保底：熊 3 在右 1 格、豬 1 在右 2 格、狗 2 在左 1 格（右 5、左 2，差 3）；各 3 隻都能動，搬一隻就平衡（豬 1 搬到左 3 格：左 2＋3＝5） */
         var fw = [3, 1, 2], fp = [1, 2, -1], fx = [false, false, false];
-        return { n: 3, kinds: [0, 2, 1], weights: fw, pos: fp, fixed: fx, S: 4, net: 3, sols: 1, best: solve(fw, [0, 0, 0], fp, 4, SOLVE_CAP), level: level };
+        return { n: 3, kinds: [0, 2, 1], weights: fw, pos: fp, fixed: fx, S: 4, net: 3, sols: 1, best: solve(fw, [0, 0, 0], fp, 4, SOLVE_CAP), habit: true, level: level };
     }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
@@ -232,12 +262,13 @@
         var q = makeLevel(level, api.rand), n = q.n, weights = q.weights, pos = q.pos.slice(), S = q.S;
         var limit = moveLimit(level, q.best.moves), used = 0;   /* limit：這一關最多可以換幾次座位；used：已經換了幾次 */
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        console.log('[蹺蹺板比重] 第 ' + level + ' 關：' + n + ' 隻動物 ' + q.kinds.map(function (k, i) { return SPECIES[k].name + weights[i] + '@' + pos[i] + (q.fixed[i] ? '（固定）' : ''); }).join('、') + '；初始力矩 左 ' + torqueOf(weights, pos).l + '／右 ' + torqueOf(weights, pos).r + '（差 ' + q.net + '）；' + q.sols + ' 種平衡放法，最少換 ' + q.best.moves + ' 隻；限時 ' + timeMs(level) + ' ms；最多換 ' + limit + ' 次座位');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[蹺蹺板比重] 第 ' + level + ' 關：' + n + ' 隻動物 ' + q.kinds.map(function (k, i) { return SPECIES[k].name + weights[i] + '@' + pos[i] + (q.fixed[i] ? '（固定）' : ''); }).join('、') + '；初始力矩 左 ' + torqueOf(weights, pos).l + '／右 ' + torqueOf(weights, pos).r + '（差 ' + q.net + '）；' + q.sols + ' 種平衡放法，最少換 ' + q.best.moves + ' 隻，一路靠平' + (q.habit ? '過得了' : '會卡住') + '；限時 ' + timeMs(level) + ' ms；最多換 ' + limit + ' 次座位');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'seesaw-field' });                  /* 這一關專用的容器：所有東西和事件監聽都放在裡面，換關時整個丟掉 */
         var W = stage.clientWidth || 472, PL = Math.min(W - 12, 460), PX = W / 2, PY = 360, HALF = PL / 2, DS = (HALF - 38) / S;          /* DS：相鄰座位的間距（px） */
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-        field.appendChild(h('div', { 'class': 'qz-note seesaw-tip', text: '動物越大越重；座位離支點越遠，壓得越用力（重量×格數）' }));
+        var hasPin = q.fixed.indexOf(true) >= 0;        /* 這一關有沒有固定的動物（indexOf：找不到會是 −1）；有的話，上方說明改成提醒「黑底數字的不能動」 */
+        field.appendChild(h('div', { 'class': 'qz-note seesaw-tip', text: hasPin ? '黑底數字的動物是固定的，不能移動；力道＝重量×離支點的格數' : '動物越大越重；座位離支點越遠，壓得越用力（重量×格數）' }));
         var pivot = h('div', { 'class': 'seesaw-pivot' });
         pivot.style.cssText = 'left:' + (PX - 40) + 'px;top:' + (PY + 6) + 'px;';
         field.appendChild(pivot);
@@ -267,18 +298,17 @@
         showLeft();
         api.steps(limit, limit);
 
-        /* 動物們：makeAnimal 做出第 i 隻（身體＋重量圓圈；被固定的有虛線框，withTag 為 true 時再多一個「固定」小標籤）。主畫面與失敗後的「正確放法」都用它 */
-        function makeAnimal(i, withTag) {
+        /* 動物們：makeAnimal 做出第 i 隻（身體＋重量圓圈；被固定的有虛線框，數字圓圈是黑底白字，樣式寫在 css 的 .seesaw-an--pin）。主畫面與失敗後的「正確放法」都用它 */
+        function makeAnimal(i) {
             var sp = SPECIES[q.kinds[i]], el = h('div', { 'class': 'seesaw-an seesaw-an--' + sp.id + (q.fixed[i] ? ' seesaw-an--pin' : '') }), sz = sizeOf(weights[i]);
             el.style.width = el.style.height = sz + 'px';
             el.appendChild(animalSvg(sp.id));
             el.appendChild(h('div', { 'class': 'seesaw-badge', text: String(weights[i]) }));
-            if (withTag && q.fixed[i]) el.appendChild(h('div', { 'class': 'seesaw-pintag', text: '固定' }));
             return el;
         }
         var els = [];
         q.kinds.forEach(function (k, i) {
-            var el = makeAnimal(i, true);
+            var el = makeAnimal(i);
             el.setAttribute('data-i', String(i));                                 /* 第幾隻（測試用） */
             els.push(el);
             if (!q.fixed[i]) kit.onTap(el, function (e) { startDrag(i, e); });  /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
@@ -432,7 +462,7 @@
             box.appendChild(mboard);
             addTicks(mboard);
             for (i = 0; i < n; i++) {
-                var el = makeAnimal(i, false), sz = sizeOf(weights[i]);
+                var el = makeAnimal(i), sz = sizeOf(weights[i]);
                 el.style.left = (HALF + target[i] * DS - sz / 2) + 'px';
                 el.style.zIndex = String(60 - weights[i]);
                 mboard.appendChild(el);
@@ -450,13 +480,13 @@
     var G = {
         id: ID,
         name: '蹺蹺板比重',
-        rule: '蹺蹺板上一開始就坐著幾隻動物，板子是歪的。**動物越大越重**（身上的數字是重量），**座位離支點越遠，壓得越用力**：每隻動物的力道＝重量×離支點的格數。**把動物拖到合適的座位，讓兩邊的力道加起來一樣**，蹺蹺板就平衡了。放在別隻動物的座位上會換位置，帶「固定」的動物不能動。拿起一隻動物，板子會跟著傾斜，看傾斜角變了多少，就知道那隻的力道。**換座位的次數有限**（上方橘色格子是剩下的次數，拿起來又放回原位不算），不要亂換。在時間與次數內讓蹺蹺板平衡就過關，看你能過幾關。失敗時，放錯的動物會被紅圈圈起來，下方會顯示正確的放法。越後面，動物越多、越重、座位越擠！',
+        rule: '蹺蹺板上一開始就坐著幾隻動物，板子是歪的。動物越大越重（身上的數字是重量），**座位離支點越遠，壓得越用力**：每隻動物的力道＝重量×離支點的格數。**把動物拖到合適的座位，讓兩邊的力道加起來一樣**，蹺蹺板就平衡了。放在別隻動物的座位上會換位置，數字是黑底白字的動物是固定的，不能移動。拿起一隻動物，板子會跟著傾斜，看傾斜角變了多少，就知道那隻的力道。**換座位的次數有限**（上方橘色格子是剩下的次數，拿起來又放回原位不算），不要亂換。在時間與次數內讓蹺蹺板平衡就過關，看你能過幾關。失敗時，放錯的動物會被紅圈圈起來，下方會顯示正確的放法。越後面，動物越多、越重、座位越擠，而且一路讓板子變平往往會卡住，**有時候要先讓它更歪**！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             nFor: nFor, weightMaxFor: weightMaxFor, slotsFor: slotsFor, pinnedFor: pinnedFor, movesRange: movesRange, maxSolsFor: maxSolsFor, timeMs: timeMs, sizeOf: sizeOf, torqueOf: torqueOf, angleFor: angleFor, solve: solve,
-            nearestSlot: nearestSlot, freeSlotNear: freeSlotNear, makeLevel: makeLevel, rating: rating, moveLimit: moveLimit, matchTargets: matchTargets,
+            nearestSlot: nearestSlot, freeSlotNear: freeSlotNear, habitPFor: habitPFor, habitWins: habitWins, HABIT_P: HABIT_P, makeLevel: makeLevel, rating: rating, moveLimit: moveLimit, matchTargets: matchTargets,
             MOVE_MULT: MOVE_MULT, MOVE_EXTRA: MOVE_EXTRA, FAIL_MS: FAIL_MS, ANSWER_SCALE: ANSWER_SCALE,
             RAMP_LEVELS: RAMP_LEVELS, ANIMALS: ANIMALS, WEIGHT_MAX: WEIGHT_MAX, SLOTS: SLOTS, PINNED: PINNED, PIN_FROM: PIN_FROM, MOVES: MOVES, MOVES_MIN: MOVES_MIN, MAX_SOLS: MAX_SOLS, TIME_S: TIME_S,
             TILT_PER_UNIT: TILT_PER_UNIT, TILT_MAX: TILT_MAX, DIFF_MAX: DIFF_MAX, SIZE_BASE: SIZE_BASE, SIZE_STEP: SIZE_STEP, SPRING: SPRING, SETTLE_MS: SETTLE_MS, SOLVE_CAP: SOLVE_CAP, SPECIES: SPECIES, MAX_LEVEL: MAX_LEVEL

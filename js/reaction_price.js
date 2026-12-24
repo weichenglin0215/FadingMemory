@@ -20,6 +20,10 @@
         兩張實付金額的差距（元）：第 1 題約 400、第 10 題約 90、第 20 題起約 10（分段線性）；實際差距一定落在
         目標的 0.5～1 倍之間，例如第 20 題起差 5～10 元。
         限時 TIME_START → TIME_END 秒；中文大寫（參仟捌佰）的機率 0 → FORMAL_END。
+        直覺陷阱（V1.71）：人看到「八折再折二百」「七五折、會員再八折」時，習慣把折扣**直接加起來**：75 折再 8 折當成 55 折（其實是 6 折）。
+        habitPick 就是照這個習慣估價的人會選哪一張。以前第 20 題以後他還有六成會選對；現在每一題先決定「讓不讓他選對」（HABIT_P，鋸齒曲線 kit.wave），
+        不讓的時候，挑的就是「加起來看比較便宜、照順序算卻比較貴」的組合。前 HABIT_FROM−1 題只有一種優惠，沒有這個陷阱。
+        陷阱題兩張標籤都用「打折再打折／打折再折價」這種連續優惠，而且差距不能太小（算對的人一定看得出來）。
    · 兩張標籤的規則（makeQuestion 保證）：
         ① 原價不同；② 所有「會變的優惠」兩張都不一樣（種類相同也要數值不同，例如八折 vs 八五折）；
         ③ 「原價較低的那張」折扣比例比較小（也就是原價高的那張折得比較兇），所以「挑原價低的」「挑折得多的」
@@ -48,10 +52,12 @@
     /* ═══ 可以自己調的參數 ═══ */
     /* 難度推到最難的題數 */
     var RAMP_LEVELS = 30;                       /* 難度推到最難的題數（優惠種類、限時、中文大寫）*/
-    var TIME_START = 14, TIME_END = 7;              /* 每題限時（秒）：第 1 關 14 秒 → 到頂 7 秒 */
+    var TIME_START = 14, TIME_END = 12;             /* 每題限時（秒）：第 1 關 14 秒 → 到頂 12 秒（V1.71 由 7 秒放寬：難在會不會被「折扣加起來」騙，不在算得快） */
+    var HABIT_FROM = 4;                             /* 第幾題起開始控制「把折扣加起來估的人」會不會選對（第 4 題起才會有兩個以上的優惠） */
+    var HABIT_P = [1, 0.3];                         /* 他選對的題目占多少：第 1 題 → 到頂（鋸齒曲線；到頂十題有七題會被騙） */
     var FORMAL_END = 0.5;                           /* 標籤出現「formal（正式寫法）」的機率：第 1 關 0 → 到頂 50%（formalP） */
     /* 實付金額差距的目標（元）：[題號, 差距] 之間用線性內插，過了最後一個錨點就固定 */
-    var GAP_ANCHORS = [[1, 400], [10, 90], [20, 10]];       /* 實付差距（元）：[題數, 目標差距] 之間線性內插，之後固定 */
+    var GAP_ANCHORS = [[1, 400], [10, 150], [20, 60], [30, 30]];   /* 實付差距（元）：[題數, 目標差距] 之間線性內插，之後固定（V1.71 由 400→90→10 放寬：差 10 元要算到個位數，那是考手算，不是考陷阱） */
     var GAP_LOW = 0.5;                         /* 實際差距 ≥ 目標 × GAP_LOW */
     var MIN_PAY = 50;                               /* 實付金額最少要幾元（低於這個數字的題目不要） */
     var REVEAL_MS = 2400;                           /* 揭曉答案停多久才換下一題（毫秒） */
@@ -227,14 +233,31 @@
         return picked.map(function (k) { return randStep(level, k, rand); });
     }
 
+    /* 照人的習慣估價：把所有「打 N 折」的折數（1 − N/10）直接加起來乘原價，折價的金額也都從原價扣（門檻看原價有沒有滿）。只算給出題用，不是正確的算法 */
+    function habitPay(card) {
+        var pct = 0, off = 0, o = card.orig;
+        card.steps.forEach(function (st) {
+            if (st.k === 'fold' || st.k === 'member') pct += 1 - st.fold / 10;
+            else if (st.k === 'step') off += Math.floor(o / st.every) * st.minus;
+            else if (st.k === 'thresh') off += o >= st.min ? st.amt : 0;
+            else off += st.amt;
+        });
+        return o * (1 - pct) - off;
+    }
+    /* 這樣估的人會選哪一張（0 上面、1 下面）；估起來一樣就回傳 −1 */
+    function habitPick(tags) { var a = habitPay(tags[0]), b = habitPay(tags[1]); return Math.abs(a - b) < 1e-9 ? -1 : (a < b ? 0 : 1); }
+    function habitPFor(level) { return level < HABIT_FROM ? 1 : kit.wave(level, HABIT_P[0], HABIT_P[1], RAMP_LEVELS); }  /* kit.wave(關卡, 起始值, 到頂值, 到頂關卡)：鋸齒難度，整體越來越難、每 5 題有一題喘息 */
     /* 出題：兩張標籤的原價不同、優惠都不同；實付差距落在目標範圍；而且「原價低的那張折扣比例比較小」，讓「挑原價低的」與「挑折得多的」兩種直覺指向不同張 */
     /* 出題：{ tags:[上, 下], lowIdx, gap(實際差距), params }；每張 tag：{orig, steps, formal, final, trail} */
     function makeQuestion(level, rand) {
         rand = rand || Math.random;
         /* member：兩張都有的「會員再享 N 折」混淆優惠，不用算 */
-        var P = paramsFor(level), memberStep = P.member && rand() < 0.65 ? { k: 'member', fold: kit.pick([8, 9], rand) } : null;
-        /* 最多嘗試 600 次產生符合條件的題目 */
-        for (var tries = 0; tries < 600; tries++) {
+        var P = paramsFor(level), habit = rand() < habitPFor(level);
+        /* lowRight：這一題便宜的是不是「原價低的那張」，各佔一半。不先決定的話，會騙到「把折扣加起來」的題目，便宜的幾乎都是原價低的那張（量過：到頂 75%），變成新的捷徑 */
+        var lowRight = rand() < 0.5;
+        /* 最多嘗試 1500 次產生符合條件的題目（前 1000 次要符合「讓不讓把折扣加起來的人選對」，前 700 次還要符合 lowRight） */
+        for (var tries = 0; tries < 1500; tries++) {
+            var memberStep = P.member && rand() < (habit ? 0.65 : 0.5) ? { k: 'member', fold: kit.pick([8, 9], rand) } : null;
             var A = { orig: P.unit * kit.randInt(Math.ceil(300 / P.unit), Math.floor(P.maxOrig / P.unit), rand), steps: randSteps(level, !!memberStep, rand), formal: rand() < P.formalP };  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
             if (memberStep) A.steps.push(memberStep);
             var ra = payOf(A); if (!ra) continue;
@@ -263,8 +286,10 @@
             if (!cands.length) continue;
             B.orig = kit.pick(cands, rand);
             var rbf = payOf(B); B.final = rbf.final; B.trail = rbf.trail;
-            var tags = rand() < 0.5 ? [A, B] : [B, A];
-            return { tags: tags, lowIdx: tags[0].final < tags[1].final ? 0 : 1, gap: Math.abs(A.final - B.final), params: P, tries: tries };
+            var tags = rand() < 0.5 ? [A, B] : [B, A], low = tags[0].final < tags[1].final ? 0 : 1;
+            if (level >= HABIT_FROM && tries < 1000 && (habitPick(tags) === low) !== habit) continue;
+            if (level >= HABIT_FROM && tries < 700 && (tags[low].orig < tags[1 - low].orig) !== lowRight) continue;
+            return { tags: tags, lowIdx: low, gap: Math.abs(A.final - B.final), habit: habitPick(tags) === low, params: P, tries: tries };
         }
         /* 保底：測試保證不會用到 */
         /* 保底（測試保證不會用到）*/
@@ -342,8 +367,9 @@
                     return el;
                 });
                 fitTags(tagEls);
-                /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在「實際付的錢比較少」的那張標籤上（第一題的正確答案） */
-                if (Reaction.kit.once('price.hint')) Reaction.kit.hintOn(root, tagEls[Q.lowIdx], { mode: 'tap', text: '請點擊付得比較少的標籤' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+                /* 操作提示（只在第 1 題、第一次進遊戲時）：手指縮放，擺在「實際付的錢比較少」的那張標籤上。
+                   一定要限制在第 1 題：玩家可以從上次玩到的關卡接著玩，不限制的話，等於直接告訴他高難度那一題的答案 */
+                if (level === 1 && Reaction.kit.once('price.hint')) Reaction.kit.hintOn(root, tagEls[Q.lowIdx], { mode: 'tap', text: '請點擊付得比較少的標籤' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
                 /* 主控台印出這題兩張標籤與算式、答案，方便驗證 */
                 try {
                     console.info('[價格陷阱] 第 ' + level + ' 題 目標差距 ' + Q.params.gapLow.toFixed(0) + '～' + Q.params.gap.toFixed(0) + ' 元，實際差 ' + Q.gap + ' 元：' +
@@ -419,12 +445,12 @@
     var G = {
         id: ID,
         name: '價格陷阱',
-        rule: '上下兩張價格標籤，原價用中文數字寫，再加上各種優惠（打折、現折、每滿減、滿額折、折價券）。**算一算實際要付多少錢，點出比較便宜的那一張**。**兩邊都有的「會員再打幾折」不用算**！越後面兩張價錢差越少，時間也越短。',
+        rule: '上下兩張價格標籤，原價用中文數字寫，再加上各種優惠（打折、現折、每滿減、滿額折、折價券）。**算一算實際要付多少錢，點出比較便宜的那一張**。**兩邊都有的「會員再打幾折」不用算**！小心陷阱：**八折再打九折不是七折**（是 0.8 × 0.9 ＝ 7.2 折），打折不能直接加起來。越後面兩張價錢差越少，陷阱也越多。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { explain: explain, fitScale: fitScale, K_MIN: K_MIN, K_STEP: K_STEP, toChinese: toChinese, priceText: priceText, foldText: foldText, applyStep: applyStep, payOf: payOf, discLines: discLines, calcText: calcText, stepKey: stepKey, rateOf: rateOf, gapFor: gapFor, paramsFor: paramsFor, kindsFor: kindsFor, maxSteps: maxSteps, makeQuestion: makeQuestion, GAP_LOW: GAP_LOW, RAMP_LEVELS: RAMP_LEVELS }
+        test: { explain: explain, fitScale: fitScale, K_MIN: K_MIN, K_STEP: K_STEP, toChinese: toChinese, priceText: priceText, foldText: foldText, applyStep: applyStep, payOf: payOf, discLines: discLines, calcText: calcText, stepKey: stepKey, rateOf: rateOf, gapFor: gapFor, habitPay: habitPay, habitPick: habitPick, habitPFor: habitPFor, HABIT_FROM: HABIT_FROM, HABIT_P: HABIT_P, GAP_ANCHORS: GAP_ANCHORS, paramsFor: paramsFor, kindsFor: kindsFor, maxSteps: maxSteps, makeQuestion: makeQuestion, GAP_LOW: GAP_LOW, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

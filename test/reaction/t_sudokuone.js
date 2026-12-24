@@ -76,7 +76,7 @@ for (let i = 0; i < 900; i++) {
   ok(q.count === q.givens.filter(Boolean).length, '提示數正確');
   const d = T.deduce(g, q.givens, q.target);
   ok(d.solved && d.value === q.answer, '推理得到唯一答案：lv' + lv);
-  ok(q.count <= T.givensFor(lv) + 6 && q.count >= 3, '提示數接近目標：lv' + lv + ' 想要 ' + T.givensFor(lv) + ' 實際 ' + q.count);
+  ok(q.count <= T.givensFor(lv) + T.SLACK + 2 && q.count >= 3, '提示數接近目標：lv' + lv + ' 想要 ' + T.givensFor(lv) + ' 實際 ' + q.count);
   ok(q.answer >= 1 && q.answer <= g.N, '答案在 1～N');
   dist[g.N][q.steps] = (dist[g.N][q.steps] || 0) + 1;
 }
@@ -87,6 +87,11 @@ ok(avg(1, q => q.count) > avg(F, q => q.count) + 3, '4×4：提示數隨關卡�
 if (A6) ok(avg(F + 1, q => q.count) > avg(N6, q => q.count) + 6, '6×6：提示數隨關卡減少');
 ok(avg(N6 + 1, q => q.count) > avg(N6 + (T.RAMP_LEVELS - N6), q => q.count) + 15, '9×9：提示數隨關卡減少');
 ok(avg(N6 + (T.RAMP_LEVELS - N6), q => q.steps >= 2 ? 1 : 0) > avg(N6 + 1, q => q.steps >= 2 ? 1 : 0) + 0.05, '9×9：需要多輪推理的比例隨關卡上升');
+// V1.71 難度設計：目標格要推幾層才輪得到（這裡另外寫一個一層一層推的人，跟程式對照）
+{ const layer = (g, giv, tg) => { const gr = giv.slice(); for (let n = 1; n < 99; n++) { const can = gr.map((v, i) => v ? [] : [...Array(g.N).keys()].map(x => x + 1).filter(d => !g.PEERS[i].some(p => gr[p] === d))), sure = {}; can.forEach((c, i) => { if (c.length === 1) sure[i] = c[0]; }); g.UNITS.forEach(u => { for (let d = 1; d <= g.N; d++) if (!u.some(i => gr[i] === d)) { const s = u.filter(i => can[i].includes(d)); if (s.length === 1) sure[s[0]] = d; } }); if (sure[tg]) return n; if (!Object.keys(sure).length) return 99; Object.keys(sure).forEach(k => gr[k] = sure[k]); } };
+  const top = T.RAMP_LEVELS, L = [1, F, F + 1, N6, N6 + 1, N6 + 5, N6 + 6, N6 + 10, N6 + 15, N6 + 20, top, 60], R = L.map(l => { const N = l > N6 ? 30 : 60; let s = 0, one = 0, hit = 0, worst = 0; for (let i = 0; i < N; i++) { const t0 = Date.now(), q = T.makePuzzle(l, rnd); worst = Math.max(worst, Date.now() - t0); const n = layer(q.g, q.givens, q.target); ok(n === q.layers && n === T.layersOf(q.g, q.givens, q.target) && n < 99, '層數跟獨立寫的一樣'); s += n; one += n === 1; hit += n === T.layersFor(l) || (T.layersFor(l) >= 5 && n >= T.layersFor(l)); } return [s / N, one / N, hit / N, worst]; });
+  console.log('要推的層數（平均／一眼看得出來的比例／符合這一關要的／最慢 ms）：\n' + L.map((l, i) => '  第 ' + l + ' 關（要 ' + T.layersFor(l) + ' 層）' + R[i].map((x, k) => k === 3 ? x : x.toFixed(2)).join('／')).join('\n'));
+  ok(R[0][1] === 1 && R[4][1] > 0.9 && R[10][1] < 0.1 && R[10][0] >= 6.5, '前面一眼看得出來，到頂至少推 6 層'); ok(R.every((r, i) => r[2] >= 0.6), '大多數題目的層數都符合'); ok(R.every(r => r[3] < 800), '出題夠快'); }
 // 答案各個數字都會出現
 { const s4 = new Set(), s9 = new Set(); for (let i = 0; i < 400; i++) { s4.add(T.makePuzzle(3, rnd).answer); s9.add(T.makePuzzle(N6 + 3, rnd).answer); } ok(s4.size === 4 && s9.size === 9, '答案分布 4×4：' + s4.size + '、9×9：' + s9.size); }
 // 目標格在盤面各處都會出現

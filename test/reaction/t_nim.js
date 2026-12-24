@@ -30,12 +30,22 @@ T.STAGES.forEach((st, i) => {
   const s = T.stageOf(from); ok(s.st === st && s.idx === 1, '階段 ' + (i + 1));
 });
 for (let lv = 1; lv <= 40; lv++) for (let k = 0; k < 15; k++) {
-  const p = T.makePuzzle(lv, rnd), st = T.stageOf(lv).st;
-  ok(p.piles.length === st.piles && p.maxTake === st.maxTake && p.misere === st.misere, '第 ' + lv + ' 關：規則 ' + JSON.stringify([p.piles.length, p.maxTake, p.misere]));
+  const p = T.makePuzzle(lv, rnd), so = T.stageOf(lv), st = so.st;
+  ok(p.piles.length === st.piles && p.maxTake === so.maxTake && p.misere === st.misere, '第 ' + lv + ' 關：規則 ' + JSON.stringify([p.piles.length, p.maxTake, p.misere]));
   ok(T.isWinning(p.piles, p.maxTake, p.misere), '第 ' + lv + ' 關：先手必勝 ' + p.piles);
   ok(p.piles.every(x => x >= 1), '第 ' + lv + ' 關：每堆至少 1 根');
-  if (st.piles === 1) ok(p.piles[0] % 4 !== 0, '單堆限拿 3：不是 4 的倍數 ' + p.piles);
+  if (st.piles === 1) ok(p.maxTake >= 2 && p.piles[0] % (p.maxTake + 1) !== 0, '單堆限拿 ' + p.maxTake + '：不是 ' + (p.maxTake + 1) + ' 的倍數 ' + p.piles);
 }
+// V1.71：第 1 關是兩堆小的；單堆階段每一關能拿的上限不全一樣（死背「留 4 的倍數」會錯）
+for (let i = 0; i < 60; i++) { const p = T.makePuzzle(1, rnd); ok(p.piles.length === 2 && p.piles[0] !== p.piles[1] && Math.max(...p.piles) <= 3, '第 1 關：兩堆、每堆最多 3 根、不一樣多：' + p.piles); }
+{ const i1 = T.STAGES.findIndex(s => s.piles === 1), from = i1 ? T.STAGES[i1 - 1].to + 1 : 1, caps = []; for (let l = from; l <= T.STAGES[i1].to; l++) caps.push(T.stageOf(l).maxTake); ok(new Set(caps).size >= 3, '單堆階段一次能拿的上限會變：' + caps); }
+// 照直覺拿第一步（自己寫一份）：低段會對、高段多半會錯
+{ const gut = p => { const s = p.piles.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]), m = []; if (s[0][0] > s[1][0]) m.push([s[0][1], s[0][0] - s[1][0]]); m.push([s[0][1], s[0][0]]); if (s.length === 3) s.forEach((x, k) => { const o = s.filter((_, j) => j !== k); if (o[0][0] === o[1][0]) m.push([x[1], x[0]]); }); return m; };
+  const rate = lv => { let k = 0; for (let i = 0; i < 200; i++) { const p = T.makePuzzle(lv, rnd), w = T.winningMoves(p.piles, p.maxTake, p.misere); if (gut(p).some(g => w.some(x => x.pile === g[0] && x.take === g[1]))) k++; } return k / 200; };
+  const r = [2, 11, 15, 18, 21, 25, 30].map(l => [l, rate(l)]); console.log('照直覺拿第一步就對：' + r.map(x => '第 ' + x[0] + ' 關 ' + x[1].toFixed(2)).join('、'));
+  ok(r[0][1] === 1 && r[1][1] > 0.8 && r[3][1] < 0.75 && r[5][1] < 0.4 && r[6][1] < 0.4, '直覺的成功率由高到低'); }
+// 「拿最後一根輸」的階段：有相當比例的題目，照一般規則算出來的那一步會輸
+{ let trap = 0, n = 300; for (let i = 0; i < n; i++) { const p = T.makePuzzle(27 + i % 4, rnd), w = T.winningMoves(p.piles, 0, true), nw = T.winningMoves(p.piles, 0, false); if (!nw.some(a => w.some(b => a.pile === b.pile && a.take === b.take))) trap++; } ok(trap / n > 0.1 && trap / n < 0.35, '照一般規則算會輸的題目占 ' + (100 * trap / n).toFixed(0) + '%'); }
 // 整盤模擬：玩家每一步都走必勝步，電腦在輸定時亂走，玩家一定贏（所有關卡規則）
 {
   let won = 0, n = 0;

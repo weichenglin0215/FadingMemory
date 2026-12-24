@@ -27,19 +27,29 @@ for (let i = 0; i < 1500; i++) {
 // addEdge：加在現有的點上、不重複
 { const g = T.randomTrail(8, rnd); for (let i = 0; i < 100; i++) { const e = T.addEdge(g, rnd); ok(e && !g.some(x => (x[0] === e[0] && x[1] === e[1]) || (x[0] === e[1] && x[1] === e[0])), 'addEdge 不重複'); ok(g.some(x => x.indexOf(e[0]) >= 0 || x.indexOf(e[1]) >= 0), 'addEdge 接在現有的點上'); } }
 // 出題：答案對、各約一半、奇數點與標記一致；反直覺題符合邊數界線
-let yes = 0, total = 0, counter = 0, cOK = 0;
+let yes = 0, total = 0, counter = 0, cOK = 0, spares = 0;
 for (let l = 1; l <= 60; l++) for (let k = 0; k < 40; k++) {
   const want = rnd() < 0.5, q = T.makeGraph(l, rnd, want); total++;
   ok(q.yes === T.isEulerian(q.edges), '標記與判定一致');
-  ok(q.yes === want || (q.edges.length === 6 || q.edges.length === 8), '要的答案出得來（保底除外）');
+  ok(q.yes === want || (q.edges.length === 6 || q.edges.length === 8), '要的答案出得來（保底除外）'); if (q.spare) spares++;
   ok(q.odd.join() === T.oddNodes(q.edges).join(), '奇數點');
   ok(T.connected(q.edges), '連通');
   if (q.yes) yes++;
-  if (q.counter) { counter++; if (q.yes ? q.edges.length >= T.COMPLEX_MIN : q.edges.length <= T.SIMPLE_MAX) cOK++; }
+  if (q.counter) { counter++; if (!q.yes && q.edges.length <= T.SIMPLE_MAX) cOK++; }
   if (l >= 15) ok(Math.abs(q.edges.length - T.edgesAt(l)) <= 3 || q.counter, '邊數接近目標 ' + q.edges.length + ' vs ' + T.edgesAt(l));
 }
 ok(yes / total > 0.4 && yes / total < 0.6, '能／不能約一半：' + yes / total);
 ok(counter > 100 && cOK === counter, '反直覺題 ' + counter + ' 題都符合邊數界線：' + cOK);
+ok(spares === 0, '每一題都找得到符合難度的圖，不用拿備用的：' + spares);
+// V1.71 難度設計：① 第 1～LOOP_TO 題是一個圈圈 ② 到第 TAIL_TO 題都有尾巴 ③ 之後起點藏在連著 3、5 條線的點，隨便走越來越走不完
+{ const buf = new Int32Array(8), adjOf = es => { const m = Array.from({ length: 16 }, () => []); es.forEach((e, i) => { m[e[0]].push(e[1], i); m[e[1]].push(e[0], i); }); return m; };   // 鄰接表＋位元記錄走過的線（量很多次，寫快一點）
+  const walk = (es, start) => { const m = es.adj || (es.adj = adjOf(es)); let used = 0, cur = start, n = 0; for (;;) { const a = m[cur]; let c = 0; for (let i = 0; i < a.length; i += 2) if (!(used >> a[i + 1] & 1)) buf[c++] = i; if (!c) return n === es.length; const i = buf[Math.floor(rnd() * c)]; used |= 1 << a[i + 1]; n++; cur = a[i]; } };
+  const L = [1, 3, 6, 7, 10, 15, 20, 25, 30, 45], R = L.map(l => { let right = 0, any = 0, corner = 0, n = 60; for (let i = 0; i < n; i++) { const q = T.makeGraph(l, rnd, true), d = T.degrees(q.edges), nodes = Object.keys(d).map(Number), odd = q.odd.length ? q.odd : nodes, tail = q.odd.some(k => d[k] === 1);
+      if (l <= T.LOOP_TO) ok(!q.odd.length && nodes.every(k => d[k] === 2), '第 ' + l + ' 題是一個圈圈'); else if (l <= T.TAIL_TO) ok(tail, '第 ' + l + ' 題有尾巴'); else ok(!tail, '第 ' + l + ' 題沒有尾巴，起點藏起來了');
+      for (let j = 0; j < 40; j++) { if (walk(q.edges, odd[j % odd.length])) right++; if (walk(q.edges, nodes[Math.floor(rnd() * nodes.length)])) any++; if (walk(q.edges, T.cornerNode(q.edges))) corner++; } } return [right, corner, any].map(x => x / (n * 40)); });
+  console.log('隨便走的完成率（起點選對／從左上角開始／起點亂選）：' + L.map((l, i) => '第 ' + l + ' 題 ' + R[i].map(x => x.toFixed(2)).join('／')).join('、'));
+  ok(R[0][0] === 1 && R[0][2] === 1, '第 1 題從哪裡開始都走得完'); ok(R[1][0] > 0.6 && R[4][0] < 0.75 && R[8][0] < 0.35 && R[8][1] < 0.06, '越後面越不能隨便走'); }
+for (const l of [1, 7, 15, 30, 60]) { const t0 = Date.now(); let worst = 0; for (let i = 0; i < 60; i++) { const t1 = Date.now(); T.makeGraph(l, rnd, true); worst = Math.max(worst, Date.now() - t1); } const avg = (Date.now() - t0) / 60; console.log('第 ' + l + ' 題出題平均 ' + avg.toFixed(1) + ' ms、最慢 ' + worst + ' ms'); ok(avg < 40 && worst < 400, '第 ' + l + ' 題出題夠快'); }
 // 一筆畫路線：每條邊剛好走一次、相鄰、起點是奇數點（若有）
 for (let i = 0; i < 400; i++) {
   const q = T.makeGraph(1 + (i % 60), rnd, true); const p = T.eulerPath(q.edges);
@@ -106,8 +116,8 @@ console.log('反直覺題 ' + counter + ' / ' + total + '；能 ' + (yes / total
     if (q.odd.length === 2) {
       // 從偶數點出發：用深度優先把所有走法試一遍，沒有任何一種走法能畫完
       const start = Number(Object.keys(T.degrees(q.edges)).find(k => !q.odd.includes(Number(k))));
-      let can = false; const used = new Set();
-      (function dfs(cur, cnt) { if (can) return; if (cnt === q.edges.length) { can = true; return; } q.edges.forEach(e => { const kk = T.edgeKey(e[0], e[1]); if (used.has(kk) || (e[0] !== cur && e[1] !== cur)) return; used.add(kk); dfs(e[0] === cur ? e[1] : e[0], cnt + 1); used.delete(kk); }); })(start, 0);
+      let can = false; const seen = new Set(), full = (1 << q.edges.length) - 1;       // 走過的線用位元記；「同一組線＋停在同一點」只展開一次（結果跟全部展開一樣，但快很多）
+      (function dfs(cur, used) { if (can) return; if (used === full) { can = true; return; } const st = used * 16 + cur; if (seen.has(st)) return; seen.add(st); q.edges.forEach((e, i) => { if ((used >> i & 1) || (e[0] !== cur && e[1] !== cur)) return; dfs(e[0] === cur ? e[1] : e[0], used | 1 << i); }); })(start, 0);
       ok(!can, '有 2 個奇數點時，從偶數點出發畫不完'); wrongStartTried++; if (!can) stuck++;
     }
   }
@@ -120,5 +130,14 @@ console.log('反直覺題 ' + counter + ' / ' + total + '；能 ' + (yes / total
   ok(/pointerdown/.test(src) && /pointermove/.test(src) && /pointercancel/.test(src), '用手指拖曳畫線');
   ok(/touch-action:\s*none/.test(require('fs').readFileSync(require('path').resolve(__dirname, '../../css/games/reaction_euler.css'), 'utf8')), 'CSS：畫面上拖曳時不捲動');
   ok(/api\.timer\(limit/.test(src), '有時間限制');
+}
+// V1.71 整張圖擺在畫面中間：左右、上下留的空間一樣多，而且不會超出 4×4 格子的範圍
+{ const lo = T.posOf(0), hi = T.posOf(15);
+  for (let lv = 1; lv <= 60; lv++) {
+    const q = T.makeGraph(lv, rnd, true), off = T.centerOff(q.edges), P = q.edges.flat().map(id => { const p = T.posOf(id); return { x: p.x + off.x, y: p.y + off.y }; });
+    const xs = P.map(p => p.x), ys = P.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    ok(near(x0 - lo.x, hi.x - x1) && near(y0 - lo.y, hi.y - y1), '第 ' + lv + ' 題：圖形在正中間');
+    ok(x0 >= lo.x - 1e-9 && x1 <= hi.x + 1e-9 && y0 >= lo.y - 1e-9 && y1 <= hi.y + 1e-9, '第 ' + lv + ' 題：沒有超出範圍');
+  }
 }
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

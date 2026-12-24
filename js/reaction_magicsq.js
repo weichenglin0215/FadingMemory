@@ -6,8 +6,13 @@
      盤面已經給了幾個數字。點空格、點下面的數字（已經用過的數字會變灰）。每一排／列旁邊會即時顯示「還差多少」，
      對角線的狀況寫在盤面下面——填進一個數字，所有經過這一格的線的「還差多少」立刻變。
    · 每題限時（3×3 120 秒、4×4 420 秒，很寬裕）：全部填對（答案唯一）就過關，換下一題；時間到還沒解開就結束，也可以按左上角「返回」提早結束，成績＝解開幾題。
-   · 難度：3×3 洛書（第 1～8 關，題目給 3 → 2 個數字；3×3 剛好只有 8 種，這 8 關每關一種，不重複）→ 4×4（第 9 關起，總和 34，給 8 → 5 個數字，
-     第 9 → 30 關線性）。企劃裡第 21～30 關的「魔術三角／星」這一版還沒做。
+   · 難度（V1.71 重排，參數區的 STAGES）：難不難看「要會哪一招才解得開」，不是只看給幾個數字：
+       第 1～5 關 3×3：一直找「只缺一格」的線，就能一路補完；
+       第 6～10 關 3×3：找不到只缺一格的線，要先發現祕密「中間那一格 ＝ 總和 ÷ 3」；
+       第 11～20 關 4×4：給 11 → 8 個數字，一樣能一路補完（盤面變大，招式先回到最簡單的）；
+       第 21～25 關 4×4：要用 4×4 的祕密「四個角加起來也是 34、中間四格加起來也是 34」；
+       第 26 關起 4×4：給 7 → 5 個數字，祕密也不夠用，要同時看兩條線。
+     祕密第一次用到的那一關，會寫在盤面下面的說明裡；解不開時也會告訴玩家。
    · 出題：3×3 把 8 種全部列出來；4×4（共 7040 種）用回溯法隨機造一個。再從這個答案隨機挑 k 格當提示，
      用回溯法數「符合這些提示的魔方陣有幾種」，剛好 1 種才收（不唯一就重挑，挑不到就多給一個提示）。
    · 提示（每題 HINTS 次）：標出「所在的排／列／對角線剩最少空格」的一個沒填對的格子（最好推理的那一格），不說數字。
@@ -23,10 +28,15 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var LEVELS3 = 8;                            /* 前幾關是 3×3（最多 8，因為 3×3 只有 8 種）；之後是 4×4 */
-    var GIVENS3 = [3, 2];                       /* 3×3 提示個數：第 1 關 → 第 LEVELS3 關 */
-    var GIVENS4 = [8, 5];                       /* 4×4 提示個數：第一個 4×4 關 → 第 RAMP_LEVELS 關 */
-    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（4×4 的提示個數到最少） */
+    var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（4×4 給的數字到最少） */
+    var STAGES = [                              /* to＝這個階段的最後一關；n＝邊長；givens＝題目給幾個數字：階段第一關 → 最後一關；kind＝要會哪一招才解得開（說明在檔頭） */
+        { to: 5, n: 3, givens: [4, 3], kind: 'chain' },         /* chain：一直補「只缺一格」的線就能補完 */
+        { to: 10, n: 3, givens: [3, 2], kind: 'secret' },       /* secret：光這樣補不完，要多用一個祕密 */
+        { to: 20, n: 4, givens: [11, 8], kind: 'chain' },
+        { to: 25, n: 4, givens: [8, 7], kind: 'secret' },
+        { to: 9999, n: 4, givens: [7, 5], kind: 'hard' }        /* hard：祕密也不夠，要同時看兩條線（走到第 RAMP_LEVELS 關） */
+    ];
+    var SECRET = { 3: '祕密：中間那格＝總和 ÷ 3', 4: '四個角、中間四格，和也是 34' };  /* 第一次用到祕密的那一關、還有解不開的時候，告訴玩家 */
     var HINTS = 3;                              /* 每一題可以用幾次提示（0＝關掉提示鈕） */
     var TIME_S = { 3: 120, 4: 420 };            /* 每一題的時間限制（秒，V1.58.0；依盤面邊長，給得很寬裕）：時間到還沒解開就失敗 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
@@ -55,13 +65,32 @@
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 魔術數：1～n² 的總和是 n²(n²+1)/2，平均分給 n 排，每排就是 n(n²+1)/2（3×3 → 15、4×4 → 34） */
     function magicSum(n) { return n * (n * n + 1) / 2; }
-    /* 這一關是幾乘幾：前 LEVELS3 關（最多 8 關）是 3×3，之後是 4×4 */
-    function sizeFor(level) { return level <= Math.min(8, LEVELS3) ? 3 : 4; }
-    /* 這一關要給幾個提示數（已經填好的格子）：3×3 與 4×4 各自從第一個數字線性變到第二個（越少越難） */
-    function givensFor(level) {
-        if (sizeFor(level) === 3) return Math.round(kit.ramp(level, GIVENS3[0], GIVENS3[1], Math.max(2, Math.min(8, LEVELS3))));  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-        return Math.round(kit.ramp(level - Math.min(8, LEVELS3), GIVENS4[0], GIVENS4[1], RAMP_LEVELS - Math.min(8, LEVELS3)));  /* Math.round：四捨五入成整數 */
+    /* 這一關屬於哪個階段：{ st 階段的設定, idx 是這個階段的第幾關, len 這個階段走幾關到底 } */
+    function stageOf(level) {
+        for (var i = 0, from = 1; ; from = STAGES[i].to + 1, i++) if (level <= STAGES[i].to) return { st: STAGES[i], idx: level - from + 1, len: Math.max(2, Math.min(STAGES[i].to, RAMP_LEVELS) - from + 1) };
     }
+    /* 這一關是幾乘幾 */
+    function sizeFor(level) { return stageOf(level).st.n; }
+    /* 這一關題目要給幾個數字：在階段裡從第一個數字線性變到第二個（越少越難） */
+    function givensFor(level) { var s = stageOf(level); return Math.round(kit.ramp(s.idx, s.st.givens[0], s.st.givens[1], s.len)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具）；Math.round：四捨五入成整數 */
+    /* 像人一樣補：一直找「只缺一格」的線，把那一格算出來，直到補不下去；回傳還剩幾個空格（0＝補完了）。
+       secret 為 true 時多會一個祕密：3×3 的中間＝總和÷3；4×4 的四個角、中間四格加起來也是總和。
+       （4×4 為什麼：兩條對角線＋第 2、3 排…加加減減，剛好剩下四個角的兩倍＝總和的兩倍） */
+    function chainLeft(n, givens, M, secret) {
+        var g = givens.slice(), ls = linesOf(n), go = true;  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
+        if (secret && n === 3) g[4] = M / 3;
+        if (secret && n === 4) ls.push([0, 3, 12, 15], [5, 6, 9, 10]);
+        while (go) {
+            go = false;
+            ls.forEach(function (ln) {                  /* forEach：對陣列的每個元素各做一次 */
+                var e = ln.filter(function (i) { return !g[i]; });  /* filter：留下符合條件的元素，回傳新陣列 */
+                if (e.length === 1) { g[e[0]] = M - ln.reduce(function (t, i) { return t + g[i]; }, 0); go = true; }  /* reduce：全部加起來 */
+            });
+        }
+        return g.filter(function (v) { return !v; }).length;
+    }
+    /* 這一題要會哪一招才解得開：'chain'／'secret'／'hard' */
+    function kindOf(n, givens, M) { return !chainLeft(n, givens, M, false) ? 'chain' : !chainLeft(n, givens, M, true) ? 'secret' : 'hard'; }
     /* 所有的線（排、列、兩條對角線），每條線是 n 個格子的編號 */
     /* 列出所有「要加起來是魔術數」的線：n 條排、n 條列、2 條對角線；每條線是 n 個格子編號的陣列（編號 ＝ 排 × n ＋ 欄） */
     function linesOf(n) {
@@ -84,6 +113,10 @@
         if (!nums) { nums = []; for (i = 1; i <= total; i++) nums.push(i); }     /* nums：這一盤要用的 n² 個數字（預設 1～n²） */
         var M = nums.reduce(function (t, v) { return t + v; }, 0) / n;
         for (i = 0; i < total; i++) if (givens[i]) { if (used[givens[i]]) return { count: 0, first: null }; used[givens[i]] = true; }
+        var has = {}; nums.forEach(function (v) { has[v] = true; });  /* forEach：對陣列的每個元素各做一次 */
+        function free(v) { return !!has[v] && !used[v]; }             /* 這個數字在這一盤裡、而且還沒用過 */
+        /* 往前看一步：這條線只剩最後一格 cell，那格一定要是 need 才會剛好等於 M；放得進去嗎？（v 是這一步正要用掉的數字） */
+        function lastOk(need, cell, v) { return givens[cell] ? givens[cell] === need : need !== v && free(need); }
         var colSum = new Array(n).fill(0), d1 = 0, d2 = 0, count = 0, first = null;
         /* rec(pos)：填第 pos 格（遞迴）。rowSum、colSum、d1、d2 是目前「排／列／兩條對角線」已經累計的和，每填一格就更新，退回時再減掉（回溯） */
         function rec(pos) {
@@ -92,6 +125,8 @@
             for (k = 0; k < c; k++) rowSum += g[r * n + k];
             var vals = [];
             if (givens[pos]) vals.push(givens[pos]);
+            else if (c === n - 1) { if (free(M - rowSum)) vals.push(M - rowSum); }                /* 一排的最後一格：只有一個數字會剛好 */
+            else if (r === n - 1) { if (free(M - colSum[c])) vals.push(M - colSum[c]); }          /* 一列的最後一格也是 */
             else { for (var v0 = 0; v0 < total; v0++) if (!used[nums[v0]]) vals.push(nums[v0]); if (rand) vals = kit.shuffle(vals, rand); }  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
             for (var vi = 0; vi < vals.length; vi++) {
                 var v = vals[vi], fixed = !!givens[pos];
@@ -100,6 +135,8 @@
                 if (c < n - 1 && rs + (n - 1 - c) > M) continue;
                 var cs = colSum[c] + v;
                 if (cs > M || (r === n - 1 && cs !== M)) continue;
+                if (c === n - 2 && !lastOk(M - rs, pos + 1, v)) continue;       /* 這樣放，這一排的最後一格就沒有數字可用：不用再試 */
+                if (r === n - 2 && !lastOk(M - cs, pos + n, v)) continue;
                 if (r === c && (d1 + v > M || (r === n - 1 && d1 + v !== M))) continue;
                 if (r + c === n - 1 && (d2 + v > M || (r === n - 1 && d2 + v !== M))) continue;
                 if (!fixed) used[v] = true;
@@ -166,11 +203,11 @@
         return transform(4, out, rand);
     }
     /* 出一題：{ n, solution, givens, count, M }。usedSolutions（選填）：3×3 前幾關不要重複用同一個答案 */
-    /* 出一題：先挑一個答案（3×3 從 8 個裡挑、4×4 用 search 隨機造），再隨機挑幾格當提示，
-       用 countMatching 確認「只有這個答案」才收；300 次都不唯一就多給一個提示。usedSolutions：3×3 的前幾關不重複用同一個答案。 */
+    /* 出一題：先挑一個答案（3×3 用 make3、4×4 用 make4），再隨機挑幾格當提示，
+       「要會的招式」跟這一關一樣（kindOf）、而且 countMatching 確認「只有這個答案」才收；300 次都不行就多給一個提示。usedSolutions：3×3 不重複用同一個答案。 */
     function makePuzzle(level, rand, usedSolutions) {
         rand = rand || Math.random;
-        var n = sizeFor(level), k = givensFor(level), sol = null, tries = 0, i;
+        var n = sizeFor(level), k = givensFor(level), kind = stageOf(level).st.kind, sol = null, tries = 0, i;
         if (n === 3) {
             for (i = 0; i < 20; i++) { sol = make3(level, rand); if (!usedSolutions || usedSolutions.indexOf(sol.join(',')) < 0) break; }
         } else sol = make4(rand);
@@ -182,7 +219,7 @@
             for (var t = 0; t < 300; t++) {
                 var pick = kit.shuffle(cells, rand).slice(0, want), givens = new Array(n * n).fill(0);
                 pick.forEach(function (c) { givens[c] = sol[c]; });  /* forEach：對陣列的每個元素各做一次 */
-                if (countMatching(n, givens, 2, nums) === 1) return { n: n, solution: sol, givens: givens, count: want, M: M, nums: nums };
+                if (kindOf(n, givens, M) === kind && countMatching(n, givens, 2, nums) === 1) return { n: n, solution: sol, givens: givens, count: want, M: M, nums: nums };
             }
             want++;          /* 這個提示數怎麼挑都不唯一：多給一個 */
             if (++tries > n * n) return { n: n, solution: sol, givens: sol.slice(), count: n * n, M: M, nums: nums };
@@ -268,7 +305,7 @@
         for (c = 0; c < n; c++) { var cs = h('div', { 'class': 'magicsq-status' }); board.appendChild(cs); colSt.push(cs); }
         board.appendChild(h('div', { 'class': 'magicsq-status' }));
         var diagTip = h('div', { 'class': 'magicsq-diag' });
-        var tipText = '每條線加起來都要是 ' + pz.M;
+        var sg = stageOf(level), tipText = sg.st.kind === 'secret' && sg.idx === 1 ? SECRET[n] : '每條線加起來都要是 ' + pz.M;  /* 第一次用到祕密的那一關，直接把祕密寫出來 */
         var tip = h('div', { 'class': 'magicsq-tip', text: tipText });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
 
         var pad = h('div', { 'class': 'magicsq-pad' });
@@ -354,7 +391,7 @@
             if (solved) return;
             tip.textContent = '時間到了';
             kit.flash(stage, false, api.my);
-            api.fail({ lines: ['這一題時間到了，還沒解開'] });
+            api.fail({ lines: ['這一題時間到了，還沒解開'].concat(sg.st.kind === 'chain' ? [] : [SECRET[n]]) });
         });
         paint();
     }
@@ -367,9 +404,9 @@
         mount: mount,
         score: SCORE,
         test: {
-            magicSum: magicSum, sizeFor: sizeFor, givensFor: givensFor, linesOf: linesOf, search: search, enumerate3: enumerate3, countMatching: countMatching, make3: make3, make4: make4, BASE4: BASE4, CENTER_BAN: CENTER_BAN,
+            magicSum: magicSum, sizeFor: sizeFor, givensFor: givensFor, stageOf: stageOf, chainLeft: chainLeft, kindOf: kindOf, STAGES: STAGES, SECRET: SECRET, linesOf: linesOf, search: search, enumerate3: enumerate3, countMatching: countMatching, make3: make3, make4: make4, BASE4: BASE4, CENTER_BAN: CENTER_BAN,
             makePuzzle: makePuzzle, lineStatus: lineStatus, isSolved: isSolved, hintCell: hintCell, rating: rating,
-            LEVELS3: LEVELS3, GIVENS3: GIVENS3, GIVENS4: GIVENS4, RAMP_LEVELS: RAMP_LEVELS, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

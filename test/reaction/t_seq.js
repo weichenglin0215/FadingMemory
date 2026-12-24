@@ -4,9 +4,11 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } }
 const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
 
 // 難度曲線
-ok(T.nAttrFor(1) === 1 && T.nAttrFor(20) === 3 && T.kFor(1) === 2 && T.kFor(20) === 3 && near(T.timeFor(1), 15) && near(T.timeFor(20), 8), 'ramps');
-let mono = true; for (let l = 2; l <= 20; l++) if (T.nAttrFor(l) < T.nAttrFor(l - 1) || T.kFor(l) < T.kFor(l - 1) || T.timeFor(l) > T.timeFor(l - 1)) mono = false;
-ok(mono, 'monotone difficulty');
+const TOP = T.RAMP_LEVELS;
+ok(T.nAttrFor(1) === 1 && T.nAttrFor(TOP) === 3 && near(T.timeFor(1), T.TIME_START) && near(T.timeFor(TOP), T.TIME_END) && T.ATTR_AT.slice(1).every(l => l % 5 === 1), '端點；多一種屬性都在喘息題登場');
+let mono = true; for (let l = 2; l <= TOP + 5; l++) if (T.nAttrFor(l) < T.nAttrFor(l - 1) || T.timeFor(l) < T.timeFor(l - 1)) mono = false;
+ok(mono, 'monotone difficulty（時間不會變短）');
+ok(T.ksFor(1, Math.random).join() === '2,2' && T.ksFor(T.SYNC_TO, Math.random).join() === '2,2', '前面形狀和顏色的循環一樣長'); for (let i = 0; i < 50; i++) ok(['2,3', '3,2'].includes(T.ksFor(T.SYNC_TO + 1, Math.random).join()), '後面一個 2、一個 3，不同步');
 // 手算：循環、旋轉、大小
 ok(JSON.stringify(T.nextCycle(['a', 'b', 'a', 'b', 'a'])) === '["b"]' && JSON.stringify(T.nextCycle(['a', 'b', 'c', 'a', 'b'])) === '["c"]' && JSON.stringify(T.nextCycle([3, 3, 3, 3, 3])) === '[3]', 'cycle prediction');
 ok(JSON.stringify(T.nextRotation([0, 45, 90, 135, 180])) === '[225]' && JSON.stringify(T.nextRotation([90, 0, 270, 180, 90])) === '[0]' && JSON.stringify(T.nextRotation([45, 45, 45, 45, 45])) === '[45]', 'rotation prediction');
@@ -41,12 +43,12 @@ function bruteSize(values) {
 const eqSet = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
 let notUnique = 0, wrongAns = 0, rotInvisible = 0, optBad = 0, distBad = 0, brute = 0, varyBad = 0;
-const attrCount = { 1: [], 20: [] }, allShapes = T.SHAPES_ASYM.concat(T.SHAPES_SYM);
-for (let level = 1; level <= 20; level++) {
-  for (let k = 0; k < 250; k++) {
+const attrCount = { 1: [], [TOP]: [] }, allShapes = T.SHAPES_ASYM.concat(T.SHAPES_SYM);
+for (let level = 1; level <= TOP; level++) {
+  for (let k = 0; k < 170; k++) {
     const S = T.makeSequence(level);
     if (S.shown.length !== T.shownFor(level) || S.kind !== 'shape' || !T.isUnique(S.shown)) notUnique++;
-    if (level === 1 || level === 20) attrCount[level].push(S.rules.vary.length);
+    if (level === 1 || level === TOP) attrCount[level].push(S.rules.vary.length);
     if (S.rules.vary.length !== T.nAttrFor(level)) varyBad++;
     // 暴力窮舉的「下一個」要和程式一致
     const col = key => S.shown.map(it => it[key]);
@@ -59,7 +61,9 @@ for (let level = 1; level <= 20; level++) {
     // 選項
     const keys = S.options.map(T.visualKey);
     if (S.options.length !== 4 || new Set(keys).size !== 4 || keys.filter(x => x === T.visualKey(S.answer)).length !== 1 || T.visualKey(S.options[S.correct]) !== T.visualKey(S.answer)) optBad++;
-    S.options.forEach((o, i) => { if (i === S.correct) return; const diff = ['shape', 'color', 'rotation', 'size'].filter(a => o[a] !== S.answer[a]).length; if (diff !== 1) distBad++; });
+    S.options.forEach((o, i) => { if (i === S.correct) return; const diff = ['shape', 'color', 'rotation', 'size'].filter(a => o[a] !== S.answer[a]); if (level < T.BISECT_FROM ? diff.length !== 1 : !diff.length || diff.length > 2 || !diff.every(a => S.rules.vary.includes(a))) distBad++; });
+    // 對分的選項：四個屬性各自的值都是「四個都一樣」或「剛好兩種、各兩個」
+    if (level >= T.BISECT_FROM) ['shape', 'color', 'rotation', 'size'].forEach(a => { const c = {}; S.options.forEach(o => c[o[a]] = (c[o[a]] || 0) + 1); const v = Object.values(c).sort().join(); if (v !== '4' && v !== '2,2') distBad++; });
     // 序列本身：循環長度正確
     if (S.rules.vary.includes('shape') && new Set(S.shown.map(i => i.shape)).size < Math.min(S.rules.K, 2)) ok(false, 'shape cycle visible');
   }
@@ -69,28 +73,29 @@ ok(brute === 0, 'consistentNext equals the independent brute force (' + brute + 
 ok(wrongAns === 0, 'answer equals the unique prediction (' + wrongAns + ')');
 ok(rotInvisible === 0, 'rotating sequences only use shapes whose rotation is visible');
 ok(optBad === 0, 'options: 4 visually distinct, exactly one correct (' + optBad + ')');
-ok(distBad === 0, 'each distractor differs from the answer in exactly one attribute (' + distBad + ')');
+ok(distBad === 0, '選項：前面只差一個屬性；第 ' + T.BISECT_FROM + ' 題起是對分（每種值各兩個）(' + distBad + ')');
 ok(varyBad === 0, 'number of varying attributes follows the ramp');
-ok(attrCount[1].every(x => x === 1) && attrCount[20].every(x => x === 3), 'level 1 → 1 attribute, level 20 → 3');
+ok(attrCount[1].every(x => x === 1) && attrCount[TOP].every(x => x === 3), 'level 1 → 1 attribute, top → 3');
 // 說明
-const S0 = T.makeSequence(20); ok(T.explain(S0).length === 3, 'explain lists every varying attribute');
+const S0 = T.makeSequence(TOP); ok(T.explain(S0).length === 3, 'explain lists every varying attribute');
 ok(T.visualKey({ shape: 'circle', color: 1, rotation: 90, size: 3 }) === T.visualKey({ shape: 'circle', color: 1, rotation: 45, size: 3 }) && T.visualKey({ shape: 'square', color: 1, rotation: 90, size: 3 }) === T.visualKey({ shape: 'square', color: 1, rotation: 0, size: 3 }) && T.visualKey({ shape: 'tri', color: 1, rotation: 90, size: 3 }) !== T.visualKey({ shape: 'tri', color: 1, rotation: 0, size: 3 }), 'visualKey respects symmetry');
 ok(T.rating(2) !== T.rating(8) && T.rating(8) !== T.rating(15) && T.rating(15) !== T.rating(22), 'rating tiers');
 // ═══ V1.25：取消機會、最多 8 格、不壓灰、大小差異加大、數字題 ═══
 { const { rng } = require('./load.js'); const rnd = rng(20261013);
   // 上方最多 8 格（顯示的圖案最多 7 個＋「？」）：4 → 7 線性
-  ok(T.shownFor(1) === 4 && T.shownFor(20) === 7 && T.shownFor(99) === 7, '顯示圖案數 4 → 7：' + T.shownFor(1) + '、' + T.shownFor(20));
-  for (let l = 1; l <= 20; l++) { ok(T.shownFor(l) + 1 <= 8 && T.numShownFor(l) + 1 <= 8, '第 ' + l + ' 題上方最多 8 格'); if (l > 1) ok(T.shownFor(l) >= T.shownFor(l - 1), '顯示圖案數不減'); }
+  ok(T.shownFor(1) === 4 && T.shownFor(TOP) === 7 && T.shownFor(99) === 7, '顯示圖案數 4 → 7：' + T.shownFor(1) + '、' + T.shownFor(TOP));
+  for (let l = 1; l <= TOP; l++) { ok(T.shownFor(l) + 1 <= 8 && T.numShownFor(l) + 1 <= 8, '第 ' + l + ' 題上方最多 8 格'); if (l > 1) ok(T.shownFor(l) >= T.shownFor(l - 1), '顯示圖案數不減'); }
   // 大小差異：縮放範圍加大、干擾選項的大小跟正解差 2 級以上
   ok(T.SCALE_MIN + 5 * T.SCALE_STEP >= 0.99 && T.SCALE_MIN < 0.45 && T.SCALE_STEP > 0.11, '縮放 ' + T.SCALE_MIN + '～' + (T.SCALE_MIN + 5 * T.SCALE_STEP).toFixed(2) + '（原本 0.45～1.0，每級 0.11）');
   let sizeBad = 0, sizeDist = 0;
-  for (let l = 1; l <= 20; l++) for (let i = 0; i < 200; i++) { const S = T.makeSequence(l, rnd); S.options.forEach((o, j) => { if (j === S.correct) return; if (o.size !== S.answer.size) { sizeDist++; if (Math.abs(o.size - S.answer.size) < T.SIZE_GAP) sizeBad++; } }); }
+  for (let l = 1; l <= TOP; l++) for (let i = 0; i < 140; i++) { const S = T.makeSequence(l, rnd); S.options.forEach((o, j) => { if (j === S.correct) return; if (o.size !== S.answer.size) { sizeDist++; if (Math.abs(o.size - S.answer.size) < T.SIZE_GAP) sizeBad++; } }); }
   ok(sizeDist > 100 && sizeBad === 0, '「大小」干擾選項跟正解至少差 ' + T.SIZE_GAP + ' 級（出現 ' + sizeDist + ' 次、違規 ' + sizeBad + '）');
   // nextNumbers 手算
   const nn = v => JSON.stringify(T.nextNumbers(v));
   ok(nn([2, 4, 6, 8, 10]) === '[12]' && nn([1, 2, 4, 8, 16]) === '[32]' && nn([5, 3, 1, -1, -3]) === '[-5]', '等差、等比、遞減');
   ok(nn([10, 17, 15, 22, 20]) === '[27]' && nn([3, 4, 6, 9, 13]) === '[18]' && nn([1, 2, 3, 5, 8]) === '[13]' && nn([3, 5, 9, 17, 33]) === '[65]', '輪流加減、差越來越大、前兩個相加、乘 2 減 1');
   ok(nn([2, 4, 7, 11, 16]) === '[22]', '差 2、3、4、5 → 下一個差 6');
+  ok(nn([20, 23, 18, 27, 16, 31]) === '[14]' && nn([5, 40, 9, 37, 13, 34, 17]) === '[31]', '兩條數列交錯');
   // 暴力核對：獨立地列舉所有參數，比較「下一個」
   function brute(v) {
     const out = new Set(), n = v.length, cap = T.NUM_CAP;
@@ -99,10 +104,11 @@ ok(T.rating(2) !== T.rating(8) && T.rating(8) !== T.rating(15) && T.rating(15) !
     for (let d0 = -60; d0 <= 60; d0++) for (let e = -30; e <= 30; e++) { if (n < 4) continue; let fit = true; for (let i = 1; i < n; i++) if (v[i] - v[i - 1] !== d0 + e * (i - 1)) fit = false; if (fit) out.add(v[n - 1] + d0 + e * (n - 1)); }   // 二階等差
     { let fit = n >= 4; for (let i = 2; i < n; i++) if (v[i] !== v[i - 1] + v[i - 2]) fit = false; if (fit) out.add(v[n - 1] + v[n - 2]); }                                        // 前兩個相加
     for (let m = -9; m <= 9; m++) for (let c = -60; c <= 60; c++) { if (n < 4) continue; let fit = true; for (let i = 1; i < n; i++) if (v[i] !== m * v[i - 1] + c) fit = false; if (fit) out.add(m * v[n - 1] + c); }   // 乘 m 加 c
+    if (n >= 6) for (let a = -60; a <= 60; a++) for (let b = -60; b <= 60; b++) { let fit = true; for (let i = 2; i < n; i++) if (v[i] - v[i - 2] !== (i % 2 ? b : a)) { fit = false; break; } if (fit) out.add(v[n - 2] + (n % 2 ? b : a)); }   // 兩條等差交錯
     return [...out].filter(x => Math.abs(x) <= cap).sort((x, y) => x - y);
   }
   let numBad = 0, numTotal = 0, kinds = {};
-  for (let l = T.NUM_FROM; l <= 20; l++) for (let i = 0; i < 80; i++) {
+  for (let l = T.NUM_FROM; l <= TOP; l++) for (let i = 0; i < 50; i++) {
     const S = T.makeNumSequence(l, rnd); numTotal++; kinds[S.rule.type] = (kinds[S.rule.type] || 0) + 1;
     const b = brute(S.shown), p = T.nextNumbers(S.shown).slice().sort((x, y) => x - y);
     if (JSON.stringify(b) !== JSON.stringify(p) || p.length !== 1 || p[0] !== S.answer) numBad++;
@@ -113,9 +119,14 @@ ok(T.rating(2) !== T.rating(8) && T.rating(8) !== T.rating(15) && T.rating(15) !
     ok(T.explainAny(S)[0] === S.rule.text, 'explainAny 數字題＝規則說明');
   }
   ok(numBad === 0, '數字題：窮舉規則空間推得的下一個唯一，而且等於答案（不一致 ' + numBad + ' / ' + numTotal + '）');
-  ok(Object.keys(kinds).length >= 5, '數字規則都出現過：' + JSON.stringify(kinds));
+  ok(Object.keys(kinds).length === 7, '數字規則都出現過：' + JSON.stringify(kinds));
+  // V1.71 難度設計：① 不看題目、只挑「跟其他選項最像」的人 ② 數字題照最後一次的差繼續加的人
+  { const like = S => { let best = -1, bi = []; S.options.forEach((o, i) => { let s = 0; S.options.forEach(p => ['shape', 'color', 'rotation', 'size'].forEach(a => { if (o[a] === p[a]) s++; })); if (s > best) { best = s; bi = [i]; } else if (s === best) bi.push(i); }); return bi.includes(S.correct) ? 1 / bi.length : 0; };
+    const L = [1, 5, 6, 10, 15, 20, 25, 30], R = L.map(l => { let a = 0, b = 0, triv = 0; for (let i = 0; i < 400; i++) { a += like(T.makeSequence(l, rnd)); const S = T.makeNumSequence(l, rnd), v = S.shown, n = v.length; if (2 * v[n - 1] - v[n - 2] === S.answer) b++; if (S.rule.type === 'arith' || S.rule.type === 'affine0') triv++; } return [a / 400, b / 400, triv / 400]; });
+    console.log('只看選項猜／照最後的差繼續加／送分的數字題：' + L.map((l, i) => '第 ' + l + ' 題 ' + R[i].map(x => x.toFixed(2)).join('／')).join('、'));
+    ok(R[0][0] > 0.9 && R[2][0] === 0.25 && R[7][0] === 0.25, '第 ' + T.BISECT_FROM + ' 題起，看選項跟亂猜一樣（0.25）'); ok(R[0][1] > 0.3 && R[7][1] < 0.12 && R[7][2] < 0.12, '習慣算法、送分題越後面越少'); }
   // 規則依題號解鎖
-  ok(T.numTypesFor(3).join() === 'arith,affine0' && T.numTypesFor(6).includes('alt') && T.numTypesFor(6).includes('grow') && !T.numTypesFor(6).includes('fib') && T.numTypesFor(11).includes('fib') && T.numTypesFor(11).includes('affine'), '數字規則依題號解鎖');
+  ok(T.numTypesFor(3).join() === 'arith,affine0' && T.numTypesFor(6).includes('alt') && T.numTypesFor(6).includes('grow') && !T.numTypesFor(6).includes('fib') && T.numTypesFor(11).includes('fib') && T.numTypesFor(11).includes('affine') && !T.numTypesFor(20).includes('inter') && T.numTypesFor(21).includes('inter'), '數字規則依題號解鎖');
   // 題型比例：第 3 題起數字題約 35%，前 2 題一定是圖案題
   let nums = 0, total = 0; for (let i = 0; i < 1500; i++) { if (T.makeQuestion(10, rnd).kind === 'num') nums++; total++; }
   ok(Math.abs(nums / total - T.NUM_P) < 0.05, '第 10 題數字題比例 ' + (nums / total).toFixed(3) + '（目標 ' + T.NUM_P + '）');

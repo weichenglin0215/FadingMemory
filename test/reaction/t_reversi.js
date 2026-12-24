@@ -9,8 +9,9 @@ const at = (r, c) => r * N + c;
 // ── 難度 ──
 ok(T.stonesFor(1) === T.STONES[0] && T.stonesFor(T.RAMP_LEVELS) === T.STONES[1] && T.stonesFor(99) === T.STONES[1], '棋子數 ' + T.STONES);
 ok(T.timeMs(1) === T.TIME_S[0] * 1000 && T.timeMs(T.RAMP_LEVELS) === T.TIME_S[1] * 1000, '限時 ' + T.TIME_S);
-ok(T.gapMaxFor(1) === T.GAP_MAX[0] && T.gapMaxFor(T.RAMP_LEVELS) === 1 && Math.abs(T.trickPFor(T.RAMP_LEVELS) - T.TRICK_P[1]) < 1e-9 && T.trickPFor(1) === 0, '差距上限 ' + T.GAP_MAX + '、藏起來的機率 ' + T.TRICK_P);
-for (let l = 2; l <= 60; l++) ok(T.stonesFor(l) >= T.stonesFor(l - 1) && T.gapMaxFor(l) <= T.gapMaxFor(l - 1) && (T.TIME_S[1] >= T.TIME_S[0] ? T.timeMs(l) >= T.timeMs(l - 1) : T.timeMs(l) <= T.timeMs(l - 1)) && T.trickPFor(l) >= T.trickPFor(l - 1), '單調 ' + l);
+ok(T.gapMaxFor(1) === T.GAP_MAX[0] && T.gapMinFor(1) === T.GAP_MIN[0] && T.gapMaxFor(T.RAMP_LEVELS) === 1 && Math.abs(T.trickPFor(T.RAMP_LEVELS) - T.TRICK_P[1]) < 1e-9 && T.trickPFor(T.TRAP_FROM - 1) === 0, '差距 ' + T.GAP_MIN + '～' + T.GAP_MAX + '、陷阱題的機率 ' + T.TRICK_P + '（第 ' + T.TRAP_FROM + ' 關起）');
+for (let l = 2; l <= 60; l++) ok(T.stonesFor(l) >= T.stonesFor(l - 1) && T.gapMaxFor(l) <= T.gapMaxFor(l - 1) && T.gapMinFor(l) <= T.gapMaxFor(l) && (T.TIME_S[1] >= T.TIME_S[0] ? T.timeMs(l) >= T.timeMs(l - 1) : T.timeMs(l) <= T.timeMs(l - 1)), '單調 ' + l);
+ok(T.trickPFor(11) < T.trickPFor(10) && T.trickPFor(15) > T.trickPFor(11) && T.trickPFor(20) > T.trickPFor(10), 'V1.71 陷阱題的比例是鋸齒曲線：喘息關比前一關少，但整體往上');
 // ── 規則：標準開局黑棋有 4 個下法、各翻 1 顆 ──
 { const b = T.initBoard(), ms = T.legalMoves(b, B);
   ok(T.countStones(b) === 4 && ms.length === 4 && ms.every(m => m.n === 1 && m.dirs === 1), '開局：黑棋 4 個合法下法、各翻 1 顆');
@@ -43,33 +44,43 @@ for (let i = 0; i < 600; i++) {
   ok(ms.length === q.moves.length && ms.length >= T.MIN_MOVES, '黑棋至少有 ' + T.MIN_MOVES + ' 個合法下法：' + ms.length);
   const rk = T.ranking(ms);
   ok(rk.best === q.best && rk.second === q.second && rk.gap === q.gap && rk.bestIdxs.join() === q.bestIdxs.join(), '附的 best／second／gap 跟重算的一樣');
-  ok(q.gap >= 1 && q.gap <= T.gapMaxFor(lv), '第 ' + lv + ' 關：最多與第二多差 ' + q.gap + '（要 1～' + T.gapMaxFor(lv) + '）');
+  ok(q.gap >= T.gapMinFor(lv) && q.gap <= T.gapMaxFor(lv), '第 ' + lv + ' 關：最多與第二多差 ' + q.gap + '（要 ' + T.gapMinFor(lv) + '～' + T.gapMaxFor(lv) + '）');
   ok(q.bestIdxs.length === 1, '最多的位置唯一（不是並列）：' + q.bestIdxs.length);
   const bm = ms.filter(m => m.idx === q.bestIdxs[0])[0], br = runs(q.board, bm.idx);
   ok(br.reduce((x, y) => x + y, 0) === q.best && br.filter(x => x > 0).length === bm.dirs && bm.dirs === q.bestDirs, '最多那一手：自己重算的方向數、顆數一樣');
   ok(q.bestDirs >= 3, '最多那一手至少 3 個方向：' + q.bestDirs);
-  if (lv >= T.RAMP_LEVELS) { topLv++; if (q.bestDirs >= T.BEST_DIRS[1] - 1) topFull++; }
+  if (lv >= T.RAMP_LEVELS && !q.trap) { topLv++; if (q.bestDirs >= T.BEST_DIRS[1] - 1) topFull++; }
   // 次要的誘餌：有一個位置只比最多少 gap 顆、而且就在 q.decoy
   const dm = ms.filter(m => m.idx === q.decoy)[0];
   ok(dm && dm.n === q.second, '誘餌位置 ' + q.decoy + ' 的顆數 ' + (dm && dm.n) + ' ＝ 第二多 ' + q.second);
-  if (q.tricky) { trickyReq++; if (dm && Math.max.apply(null, runs(q.board, dm.idx)) > Math.max.apply(null, br) && Math.max.apply(null, br) <= T.TRICK_LEN && dm.dirs < bm.dirs) trickyHold++; }
+  if (lv < T.TRAP_FROM) ok(!q.trap && T.habitPick(ms, 'dirs') === q.bestIdxs[0], '第 ' + lv + ' 關沒有陷阱，挑方向最多的就是答案');
+  if (q.trap) {
+    trickyReq++; const bl = Math.max.apply(null, br), all = ms.map(m => Math.max.apply(null, runs(q.board, m.idx)));
+    const lineOk = T.habitPick(ms, 'line') !== q.bestIdxs[0] && ms.some((m, k) => all[k] > bl && m.idx !== q.bestIdxs[0]), dirsOk = T.habitPick(ms, 'dirs') !== q.bestIdxs[0];
+    if (q.trap === 'line' ? lineOk && bl <= T.TRICK_LEN : q.trap === 'dirs' ? dirsOk && dm.dirs > bm.dirs : lineOk && dirsOk) trickyHold++;
+  }
   nearSum += ms.filter(m => m.n < q.best && m.n >= q.best - 3).length; nearN++;
   q.board.forEach(x => { if (x === B) blackSum++; });
   stoneSum += q.stones; boards++;
   const cs = ms.filter(m => T.isCorner(m.idx)); if (cs.length) { withCorner++; if (cs.some(m => m.n === q.best)) cornerBest++; }
 }
-ok(trickyReq === trickyHold, '要求「藏起來」的題目：最多那一手每個方向都 ≤ ' + T.TRICK_LEN + ' 顆，誘餌有更長的一條線、方向比較少：' + trickyHold + '／' + trickyReq);
+ok(trickyReq === trickyHold, '陷阱題都騙得到人：長線陷阱挑最長會錯、方向陷阱挑方向最多會錯、兩種都有的兩種都會錯：' + trickyHold + '／' + trickyReq);
 console.log('有角落可下的題目 ' + withCorner + ' 題，其中角落是最多的 ' + cornerBest + ' 題（' + (100 * cornerBest / Math.max(1, withCorner)).toFixed(1) + '%）；要求藏起來的 ' + trickyReq + '／' + total);
 ok(withCorner > 0 && cornerBest / withCorner < 0.5, '偷吃步「下在角落」行不通：角落是最多的只有 ' + (100 * cornerBest / Math.max(1, withCorner)).toFixed(1) + '%');
 ok(trickyReq > 50, '有相當多題要求藏起來：' + trickyReq);
-ok(topFull / topLv > 0.95, '到頂的關卡，最多那一手幾乎都有 ' + T.BEST_DIRS[1] + ' 個方向（至少 ' + (T.BEST_DIRS[1] - 1) + '）：' + topFull + '／' + topLv);
+ok(!topLv || topFull / topLv > 0.8, '到頂的關卡，沒有陷阱的題目，最多那一手幾乎都有 ' + T.BEST_DIRS[1] + ' 個方向（至少 ' + (T.BEST_DIRS[1] - 1) + '）：' + topFull + '／' + topLv);
 const share = blackSum / stoneSum; console.log('黑棋占 ' + (100 * share).toFixed(1) + '%；每題平均有 ' + (nearSum / nearN).toFixed(2) + ' 個下法只比最多少 1～3 顆');
 ok(share > 0.35 && share < 0.65, '黑白大約各一半：黑棋占 ' + (100 * share).toFixed(1) + '%');
 ok(nearSum / nearN > 1.2, '平均每題有 1 個以上的誘餌（只差 1～3 顆）：' + (nearSum / nearN).toFixed(2));
 // 高階關卡的差距確實只差 1
 { let g1 = 0; for (let i = 0; i < 100; i++) if (T.makeLevel(T.RAMP_LEVELS, rnd).gap === 1) g1++; ok(g1 === 100, '到頂的關卡：最多與第二多一律只差 1：' + g1 + '／100'); }
 // 方向數隨關卡增加
-{ const avg = lv => { let t = 0; for (let i = 0; i < 80; i++) t += T.makeLevel(lv, rnd).bestDirs; return t / 80; }; const a1 = avg(1), a2 = avg(T.RAMP_LEVELS); ok(a2 > a1 + 1.5 && Math.abs(a1 - T.BEST_DIRS[0]) < 0.6 && Math.abs(a2 - T.BEST_DIRS[1]) < 0.6, '最多那一手的方向數隨關卡增加：第 1 關 ' + a1.toFixed(2) + '、到頂 ' + a2.toFixed(2)); }
+{ const avg = lv => { let t = 0, n = 0; for (let i = 0; i < 200 && n < 60; i++) { const q = T.makeLevel(lv, rnd); if (!q.trap) { t += q.bestDirs; n++; } } return t / n; }; const a1 = avg(1), a2 = avg(T.RAMP_LEVELS + 1); ok(a2 > a1 + 1.5 && Math.abs(a1 - T.BEST_DIRS[0]) < 0.6 && Math.abs(a2 - T.BEST_DIRS[1]) < 0.6, '沒有陷阱的題目，最多那一手的方向數隨關卡增加：第 1 關 ' + a1.toFixed(2) + '、到頂 ' + a2.toFixed(2)); }
+// V1.71 難度設計：只憑一種直覺選的人，低段會過、高段過不了（以前「挑方向最多」每一關都 100% 對）
+{ const rate = (lv, by) => { let k = 0; for (let i = 0; i < 150; i++) { const q = T.makeLevel(lv, rnd); if (T.habitPick(q.moves, by) === q.bestIdxs[0]) k++; } return k / 150; };
+  const d1 = rate(1, 'dirs'), d13 = rate(13, 'dirs'), d29 = rate(29, 'dirs'), l29 = rate(29, 'line');
+  console.log('挑方向最多的人過關率：第 1 關 ' + d1.toFixed(2) + '、第 13 關 ' + d13.toFixed(2) + '、第 29 關 ' + d29.toFixed(2) + '；挑最長一條的人第 29 關 ' + l29.toFixed(2));
+  ok(d1 === 1 && d13 < 0.9 && d29 < 0.25 && l29 < 0.3, '挑方向最多：低段全對、中段有錯、高段大多會錯；挑最長一條：高段大多會錯'); }
 // 同一個亂數種子，出的題一樣
 { const q1 = T.makeLevel(20, rng(5)), q2 = T.makeLevel(20, rng(5)); ok(Array.from(q1.board).join() === Array.from(q2.board).join(), '同一個種子出同一題'); }
 // 效能

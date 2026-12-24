@@ -7,6 +7,13 @@
    ───────────────────────────────────────────────────────────────────
    · 規律（歐拉）：圖形連通，而且「奇數度的點」有 0 個或 2 個 → 能一筆畫。有 2 個奇數點時，一定要從其中一個出發、在另一個結束；
      0 個時從哪裡出發都行（會回到起點）。玩家不用懂這個名詞，卡住了自然會發現要換起點（遊戲規則文字有提示）。
+   · 難度（V1.71 重做）：這款的重點是「從哪裡出發」，所以照這個順序教：
+       第 1～LOOP_TO 題    一個圈圈：從哪裡開始、往哪邊走都畫得完（先感受一筆畫完的爽快）；
+       第 3～TAIL_TO 題    有「尾巴」（只連著 1 條線的點）：一定要從尾巴開始，看一眼就知道；
+       第 7 題起           沒有尾巴了，起點藏在連著 3 條（或 5 條）線的點裡；
+                           人習慣從左上角開始，所以左上角剛好是對的起點的題目越來越少（CORNER_P）。
+     就算起點對了，隨便走也會走進死路：walkRate 讓電腦「從對的起點隨便走」WALKS 次，算出走得完的比例，
+     只收比 WALK_MAX（鋸齒曲線 kit.wave，九成 → 三成）更低的圖，越後面越要先看清楚再走。
    · 圖形長在 4×4 格點上：線連接水平／垂直／斜向相鄰的點，每個格子最多一條斜線（不交叉），
      所以所有線的交會處都有點。
    · 邊數 EDGES 6→20（線性）；限時 ＝ TIME_BASE_S ＋ TIME_PER_EDGE_S × 邊數（線越多給越久）。
@@ -31,8 +38,13 @@
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var EDGES = [6, 20];                        /* 邊數：第 1 題 → 到頂 */
     var TIME_BASE_S = 10, TIME_PER_EDGE_S = 1.2;    /* 每題限時（秒）＝ 基本秒數 ＋ 每條邊再加幾秒（V1.65 改成真的用手畫，線越多要給越久） */
-    var COUNTER = [0.2, 0.6];                   /* 「複雜的圖」的比例（出題用，見 makeGraph：有時邊數至少 COMPLEX_MIN） */
-    var COMPLEX_MIN = 14, SIMPLE_MAX = 8;       /* 「看起來複雜」「看起來簡單」的邊數界線 */
+    var LOOP_TO = 2, LOOP_EDGES = [4, 6];       /* 第 1～LOOP_TO 題出「一個圈圈」；圈圈有幾條線（從這個範圍隨機挑） */
+    var TAIL_TO = 6, TAIL_WALK_MIN = 0.6;       /* 第 LOOP_TO＋1～TAIL_TO 題一定有「尾巴」，而且從對的起點隨便走，至少六成走得完 */
+    var WALK_MAX = [0.9, 0.3];                  /* 第 TAIL_TO＋1 題起：從對的起點隨便走，走得完的比例不能超過這個數：第 1 題 → 到頂（鋸齒曲線） */
+    var CORNER_P = [0.6, 0.05];                 /* 第 TAIL_TO＋1 題起：允許「左上角剛好是對的起點」的機率：第 1 題 → 到頂（鋸齒曲線） */
+    var WALKS = 40;                             /* 量「隨便走走得完嗎」時，每張圖走幾次 */
+    var COUNTER = [0.2, 0.6];                   /* 「看起來簡單卻不能一筆畫」的比例（只有出「不能」的圖時才用；V1.65 起遊戲裡只出「能」的圖） */
+    var SIMPLE_MAX = 8;                         /* 「看起來簡單」的邊數界線 */
     var SNAP_R = 34;                            /* 手指離一個點多近（px）就算碰到它（點本身半徑 11，抓寬一點好碰到） */
     var NODE_R = 11;                            /* 點的半徑（px） */
     var STEP_MS = [120, 450], ANIM_MAX_MS = 3200;     /* 評審動畫：每畫一條線花幾毫秒（範圍）、整段動畫最久幾毫秒 */
@@ -59,6 +71,18 @@
     /* 第 r 列第 c 欄的格點編號（編號 ＝ 列 × N ＋ 欄） */
     function nid(r, c) { return r * N + c; }
     /* 格點編號 → 畫面座標（x 起點 GX、間距 GAPX；y 起點 GY、間距 GAPY） */
+    /* 整張圖要平移多少，才會在 N×N 格子範圍的正中央（前幾題的圖很小，不置中會擠在角落）。
+       做法：找出用到的點最左、最右、最上、最下是第幾格，算出它們的中點，跟格子範圍的中點差多少就移多少 */
+    function centerOff(edges) {
+        var c0 = N, c1 = 0, r0 = N, r1 = 0;
+        edges.forEach(function (e) {
+            e.forEach(function (id) {                   /* id % N：第幾欄；Math.floor(id / N)：第幾列 */
+                var c = id % N, r = Math.floor(id / N);
+                c0 = Math.min(c0, c); c1 = Math.max(c1, c); r0 = Math.min(r0, r); r1 = Math.max(r1, r);
+            });
+        });
+        return { x: (N - 1 - c0 - c1) / 2 * GAPX, y: (N - 1 - r0 - r1) / 2 * GAPY };
+    }
     function posOf(id) { return { x: GX + (id % N) * GAPX, y: GY + Math.floor(id / N) * GAPY }; }  /* Math.floor：無條件捨去成整數 */
     /* 候選邊：格點相鄰（橫、直）與每個格子的兩種斜線（同一格最多選一種） */
     /* 所有「可以畫的線」（候選邊）：相鄰格點的橫線與直線，加上每個小方格裡的兩種斜線（cell 記錄它屬於哪個小方格，同一個小方格最多只能選一種斜線，免得斜線交叉） */
@@ -131,24 +155,53 @@
         var c = kit.pick(opts, rand);
         return [c.a, c.b];
     }
+    /* 從 start 出發「隨便走」（每到一個點就隨機挑一條還沒走過的線），走到沒路為止；回傳是不是全部走完了 */
+    function randomWalk(adj, total, start, rand) {
+        var used = {}, cur = start, n = 0;
+        for (;;) {
+            var opts = adj[cur].filter(function (x) { return !used[x.id]; });
+            if (!opts.length) return n === total;
+            var nx = kit.pick(opts, rand); used[nx.id] = true; n++; cur = nx.to;
+        }
+    }
+    /* 從「對的起點」（奇數點；沒有奇數點就是每個點都可以）隨便走 WALKS 次，走得完的比例：越低代表死路越多、越要先想清楚 */
+    function walkRate(edges, rand) {
+        var adj = {}; edges.forEach(function (e, i) { (adj[e[0]] = adj[e[0]] || []).push({ to: e[1], id: i }); (adj[e[1]] = adj[e[1]] || []).push({ to: e[0], id: i }); });
+        var from = oddNodes(edges), k = 0; if (!from.length) from = Object.keys(adj).map(Number);
+        for (var i = 0; i < WALKS; i++) if (randomWalk(adj, edges.length, from[i % from.length], rand)) k++;
+        return k / WALKS;
+    }
+    /* 最靠左上角的點：很多人習慣從這裡開始 */
+    function cornerNode(edges) {
+        return Object.keys(degrees(edges)).map(Number).sort(function (a, b) { return (Math.floor(a / N) + a % N) - (Math.floor(b / N) + b % N) || a - b; })[0];
+    }
+    /* 這張「能一筆畫」的圖適不適合這一題（規則見檔案開頭的「難度」） */
+    function fits(level, edges, rand, cornerOk) {
+        var d = degrees(edges), odd = oddNodes(edges);
+        if (level <= LOOP_TO) return !odd.length && Object.keys(d).every(function (k) { return d[k] === 2; });        /* 每個點都剛好 2 條線＝一個圈圈 */
+        var tail = odd.some(function (k) { return d[k] === 1; });
+        if (level <= TAIL_TO) return tail && walkRate(edges, rand) >= TAIL_WALK_MIN;
+        if (tail || (!cornerOk && odd.indexOf(cornerNode(edges)) >= 0)) return false;
+        return walkRate(edges, rand) <= kit.wave(level, WALK_MAX[0], WALK_MAX[1], RAMP_LEVELS);      /* kit.wave(關卡, 起始值, 到頂值, 到頂關卡)：鋸齒難度，整體越來越難、每 5 題有一題喘息 */
+    }
     /* 出題：回傳 { edges, odd, yes, counter }。
        「能」＝隨機走一條路（邊數接近目標）；「不能」＝走一條路再加幾條邊，直到奇數點 ≥ 4 個。 */
     /* 出題：回傳 { edges, odd 奇數點, yes 能不能一筆畫, counter 是不是反直覺題 }。
-       「能」＝隨機走一條路（邊數接近目標）；「不能」＝走一條路再加幾條邊，直到奇數點 ≥ 4 個。反直覺題：複雜卻能（邊數 ≥ COMPLEX_MIN）、簡單卻不能（邊數 ≤ SIMPLE_MAX）。
+       「能」＝隨機走一條路（邊數接近目標）；「不能」＝走一條路再加幾條邊，直到奇數點 ≥ 4 個。「能」的圖還要符合這一題的難度（fits）；反直覺題：簡單卻不能（邊數 ≤ SIMPLE_MAX）。
        試 TRIES 次都不行就用保底圖（房子＝能、十字星＝不能）。 */
     function makeGraph(level, rand, wantYes) {
         rand = rand || Math.random;
         if (wantYes == null) wantYes = rand() < 0.5;
         var E = edgesAt(level), counter = rand() < counterFrac(level), mode = null;
-        if (counter) mode = wantYes ? (level >= 10 ? 'complexYes' : null) : 'simpleNo';
-        var e = E;
-        if (mode === 'complexYes') e = Math.max(E, COMPLEX_MIN);
+        if (counter && !wantYes) mode = 'simpleNo';
+        var e = E, spare = null, cornerOk = rand() < kit.wave(level, CORNER_P[0], CORNER_P[1], RAMP_LEVELS);   /* spare：邊數對、但還沒符合難度的圖，真的找不到時就用它 */
         if (mode === 'simpleNo') e = Math.max(5, Math.min(E, SIMPLE_MAX));
         for (var t = 0; t < TRIES; t++) {
+            if (wantYes && level <= LOOP_TO) e = kit.randInt(LOOP_EDGES[0], LOOP_EDGES[1], rand);
             var edges = randomTrail(wantYes ? e : e - 1, rand), k;
             if (wantYes) {
                 if (edges.length < e - 1) continue;
-                if (mode === 'complexYes' && edges.length < COMPLEX_MIN) continue;
+                if (!fits(level, edges, rand, cornerOk)) { spare = edges; continue; }
             } else {
                 if (edges.length < e - 3) continue;
                 for (k = 0; k < 4 && oddNodes(edges).length < 4; k++) { var add = addEdge(edges, rand); if (!add) break; edges.push(add); }
@@ -157,6 +210,7 @@
             }
             return { edges: edges, odd: oddNodes(edges), yes: isEulerian(edges), counter: mode != null };
         }
+        if (wantYes && spare) return { edges: spare, odd: oddNodes(spare), yes: true, counter: false, spare: true };
         /* 保底：房子（能，奇數點 2 個）／十字星（不能，奇數點 4 個） */
         var house = [[5, 6], [6, 10], [10, 9], [9, 5], [1, 5], [1, 6]];
         var star = [[5, 1], [5, 4], [5, 6], [5, 9]];
@@ -265,6 +319,8 @@
         var q = makeGraph(level, api.rand, true);       /* 一定是「能一筆畫」的圖 */
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
         var limit = timeFor(q.edges.length);
+        var off = centerOff(q.edges);                   /* 整張圖平移到畫面中間 */
+        function at(id) { var p = posOf(id); return { x: p.x + off.x, y: p.y + off.y }; }   /* 第 id 個點畫在畫面的哪裡（這一關都用它，不要直接用 posOf） */
         console.log('[一筆畫] 第 ' + level + ' 題：' + q.edges.length + ' 條邊，奇數點 ' + q.odd.length + ' 個，限時 ' + limit + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
@@ -272,9 +328,9 @@
         var gl = kit.svg('g', {}, svg);                 /* gl：放所有（灰黑色）線段；mineLayer：玩家畫的線；routeLayer：失敗時的正確畫法動畫 */
         var mineLayer = kit.svg('g', {}, svg);
         var routeLayer = kit.svg('g', {}, svg);
-        q.edges.forEach(function (e) { var a = posOf(e[0]), b = posOf(e[1]); kit.svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'euler-edge' }, gl); });  /* forEach：對陣列的每個元素各做一次 */
+        q.edges.forEach(function (e) { var a = at(e[0]), b = at(e[1]); kit.svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'euler-edge' }, gl); });  /* forEach：對陣列的每個元素各做一次 */
         var deg = degrees(q.edges), dots = {};
-        Object.keys(deg).forEach(function (k) { var p = posOf(Number(k)); dots[k] = kit.svg('circle', { cx: p.x, cy: p.y, r: NODE_R, 'class': 'euler-node' }, svg); });
+        Object.keys(deg).forEach(function (k) { var p = at(Number(k)); dots[k] = kit.svg('circle', { cx: p.x, cy: p.y, r: NODE_R, 'class': 'euler-node' }, svg); });
         var live = kit.svg('line', { 'class': 'euler-live', x1: 0, y1: 0, x2: 0, y2: 0, visibility: 'hidden' }, svg);   /* 手指正在拖的那一小段（從目前的點到手指） */
         var msg = h('div', { 'class': 'euler-msg', text: '用手指從一個點出發，拖過每一條線；不重複走、手指不離開' });
         stage.appendChild(msg);                         /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -292,7 +348,7 @@
             if (done) return;
             var act = tryStep(q.edges, trail, n);
             if (act === 'add') {
-                var a = posOf(trail[trail.length - 1]), b = posOf(n);
+                var a = at(trail[trail.length - 1]), b = at(n);
                 segs.push(kit.svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'euler-mine' }, mineLayer));
                 trail.push(n);
                 Sfx.play('tick');                       /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -314,7 +370,7 @@
         function nodeNear(x, y) {
             var best = -1, bd = SNAP_R * SNAP_R;
             Object.keys(dots).forEach(function (k) {
-                var p = posOf(Number(k)), dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy;
+                var p = at(Number(k)), dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy;
                 if (d <= bd) { bd = d; best = Number(k); }
             });
             return best;
@@ -339,7 +395,7 @@
             }
             finger = p;
             if (!done && trail.length) {
-                var c = posOf(trail[trail.length - 1]);
+                var c = at(trail[trail.length - 1]);
                 live.setAttribute('x1', c.x); live.setAttribute('y1', c.y); live.setAttribute('x2', p.x); live.setAttribute('y2', p.y);
                 live.setAttribute('visibility', 'visible');
             }
@@ -363,7 +419,7 @@
             var route = penRoute(q.edges), n = route.steps.length, each = Math.max(STEP_MS[0], Math.min(STEP_MS[1], ANIM_MAX_MS / Math.max(1, n)));
             route.steps.forEach(function (s, i) {
                 api.after(each * i, function () {       /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
-                    var a = posOf(s.a), b = posOf(s.b);
+                    var a = at(s.a), b = at(s.b);
                     kit.svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'euler-route' + (s.kind === 'repeat' ? ' euler-route--rep' : '') }, routeLayer);
                     kit.svg('polygon', { points: arrowPoints(a, b), 'class': 'euler-arrow' }, routeLayer);
                     Sfx.play('tick');
@@ -388,13 +444,15 @@
             kit.flash(stage, false, api.my);
             var ms = drawRoute();
             api.after(ms + HOLD_MS, function () {
-                api.fail({ delay: 0, lines: [why + '還有 ' + left + ' 條線沒畫完（正確的畫法就是剛才的綠線）'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+                var bad = q.odd.length && trail.length && q.odd.indexOf(trail[0]) < 0;      /* 起點就選錯了（有奇數點時，一定要從奇數點出發） */
+                api.fail({ delay: 0, lines: [why + '還有 ' + left + ' 條線沒畫完（正確的畫法就是剛才的綠線）',
+                    bad ? '你從連著 ' + deg[trail[0]] + ' 條線的點出發：這張圖要從連著單數條線的點（1、3、5 條）開始才畫得完' : ''].filter(function (x) { return x; }) });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
             });
         }
 
         /* 操作提示（只在第一次玩第 1 題時）：手指＋箭頭，從正確畫法的起點出發、往第二個點拖 */
         if (level === 1 && kit.once('euler.hint')) {
-            var path = eulerPath(q.edges), p0 = posOf(path[0]), p1 = posOf(path[1]);
+            var path = eulerPath(q.edges), p0 = at(path[0]), p1 = at(path[1]);
             hint = kit.fingerHint(stage, { mode: 'drag', x: p0.x, y: p0.y, dx: p1.x - p0.x, dy: p1.y - p0.y, delay: 400, text: '從這個點出發，拖曳畫出每一條線' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
         }
 
@@ -413,10 +471,11 @@
     var G = {
         id: ID,
         name: '一筆畫',
-        rule: '畫面上是一個**可以一筆畫完**的圖形。用手指按住一個點，**拖曳經過每一條線**，不能重複走同一條線，**手指也不能離開畫面**，要在時間內把全部的線畫完。卡住了，把手指拖回上一個點就能收回那條線。提示：試試從**連著奇數條線的點**出發。',
+        rule: '畫面上是一個**可以一筆畫完**的圖形。用手指按住一個點，**拖曳經過每一條線**，不能重複走同一條線，**手指也不能離開畫面**，要在時間內把全部的線畫完。卡住了，把手指拖回上一個點就能收回那條線。最重要的是從哪裡出發：先數一數每個點連著幾條線，試試從**連著單數條線（1、3、5 條）的點**開始。',
         mount: mount,
         score: SCORE,
-        test: { penRoute: penRoute, arrowPoints: arrowPoints, HOLD_MS: HOLD_MS, HOLD_PASS_MS: HOLD_PASS_MS, STEP_MS: STEP_MS, ANIM_MAX_MS: ANIM_MAX_MS, edgesAt: edgesAt, timeFor: timeFor, TIME_BASE_S: TIME_BASE_S, TIME_PER_EDGE_S: TIME_PER_EDGE_S, SNAP_R: SNAP_R, edgeKey: edgeKey, tryStep: tryStep, allDrawn: allDrawn, counterFrac: counterFrac, posOf: posOf, candidates: candidates, degrees: degrees, oddNodes: oddNodes, connected: connected, isEulerian: isEulerian, randomTrail: randomTrail, addEdge: addEdge, makeGraph: makeGraph, eulerPath: eulerPath, rating: rating, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, EDGES: EDGES, COMPLEX_MIN: COMPLEX_MIN, SIMPLE_MAX: SIMPLE_MAX, N: N }
+        test: { centerOff: centerOff, posOf: posOf, penRoute: penRoute, arrowPoints: arrowPoints, HOLD_MS: HOLD_MS, HOLD_PASS_MS: HOLD_PASS_MS, STEP_MS: STEP_MS, ANIM_MAX_MS: ANIM_MAX_MS, edgesAt: edgesAt, timeFor: timeFor, TIME_BASE_S: TIME_BASE_S, TIME_PER_EDGE_S: TIME_PER_EDGE_S, SNAP_R: SNAP_R, edgeKey: edgeKey, tryStep: tryStep, allDrawn: allDrawn, counterFrac: counterFrac, posOf: posOf, candidates: candidates, degrees: degrees, oddNodes: oddNodes, connected: connected, isEulerian: isEulerian, randomTrail: randomTrail, addEdge: addEdge, makeGraph: makeGraph, eulerPath: eulerPath, rating: rating, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, EDGES: EDGES, SIMPLE_MAX: SIMPLE_MAX, N: N,
+            LOOP_TO: LOOP_TO, LOOP_EDGES: LOOP_EDGES, TAIL_TO: TAIL_TO, TAIL_WALK_MIN: TAIL_WALK_MIN, WALK_MAX: WALK_MAX, CORNER_P: CORNER_P, walkRate: walkRate, cornerNode: cornerNode, fits: fits }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

@@ -9,6 +9,13 @@ ok(T.nMaxFor(1) === T.N_MAX[0] && T.nMaxFor(T.RAMP_LEVELS) === T.N_MAX[1] && T.n
 for (let l = 2; l <= 60; l++) ok((T.ANS_S[1] >= T.ANS_S[0] ? T.ansMs(l) >= T.ansMs(l - 1) : T.ansMs(l) <= T.ansMs(l - 1)) && T.nMaxFor(l) >= T.nMaxFor(l - 1), '單調 ' + l);
 // 除數解鎖
 ok(T.divsFor(1).join() === '5,10' && T.divsFor(3).join() === '5,10,2,4' && T.divsFor(5).join() === '5,10,2,4,3,6,9' && T.divsFor(8).indexOf(11) >= 0 && T.divsFor(11).indexOf(13) >= 0 && T.divsFor(21).indexOf(19) >= 0 && T.divsFor(20).indexOf(19) < 0, '除數解鎖（使用者加了 2、4、3）');
+ok([2, 5, 10].every(d => T.divsFor(11).indexOf(d) < 0) && [2, 3, 4, 5, 6, 8, 9, 10].every(d => T.divsFor(21).indexOf(d) < 0) && T.divsFor(60).indexOf(7) >= 0, 'V1.71：太好算的除數後面會退場');
+// V1.71：刪不掉的選項、各位數字相加的陷阱
+for (const d of [12, 14, 16, 18]) for (let i = 0; i < 200; i++) { const r = Math.floor(rnd() * d), o = T.makeOptions(d, r, rnd, true, null); ok(o.every(v => v % 2 === r % 2), '除數是偶數時，五個選項同樣奇偶：÷' + d + ' ' + o); }
+for (let i = 0; i < 200; i++) { const r = Math.floor(rnd() * 13), lu = Math.floor(rnd() * 13), o = T.makeOptions(13, r, rnd, false, lu); ok(lu === r || o.includes(lu), '指定的錯誤答案有放進去'); }
+{ const L = [1, 5, 10, 15, 20, 25, 30], R = L.map(l => { let p = 0, s = 0; for (let i = 0; i < 1500; i++) { const q = T.makeQuestion(l, rnd), g = T.gcd(q.d, 10); p += 1 / q.options.filter(v => v % g === (q.n % 10) % g).length; if (q.d > 5 && q.d !== 9 && T.digitSum(q.n) % q.d !== q.r && q.options.includes(T.digitSum(q.n) % q.d)) s++; } return [p / 1500, s / 1500]; });
+  console.log('只看個位數刪掉選項再猜／選項裡有「各位數字相加」的錯誤答案：' + L.map((l, i) => '第 ' + l + ' 題 ' + R[i].map(x => x.toFixed(2)).join('／')).join('、'));
+  ok(R[0][0] === 1 && R[2][0] < 0.6 && R[6][0] < 0.24, '捷徑的成功率由 1 降到跟亂猜（0.2）差不多'); }
 // 除數比選項數少（2、3、4）：選項就是 0～d−1 全部
 for (const d of [2, 3, 4]) for (let r = 0; r < d; r++) ok(T.makeOptions(d, r, rnd).join() === [...Array(d).keys()].join(), 'd=' + d + ' 選項是 0～' + (d - 1) + ' 全部');
 // 選項：除數 5 → 0..4；其他除數 → 5 個不重複、含正解、全部在 0..d-1、由小到大

@@ -10,7 +10,12 @@
      只有「剛好一種填法」讓等式成立才出這一題，所以答案唯一，不靠運氣。（算式用「分數」精確計算，不會有小數誤差。）
    · 空格只有 1 個時：點哪顆符號就直接判定。有 2 個以上時：每個空格各選一顆，全部選好之後，畫面會立刻告訴你
      「目前算出來是多少」，確認之後按「確定」才判定（可以改選）。
-   · 難度線性（RAMP_LEVELS 關走到頂）：數字 3 → 5 個、空格 1 → 4 個（最多是符號數）；限時＝(基本秒數＋每個空格秒數×空格數)×倍率。
+   · 難度（V1.71 重排）：
+       大小：第 1～3 關只有兩個數字（8 □ 2 ＝ 4，一看就懂），之後數字 3 → 5 個、空格 1 → 4 個，變大都在喘息關（第 6、11、16、21、26 關）；
+       人的習慣：很多人會「由左到右一路算」，忘了先乘除、後加減。前面的題目這樣算也會對，越後面越常算錯（HABIT_P）；
+       差一點：後面的題目一定有好幾種填法，算出來只差 1 或 2（STAGES 的 near），會讓人以為快對了；
+       公平：以前答案裡很少有「÷」（7%～15%，因為亂數很難剛好整除），玩家會學到「不用試除號」；現在四種符號出現的機會一樣。
+   · 限時＝(基本秒數＋每個空格秒數×空格數)×倍率。
    · 答錯／逾時：把正確的算式完整寫出來。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -25,8 +30,18 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
-    var NUMS = [3, 5];                          /* 算式裡有幾個數字：第 1 關 → 到頂 */
-    var BLANKS = [1, 4];                        /* 有幾個符號被藏起來：第 1 關 → 到頂（不會超過「符號數」） */
+    var STAGES = [                              /* to＝這個階段的最後一關；n＝算式裡有幾個數字；b＝有幾個符號被藏起來；near＝至少有幾種別的填法「只差 1 或 2」 */
+        { to: 3, n: 2, b: 1, near: 0 },
+        { to: 5, n: 3, b: 1, near: 0 },
+        { to: 10, n: 3, b: 2, near: 0 },
+        { to: 15, n: 4, b: 2, near: 1 },
+        { to: 20, n: 4, b: 3, near: 2 },
+        { to: 25, n: 5, b: 3, near: 3 },
+        { to: 9999, n: 5, b: 4, near: 5 }
+    ];
+    var HABIT_FROM = 6;                         /* 第幾關起，開始出「由左到右算會錯」的題目 */
+    var HABIT_P = [1.2, 0.1];                   /* 「由左到右算也會對」的題目占幾成：第 1 關 → 到頂（超過 1 就是一定；鋸齒狀，喘息關會多一點） */
+    var FIND_TRIES = 4000;                      /* 出題最多重抽幾次 */
     var BIG_NUM_LEVELS = 10;                    /* 前幾關（而且空格少時）數字可以到 12，之後一律 1～9（版面放得下） */
     var TIME_BASE = 20, TIME_PER_BLANK = 3;      /* 限時（秒）＝ (TIME_BASE ＋ TIME_PER_BLANK × 空格數) × 倍率 */
     var TIME_MUL = [1.0, 3.0];                  /* 倍率：第 1 關 → 到頂 */
@@ -36,12 +51,15 @@
     var OP_TEXT = { '+': '+', '-': '−', '*': '×', '/': '÷' };  /* 畫面上顯示的符號（減、乘、除用數學符號 − × ÷） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    /* 這一關算式裡有幾個數字：從 NUMS 的第一個數字線性變到第二個，並限制在範圍內（kit.clamp） */
-    function numsFor(level) { return kit.clamp(Math.round(kit.ramp(level, NUMS[0], NUMS[1], RAMP_LEVELS)), NUMS[0], NUMS[1]); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    /* 這一關有幾個符號被藏起來：從 BLANKS 線性增加，但不能超過「符號數」（數字數 − 1） */
-    function blanksFor(level) { return kit.clamp(Math.round(kit.ramp(level, BLANKS[0], BLANKS[1], RAMP_LEVELS)), BLANKS[0], numsFor(level) - 1); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
+    /* 這一關屬於哪個階段（參數區的 STAGES 表）：從第一列往下找，第一個「to 不小於這一關」的就是 */
+    function stageOf(level) { for (var i = 0; ; i++) if (level <= STAGES[i].to) return STAGES[i]; }
+    /* 這一關算式裡有幾個數字、有幾個符號被藏起來 */
+    function numsFor(level) { return stageOf(level).n; }
+    function blanksFor(level) { return stageOf(level).b; }
+    /* 這一關「由左到右算也會對」的機率（kit.wave：跟著關卡上升、每 5 關喘息一次的鋸齒） */
+    function habitPFor(level) { return level < HABIT_FROM ? 1 : kit.clamp(kit.wave(level, HABIT_P[0], HABIT_P[1], RAMP_LEVELS), 0, 1); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
     /* 這一關的作答限時（毫秒）＝（基本秒數 ＋ 每個空格的秒數 × 空格數）× 倍率 × 1000 */
-    function ansMs(level) { return Math.round((TIME_BASE + TIME_PER_BLANK * blanksFor(level)) * kit.ramp(level, TIME_MUL[0], TIME_MUL[1], RAMP_LEVELS) * 1000); }  /* Math.round：四捨五入成整數 */
+    function ansMs(level) { return Math.round((TIME_BASE + TIME_PER_BLANK * blanksFor(level)) * kit.ramp(level, TIME_MUL[0], TIME_MUL[1], RAMP_LEVELS) * 1000); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值；Math.round：四捨五入成整數 */
     /* 最大公因數（輾轉相除法）：用來把分數約到最簡 */
     function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a; }  /* Math.abs：取絕對值（去掉負號） */
     /* 分數 {n,d}（d>0）：加減乘除，除以 0 回傳 null */
@@ -73,43 +91,72 @@
         for (i = 0; i < os.length; i++) acc = rop(os[i], acc, vals[i + 1]);
         return acc;
     }
+    /* 「忘了先乘除、後加減」的人：由左到右一路算下去，會得到多少 */
+    function leftToRight(nums, ops) { return ops.reduce(function (acc, op, i) { return rop(op, acc, rat(nums[i + 1], 1)); }, rat(nums[0], 1)); }  /* reduce：從第一個開始，一個接一個累積算下去 */
     /* 這個分數剛好等於整數 v 嗎（分母要是 1、分子要是 v） */
     function ratEqInt(r, v) { return r != null && r.d === 1 && r.n === v; }
     /* 數一數：把 blanks（要藏起來的符號位置）的所有填法都代進去，有幾種讓結果等於 target？（出題要求剛好 1 種） */
     /* 數一數：把被藏起來的位置（blanks）所有可能的填法（每格 4 種符號）都代進去，有幾種讓結果等於 target？
        出題要求剛好 1 種——這樣玩家才有唯一的答案可推理。rec 是遞迴：每層決定一個空格填哪個符號。 */
     function countSolutions(nums, ops, blanks, target) {
-        var total = 0, combo = [];
-        function rec(k) {
-            if (k === blanks.length) {
-                var os = ops.slice();
-                blanks.forEach(function (bi, j) { os[bi] = combo[j]; });  /* forEach：對陣列的每個元素各做一次 */
-                if (ratEqInt(evalOps(nums, os), target)) total++;
-                return;
-            }
-            for (var i = 0; i < OPS.length; i++) { combo[k] = OPS[i]; rec(k + 1); }
-        }
-        rec(0);
+        var total = 0;
+        eachFill(ops, blanks, function (os) { if (ratEqInt(evalOps(nums, os), target)) total++; });
         return total;
     }
+    /* 把每一種填法都做一次：fn(整串符號)。fn 回傳 false 就提早停 */
+    function eachFill(ops, blanks, fn) {
+        var os = ops.slice(), stop = false;
+        (function rec(k) {
+            if (stop) return;
+            if (k === blanks.length) { if (fn(os) === false) stop = true; return; }
+            for (var i = 0; i < OPS.length; i++) { os[blanks[k]] = OPS[i]; rec(k + 1); }
+        })(0);
+    }
+    /* 這一題的「人的弱點」：habit＝由左到右算的人會不會選到正確答案（他覺得對的填法只有一種、而且就是正解）；
+       near＝有幾種別的填法，算出來是整數、而且只差 1 或 2 */
+    function weakSpots(q) {
+        var want = q.ops.join(), ltr = 0, hit = false, near = 0;
+        eachFill(q.ops, q.blanks, function (os) {
+            if (ratEqInt(leftToRight(q.nums, os), q.target)) { ltr++; if (os.join() === want) hit = true; }
+            var v = evalOps(q.nums, os), d = v && v.d === 1 ? Math.abs(v.n - q.target) : 0;
+            if (d === 1 || d === 2) near++;
+        });
+        return { habit: hit && ltr === 1, near: near };
+    }
+    /* 依照符號抽數字：「÷」前面的數字直接抽成後面那個數字的倍數，才會剛好除得盡 */
+    function numsForOps(ops, max, rand) {
+        var nums = [kit.randInt(1, max, rand)];         /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
+        ops.forEach(function (op, i) {                  /* forEach：對陣列的每個元素各做一次 */
+            var x = kit.randInt(op === '/' ? 2 : 1, max, rand);
+            nums.push(x);
+            if (op === '/' && (i === 0 || ops[i - 1] === '+' || ops[i - 1] === '-')) nums[i] = x * kit.randInt(1, Math.floor(max / x), rand);  /* Math.floor：無條件捨去成整數 */
+        });
+        return nums;
+    }
     /* 出一題：{ nums, ops（真正的符號）, blanks（被藏起來的符號位置，由小到大）, target, text（完整算式） } */
-    /* 出一題：隨機抽數字和符號，要求算出來是 1～TARGET_MAX 的整數、每一步除法都除得盡；再隨機挑幾個符號藏起來，
-       用 countSolutions 確認「只有一種填法」才收。試 800 次不行就用一題固定的保底題。 */
+    /* 出一題：隨機抽符號和數字，要求算出來是 1～TARGET_MAX 的整數、每一步除法都除得盡；再隨機挑幾個符號藏起來，
+       用 countSolutions 確認「只有一種填法」才收。
+       V1.71：先決定這一題「要不要藏一個 ÷」（跟別的符號一樣的機會）、「由左到右算會不會對」，再一直重抽到符合為止；
+       真的抽不到，就用第一題「只有一種填法」的（spare）。 */
     function makeQuestion(level, rand) {
         rand = rand || Math.random;
-        var n = numsFor(level), b = blanksFor(level);
+        var st = stageOf(level), n = st.n, b = st.b, habit = rand() < habitPFor(level), div = rand() < 1 - Math.pow(0.75, b), spare = null;  /* 1 − 0.75 的 b 次方：b 個符號裡「至少有一個 ÷」的機會 */
         var numMax = (level <= BIG_NUM_LEVELS && b <= 2 && n <= 4) ? 12 : 9;
-        for (var tr = 0; tr < 800; tr++) {
-            var nums = [], ops = [], i;
-            for (i = 0; i < n; i++) nums.push(kit.randInt(1, numMax, rand));  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
+        for (var tr = 0; tr < FIND_TRIES; tr++) {
+            var ops = [], i;
             for (i = 0; i < n - 1; i++) ops.push(kit.pick(OPS, rand));  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
-            var t = evalOps(nums, ops, true);
+            var nums = numsForOps(ops, numMax, rand), t = evalOps(nums, ops, true);
             if (t == null || t.d !== 1 || t.n < 1 || t.n > TARGET_MAX) continue;
             var idx = []; for (i = 0; i < n - 1; i++) idx.push(i);
             var blanks = kit.sample(idx, b, rand).sort(function (x, y) { return x - y; });  /* kit.sample(陣列, n, rand)：從陣列隨機取 n 個不重複的元素 */
+            if (blanks.some(function (k) { return ops[k] === '/'; }) !== div) continue;  /* some：陣列裡「只要有一個」元素符合條件就回傳 true */
+            if (habit !== ratEqInt(leftToRight(nums, ops), t.n) && spare) continue;         /* 先用便宜的檢查刷掉一批，省時間 */
             if (countSolutions(nums, ops, blanks, t.n) !== 1) continue;
-            return { nums: nums, ops: ops, blanks: blanks, target: t.n, text: toText(nums, ops, t.n) };
+            var q = { nums: nums, ops: ops, blanks: blanks, target: t.n, text: toText(nums, ops, t.n) }, w = weakSpots(q);
+            if (w.near >= st.near && (level < HABIT_FROM ? ratEqInt(leftToRight(nums, ops), t.n) : w.habit === habit)) return q;
+            if (!spare) spare = q;
         }
+        if (spare) return spare;
         var fb = { nums: [8, 2, 2, 3], ops: ['/', '+', '*'], blanks: [0], target: 10 };
         fb.target = evalOps(fb.nums, fb.ops).n; fb.text = toText(fb.nums, fb.ops, fb.target);
         return fb;
@@ -229,7 +276,7 @@
             kit.flash(stage, false, api.my);
             api.fail({                                  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
                 delay: 2400, lines: [
-                    allChosen() ? '你的填法算出 ' + valueText(evalOps(q.nums, currentOps())) + '，目標是 ' + q.target : (chosen.some(function (c) { return c != null; }) ? '時間到，還有空格沒選！' : '時間到！'),  /* some：陣列裡「只要有一個」元素符合條件就回傳 true */
+                    allChosen() ? '你的填法算出 ' + valueText(evalOps(q.nums, currentOps())) + '，目標是 ' + q.target + (ratEqInt(leftToRight(q.nums, currentOps()), q.target) ? '（由左到右算才會是 ' + q.target + '；要先乘除、後加減）' : '') : (chosen.some(function (c) { return c != null; }) ? '時間到，還有空格沒選！' : '時間到！'),  /* some：陣列裡「只要有一個」元素符合條件就回傳 true */
                     '正確的算式：' + q.text
                 ]
             });
@@ -248,13 +295,13 @@
     var G = {
         id: ID,
         name: '挑加減乘除',
-        rule: '算式裡有加減乘除符號不見了，換成直排的四顆按鈕（＋ − × ÷）。**請選出正確的符號，讓等號成立**。**只有一種填法是對的**。空格有好幾個時，每個空格各選一個，確認算出來的數字再按「確定」。選錯或來不及就結束，看你能過幾關。',
+        rule: '算式裡有加減乘除符號不見了，換成直排的四顆按鈕（＋ − × ÷）。**請選出正確的符號，讓等號成立**（要**先乘除、後加減**）。**只有一種填法是對的**。空格有好幾個時，每個空格各選一個，確認算出來的數字再按「確定」。選錯或來不及就結束，看你能過幾關。',
         mount: mount,
         score: SCORE,
         test: {
-            numsFor: numsFor, blanksFor: blanksFor, ansMs: ansMs, rat: rat, rop: rop, evalOps: evalOps, ratEqInt: ratEqInt, countSolutions: countSolutions,
+            numsFor: numsFor, blanksFor: blanksFor, stageOf: stageOf, habitPFor: habitPFor, leftToRight: leftToRight, weakSpots: weakSpots, STAGES: STAGES, HABIT_FROM: HABIT_FROM, HABIT_P: HABIT_P, ansMs: ansMs, rat: rat, rop: rop, evalOps: evalOps, ratEqInt: ratEqInt, countSolutions: countSolutions,
             makeQuestion: makeQuestion, toText: toText, valueText: valueText, rating: rating, OPS: OPS,
-            RAMP_LEVELS: RAMP_LEVELS, NUMS: NUMS, BLANKS: BLANKS, TARGET_MAX: TARGET_MAX, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, TARGET_MAX: TARGET_MAX, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

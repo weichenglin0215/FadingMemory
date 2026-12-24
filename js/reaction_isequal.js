@@ -7,10 +7,15 @@
    ───────────────────────────────────────────────────────────────────
    · 數值一律用「整數／整數」的分數（rational）精確比較，不用小數（避免 0.1＋0.2 這類誤差），
      所以「相等不相等」的標準答案絕對不會錯（測試會拿 8000 題逐題驗證）。
-   · 難度全部線性（RAMP_LEVELS 題走到頂）：作答限時 ANS_S 7 秒 → 3.5 秒；
-     不相等的「差一點點」從很明顯（小數點移位）一路變成很細（相鄰兩位數字對調、末位差 1）。
-   · 分母隨題號解鎖：{2,4,5,10} → 加 {8,20} → 加 {16,25,40,50} → 加 {80,125}，全部都能寫成有限小數。
+   · 難度（RAMP_LEVELS 題走到頂）：不相等的「差一點點」從很明顯（小數點移位）一路變成很細（相鄰兩位數字對調、末位差 1）。
+   · 四捨五入陷阱（V1.71）：人看到 3/8 和 0.38 會覺得「不就是 0.38 嗎」——其實 3/8 ＝ 0.375，0.38 是四捨五入後的樣子，兩邊不相等。
+     第 ROUND_FROM 題起，不相等的題目裡有 ROUND_P（鋸齒曲線 kit.wave）這麼多比例是這種（roundTrap）。
+     高手的招：先想「分母 8 一定要三位小數、分母 16 一定要四位」，位數不夠就不可能相等。
+   · 作答限時 ANS_S 7 秒 → 10 秒（V1.71 由越來越短改成越來越長：分母 16、80 的換算本來就要多想一下）。
+   · 分母隨題號解鎖：{2,4,5,10} → 加 {8,20} → 加 {16,25,40,50} → 加 {80,125}，全部都能寫成有限小數。新的分母、新的寫法一次只多一樣，而且都在喘息題登場。
+     太好算的也會退場（V1.71）：第 21 題起不再出 2、4、5、10（1/2 ＝ 50% 人人都背得出來）。
    · 寫法隨題號解鎖：分數↔小數 → 加 分數↔百分比 → 再加 小數↔百分比，左右兩邊的位置也會互換。
+     小數↔百分比只要移小數點，過了第 DIRECT_TO 題就不再出：高段每一題都有分數，一定要真的換算。
    · 答錯／逾時：兩邊換成同一種寫法（小數＋百分比）並排給你看。
    · V1.28（玩家意見）裁判時：左右兩邊的算式與數值保持不變，只有中間的符號換成「真正的關係」（相等＝「＝」、不相等＝「≠」），
      玩家答對符號就是綠色、答錯（或逾時）就是紅色；整道等式不再整個變色。
@@ -29,22 +34,26 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾題之後難度到頂 */
-    var ANS_S = [7.0, 3.5];                     /* 作答限時（秒）：第 1 題 → 到頂 */
+    var ANS_S = [7.0, 10.0];                    /* 作答限時（秒）：第 1 題 → 到頂 */
+    var ROUND_FROM = 7;                         /* 第幾題起會出「四捨五入看起來一樣」的陷阱（3/8 寫成 0.38） */
+    var ROUND_P = [0, 0.5];                     /* 不相等的題目裡，這種陷阱占多少：第 1 題 → 到頂（鋸齒曲線） */
     var MAX_LEVEL = 90;                         /* 最多幾題（答滿就全破） */
     var SAME_MAX = 4;                           /* 「相等」（或「不相等」）最多連續幾次 */
-    /* 分母清單：從第 from 題起加入 dens 這些分母（全部都能除得盡，寫成有限小數） */
+    /* 分母清單：從第 from 題起加入 dens 這些分母（全部都能除得盡，寫成有限小數），過了第 until 題就不再出（沒寫 until＝一直都有） */
     var DEN_STEPS = [
-        { from: 1, dens: [2, 4, 5, 10] },
+        { from: 1, until: 20, dens: [2, 4, 5, 10] },
         { from: 6, dens: [8, 20] },
-        { from: 13, dens: [16, 25, 40, 50] },
-        { from: 21, dens: [80, 125] }
+        { from: 16, dens: [16, 25, 40, 50] },
+        { from: 26, dens: [80, 125] }
     ];
     /* 寫法組合：從第 from 題起加入這些「左邊寫法—右邊寫法」（frac 分數、dec 小數、pct 百分比） */
     var FORM_STEPS = [
         { from: 1, pairs: [['frac', 'dec']] },
-        { from: 5, pairs: [['frac', 'pct'], ['dec', 'frac']] },
+        { from: 4, pairs: [['frac', 'pct'], ['dec', 'frac']] },
         { from: 11, pairs: [['dec', 'pct'], ['pct', 'frac'], ['pct', 'dec']] }
     ];
+    var DIRECT_TO = 20;                         /* 「小數—百分比」（只要移小數點，不用換算）出到第幾題為止；之後每一題都有分數 */
+    var FS_MIN = 40;                            /* 等式太長時，字級最小縮到幾 px（一定排成一行） */
     /* 長得像的數字：不相等的題目有時會把一位數字換成它的「長相近」的數字 */
     var SIMILAR = { '0': '8', '1': '7', '2': '7', '3': '8', '4': '9', '5': '6', '6': '5', '7': '1', '8': '3', '9': '4' };
 
@@ -58,12 +67,13 @@
     /* 這一題有哪些分母可用／有哪些寫法組合可用 */
     function densFor(level) {
         var out = [];
-        DEN_STEPS.forEach(function (s) { if (level >= s.from) out = out.concat(s.dens); });  /* forEach：對陣列的每個元素各做一次 */
+        DEN_STEPS.forEach(function (s) { if (level >= s.from && (!s.until || level <= s.until)) out = out.concat(s.dens); });  /* forEach：對陣列的每個元素各做一次 */
         return out;
     }
     function pairsFor(level) {
         var out = [];
         FORM_STEPS.forEach(function (s) { if (level >= s.from) out = out.concat(s.pairs); });
+        if (level > DIRECT_TO) out = out.filter(function (p) { return p.indexOf('frac') >= 0; });  /* filter：只留下有分數的組合；indexOf：找不到會是 −1 */
         return out;
     }
     /* 小數字串 '0.375' → 分數 {n:375, d:1000}（沒有小數點就是整數） */
@@ -113,6 +123,15 @@
 
     /* ── 製造「差一點點」的錯誤寫法 ──
        數字字串（小數／百分比的數字部分，例如 '0.375'、'37.5'）上的五種小修改。hard＝0（很明顯）～1（很細） */
+    /* 四捨五入陷阱：把最後一位小數四捨五入掉，'0.375' → '0.38'、'31.25' → '31.3'。
+       minDec 是「至少要有幾位小數才做」（小數要 3 位、百分比要 1 位；位數太少的話，四捨五入後差太多，一眼就看得出來）；做不出來回傳 null */
+    function roundTrap(s, minDec) {
+        var fp = s.split('.')[1] || '';
+        if (fp.length < minDec) return null;
+        var m = parseInt(s.replace('.', ''), 10), r = Math.floor((m + 5) / 10);     /* 整個數字當整數看，最後一位四捨五入（避免小數的誤差） */
+        return r > 0 ? normDec(placePoint(r, fp.length - 1)) : null;
+    }
+    function roundFor(level) { return level < ROUND_FROM ? 0 : kit.wave(level, ROUND_P[0], ROUND_P[1], RAMP_LEVELS); }  /* kit.wave(關卡, 起始值, 到頂值, 到頂關卡)：鋸齒難度，整體越來越難、每 5 題有一題喘息 */
     function digitPositions(s) { var out = []; for (var i = 0; i < s.length; i++) if (s[i] !== '.') out.push(i); return out; }
     function tweakDigits(s, hard, rand) {
         var cands = [];                       /* { str, w } 每一種改法＋權重（難度越高，越細的改法權重越大） */
@@ -131,7 +150,7 @@
             var v = parseInt(plain, 10) + dl;
             if (v < 0 || String(v).length > plain.length) return;
             var ps = String(v); while (ps.length < plain.length) ps = '0' + ps;
-            cands.push({ str: dot < 0 ? ps : ps.slice(0, dot) + '.' + ps.slice(dot), w: 1 + hard });
+            cands.push({ str: dot < 0 ? ps : ps.slice(0, dot) + '.' + ps.slice(dot), w: 0.2 + 1.8 * hard });
         });
         /* c. 第一個小數位（或最前面一位）±1 */
         if (dig.length >= 2) {
@@ -145,7 +164,7 @@
         /* d. 相鄰兩位數字對調（同一邊的兩位，不跨小數點）：0.375 → 0.357 */
         for (var i = 0; i + 1 < s.length; i++) {
             if (s[i] === '.' || s[i + 1] === '.' || s[i] === s[i + 1]) continue;
-            cands.push({ str: s.slice(0, i) + s[i + 1] + s[i] + s.slice(i + 2), w: 1 + 2 * hard });
+            cands.push({ str: s.slice(0, i) + s[i + 1] + s[i] + s.slice(i + 2), w: 0.3 + 2.7 * hard });
         }
         /* e. 把某一位換成「長得像」的數字：0.375 → 0.875 */
         dig.forEach(function (p) {
@@ -189,8 +208,9 @@
     function makeQuestion(level, rand, wantEqual) {
         rand = rand || Math.random;
         if (wantEqual == null) wantEqual = rand() < 0.5;
-        var hard = kit.ramp(level, 0, 1, RAMP_LEVELS);
-        for (var tr = 0; tr < 400; tr++) {
+        var hard = kit.ramp(level, 0, 1, RAMP_LEVELS), round = !wantEqual && rand() < roundFor(level);
+        for (var tr = 0; tr < 600; tr++) {
+            if (tr === 400) round = false;                      /* 抽太多次都做不出四捨五入陷阱，就改出一般的 */
             var d = kit.pick(densFor(level), rand), n = kit.randInt(1, d - 1, rand);  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
             if (gcd(n, d) !== 1) continue;                      /* 一律用約分過的分數，例如不出 6/8（出 3/4） */
             var val = { n: n, d: d };
@@ -199,8 +219,9 @@
             var leftText = writeForm(lf, val), rightText = writeForm(rf, val);
             var wrongVal = null;
             if (!wantEqual) {
-                /* 把右邊（或左邊）改成差一點點的寫法；哪一邊改，隨機 */
+                /* 把右邊（或左邊）改成差一點點的寫法；哪一邊改，隨機（四捨五入陷阱只能改在小數或百分比那一邊） */
                 var side = rand() < 0.5 ? 'right' : 'left';
+                if (round && (side === 'right' ? rf : lf) === 'frac') side = side === 'right' ? 'left' : 'right';
                 var form = side === 'right' ? rf : lf;
                 var base = side === 'right' ? rightText : leftText;
                 var bad = null;
@@ -209,7 +230,7 @@
                     if (t) bad = { text: t.n + '/' + t.d, rat: { n: t.n, d: t.d } };
                 } else {
                     var numStr = form === 'pct' ? base.replace('%', '') : base;
-                    var ns = tweakDigits(numStr, hard, rand);
+                    var ns = round ? roundTrap(numStr, form === 'pct' ? 1 : 3) : tweakDigits(numStr, hard, rand);
                     if (ns != null) {
                         ns = normDec(ns);
                         bad = { text: ns + (form === 'pct' ? '%' : ''), rat: parseForm(form, ns + (form === 'pct' ? '%' : '')) };
@@ -225,7 +246,7 @@
             var isEq = ratEq(A, B);
             if (isEq !== wantEqual) continue;
             if (A.d > 100000 || B.d > 100000) continue;
-            return { left: { form: lf, text: leftText }, right: { form: rf, text: rightText }, isEqual: isEq, value: val, wrongValue: wrongVal, A: A, B: B };
+            return { left: { form: lf, text: leftText }, right: { form: rf, text: rightText }, isEqual: isEq, value: val, wrongValue: wrongVal, A: A, B: B, round: !isEq && round };
         }
         /* 保底：固定的合法題目 */
         return wantEqual
@@ -280,6 +301,8 @@
         var ask = h('div', { 'class': 'qz-note isequal-ask', text: '左右兩邊相等嗎？' });
         var reveal = h('div', { 'class': 'qz-note isequal-reveal' });
         stage.appendChild(eq); stage.appendChild(ask); stage.appendChild(reveal);
+        var fs = parseFloat(getComputedStyle(eq).fontSize) || 64;    /* getComputedStyle：讀出現在實際的樣式；parseFloat：把 '64px' 變成數字 64 */
+        while (eq.scrollWidth > eq.clientWidth && fs > FS_MIN) eq.style.fontSize = (fs -= 2) + 'px';  /* 等式太長（0.7125 ＝ 57/80）就一級一級縮小，保證一行放得下。scrollWidth：內容實際寬度；clientWidth：看得到的寬度 */
         var grid = kit.btnGrid(stage, [                 /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
             { text: '不相等', kind: 'primary', onTap: function () { judge(false); } },
             { text: '相等', kind: 'go', onTap: function () { judge(true); } }
@@ -300,8 +323,9 @@
             kit.flash(stage, false, api.my);
             api.fail({ delay: 2200, lines: [            /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
                 (sayEqual == null ? '時間到！' : (q.isEqual ? '其實兩邊是相等的' : '其實兩邊不相等')) + '：' + q.left.text + ' ＝ ' + q.right.text,
-                '左邊 ' + q.left.text + ' ＝ ' + lv, '右邊 ' + q.right.text + ' ＝ ' + rv
-            ] });
+                '左邊 ' + q.left.text + ' ＝ ' + lv, '右邊 ' + q.right.text + ' ＝ ' + rv,
+                q.round ? '四捨五入之後看起來一樣，不代表相等：小數的位數不夠，就要小心' : ''
+            ].filter(function (x) { return x; }) });
         }
         /* 給測試／debug 用：api.solve 自動走出正解、api.wrong 故意走錯一步、api.state 回報目前狀態（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
         api.solve = function () { judge(q.isEqual); };
@@ -312,11 +336,12 @@
     var G = {
         id: ID,
         name: '等不等於',
-        rule: '畫面上有一道等式，左右兩邊的寫法不一樣（分數、小數、百分比）。**判斷兩邊是「相等」還是「不相等」**；**不相等的題目都只差一點點**。答錯或來不及就結束，看你能連續答對幾題。越後面，限時越短！',
+        rule: '畫面上有一道等式，左右兩邊的寫法不一樣（分數、小數、百分比）。**判斷兩邊是「相等」還是「不相等」**；**不相等的題目都只差一點點**。小心**「四捨五入之後才一樣」的不算相等**（3/8 是 0.375，不等於 0.38）！答錯或來不及就結束，看你能連續答對幾題。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
+            roundTrap: roundTrap, roundFor: roundFor, ROUND_FROM: ROUND_FROM, ROUND_P: ROUND_P, ANS_S: ANS_S, DEN_STEPS: DEN_STEPS, FORM_STEPS: FORM_STEPS, DIRECT_TO: DIRECT_TO,
             signOf: signOf, ansMs: ansMs, gcd: gcd, ratEq: ratEq, densFor: densFor, pairsFor: pairsFor, parseDec: parseDec, normDec: normDec, ratToDec: ratToDec, ratToPct: ratToPct, ratToFrac: ratToFrac,
             parseForm: parseForm, writeForm: writeForm, tweakDigits: tweakDigits, tweakFrac: tweakFrac, nextEqual: nextEqual, makeQuestion: makeQuestion, bothForms: bothForms, rating: rating,
             RAMP_LEVELS: RAMP_LEVELS, ANS_S: ANS_S, MAX_LEVEL: MAX_LEVEL, SAME_MAX: SAME_MAX

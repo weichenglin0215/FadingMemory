@@ -8,9 +8,10 @@ const near = (a, b, e) => Math.abs(a - b) <= (e == null ? 1e-9 : e);
 // ── 難度 ──
 ok(T.tolFor(1) === T.TOL[0] && T.tolFor(T.RAMP_LEVELS) === T.TOL[1] && T.tolFor(99) === T.TOL[1], '容許誤差 ' + T.TOL + '（第 ' + T.RAMP_LEVELS + ' 關到頂）');
 ok(near(T.accelFor(1), T.ACCEL[0]) && near(T.accelFor(T.RAMP_LEVELS), T.ACCEL[1]), '加速程度 ' + T.ACCEL);
-for (let l = 2; l <= 60; l++) ok(T.tolFor(l) <= T.tolFor(l - 1) && T.accelFor(l) >= T.accelFor(l - 1), '單調 ' + l);
-{ const d = []; for (let l = 2; l <= T.RAMP_LEVELS; l++) d.push(T.tolFor(l - 1) - T.tolFor(l)); ok(Math.max(...d) - Math.min(...d) <= 0.2, '容許誤差線性下降：每關 −' + Math.min(...d).toFixed(2) + '～−' + Math.max(...d).toFixed(2)); }
-ok(T.timeMs() === T.TIME_S * 1000, '整關限時');
+for (let l = 2; l <= 60; l++) ok(T.accelFor(l) >= T.accelFor(l - 1) && T.timeMs(l) >= T.timeMs(l - 1), '單調 ' + l);
+for (let l = 6; l <= 60; l++) ok(T.tolFor(l) <= T.tolFor(l - 5) && T.tolFor(l) >= T.TOL[1], '每 5 關比，容許誤差只會變小（V1.71 鋸齒曲線）' + l);
+ok(T.tolFor(11) > T.tolFor(10) && T.tolFor(21) > T.tolFor(20), '第 11、21 關是喘息關（容許誤差比前一關寬）');
+ok(T.timeMs(1) === T.TIME_S[0] * 1000 && T.timeMs(T.RAMP_LEVELS) === T.TIME_S[1] * 1000, '整關限時 ' + T.TIME_S);
 
 // ── 公式 ──
 ok(near(T.litersAt(0, 1, 0.5), 0) && near(T.litersAt(2, 1, 0.5), 2 + 1) && near(T.litersAt(4, 2, 0), 8), 'litersAt：r0×t + a×t²/2');
@@ -29,8 +30,10 @@ let total = 0, tg = {}, prices = {}, windows = [];
 for (let i = 0; i < 1500; i++) {
   const lv = 1 + (i % 40), q = T.makeLevel(lv, rnd); total++;
   ok(q.level === lv && q.tol === T.tolFor(lv), '第 ' + lv + ' 關：容許 ±' + q.tol);
-  if (lv <= T.EASY_LEVELS) ok(T.PRICES_EASY.includes(q.price), '前幾關油價是整數：' + q.price); else ok(q.price >= T.PRICE_RANGE[0] - 1e-9 && q.price <= T.PRICE_RANGE[1] + 1e-9 && near(Math.round(q.price * 10) / 10, q.price, 1e-9), '油價 ' + q.price + ' 在 ' + T.PRICE_RANGE + '（一位小數）');
-  if (lv < T.TARGET_FROM) ok(q.target === 500, '第 ' + lv + ' 關目標只有 500'); else ok(T.TARGETS.includes(q.target), '目標金額 ' + q.target);
+  if (lv <= T.EASY_LEVELS) ok(near(q.targetL, Math.round(q.targetL)) && T.PAIRS_EASY.some(p => p[0] === q.price && p[1] === q.target), '前幾關剛好是整數公升：' + q.target + ' ÷ ' + q.price + ' ＝ ' + q.targetL);
+  else if (lv <= T.INT_LEVELS) ok(T.PRICES_INT.includes(q.price), '第 ' + lv + ' 關油價是整數：' + q.price);
+  else ok(q.price >= T.PRICE_RANGE[0] - 1e-9 && q.price <= T.PRICE_RANGE[1] + 1e-9 && near(Math.round(q.price * 10) / 10, q.price, 1e-9) && q.price !== 30, '油價 ' + q.price + ' 在 ' + T.PRICE_RANGE + '（一位小數）');
+  if (lv === 1) ok(q.target === 500 && q.targetL === 20, '第 1 關：500 元 ÷ 25 元 ＝ 20 公升'); else if (lv > T.EASY_LEVELS) ok((lv >= 21 ? T.TARGETS_HARD : T.TARGETS).includes(q.target), '第 ' + lv + ' 關目標金額 ' + q.target);
   tg[q.target] = (tg[q.target] || 0) + 1; prices[q.price] = 1;
   ok(near(q.targetL, q.target / q.price, 1e-9) && q.r0 > 0 && q.a >= 0 && q.T >= T.T_RANGE[0] - 1e-9 && q.T <= T.T_MAX + 1e-9, '流量參數合理');
   ok(near(T.litersAt(q.T, q.r0, q.a), q.targetL, 1e-6), '按 T 秒剛好到目標公升數');
@@ -44,8 +47,9 @@ for (let i = 0; i < 1500; i++) {
   ok(q.price * 0.01 < 2 * q.tol, '第 ' + lv + ' 關：公升每跳 0.01 對應 ' + (q.price * 0.01).toFixed(3) + ' 元 < 容許範圍寬度 ' + (2 * q.tol));
 }
 console.log('目標金額分布 ' + JSON.stringify(tg) + '；不同油價 ' + Object.keys(prices).length + ' 種');
-ok(tg[500] > 0 && tg[300] > 0 && tg[800] > 0 && tg[1000] > 0, '300／500／800／1000 都有出現');
-{ const w1 = windows.filter(x => x[0] === 1).map(x => x[1]), w25 = windows.filter(x => x[0] === 25).map(x => x[1]); const avg = a => a.reduce((x, y) => x + y, 0) / a.length; console.log('放手時機的窗口：第 1 關平均 ' + avg(w1).toFixed(0) + ' 毫秒、第 25 關平均 ' + avg(w25).toFixed(1) + ' 毫秒'); ok(avg(w1) > 100 && avg(w25) > 3, '第 1 關的窗口夠寬（人按得到）、第 25 關很窄但不為零'); }
+ok(tg[500] > 0 && tg[300] > 0 && tg[800] > 0 && T.TARGETS_HARD.every(t => tg[t] > 0), '300／500／800 與高段的零頭金額都有出現');
+{ const w1 = windows.filter(x => x[0] === 1).map(x => x[1]), w30 = windows.filter(x => x[0] === 30).map(x => x[1]); const avg = a => a.reduce((x, y) => x + y, 0) / a.length; console.log('放手時機的窗口：第 1 關平均 ' + avg(w1).toFixed(0) + ' 毫秒、第 30 關平均 ' + avg(w30).toFixed(0) + ' 毫秒、最窄 ' + Math.min(...windows.map(x => x[1])).toFixed(0) + ' 毫秒');
+  ok(avg(w1) > 250 && Math.min(...windows.map(x => x[1])) >= 100, 'V1.71：每一關放手的窗口至少 100 毫秒（人的手指做得到），難在心算不在手抖'); }
 // 不同關卡的流量不同（不能靠記秒數）
 { const ts = new Set(); for (let i = 0; i < 100; i++) ts.add(T.makeLevel(10, rnd).T.toFixed(1)); ok(ts.size > 20, '每關的出油節奏不一樣：' + ts.size + ' 種秒數'); }
 // 效能
@@ -55,5 +59,9 @@ ok(tg[500] > 0 && tg[300] > 0 && tg[800] > 0 && tg[1000] > 0, '300／500／800�
   ok(/api\.fail\(\{ delay: 2800/.test(src) && /gaspump-sticker--off/.test(src) && /gaspump-digits--zoom/.test(src) && /fmt4\(r\.amount\)/.test(src), '失敗：撕貼紙、放大最後一位、顯示 4 位小數的金額與誤差、停格 2 秒以上');
   ok(/\.gaspump-amount \{[^}]*var\(--gsp-digit\)/.test(css) && /\.gaspump-panel \{[^}]*var\(--gsp-panel\)/.test(css) && /\.gaspump-amount--bad \{[^}]*var\(--c-bad/.test(css), '黑底黃字、紅色用 CSS 變數');
   ok(boot.indexOf("'js/reaction_gaspump.js'") > 0 && /金額 ÷ 油價/.test(G.rule), 'boot.js 有載入、玩法說明提到金額 ÷ 油價'); }
+// 只估到「半公升」的人：低段過得了，高段過不了；算到小數第一位的人，高段過得了
+{ const pass = (lv, step) => { let k = 0; for (let i = 0; i < 400; i++) { const q = T.makeLevel(lv, rnd), L = Math.round(q.targetL / step) * step; if (Math.abs(L * q.price - q.target) <= q.tol) k++; } return k / 400; };
+  const r = [[1, 0.5], [10, 0.5], [20, 0.5], [30, 0.5], [30, 0.1]].map(x => pass(x[0], x[1])); console.log('只估到半公升：第 1／10／20／30 關 ' + r.slice(0, 4).map(x => x.toFixed(2)).join('、') + '；算到 0.1 公升：第 30 關 ' + r[4].toFixed(2));
+  ok(r[0] === 1 && r[1] === 1 && r[3] < 0.8 && r[4] === 1, '估到半公升：低中段夠用、高段不夠；算到小數第一位一定夠'); }
 ok(T.rating(2) !== T.rating(5) && T.rating(5) !== T.rating(10) && T.rating(10) !== T.rating(18) && T.rating(18) !== T.rating(30), '評語分級');
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

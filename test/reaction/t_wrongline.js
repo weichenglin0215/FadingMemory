@@ -28,7 +28,7 @@ for (let l = 1; l <= 60; l++) ok(T.ansMs(l) >= 5500, '平均限時下限 ' + l +
 { const q = T.makeQuestion(1, rnd); ok(q.ms >= 5500 && q.ms === T.timeMs(1, q.kinds), '第 1 題限時（個位數加減）：' + q.ms);
   // 同一題型下，越難的算法（檢查秒數越長）限時越長；倍率隨關卡縮短
   ok(T.timeMs(5, ['mu2', 'mu2', 'mu2']) > T.timeMs(5, ['ad1', 'ad1', 'ad1']), '算法越難限時越長');
-  ok(T.timeMs(1, ['ad2', 'ad2', 'ad2']) > T.timeMs(T.RAMP_LEVELS, ['ad2', 'ad2', 'ad2']), '同樣的題目，後面的關卡限時比較短'); }
+  ok(T.timeMs(1, ['ad2', 'ad2', 'ad2']) <= T.timeMs(T.RAMP_LEVELS, ['ad2', 'ad2', 'ad2']), 'V1.71：同樣的題目，後面的關卡限時不縮短（要算到十位、百位才看得出來）'); }
 
 // ── wrongOf：正整數、位數不變、不等於正解 ──
 for (let i = 0; i < 20000; i++) {
@@ -37,7 +37,14 @@ for (let i = 0; i < 20000; i++) {
 }
 for (let t = 1; t <= 9; t++) for (let k = 0; k < 20; k++) { const w = T.wrongOf(t, rnd(), rnd); ok(Number.isInteger(w) && w > 0 && w !== t, '個位數的結果也寫得出錯的：' + t + '→' + w); }
 function tenRate(hard) { let n = 0; for (let i = 0; i < 6000; i++) { const t = 100 + Math.floor(rnd() * 800), w = T.wrongOf(t, hard, rnd); if (Math.abs(w - t) % 10 === 0) n++; } return n / 6000; }
-ok(tenRate(0) > tenRate(1) + 0.3, '前期錯法較明顯（差 10 的倍數比較多）：' + tenRate(0).toFixed(2) + ' → ' + tenRate(1).toFixed(2));
+ok(tenRate(1) > 0.9 && tenRate(0) < 0.5, 'V1.71：前期多半錯在個位（看個位就抓到），後期幾乎都是個位對、十位或百位錯：' + tenRate(0).toFixed(2) + ' → ' + tenRate(1).toFixed(2));
+// 只看個位數的人：前三題大多抓得到，越後面越抓不到（以前是反過來的：41% → 81%）
+{ const unitCheck = lv => { let k = 0; for (let i = 0; i < 1500; i++) { const q = T.makeQuestion(lv, rnd), l = q.lines[q.wrong]; if (l.shown % 10 !== l.truth % 10) k++; } return k / 1500; };
+  const a = [2, 8, 15, 23, 30].map(unitCheck); console.log('只看個位數就抓得到的比例，第 2／8／15／23／30 題：' + a.map(x => x.toFixed(2)).join('、'));
+  ok(a[0] > 0.7 && a[2] < a[0] - 0.2 && a[3] < 0.2 && a[4] < 0.12, '只看個位數的捷徑越後面越沒用：' + a.map(x => x.toFixed(2))); }
+// 難題把錯藏在檢查比較久的行：錯的那一行平均檢查秒數比整題平均高
+{ let w = 0, all = 0, n = 0; for (let i = 0; i < 1500; i++) { const q = T.makeQuestion(30, rnd); w += T.LINE_S[q.kinds[q.wrong]]; all += q.kinds.reduce((s, k) => s + T.LINE_S[k], 0) / q.kinds.length; n++; }
+  ok(w / n > all / n + 0.3, '難題把錯藏在比較花時間的那一行：' + (w / n).toFixed(2) + ' 秒 vs 平均 ' + (all / n).toFixed(2) + ' 秒'); }
 
 // ── 每一種算法的造法：算式文字與結果對得上、範圍正確、整除、不是負的 ──
 // 用算式文字自己再算一次（先乘除、後加減），跟 truth 比對

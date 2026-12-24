@@ -122,7 +122,7 @@
         if (abs >= 100) {
             var hu = Math.floor(abs / 100) % 10, te = Math.floor(abs / 10) % 10, un = abs % 10, big = Math.floor(abs / 1000) * 1000;
             var swp = sgn * (big + te * 100 + hu * 10 + un);
-            if (swp !== truth) add(swp, 3);
+            if (swp !== truth) add(swp, o.big ? 7 : 3);       /* 百位十位對調（7,346 寫成 7,436 這種）最像對的，連「各位數字加起來」的檢查法都抓不到；第 BIG_DIFF_FROM 題起多出一點（V1.71） */
         }
         if (o.neg && truth !== 0) add(-truth, 3);
         if (!o.keepUnit) {

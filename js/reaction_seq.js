@@ -12,7 +12,14 @@
      大小的 3 種家族——凡是跟畫面上 5 個圖案吻合的規則，推出來的下一個必須只有一種，才收這一題（否則重抽）。
    · 選項：4 個，3 個干擾項各自「只改正解的一個屬性」；4 個選項的「看起來的樣子」（visualKey，
      旋轉要考慮形狀的對稱，例如圓形轉再多度也一樣）必須兩兩不同。
-   · 難度（第 1 → RAMP_LEVELS 題線性）：會變的屬性數 1 → 3、循環長度 K 2 → 3、每題限時 15 → 8 秒。
+   · 難度（V1.71 重排，新東西都在喘息題登場）：
+       會變的屬性數：第 1～5 題 1 種、第 6～20 題 2 種、第 21 題起 3 種（ATTR_AT）——要同時記的規則越多越難，這是智力測驗題最主要的難度來源；
+       循環長度：剛出現兩種屬性時（第 6～SYNC_TO 題）形狀和顏色一樣長（一起變，看成一組就好），之後一個 2、一個 3，不同步，要分開看；
+       每題限時一律 TIME_START 秒（以前到頂只剩 8 秒，三種規則還沒看完就沒了）。
+   · 選項的漏洞（V1.71 修掉）：以前三個錯的選項都「只改正解的一個屬性」，所以正解一定是「跟其他選項最像的那一個」，
+     **不看題目也能 100% 選對**。現在第 BISECT_FROM 題起改成對分：挑兩個會變的屬性 A、B，四個選項是
+     「都對／A 錯／B 錯／A、B 都錯」，每種樣子都剛好兩個，看選項猜不出來。
+     錯的那個值優先用「最後一個圖案的樣子」（人很容易選跟最後一個一樣的），或循環裡的另一個。
    · V1.40.0（玩家回饋：下方答案框的圖案很難判斷是大還是小）：下方四個答案按鈕改成跟上方題目格（.seq-cell）一樣的「正方形、同底色（--c-card-alt）」，
        圖案占滿整個框、外框（box-shadow）不佔內部空間，所以「圖案／框」的比例跟題目格完全一致，只是整體放大（見 css/games/reaction_seq.css 的 .seq-opts／.seq-opt）。
    · V1.25（玩家意見）：
@@ -22,7 +29,9 @@
        - 大小的差異加大：圖案縮放 0.32～1.0（每級差 0.136，原本 0.45～1.0），而且「大小」的干擾選項一定跟正解差 2 級以上，
          所以題目小圖與下方大卡片比起來也看得出差別。
        - 新增「數字題」：第 NUM_FROM（3）題起，每題有 NUM_P（35%）機率是數字數列（2、4、6、8、？），從 4 個數字選項裡點出下一個。
-         規則：等差、等比、輪流加兩個數（alt）、差越來越大（grow）、前兩個相加（fib）、乘幾再加減幾（affine）；
+         規則：等差、等比、輪流加兩個數（alt）、差越來越大（grow）、前兩個相加（fib）、乘幾再加減幾（affine）、兩條數列交錯（inter，V1.71）；
+         V1.71：一眼看穿的等差、等比越後面越少（NUM_WEIGHTS，到頂不到一成）；選項固定有「照最後一次的差繼續加」算出來的數字（人最習慣的算法），
+         而且四個選項是兩組接近的數字（正解和它旁邊的、習慣答案和它旁邊的），看選項猜不出來。
          依題號解鎖，答案唯一（nextNumbers 把規則空間窮舉一遍，推得的下一個只有一個才收這一題）。
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -42,14 +51,23 @@
     /* ═══ 可以自己調的參數 ═══ */
     /* 難度從第 1 題線性變到第 RAMP_LEVELS 題：會變的屬性數、循環長度、限時 */
     var RAMP_LEVELS = 30;
-    var ATTR_START = 1, ATTR_END = 3;               /* 同時會變的屬性數：第 1 題 1 種 → 到頂 3 種 */
-    var K_START = 2, K_END = 3;                     /* 循環長度：第 1 題 2 → 到頂 3 */
-    var TIME_START = 15, TIME_END = 8;              /* 每題限時（秒）：第 1 題 15 秒 → 到頂 8 秒 */
+    var ATTR_AT = [1, 6, 21];                       /* 從第幾題起，同時有 1、2、3 種屬性會變 */
+    var K3_FROM = 4;                                /* 只有一種屬性會變時：第幾題起循環長度由 2 變 3 */
+    var SYNC_TO = 10;                               /* 到第幾題為止，形狀和顏色的循環一樣長（一起變）；之後一個 2、一個 3，不同步 */
+    var BISECT_FROM = 6;                            /* 第幾題起選項改用「對分」（看選項猜不出答案） */
+    var TIME_START = 15, TIME_END = 15;             /* 每題限時（秒）：第 1 題 → 到頂（V1.71 由 8 秒放寬） */
     /* 顯示幾個圖案（第 n+1 個是答案）：上方最多 8 格＝7 個圖案＋「？」，隨題號 4 → 7 個 */
     var SHOWN = [4, 7];
     var NUM_SHOWN = [5, 7];                  /* 數字題顯示幾個數字 */
     var NUM_FROM = 3, NUM_P = 0.35;          /* 第幾題起有數字題、每題是數字題的機率 */
     var NUM_CAP = 999;                       /* 數字題裡出現的數字（絕對值）上限 */
+    /* 數字規則的出現比例：[到第幾題為止, { 規則: 權重 }]（Infinity＝之後都是）。arith 等差、affine0 等比、alt 輪流加兩個數、grow 差越來越大、fib 前兩個相加、affine 乘幾再加幾、inter 兩條數列交錯 */
+    var NUM_WEIGHTS = [
+        [5, { arith: 1, affine0: 1 }],
+        [10, { arith: 1, affine0: 1, alt: 2, grow: 2 }],
+        [20, { arith: 0.5, affine0: 0.5, alt: 2, grow: 2, fib: 2, affine: 2 }],
+        [Infinity, { arith: 0.3, affine0: 0.3, alt: 0.8, grow: 1.6, fib: 2, affine: 2, inter: 3 }]
+    ];
     var SCALE_MIN = 0.32, SCALE_STEP = 0.136;     /* 圖案縮放：大小 1 級 → 0.32、每級加 0.136（6 級＝1.0） */
     var SIZE_GAP = 2;                        /* 「大小」干擾選項跟正解至少差幾級 */
     var NEXT_MS = 1000, WRONG_MS = 3200;            /* NEXT_MS：答對後停多久才出下一題（毫秒，1000＝1 秒）；WRONG_MS：答錯／時間到、亮出規律後停多久才結算（毫秒，3200＝3.2 秒） */
@@ -71,11 +89,15 @@
     /* 純函式（也給 Node 測試用） */
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 這一題有幾個屬性會變 */
-    function nAttrFor(level) { return Math.round(kit.ramp(level, ATTR_START, ATTR_END, RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    /* 循環的長度 K */
-    function kFor(level) { return Math.round(kit.ramp(level, K_START, K_END, RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
+    function nAttrFor(level) { return ATTR_AT.filter(function (f) { return level >= f; }).length; }
+    /* 形狀、顏色的循環長度：回傳 [形狀的, 顏色的]。一種屬性：2，第 K3_FROM 題起 3；剛有兩種屬性時一樣長（一起變）；之後一個 2、一個 3（不同步） */
+    function ksFor(level, rand) {
+        if (level > SYNC_TO) return rand() < 0.5 ? [2, 3] : [3, 2];
+        var k = nAttrFor(level) === 1 ? (level >= K3_FROM ? 3 : 2) : 2;
+        return [k, k];
+    }
     /* 這一題顯示幾個圖案 */
-    function shownFor(level) { return Math.round(kit.ramp(level, SHOWN[0], SHOWN[1], RAMP_LEVELS)); }
+    function shownFor(level) { return Math.round(kit.ramp(level, SHOWN[0], SHOWN[1], RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值；Math.round：四捨五入成整數 */
     /* 這一題限時 */
     function timeFor(level) { return kit.ramp(level, TIME_START, TIME_END, RAMP_LEVELS); }
     /* 取餘數，確保結果是正數（JS 的 % 對負數會得到負數，所以多加一次） */
@@ -137,18 +159,18 @@
         rand = rand || Math.random;
         /* 最多嘗試 200 次，直到產生答案唯一、選項合格的題目 */
         for (var tries = 0; tries < 200; tries++) {
-            var nAttr = nAttrFor(level), K = kFor(level);
+            var nAttr = nAttrFor(level), ks = ksFor(level, rand);
             /* vary：這題會變的屬性 */
             var vary = kit.shuffle(ATTRS.slice(), rand).slice(0, nAttr);  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
             var has = function (a) { return vary.indexOf(a) >= 0; };
-            var rules = { vary: vary, K: K };
+            var rules = { vary: vary, K: Math.max(has('shape') ? ks[0] : 1, has('color') ? ks[1] : 1) };   /* K：這一題最長的循環 */
             /* 形狀規則 */
             /* 形狀 */
             var pool = has('rotation') ? SHAPES_ASYM : SHAPES_SYM.concat(SHAPES_ASYM);
-            rules.shapes = has('shape') ? kit.shuffle(pool.slice(), rand).slice(0, K) : [kit.pick(pool, rand)];  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
+            rules.shapes = has('shape') ? kit.shuffle(pool.slice(), rand).slice(0, ks[0]) : [kit.pick(pool, rand)];  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
             /* 顏色規則 */
             /* 顏色 */
-            rules.colors = has('color') ? kit.shuffle([0, 1, 2, 3, 4], rand).slice(0, K) : [kit.randInt(0, 4, rand)];  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
+            rules.colors = has('color') ? kit.shuffle([0, 1, 2, 3, 4], rand).slice(0, ks[1]) : [kit.randInt(0, 4, rand)];  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
             /* 旋轉規則 */
             /* 旋轉：沒有變的時候固定 0 度（對稱形狀轉了也看不出來）*/
             rules.rotStart = has('rotation') ? 45 * kit.randInt(0, 7, rand) : 0;
@@ -169,7 +191,7 @@
             var ans = items[nShown];
             /* 自我檢查：窮舉推出的答案必須和規則算出的答案一樣 */
             if (cn.shape[0] !== ans.shape || cn.color[0] !== ans.color || cn.rotation[0] !== ans.rotation || cn.size[0] !== ans.size) continue;     /* 自我檢查：窮舉得到的答案要等於規則算出的答案 */
-            var opt = makeOptions(shown, ans, rules, rand);
+            var opt = level >= BISECT_FROM && vary.length >= 2 ? bisectOptions(shown, ans, rules, rand) : makeOptions(shown, ans, rules, rand);
             if (!opt) continue;
             return { kind: 'shape', level: level, rules: rules, shown: shown, answer: ans, options: opt.options, correct: opt.correct };
         }
@@ -183,6 +205,29 @@
         else if (rules.sizeKind === 'down') size = SIZE_MAX - i;
         else size = rules.sizeA + WAVE[(i + rules.sizePh) % 4];
         return { shape: rules.shapes[i % rules.shapes.length], color: rules.colors[i % rules.colors.length], rotation: mod(rules.rotStart + rules.rotStep * i, 360), size: size };
+    }
+    /* 屬性 a 的一個「看起來有道理但是錯的」值：優先用最後一個圖案的樣子（一半機率），不然用循環裡的另一個、多轉一步、大小差 2 級以上 */
+    function wrongValue(a, shown, ans, rules, rand) {
+        var last = shown[shown.length - 1][a], pool;
+        if (a === 'size') pool = [1, 2, 3, 4, 5, 6].filter(function (s) { return Math.abs(s - ans.size) >= SIZE_GAP; });  /* filter：留下符合條件的元素；Math.abs：取絕對值（去掉負號） */
+        else if (a === 'rotation') pool = [last, mod(ans.rotation + rules.rotStep, 360)];
+        else pool = (a === 'shape' ? rules.shapes : rules.colors).filter(function (x) { return x !== ans[a]; });
+        if (pool.indexOf(last) >= 0 && rand() < 0.5) return last;
+        return kit.pick(pool, rand);
+    }
+    /* 選項「對分」：挑兩個會變的屬性 A、B，四個選項是「都對／A 錯／B 錯／A、B 都錯」。
+       每個屬性的兩種值都剛好出現兩次，所以光看選項猜不出哪個是正解，一定要真的看出 A 和 B 的規律 */
+    function bisectOptions(shown, ans, rules, rand) {
+        var ab = kit.shuffle(rules.vary.slice(), rand).slice(0, 2), wa = wrongValue(ab[0], shown, ans, rules, rand), wb = wrongValue(ab[1], shown, ans, rules, rand), list = [], keys = {};
+        for (var i = 0; i < 4; i++) {
+            var d = { shape: ans.shape, color: ans.color, rotation: ans.rotation, size: ans.size };
+            if (i & 1) d[ab[0]] = wa;
+            if (i & 2) d[ab[1]] = wb;
+            keys[visualKey(d)] = true; list.push(d);
+        }
+        if (Object.keys(keys).length < 4) return null;          /* 有兩個看起來一樣：重抽 */
+        var order = kit.shuffle([0, 1, 2, 3], rand);
+        return { options: order.map(function (k) { return list[k]; }), correct: order.indexOf(0) };
     }
     /* 3 個干擾項：各自只改正解的一個屬性，並確保 4 個選項看起來都不同 */
     /* 3 個干擾項：各自只改正解的一個屬性；4 個選項看起來都不同 */
@@ -205,7 +250,7 @@
     }
     /* ═══ 數字題（V1.25）═══ */
     /* 窮舉規則空間：回傳所有跟 v 吻合的規則推得的「下一個數字」（不重複）。規則家族：
-       等差、輪流加兩個數、差越來越大（二階等差）、前兩個相加、乘 m 再加 c（含等比） */
+       等差、輪流加兩個數、差越來越大（二階等差）、前兩個相加、乘 m 再加 c（含等比）、兩條等差數列交錯 */
     function nextNumbers(v) {
         var n = v.length, out = [], d = [], i;
         function add(x) { if (isFinite(x) && x === Math.round(x) && Math.abs(x) <= NUM_CAP && out.indexOf(x) < 0) out.push(x); }
@@ -218,14 +263,18 @@
             var m = d[1] / d[0];
             if (m === Math.round(m)) { var c = v[1] - m * v[0], oka2 = true; for (i = 1; i < n; i++) if (v[i] !== m * v[i - 1] + c) oka2 = false; if (oka2) add(m * v[n - 1] + c); }
         }
+        if (n >= 6) { var okx = true; for (i = 4; i < n; i++) if (v[i] - v[i - 2] !== v[i - 2] - v[i - 4]) okx = false; if (okx) add(2 * v[n - 2] - v[n - 4]); }     /* 隔一個看一次，兩條都是等差 */
         return out;
     }
     function numShownFor(level) { return Math.round(kit.ramp(level, NUM_SHOWN[0], NUM_SHOWN[1], RAMP_LEVELS)); }
     /* 這一題可用的數字規則（依題號解鎖） */
-    function numTypesFor(level) {
-        if (level < 6) return ['arith', 'affine0'];
-        if (level < 11) return ['arith', 'affine0', 'alt', 'grow'];
-        return ['arith', 'affine0', 'alt', 'grow', 'fib', 'affine'];
+    function weightsFor(level) { for (var i = 0; ; i++) if (level <= NUM_WEIGHTS[i][0]) return NUM_WEIGHTS[i][1]; }
+    function numTypesFor(level) { return Object.keys(weightsFor(level)); }
+    /* 照權重抽一種規則：把每種規則的權重排成一條長棍子，隨機指一個位置，落在誰的那一段就是誰 */
+    function pickType(level, rand) {
+        var w = weightsFor(level), ks = Object.keys(w), r = rand() * ks.reduce(function (s, k) { return s + w[k]; }, 0);  /* reduce：全部加起來 */
+        for (var i = 0; i < ks.length; i++) { r -= w[ks[i]]; if (r < 0) return ks[i]; }
+        return ks[ks.length - 1];
     }
     function sgn(x) { return x < 0 ? '減 ' + (-x) : '加 ' + x; }
     /* 依規則算出 count 個數字，回傳 { values, text }；values 超出範圍就回傳 null（重抽） */
@@ -248,6 +297,12 @@
             var d0 = kit.randInt(1, 4, rand), e = kit.randInt(1, 3, rand), b0 = kit.randInt(0, 10, rand);
             v.push(b0); for (i = 1; i < count; i++) v.push(v[i - 1] + d0 + e * (i - 1));
             text = '相鄰兩數的差一直變大：' + d0 + '、' + (d0 + e) + '、' + (d0 + 2 * e) + '…（每次多 ' + e + '）';
+        } else if (type === 'inter') {
+            var da = kit.randInt(2, 9, rand) * (rand() < 0.5 ? -1 : 1), db = kit.randInt(2, 9, rand) * (rand() < 0.5 ? -1 : 1), ia = kit.randInt(15, 50, rand), ib = ia + kit.randInt(-9, 9, rand);
+            if (da === db || ia === ib) return null;
+            for (i = 0; i < count; i++) v.push(i % 2 ? ib + db * ((i - 1) / 2) : ia + da * (i / 2));
+            if (v.some(function (x) { return x < 0; })) return null;
+            text = '兩條數列交錯：第 1、3、5…個每次' + sgn(da) + '，第 2、4、6…個每次' + sgn(db);
         } else if (type === 'fib') {
             var f0 = kit.randInt(1, 6, rand), f1 = kit.randInt(1, 6, rand);
             if (f0 === f1) return null;
@@ -267,6 +322,13 @@
         var allowNeg = shown.some(function (x) { return x < 0; }) || ans < 0;
         cands = cands.filter(function (x, i) { return x !== ans && cands.indexOf(x) === i && Math.abs(x) <= NUM_CAP && (allowNeg || x >= 0); });
         if (cands.length < 3) return null;
+        if (last + ld !== ans && ans !== last && Math.abs(last + ld - ans) > 2) {      /* 「照最後一次的差繼續加」會算錯的題目：四個選項是兩組接近的數字，看選項猜不出來 */
+            var hb = last + ld, s1 = rand() < 0.5 ? 1 : -1, s2 = rand() < 0.5 ? 1 : -1, g = kit.pick([1, 1, 2], rand), four = [ans, ans + s1 * g, hb, hb + s2 * g];
+            if (four.every(function (x, i) { return Math.abs(x) <= NUM_CAP && (allowNeg || x >= 0) && four.indexOf(x) === i; })) {
+                var ord = kit.shuffle([0, 1, 2, 3], rand);
+                return { options: ord.map(function (i) { return four[i]; }), correct: ord.indexOf(0) };
+            }
+        }
         var near = cands.slice(0, 5), rest = cands.slice(5);
         var pickNear = kit.shuffle(near.slice(), rand).concat(kit.shuffle(rest.slice(), rand)).slice(0, 3);
         var list = [ans].concat(pickNear), order = kit.shuffle([0, 1, 2, 3], rand);
@@ -277,7 +339,7 @@
         rand = rand || Math.random;
         var count = numShownFor(level) + 1;
         for (var tries = 0; tries < 400; tries++) {
-            var type = kit.pick(numTypesFor(level), rand), r = numRule(type, level, rand, count);
+            var type = pickType(level, rand), r = numRule(type, level, rand, count);
             if (!r) continue;
             var shown = r.values.slice(0, count - 1), ans = r.values[count - 1], nx = nextNumbers(shown);
             if (nx.length !== 1 || nx[0] !== ans) continue;                       /* 答案不唯一（或規則空間推出的跟答案不同）就重抽 */
@@ -455,7 +517,7 @@
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { shownFor: shownFor, numShownFor: numShownFor, nextNumbers: nextNumbers, numTypesFor: numTypesFor, numRule: numRule, numOptions: numOptions, makeNumSequence: makeNumSequence, makeQuestion: makeQuestion, explainAny: explainAny, NUM_FROM: NUM_FROM, NUM_P: NUM_P, NUM_CAP: NUM_CAP, SCALE_MIN: SCALE_MIN, SCALE_STEP: SCALE_STEP, SIZE_GAP: SIZE_GAP, nAttrFor: nAttrFor, kFor: kFor, timeFor: timeFor, nextCycle: nextCycle, nextRotation: nextRotation, nextSize: nextSize, consistentNext: consistentNext, isUnique: isUnique, visualKey: visualKey, makeSequence: makeSequence, itemAt: itemAt, makeOptions: makeOptions, explain: explain, rating: rating, RAMP_LEVELS: RAMP_LEVELS, SHOWN: SHOWN, SIZE_MAX: SIZE_MAX, SHAPES_ASYM: SHAPES_ASYM, SHAPES_SYM: SHAPES_SYM }
+        test: { shownFor: shownFor, numShownFor: numShownFor, nextNumbers: nextNumbers, numTypesFor: numTypesFor, numRule: numRule, numOptions: numOptions, makeNumSequence: makeNumSequence, makeQuestion: makeQuestion, explainAny: explainAny, NUM_FROM: NUM_FROM, NUM_P: NUM_P, NUM_CAP: NUM_CAP, SCALE_MIN: SCALE_MIN, SCALE_STEP: SCALE_STEP, SIZE_GAP: SIZE_GAP, nAttrFor: nAttrFor, ksFor: ksFor, ATTR_AT: ATTR_AT, SYNC_TO: SYNC_TO, BISECT_FROM: BISECT_FROM, TIME_START: TIME_START, TIME_END: TIME_END, NUM_SHOWN: NUM_SHOWN, weightsFor: weightsFor, bisectOptions: bisectOptions, timeFor: timeFor, nextCycle: nextCycle, nextRotation: nextRotation, nextSize: nextSize, consistentNext: consistentNext, isUnique: isUnique, visualKey: visualKey, makeSequence: makeSequence, itemAt: itemAt, makeOptions: makeOptions, explain: explain, rating: rating, RAMP_LEVELS: RAMP_LEVELS, SHOWN: SHOWN, SIZE_MAX: SIZE_MAX, SHAPES_ASYM: SHAPES_ASYM, SHAPES_SYM: SHAPES_SYM }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

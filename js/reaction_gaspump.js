@@ -7,10 +7,15 @@
    · 要自己心算：目標金額 ÷ 油價 ＝ 要加幾公升（500 ÷ 29.8 ≈ 16.78 公升），一邊看公升一邊估。
    · 出油速度會加快：按住 t 秒之後的流量 r(t) = r0 + a×t（公升／秒），累計 L(t) = r0×t + a×t²/2。剛按下慢、後面快，快到目標時一不小心就超過。
      每一關的 r0、a 都不同（出題時先決定「大約按幾秒到目標」T 和「加速的程度」q = a×T÷r0，再反推 r0、a），所以不能靠「記住按幾秒」偷吃步；
-     最後的流量上限 RATE_MAX（太快誰也停不準）：超過就把 T 拉長。
+     最後的流量上限 RATE_MAX（太快誰也停不準）：超過就把 T 拉長（最多 T_MAX 秒）。
    · 畫面上的公升數取到小數 2 位（無條件捨去，像真的加油機）；金額 = 畫面上的公升數 × 油價（玩家用看到的數字就算得出來）。
-   · 難度（線性）：容許誤差 ±15 元 → ±0.5 元（TOL，第 25 關）；加速程度 0.4 → 1.5（ACCEL）；目標金額 500 → 300／500／800／1000 都有（第 4 關起）；
-     油價第 1～5 關是整數（28／30／32），之後 26.9～33.4 元任意一位小數。
+   · 難度（V1.71 重做）：以前容許誤差一路縮到 ±0.5 元，換算成放手的時機大約只有正負幾毫秒，人的手指做不到——算得再準也過不了，變成考運氣。
+     現在難在「心算」，手感只要正常就好：
+       低（第 1～EASY_LEVELS 關）：公升數剛好是整數，一看就會（第 1 關 500 元 ÷ 25 元 ＝ 20 公升）；
+       中：第 INT_LEVELS 關以前油價是整數、之後帶一位小數，目標 300／500／800 元，要算到「幾點幾公升」；
+       高（第 21 關起）：目標是 370、730 這種零頭，油價帶小數，兩個都不好除。
+     容許誤差 ±15 元 → ±5 元（TOL，鋸齒曲線 kit.wave）：±15 元估到「半公升」就會過，±5 元要算到小數第一位才會過。
+     加速程度 0.4 → 1.5（ACCEL，線性）；整關時間 30 → 45 秒（TIME_S，越後面除法越難，時間給多一點）。
    · 放手時油表的最後一位被「推近」（放大）；撕貼紙揭曉金額與誤差（X.XXXX 元）。加滿（超過目標 60%）就自動停手。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -25,26 +30,28 @@
     var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
 
     /* ═══ 可以自己調的參數 ═══ */
-    var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂（企劃寫第 25 關容許誤差 ±0.5 元） */
-    var TOL = [15, 0.5];                        /* 容許誤差（元）：第 1 關 → 到頂 */
+    var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
+    var TOL = [15, 5];                          /* 容許誤差（元）：第 1 關 → 到頂（鋸齒曲線）。±5 元大約是 0.17 公升，要算到小數第一位；再小就變成考手指，不是考心算 */
     var ACCEL = [0.4, 1.5];                     /* 加速的程度 q = a×T÷r0（0＝等速）：第 1 關 → 到頂 */
     var T_RANGE = [6, 9];                       /* 大約按幾秒到目標（秒） */
-    var RATE_MAX = 4.0;                         /* 最後的流量上限（公升／秒） */
-    var T_MAX = 14;                             /* 為了壓低最後流量，最多把 T 拉長到幾秒 */
-    var PRICES_EASY = [28, 30, 32];             /* 前幾關的油價（整數，好算） */
-    var EASY_LEVELS = 5;                        /* 前幾關用整數油價 */
-    var PRICE_RANGE = [26.9, 33.4];             /* 之後的油價範圍（元／公升） */
-    var TARGETS = [300, 500, 800, 1000];        /* 目標金額（元）：第 TARGET_FROM 關之前只有 500 */
-    var TARGET_FROM = 4;                            /* 第幾關起目標油量才隨機挑（前面的關卡固定是 500） */
+    var RATE_MAX = 2.6;                         /* 最後的流量上限（公升／秒）：放手差 0.05 秒大約差 4 元 */
+    var T_MAX = 16;                             /* 為了壓低最後流量，最多把 T 拉長到幾秒 */
+    var EASY_LEVELS = 6;                        /* 前幾關的公升數剛好是整數（一眼算得出來） */
+    var PAIRS_EASY = [[25, 500], [30, 300], [30, 600], [28, 560], [32, 480], [25, 400], [30, 450], [28, 420], [32, 320]];   /* 前幾關的 [油價, 目標金額]：第 1、2、3 關照順序用前三組，之後從其餘的隨機挑 */
+    var PRICES_INT = [27, 28, 29, 31, 32, 33];  /* 第 EASY_LEVELS + 1～INT_LEVELS 關的油價（整數，但除不盡） */
+    var INT_LEVELS = 12;                        /* 第幾關（含）以前用整數油價 */
+    var PRICE_RANGE = [26.9, 33.4];             /* 之後的油價範圍（元／公升，一位小數） */
+    var TARGETS = [300, 500, 800];              /* 中段的目標金額（元） */
+    var TARGETS_HARD = [370, 430, 460, 530, 570, 640, 730, 770, 850];   /* 高段（kit.BAND_HIGH，第 21 關起）的目標金額（元）：有零頭，不好除 */
     var OVER = 1.6;                             /* 加到目標的幾倍就自動停手（加滿了） */
-    var TIME_S = 30;                            /* 每關限時（秒）：整關的上限，免得一直不按 */
+    var TIME_S = [30, 45];                      /* 每關限時（秒）：第 1 關 → 到頂。整關的上限（心算＋加油），越後面除法越難，給多一點 */
     var FUELS = ['95 無鉛', '92 無鉛', '98 無鉛'];        /* 油品名稱：95 無鉛、92 無鉛、98 無鉛 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function tolFor(level) { return Math.round(kit.ramp(level, TOL[0], TOL[1], RAMP_LEVELS) * 10) / 10; }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function accelFor(level) { return kit.ramp(level, ACCEL[0], ACCEL[1], RAMP_LEVELS); }
-    function timeMs() { return TIME_S * 1000; }
+    function tolFor(level) { return Math.round(kit.wave(level, TOL[0], TOL[1], RAMP_LEVELS)); }  /* 取整數：畫面上寫「±13 元」比「±12.6 元」好懂 */  /* kit.wave：鋸齒難度，整體越來越難、每 5 關有一個喘息關；用法跟 kit.ramp 一樣 */
+    function accelFor(level) { return kit.ramp(level, ACCEL[0], ACCEL[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function timeMs(level) { return Math.round(kit.ramp(level || 1, TIME_S[0], TIME_S[1], RAMP_LEVELS) * 1000); }
     function round1(v) { return Math.round(v * 10) / 10; }  /* Math.round：四捨五入成整數 */
     /* 按住 t 秒之後累計加了幾公升（流量 r0 + a×t） */
     function litersAt(t, r0, a) { return r0 * t + a * t * t / 2; }
@@ -61,8 +68,13 @@
     /* 出一關：{ fuel, price, target, targetL, r0, a, T, q, tol, maxL, level } */
     function makeLevel(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var price = level <= EASY_LEVELS ? kit.pick(PRICES_EASY, rand) : round1(kit.randFloat(PRICE_RANGE[0], PRICE_RANGE[1], rand));  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
-        var target = level < TARGET_FROM ? 500 : kit.pick(TARGETS, rand);
+        var price, target;
+        if (level <= EASY_LEVELS) { var pr = level <= 3 ? PAIRS_EASY[level - 1] : kit.pick(PAIRS_EASY.slice(3), rand); price = pr[0]; target = pr[1]; }   /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
+        else {
+            price = level <= INT_LEVELS ? kit.pick(PRICES_INT, rand) : round1(kit.randFloat(PRICE_RANGE[0], PRICE_RANGE[1], rand));
+            if (price === 30) price = 30.1;             /* 剛好 30 元太好算（中、高段不出） */
+            target = kit.pick(kit.band(level) === 2 ? TARGETS_HARD : TARGETS, rand);   /* kit.band(關卡)：低 0、中 1、高 2 */
+        }
         var targetL = target / price, q = accelFor(level) * kit.randFloat(0.85, 1.15, rand), T = kit.randFloat(T_RANGE[0], T_RANGE[1], rand);  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
         var r0 = targetL / (T * (1 + q / 2));
         var rEnd = r0 * (1 + q);
@@ -132,7 +144,7 @@
         field.appendChild(gun);
 
         var L = 0, t = 0, pumping = false, done = false, loop = null, ctl = null;
-        api.timer(timeMs(), function () { release(); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
+        api.timer(timeMs(level), function () { release(); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
         if (level === 1 && kit.once('gaspump.hint')) kit.hintOn(stage, gun, { mode: 'hold', delay: 700, text: '按住加油，剛好就放手' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
         ctl = kit.hold(gun, {
             down: function () { if (done || api.over) return; pumping = true; gun.classList.add('gaspump-gun--on'); Sfx.play('click'); loop = api.my.loop(frame); },  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -172,13 +184,13 @@
     var G = {
         id: ID,
         name: '加到五百',
-        rule: '加油站的油槍。上面寫著油價和要加多少元。**按住油槍開始加油**，畫面上只顯示「已加幾公升」（一直在跳），金額被蓋住了。要自己心算：**金額 ÷ 油價 ＝ 要加幾公升**。**你覺得剛好就放手**，放手後撕掉貼紙揭曉金額，**誤差在容許範圍內才過關**。小心：出油會越來越快（剛按下慢、後面快），而且每一關快慢都不一樣，快到的時候一不小心就超過了！越後面，容許的誤差越小！',
+        rule: '加油站的油槍。上面寫著油價和要加多少元。**按住油槍開始加油**，畫面上只顯示「已加幾公升」（一直在跳），金額被蓋住了。要自己心算：**金額 ÷ 油價 ＝ 要加幾公升**。**你覺得剛好就放手**，放手後撕掉貼紙揭曉金額，**誤差在容許範圍內才過關**。小心：出油會越來越快（剛按下慢、後面快），而且每一關快慢都不一樣，快到的時候一不小心就超過了！一開始剛好是整數公升，越後面油價和金額越不好除，要算到小數第一位才會準！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             tolFor: tolFor, accelFor: accelFor, timeMs: timeMs, litersAt: litersAt, timeFor: timeFor, shown: shown, settle: settle, fmt4: fmt4, makeLevel: makeLevel, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, TOL: TOL, ACCEL: ACCEL, T_RANGE: T_RANGE, RATE_MAX: RATE_MAX, T_MAX: T_MAX, PRICES_EASY: PRICES_EASY, EASY_LEVELS: EASY_LEVELS, PRICE_RANGE: PRICE_RANGE, TARGETS: TARGETS, TARGET_FROM: TARGET_FROM, OVER: OVER, TIME_S: TIME_S, MAX_LEVEL: MAX_LEVEL
+            RAMP_LEVELS: RAMP_LEVELS, TOL: TOL, ACCEL: ACCEL, T_RANGE: T_RANGE, RATE_MAX: RATE_MAX, T_MAX: T_MAX, PAIRS_EASY: PAIRS_EASY, PRICES_INT: PRICES_INT, INT_LEVELS: INT_LEVELS, EASY_LEVELS: EASY_LEVELS, PRICE_RANGE: PRICE_RANGE, TARGETS: TARGETS, TARGETS_HARD: TARGETS_HARD, OVER: OVER, TIME_S: TIME_S, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

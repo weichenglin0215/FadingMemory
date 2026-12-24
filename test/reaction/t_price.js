@@ -19,7 +19,7 @@ console.log([10, 15, 20, 100, 105, 110, 1000, 1010, 2005, 3800, 9999, 10000, 100
 console.log(T.foldText(8), T.foldText(8.5), T.foldText(6.5), T.foldText(9.5), T.foldText(5));
 // 難度：實付差距（分段線性）、優惠種類逐題解鎖
 const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
-ok(near(T.gapFor(1), 400) && near(T.gapFor(10), 90) && near(T.gapFor(20), 10) && near(T.gapFor(35), 10) && near(T.gapFor(5), 400 + (90 - 400) * 4 / 9) && near(T.gapFor(15), 50), 'gap anchors 400 / 90 / 10');
+T.GAP_ANCHORS.forEach(a => ok(near(T.gapFor(a[0]), a[1]), '第 ' + a[0] + ' 題差距 ' + a[1])); { const g = T.GAP_ANCHORS, last = g[g.length - 1]; ok(near(T.gapFor(last[0] + 15), last[1]) && near(T.gapFor((g[0][0] + g[1][0]) / 2), (g[0][1] + g[1][1]) / 2), '差距分段線性、最後一個錨點之後固定'); }
 let monoGap = true; for (let l = 2; l <= 30; l++) if (T.gapFor(l) > T.gapFor(l - 1) + 1e-9) monoGap = false; ok(monoGap, 'gap never grows');
 ok(T.kindsFor(1).join() === 'fold' && T.kindsFor(3).indexOf('off') >= 0 && T.kindsFor(5).indexOf('step') >= 0 && T.kindsFor(6).indexOf('thresh') >= 0 && T.kindsFor(7).indexOf('coupon') >= 0 && T.kindsFor(2).length === 1, 'kinds unlock');
 // 手算幾個折扣
@@ -76,7 +76,12 @@ for (let lv = 1; lv <= 30; lv++) {
 [1, 3, 5, 8, 10, 15, 20, 25].forEach(l => console.log('lv' + l, 'kinds', res[l].kinds, 'avg gap', res[l].avgGap.toFixed(0), 'avg steps', res[l].avgSteps.toFixed(2), 'lower-original-cheaper', (res[l].lowCheaper * 100).toFixed(0) + '%', 'formal', (res[l].formal * 100).toFixed(0) + '%'));
 ok(fallback === 0, 'fallback question never used (' + fallback + ')');
 ok(memberSeen > 0, 'member decoy appears');
-ok(res[1].avgGap > 200 && res[10].avgGap < 100 && res[20].avgGap <= 10 && res[25].avgGap <= 10, 'average gaps follow the schedule');
+ok([1, 10, 20, 30].every(l => res[l].avgGap <= T.gapFor(l) + 1e-9 && res[l].avgGap >= T.gapFor(l) * T.GAP_LOW - 1e-9) && res[1].avgGap > res[10].avgGap && res[10].avgGap > res[20].avgGap && res[20].avgGap > res[30].avgGap, 'average gaps follow the schedule');
+// V1.71 難度設計：把折扣的百分比直接加起來估價的人（自己寫一份），前面都選對、後面大多被騙（以前第 20 題以後還有六成會選對）
+{ const est = c => { let pct = 0, off = 0; c.steps.forEach(s => { if (s.k === 'fold' || s.k === 'member') pct += 1 - s.fold / 10; else if (s.k === 'step') off += Math.floor(c.orig / s.every) * s.minus; else if (s.k === 'thresh') off += c.orig >= s.min ? s.amt : 0; else off += s.amt; }); return c.orig * (1 - pct) - off; };
+  const rate = lv => { let k = 0; for (let i = 0; i < 400; i++) { const q = T.makeQuestion(lv, rnd), a = est(q.tags[0]), b = est(q.tags[1]); if ((a < b ? 0 : 1) === q.lowIdx && Math.abs(a - b) > 1e-9) k++; } return k / 400; };
+  const r = [1, 3, 8, 12, 20, 25, 30].map(l => [l, rate(l)]); console.log('把折扣加起來的人選對的比例：' + r.map(x => '第 ' + x[0] + ' 題 ' + x[1].toFixed(2)).join('、'));
+  ok(r[0][1] > 0.95 && r[2][1] > 0.6 && r[4][1] < 0.65 && r[5][1] < 0.5 && r[6][1] < 0.4, '陷阱越後面越多'); }
 // 「便宜的是原價低的那張」的比例：不是剛好 50%——題目是先隨機決定哪張比較便宜、再挑出「原價低的那張折扣比例比較小」的組合，
 // 用 6000 題量過：第 1 關約 64%、第 2、3 關約 60%、第 5 關約 56%、第 8 關約 52%、第 10 關起約 50%。
 // 只要不是接近 0% 或 100%（那就變成「永遠選原價低的」或「永遠選原價高的」的必勝捷徑）就好，所以界線仍然訂在 0.3～0.7。
@@ -90,4 +95,6 @@ for (const l of [1, 5, 10, 20]) {
 }
 ok([1, 5, 10, 20].every(l => lowShare[l] > 0.3 && lowShare[l] < 0.7), 'which card is cheaper is random (neither shortcut works): ' + [1, 5, 10, 20].map(l => 'lv' + l + ' ' + (lowShare[l] * 100).toFixed(1) + '%').join(', ') + ' (seed ' + SEED + ')');
 ok(res[1].avgSteps === 1 && res[10].avgSteps > res[3].avgSteps, 'later levels combine more discounts');
+// 出題速度
+for (const lv of [1, 10, 20, 30]) { const t0 = Date.now(); let worst = 0; for (let i = 0; i < 150; i++) { const t1 = Date.now(); T.makeQuestion(lv, rnd); worst = Math.max(worst, Date.now() - t1); } ok((Date.now() - t0) / 150 < 25 && worst < 400, '第 ' + lv + ' 題出題夠快：平均 ' + ((Date.now() - t0) / 150).toFixed(1) + ' ms、最慢 ' + worst + ' ms'); }
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS', cnt);

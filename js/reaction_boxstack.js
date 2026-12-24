@@ -21,6 +21,10 @@
        C. 階段（STAGES）：第 1～8 關 3×3、重量 1～N（seq）→ 第 9～16 關 3×4、**重量從一大段範圍取、中間有很多空隙（gap）**，
           固定的箱子是 3、17、41 這種數字，要先換算成「第幾輕」才知道它該在哪 → 第 17～24 關 4×4、**重量可以重複、有的重量沒出現
           （dup，一樣重可以放一起）** → 第 25 關起 4×5、**兩個混在一起（mix）**。
+   · 難度（V1.71）：階段表、空格數、「跟直覺不同」的比例都照使用者調好的，另外改了三件事：
+       ① **起手點**（entryPoints：一開始就能確定的空格）：以前每一關都有 4～6 個，後面空格變多但沒有比較難下手；現在越後面越少（ENTRY）；
+       ② 換新規則的那一關（第 7、10 關），架子先不變大，一次只變一件事；
+       ③ 出題快了 5 倍以上（數擺法改成查表、抽不到更好的就提早收工），手機換關不會卡住。
    · 頓悟：一箱的左上方那一整塊都比它輕、右下方那一整塊都比它重，所以「左上方有幾箱」就是它的名次下限，
      再用固定的箱子夾：夾在 3 公斤和 8 公斤中間、又要比左上方 2 箱重……一格一格縮小範圍。
    · 數解（唯一性）：不管重量重不重複，「重量由輕到重、每種重量佔的格子」＝從左上往右下一層一層長大的階梯形。所以用動態規劃：
@@ -49,7 +53,9 @@
         { to: 2, r: 3, c: 3, mode: 'seq' },
         { to: 4, r: 3, c: 4, mode: 'seq' },
         { to: 6, r: 3, c: 4, mode: 'gap' },
+        { to: 7, r: 3, c: 4, mode: 'dup' },         /* V1.71：換新規則的那一關，架子先不變大（一次只變一件事） */
         { to: 9, r: 4, c: 4, mode: 'dup' },
+        { to: 10, r: 4, c: 4, mode: 'mix' },
         { to: 12, r: 4, c: 5, mode: 'mix' },
         { to: 15, r: 5, c: 5, mode: 'mix' },
         { to: 9999, r: 5, c: 6, mode: 'mix' }
@@ -65,6 +71,12 @@
     var DUP_MAX = 2;                            /* 同一種重量最多重複幾箱 */
     var RAMP_LEVELS = 30;                           /* 難度升到頂的關卡：第 1 關線性變難，到第 30 關最難，之後維持不變 */
     var DIFF_FRAC = [0.6, 0.9];                 /* 剩下的空格裡，答案跟「每一種直覺填法」都不一樣的比例至少多少：第 1 關 → 到頂（太高會找不到題目，見檔頭說明） */
+    /* V1.71：起手點＝「一開始就能確定的空格」有幾個（用左上方、右下方有幾箱夾出來）。以前每一關都有 4～6 個，後面沒有變難；
+       現在前面多、後面少：第 1 關 → 到頂（鋸齒狀，喘息關會多一點） */
+    var ENTRY = [4, 1.5];
+    var W_EMPTY = 0.25, W_ENTRY = 0.15;         /* 挑題目時：少一個空格扣幾分、起手點差一個扣幾分（「跟直覺不同的比例」本身就是 0～1 分） */
+    var MAKE_MS = 400;                          /* 出題最多花幾毫秒（手機比較慢，超過就用目前最好的那一題） */
+    var PATIENCE = 120;                         /* 連續這麼多次都沒有抽到更好的，就不再抽了（用目前最好的那一題） */
     var HINTS = 3;                                  /* 每一題可以用幾次提示（目前 3 次） */
     var TRIES = 500;                                /* 出題時最多重抽幾次（都達不到空格數與難度比例，就用最接近的那一題） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
@@ -147,37 +159,41 @@
        （每一排的長度不增）。狀態＝階梯形（每一排填到第幾格），這一種重量要佔 m 格，就是從舊階梯形長成新階梯形、多出 m 格；
        多出來的格子裡，固定的箱子必須剛好是這個重量，而這個重量的固定箱子也必須都在這 m 格裡 */
     function countFillV(r, c, given, vals, limit) {
-        var gs = groupsOf(vals), memo = {}, i, k;
+        var gs = groupsOf(vals), memo = {}, k;
         var need = {}, avail = {};
         for (k = 0; k < r * c; k++) if (given[k]) need[given[k]] = (need[given[k]] || 0) + 1;
         gs.forEach(function (g) { avail[g.v] = g.m; });
         for (var v in need) if (!avail[v] || need[v] > avail[v]) return 0;           /* 固定的重量不在清單裡，或比清單裡的箱數多 */
-        function fits(shape, ns, val) {
-            var found = 0;
-            for (var a = 0; a < r; a++) for (var b = shape[a]; b < ns[a]; b++) {
-                var q = given[a * c + b];
-                if (q) { if (q !== val) return false; found++; }
-            }
+        /* 多出來的這幾格：固定的箱子必須剛好是重量 val，而且重量 val 的固定箱子要全部在這裡面 */
+        function fits(cells, val) {
+            for (var i = 0, found = 0; i < cells.length; i++) { var q = given[cells[i]]; if (q) { if (q !== val) return false; found++; } }
             return found === (need[val] || 0);
         }
-        function rec(t, shape) {
+        function rec(t, code) {
             if (t === gs.length) return 1;
-            var key = t + ':' + shape.join('');
-            if (key in memo) return memo[key];
-            var g = gs[t], total = 0;
-            (function row(a, prev, left, ns) {
-                if (total >= limit) return;
-                if (a === r) { if (left === 0 && fits(shape, ns, g.v)) total += rec(t + 1, ns.slice()); return; }  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
-                for (var l = shape[a]; l <= prev; l++) {
-                    var d = l - shape[a];
-                    if (d > left) break;
-                    ns[a] = l; row(a + 1, l, left - d, ns);
-                }
-            })(0, c, g.m, []);
+            var key = t * 1000000 + code;
+            if (memo[key] !== undefined) return memo[key];
+            var g = gs[t], total = 0, list = growOf(r, c, code, g.m);
+            for (var i = 0; i < list.length && total < limit; i++) if (fits(list[i].cells, g.v)) total += rec(t + 1, list[i].code);
             return (memo[key] = Math.min(total, limit));
         }
-        var start = []; for (i = 0; i < r; i++) start.push(0);
-        return rec(0, start);
+        return rec(0, 0);
+    }
+    /* 階梯形怎麼長大（V1.71 改成查表，出題快很多）：形狀 code 再多 m 格，可以變成哪些形狀（code）、多了哪幾格（cells）。
+       code＝「每一排填到第幾格」記成一個整數（c＋1 進位）。跟題目的重量無關，所以算過一次就記在 GROW 裡，之後直接拿 */
+    var GROW = {};
+    function growOf(r, c, code, m) {
+        var tab = GROW[r + 'x' + c] || (GROW[r + 'x' + c] = {}), key = code * 100 + m, shape = [], out = [], x = code, a;
+        if (tab[key]) return tab[key];
+        for (a = 0; a < r; a++) { shape.push(x % (c + 1)); x = Math.floor(x / (c + 1)); }  /* 把 code 拆回「每一排填到第幾格」 */
+        (function row(a, prev, left, cells, code2, mul) {       /* 一排一排決定要多填幾格；下面那排不能比上面那排長（prev） */
+            if (a === r) { if (!left) out.push({ code: code2, cells: cells }); return; }
+            for (var l = shape[a], add = []; l <= prev && add.length <= left; l++) {
+                row(a + 1, l, left - add.length, cells.concat(add), code2 + l * mul, mul * (c + 1));  /* concat：把兩個陣列接起來，變成新的 */
+                add = add.concat(a * c + l);
+            }
+        })(0, c, m, [], 0, 1);
+        return (tab[key] = out);
     }
     /* 重量是 1～N 時的數法（見上面） */
     function countFill(r, c, given, limit) { return countFillV(r, c, given, seqVals(r * c), limit); }
@@ -229,20 +245,48 @@
         var fills = ORDERS.map(function (o) { return naiveFill(r, c, none, o); });
         return rk.map(function (x, q) { return Math.min.apply(null, fills.map(function (f) { return Math.abs(f[q] - x); })); });  /* Math.abs：取絕對值（去掉負號） */
     }
+    /* 起手點：一開始就能確定的空格有幾個。每個空格先算「左上方那一整塊、右下方那一整塊」：
+       比左上方最重的還重、比右下方最輕的還輕，而且剩下的箱子裡，夠輕的要填得滿左上方的空格、夠重的要填得滿右下方的空格。
+       只剩一種重量能放的格子、或只剩這幾格能放的重量，就是一開始能確定的 */
+    function entryPoints(r, c, given, vals) {
+        var rest = vals.slice(), sure = {}, spots = {}, k, q;
+        given.forEach(function (v) { if (v) rest.splice(rest.indexOf(v), 1); });      /* splice(位置, 1)：把固定好的箱子從清單拿掉 */
+        var kinds = rest.filter(function (v, i) { return rest.indexOf(v) === i; });   /* 不重複的重量 */
+        for (k = 0; k < r * c; k++) {
+            if (given[k]) continue;
+            var i = Math.floor(k / c), j = k % c, lo = 0, hi = Infinity, ul = 0, dr = 0, can = [];
+            for (q = 0; q < r * c; q++) {
+                if (q === k) continue;
+                var a = Math.floor(q / c), b = q % c;
+                if (a <= i && b <= j) { if (given[q]) lo = Math.max(lo, given[q]); else ul++; }
+                if (a >= i && b >= j) { if (given[q]) hi = Math.min(hi, given[q]); else dr++; }
+            }
+            kinds.forEach(function (v) {
+                if (v < lo || v > hi) return;
+                var light = rest.lastIndexOf(v), heavy = rest.length - 1 - rest.indexOf(v);      /* rest 由輕到重：不比 v 重的（不含自己）有 light 個、不比 v 輕的有 heavy 個 */
+                if (light >= ul && heavy >= dr) { can.push(v); (spots[v] = spots[v] || []).push(k); }
+            });
+            if (can.length === 1) sure[k] = true;
+        }
+        kinds.forEach(function (v) { var s = spots[v] || []; if (s.length === rest.filter(function (x) { return x === v; }).length) s.forEach(function (k2) { sure[k2] = true; }); });
+        return Object.keys(sure).length;                /* Object.keys：取出物件所有的鍵 */
+    }
     /* 出一題：{ r, c, mode, vals（由輕到重）, sol[], given[]（0＝空格）, diff } —— 答案唯一、固定的箱子偏向合直覺的位置、空格裡三種直覺填法都對不上的比例夠高 */
     function makePuzzle(level, rand) {
         rand = rand || Math.random;
         var s = stageOf(level), st = s.st, r = st.r, c = st.c, N = r * c, best = null, bestScore = -1e9;
-        var want = emptyFor(level);
+        var want = emptyFor(level), wantEntry = kit.wave(level, ENTRY[0], ENTRY[1], RAMP_LEVELS), t0 = Date.now();  /* kit.wave：鋸齒難度；Date.now()：現在的時間（毫秒） */
         var frac = kit.ramp(level, DIFF_FRAC[0], DIFF_FRAC[1], RAMP_LEVELS);
-        for (var tr = 0; tr < TRIES; tr++) {            /* 用亂數一直重抽，最多 TRIES 次，抽到符合條件的題目就收下 */
+        for (var tr = 0, since = 0; tr < TRIES && since < PATIENCE && (tr < 20 || Date.now() - t0 < MAKE_MS); tr++, since++) {  /* 用亂數一直重抽（since＝已經幾次沒有更好的了），抽到符合條件的題目就收下 */
             var rk = randomStack(r, c, rand), vals = makeValues(st.mode, N, rand), sol = rk.map(function (x) { return vals[x - 1]; });
             var sp = surprise(r, c, rk), key = sp.map(function (x, q) { return q === 0 || q === N - 1 ? -99 : -x + rand() * 1.5; }), cells = seqVals(N).map(function (x) { return x - 1; });
             var order = cells.slice().sort(function (a, b) { return key[b] - key[a]; });   /* 最合直覺的格子優先固定、最出乎直覺的留給玩家（加一點亂數，每次不完全一樣） */
-            var given = [], k;
-            for (k = 0; k < N; k++) given.push(0);
-            given[0] = sol[0]; given[N - 1] = sol[N - 1];                                  /* 最左上（一定最輕）、最右下（一定最重）預先放好，不用玩家自己放（V1.43.1） */
-            for (var a = 0; a < N && countFillV(r, c, given, vals, 2) !== 1; a++) given[order[a]] = sol[order[a]];        /* 一箱一箱固定，直到唯一 */
+            /* 固定 order 的前 m 箱（最左上一定最輕、最右下一定最重，這兩箱都預先放好，不用玩家自己放；V1.43.1） */
+            var fix = function (m) { var g = seqVals(N).map(function () { return 0; }); g[0] = sol[0]; g[N - 1] = sol[N - 1]; for (var a = 0; a < m; a++) g[order[a]] = sol[order[a]]; return g; };
+            /* 最少要固定前幾箱，答案才會唯一：固定越多越不會有別的答案，所以用「猜一半」的方法找（V1.71；結果跟一箱一箱加一樣，但檢查次數少很多） */
+            var lo = 0, hi = N;
+            while (lo < hi) { var mid = (lo + hi) >> 1; if (countFillV(r, c, fix(mid), vals, 2) === 1) hi = mid; else lo = mid + 1; }  /* >> 1：除以 2 取整數 */
+            var given = fix(lo);
             order.slice().reverse().forEach(function (q) {                                                                 /* 再拿掉多餘的：先試著拿掉最出乎直覺的 */
                 if (!given[q] || q === 0 || q === N - 1) return;
                 var v = given[q]; given[q] = 0;
@@ -252,11 +296,14 @@
             var shortBy = Math.max(0, want - free.length);                                  /* 要的空格比撐得住的多幾個（0＝夠） */
             for (var e = 0; e < free.length - want; e++) given[free[e]] = sol[free[e]];     /* 空格比要的多：多固定幾箱（挑最合直覺的）*/
             var diff = naiveDiff(r, c, given, sol, vals), cand = { r: r, c: c, mode: st.mode, vals: vals, sol: sol, given: given, diff: diff, empties: given.filter(function (v) { return !v; }).length };  /* filter：留下符合條件的元素，回傳新陣列 */
-            if (!naiveWorks(r, c, given, sol, vals) && !shortBy && diff >= frac) return cand;
-            if (!naiveWorks(r, c, given, sol, vals) && diff - shortBy * 10 > bestScore) { best = cand; bestScore = diff - shortBy * 10; }
             if (!best) best = cand;
+            if (naiveWorks(r, c, given, sol, vals)) continue;                               /* 照大小排就對的題目不要 */
+            cand.entry = entryPoints(r, c, given, vals);
+            var off = Math.abs(cand.entry - wantEntry), score = Math.min(diff, frac) - shortBy * W_EMPTY - off * W_ENTRY;
+            if (!shortBy && diff >= frac && off <= 1) return cand;
+            if (score > bestScore) { best = cand; bestScore = score; since = 0; }
         }
-        return best;        /* 保底：試了 TRIES 次都達不到空格數與比例，就用空格數最接近、比例最好的那一題 */
+        return best;        /* 保底：試了 TRIES 次都沒有完全符合，就用分數最高的那一題（空格多、跟直覺不同、起手點接近要的） */
     }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
@@ -433,7 +480,7 @@
         test: {
             chipLayout: chipLayout, fitFs: fitFs, cellFor: cellFor, TRAY_ROWS: TRAY_ROWS, CHIP_MAX: CHIP_MAX, CHIP_MIN: CHIP_MIN, CELL_FS: CELL_FS, CHIP_FS: CHIP_FS, CELL_MAX: CELL_MAX,
             stageOf: stageOf, emptyFor: emptyFor, EMPTY: EMPTY, timeFor: timeFor, TIME_BASE: TIME_BASE, TIME_CELL: TIME_CELL, isWeak: isWeak, makeValues: makeValues, groupsOf: groupsOf, randomStack: randomStack, countFill: countFill, countFillV: countFillV,
-            naiveFill: naiveFill, naiveWorks: naiveWorks, naiveDiff: naiveDiff, surprise: surprise, violations: violations,
+            entryPoints: entryPoints, ENTRY: ENTRY, naiveFill: naiveFill, naiveWorks: naiveWorks, naiveDiff: naiveDiff, surprise: surprise, violations: violations,
             makePuzzle: makePuzzle, rating: rating, STAGES: STAGES, MODES: MODES, DIFF_FRAC: DIFF_FRAC, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL
         }
     };

@@ -13,7 +13,7 @@ ok(T.pinnedFor(T.PIN_FROM - 1) === 0 && T.pinnedFor(T.RAMP_LEVELS) === T.PINNED[
 ok(T.movesRange(1).join() === T.MOVES_MIN[0] + ',' + T.MOVES[0] && T.movesRange(T.RAMP_LEVELS).join() === T.MOVES_MIN[1] + ',' + T.MOVES[1], '最少要換幾隻的座位：第 1 關 ' + T.MOVES_MIN[0] + '～' + T.MOVES[0] + '、到頂 ' + T.MOVES_MIN[1] + '～' + T.MOVES[1]);
 ok(T.maxSolsFor(1) === T.MAX_SOLS[0] && T.maxSolsFor(T.RAMP_LEVELS) === T.MAX_SOLS[1], '會平衡的放法上限 ' + T.MAX_SOLS);
 ok(T.timeMs(1) === T.TIME_S[0] * 1000 && T.timeMs(T.RAMP_LEVELS) === T.TIME_S[1] * 1000, '限時 ' + T.TIME_S);
-for (let l = 2; l <= 90; l++) ok(T.nFor(l) >= T.nFor(l - 1) && T.weightMaxFor(l) >= T.weightMaxFor(l - 1) && T.pinnedFor(l) >= T.pinnedFor(l - 1) && T.movesRange(l)[1] >= T.movesRange(l - 1)[1] && T.movesRange(l)[0] >= T.movesRange(l - 1)[0] && T.maxSolsFor(l) <= T.maxSolsFor(l - 1) && T.timeMs(l) <= T.timeMs(l - 1), '難度單調 ' + l);
+for (let l = 2; l <= 90; l++) ok(T.nFor(l) >= T.nFor(l - 1) && T.weightMaxFor(l) >= T.weightMaxFor(l - 1) && T.pinnedFor(l) >= T.pinnedFor(l - 1) && T.movesRange(l)[1] >= T.movesRange(l - 1)[1] && T.movesRange(l)[0] >= T.movesRange(l - 1)[0] && T.maxSolsFor(l) <= T.maxSolsFor(l - 1) && T.timeMs(l) >= T.timeMs(l - 1), '難度單調（V1.71：時間越後面越多）' + l);
 ok(T.DIFF_MAX === Math.floor(T.TILT_MAX / T.TILT_PER_UNIT), '力矩差上限 = 傾斜上限 ÷ 每單位傾斜度');
 
 // ── 動物的大小：越重越大（線性） ──
@@ -103,6 +103,11 @@ for (let i = 0; i < 1200; i++) {
 console.log('最少要換幾隻的分布 ' + JSON.stringify(moveCount) + '；到頂關卡平均 ' + (solsLate.reduce((a, b) => a + b, 0) / solsLate.length).toFixed(1) + ' 種平衡放法');
 ok(moveCount.late2 > 100 && moveCount.late3 > 30, '到頂的關卡要換 2～3 隻都有：' + moveCount.late2 + '／' + moveCount.late3);
 ok(solsLate.every(s => s <= T.MAX_SOLS[1]) && Math.max(...solsLate) <= T.MAX_SOLS[1], '到頂的關卡，會平衡的放法最多 ' + T.MAX_SOLS[1] + ' 種');
+// V1.71 難度設計：每一步都讓板子更平的人（自己寫一份，不用被測的 habitWins），低段過得了、高段多半會卡住
+{ const human = q => { let pos = q.pos.slice(), left = T.moveLimit(q.level, q.best.moves); while (left-- > 0) { const now = Math.abs(T.torqueOf(q.weights, pos).net); let best = now, opts = []; for (let a = 0; a < q.n; a++) { if (q.fixed[a]) continue; for (let s = -q.S; s <= q.S; s++) { if (!s || s === pos[a]) continue; const o = pos.indexOf(s); if (o >= 0 && q.fixed[o]) continue; const p2 = pos.slice(); if (o >= 0) p2[o] = pos[a]; p2[a] = s; const v = Math.abs(T.torqueOf(q.weights, p2).net); if (v < best) { best = v; opts = [p2]; } else if (v === best && v < now) opts.push(p2); } } if (!opts.length) return false; pos = opts[Math.floor(rnd() * opts.length)]; if (!best) return true; } return false; };
+  const rate = lv => { let k = 0; for (let i = 0; i < 60; i++) if (human(T.makeLevel(lv, rnd))) k++; return k / 60; };
+  const r = [1, 5, 10, 15, 20, 25, 30].map(l => [l, rate(l)]); console.log('一路靠平的人過關率：' + r.map(x => '第 ' + x[0] + ' 關 ' + x[1].toFixed(2)).join('、'));
+  ok(r[0][1] === 1 && r[1][1] > 0.75 && r[3][1] < 0.85 && r[5][1] < 0.45 && r[6][1] < 0.35, '習慣玩法的過關率由高到低'); }
 // 到頂的出題夠快
 { for (const lv of [1, 10, 20, 30, 60]) { const t0 = Date.now(); let worst = 0; for (let k = 0; k < 40; k++) { const t1 = Date.now(); T.makeLevel(lv, rnd); worst = Math.max(worst, Date.now() - t1); } const per = (Date.now() - t0) / 40; console.log('第' + lv + '關出題平均 ' + per.toFixed(1) + ' ms、最慢 ' + worst + ' ms'); ok(per < 60 && worst < 500, '第 ' + lv + ' 關出題夠快'); } }
 // 保底題也是好題

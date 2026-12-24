@@ -15,9 +15,13 @@
        ② 唯一能讓限制變緊的是「**連斜角也不能相鄰**」：4×4 的合格擺法只剩 1152 種、5×5 更少，隨手填幾乎一定卡死，要推理或發現花樣才解得開。
        ③ 再加上「**答案唯一**」：以前只放 2～9 個、擺法有很多種，隨便擺一個合格的就過關；現在每題固定幾個圖形，直到整盤只剩一種擺法
           （最少個數：3×3 約 3 個、4×4 上下左右約 7～8 個、4×4 含斜角約 4 個、5×5 含斜角約 6～7 個），一格一格靠推理才找得出來。
-     所以新的階段：3×3（第 1～4 關，上下左右，教規則）→ 4×4 上下左右（第 5～12 關）→ **4×4 連斜角也不能相鄰（第 13～24 關）** →
-     **5×5 連斜角也不能相鄰（第 25 關起）**；每個階段一開始多放幾個暖身的圖形（EXTRA），越後面越少（線性），最後只剩「剛好唯一」的最少個數。
-     玩家意見「第 4 關換成 4×4 突然變得很難」：4×4 上下左右那個階段的暖身圖形從多 2 個改成多 4 個（第 4 關只剩 4～5 格要自己推）。
+     所以階段是：3×3（第 1～5 關，上下左右，教規則）→ 4×4 上下左右（第 6～10 關）→ **4×4 連斜角也不能相鄰（第 11～20 關）** →
+     **5×5 連斜角也不能相鄰（第 21 關起）**；每個階段一開始多放幾個暖身的圖形（extra），越後面越少（線性），最後只剩「剛好唯一」的最少個數。
+     玩家意見「換成 4×4 那一關突然變得很難」：4×4 上下左右那個階段多放 5 個暖身的圖形（剛換的時候只剩 3～4 格要自己推）。
+   · 難度（V1.71）：換新規則、換大盤面都在喘息關（第 6、11、21 關）。真正決定難不難的是「有沒有地方下手」：
+       一步一步＝只看「這一格只剩一種圖形能放」或「這個圖形只剩一格能放」就填得完。前 8 關保證一步一步填得完，
+       之後這種題目越來越少（EASY_P），第 30 關幾乎沒有起手點，要先假設一個、再往下想一兩步。
+       （以前第 3 關就有三分之一的題目找不到地方下手，第 11 關又突然變得最簡單。）
    · 限時（V1.43.1，原本是不限時的自由解題）：每一關限時 ＝ TIME_BASE ＋ 空格數 × 每格幾秒（TIME_CELL，第 1 關 → 到頂，線性），上面的時間條倒數；時間到了＝失敗（把正確答案擺上去）。
      玩家意見「時間太短」：基本秒數與每格秒數都加長成兩倍。
      全部擺完、都不相鄰就過關（因為答案唯一，擺得出來的就是答案），成績＝解開幾題。
@@ -39,11 +43,15 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（暖身圖形到最少、每格限時到最短） */
     var STAGES = [                              /* to＝這個階段的最後一關；n＝邊長；diag＝連斜角也不能相鄰；extra＝比「剛好唯一」的最少個數多放幾個暖身的圖形：階段第一關 → 第 10 關（之後維持）；最後一個階段走到第 RAMP_LEVELS 關 */
-        { to: 3, n: 3, diag: false, extra: [1, 0] },
-        { to: 10, n: 4, diag: false, extra: [4, 0] },     /* 剛換成 4×4 時多放 4 個暖身的圖形（玩家意見：第 4 關突然太難） */
+        { to: 5, n: 3, diag: false, extra: [2, 0] },
+        { to: 10, n: 4, diag: false, extra: [5, 1] },     /* 剛換成 4×4 時多放 5 個暖身的圖形（玩家意見：換 4×4 那一關突然太難） */
         { to: 20, n: 4, diag: true, extra: [3, 0] },
-        { to: 9999, n: 5, diag: true, extra: [4, 0] }
+        { to: 9999, n: 5, diag: true, extra: [6, 0] }
     ];
+    /* V1.71：「一步一步就填得完」的題目占幾成：第 1 關 → 到頂（超過 1 就是一定；鋸齒狀，喘息關會多一點）。
+       一步一步＝只看「這一格只剩一種圖形能放」或「這個圖形只剩一格能放」；其他的題目會卡住，要先假設、再往下想一兩步 */
+    var EASY_P = [1.4, 0];
+    var MAKE_TRIES = 12;                        /* 想要「會卡住」的題目時，最多重出幾次 */
     var HINTS = 3;                                  /* 每一題可以用幾次提示（目前 3 次）；只有前 kit.HINT_LEVELS（4）關才有「提示」按鈕（V1.47） */
     var BOARD_FRAC = 0.96;                      /* V1.47：盤面（含外框）的寬度＝遊戲畫面寬度的幾成；盤面一律是正方形，所以高度跟寬度一樣 */
     var CHIP_MAX = 60, CHIP_MIN = 24, CHIP_GAP = 6;   /* 下面那一盒圖形：每顆的邊長範圍（px）與間隔。圖形多、畫面高度不夠時，每顆會縮小（最小 CHIP_MIN） */
@@ -162,11 +170,44 @@
     /* 有幾種擺法（最多數到 limit 種；gaveUp＝超過 nodeLimit 步，數不清楚） */
     function countSolutions(g, n, diag, limit, nodeLimit) { return search(g, n, !!diag, null, limit || 2, nodeLimit || NODE_LIMIT); }
     function isUnique(g, n, diag, nodeLimit) { var r = countSolutions(g, n, diag, 2, nodeLimit || UNIQ_NODES); return r.count === 1 && !r.gaveUp; }
-    /* 出一題：{ n, diag, sol（唯一的擺法）, given[k]（先放好的圖形，−1＝空格） }
-       做法：先隨機找一種合格擺法當答案 → 照亂數順序一個一個固定，直到整盤只剩這一種擺法 → 再把多餘的拿掉（最少個數）→
-       最後依關卡多放 extra 個暖身的圖形（階段第一關最多，越後面越少）。 */
+    /* 這一關「一步一步就填得完」的機率（kit.wave：跟著關卡上升、每 5 關喘息一次的鋸齒） */
+    function easyPFor(level) { return kit.clamp(kit.wave(level, EASY_P[0], EASY_P[1], RAMP_LEVELS), 0, 1); }
+    /* 像人一樣一步一步填：反覆找「只剩一種圖形能放的格子」和「只剩一格能放的圖形」。
+       回傳 { first: 一開始就能確定的格子有幾個（起手點）, blank: 填到卡住時還空著的格子 }；blank 是空的＝一步一步就填得完 */
+    function stepByStep(given, n, diag) {
+        var g = given.slice(), N = n * n, first = -1;
+        while (true) {
+            var used = {}, sure = {}, spots = {}, k, p;
+            for (k = 0; k < N; k++) if (g[k] >= 0) used[g[k]] = true;
+            for (k = 0; k < N; k++) {
+                if (g[k] >= 0) continue;
+                var nb = neighbors(k, n, diag), can = [];
+                for (p = 0; p < N; p++) if (!used[p] && nb.every(function (q) { return g[q] < 0 || canTouch(p, g[q], n); })) { can.push(p); (spots[p] = spots[p] || []).push(k); }  /* every：陣列裡「每一個」元素都符合條件才回傳 true */
+                if (can.length === 1) sure[k] = can[0];
+            }
+            Object.keys(spots).forEach(function (x) { if (spots[x].length === 1) sure[spots[x][0]] = +x; });  /* Object.keys：取出物件所有的鍵 */
+            var ks = Object.keys(sure);
+            if (first < 0) first = ks.length;
+            if (!ks.length) return { first: first, blank: g.map(function (v, q) { return v < 0 ? q : -1; }).filter(function (q) { return q >= 0; }) };
+            g[ks[0]] = sure[ks[0]];                      /* 一次只填一格，再重新看一遍 */
+        }
+    }
+    /* 出一題：{ n, diag, sol（唯一的擺法）, given[k]（先放好的圖形，−1＝空格）, easy（一步一步就填得完嗎） }
+       V1.71：先決定這一題要不要「一步一步就填得完」。要：填到卡住就再送一個圖形，直到填得完；不要：出到「會卡住」的為止。 */
     function makePuzzle(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
+        var easy = rand() < easyPFor(level), pz, blank;
+        for (var t = 0; t < MAKE_TRIES; t++) {
+            pz = makeOne(level, rand); blank = stepByStep(pz.given, pz.n, pz.diag).blank;
+            if (easy || blank.length) break;
+        }
+        while (easy && blank.length) { var q = kit.pick(blank, rand); pz.given[q] = pz.sol[q]; blank = stepByStep(pz.given, pz.n, pz.diag).blank; }  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
+        pz.easy = !blank.length;
+        return pz;
+    }
+    /* 出一題的底稿。做法：先隨機找一種合格擺法當答案 → 照亂數順序一個一個固定，直到整盤只剩這一種擺法 → 再把多餘的拿掉（最少個數）→
+       最後依關卡多放 extra 個暖身的圖形（階段第一關最多，越後面越少）。 */
+    function makeOne(level, rand) {
         var s = stageOf(level), n = s.st.n, diag = !!s.st.diag, N = n * n, sol = null, k, tr;
         var empty = []; for (k = 0; k < N; k++) empty.push(-1);
         for (tr = 0; tr < 20 && !sol; tr++) sol = solve(empty, n, rand, NODE_LIMIT, diag).sol;
@@ -377,7 +418,7 @@
         test: {
             layoutFor: layoutFor, BOARD_FRAC: BOARD_FRAC, CHIP_MAX: CHIP_MAX, CHIP_MIN: CHIP_MIN, CHIP_GAP: CHIP_GAP,
             stageOf: stageOf, timeFor: timeFor, TIME_BASE: TIME_BASE, TIME_CELL: TIME_CELL, shapeOf: shapeOf, colorOf: colorOf, canTouch: canTouch, neighbors: neighbors, violations: violations, solve: solve, search: search, countSolutions: countSolutions, isUnique: isUnique,
-            makePuzzle: makePuzzle, whyText: whyText, rating: rating, STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, HINTS: HINTS, NODE_LIMIT: NODE_LIMIT, MAX_LEVEL: MAX_LEVEL, SHAPES: SHAPES, COLORS: COLORS
+            makePuzzle: makePuzzle, makeOne: makeOne, stepByStep: stepByStep, easyPFor: easyPFor, EASY_P: EASY_P, whyText: whyText, rating: rating, STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, HINTS: HINTS, NODE_LIMIT: NODE_LIMIT, MAX_LEVEL: MAX_LEVEL, SHAPES: SHAPES, COLORS: COLORS
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

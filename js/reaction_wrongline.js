@@ -16,9 +16,15 @@
        階段 8 加入 混合加減乘除的兩位數
      （後面的階段不會把前面的拿掉：題目是「目前已經加入的全部算法」隨機挑，剛加入的算法機率比較高，而且每一題至少有一行用到剛加入的算法。）
    · 出題（規範 Q1：先決定結果、再反推畫面）：每一行先造出一道「一定算得出整數」的算式與正確結果（除法一定整除、減法一定不是負的），
-     再挑一行把結果寫錯（wrongOf：寫成差 10、差 100、差 1 或十位個位對調這類「看起來合理」的錯誤），其他行都是對的，所以答案唯一（測試會逐題檢查）。
-   · 難度線性（RAMP_LEVELS 題走到頂）：行數 3 → 6 行；寫錯的幅度從「差 10、差 100」（很明顯）變成「差 1、十位個位對調」（很細）。
+     再挑一行把結果寫錯（wrongOf），其他行都是對的，所以答案唯一（測試會逐題檢查）。
+   · 難度：行數 3 → 6 行（線性）；「錯在哪裡」走鋸齒曲線（kit.wave，每 5 題有一題喘息），V1.71 把方向改正：
+       人檢查算式的習慣是「先看個位數」。以前後面的題目多半是差 1、個位十位對調，個位一看就不對——
+       電腦實測「只看個位數」第 5 題能抓到 41%，第 30 題反而抓到 81%，越後面越好矇。
+       現在前面的題目多半錯在個位（差 1，看個位就抓到，讓新手學會怎麼檢查）；
+       越後面越常是「個位對、十位或百位錯」（少進一位的差 10、差 100、百位十位對調），一定要真的算過才看得出來。
+     另外，越後面越常把錯藏在「檢查起來比較久」的那一行（pickWrong），不會藏在 7 ＋ 5 這種一眼就看完的行裡。
    · 限時 ＝ (TIME_BASE ＋ 每一行的檢查秒數加總) × 倍率；每種算法的檢查秒數不一樣（LINE_S：個位數加減短、三位數除法與兩位數混合長）。
+     V1.71：倍率改成越後面越寬（因為不能只看個位、要真的算），輸贏在眼力和心算，不在手快。
    · 答錯／逾時：算錯的那一行用紅字寫出正確結果。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
@@ -38,7 +44,12 @@
     var STAGES = [1, 4, 7, 10, 13, 16, 19, 22]; /* 第 N 個階段從第幾題開始（共 8 個階段；玩家意見：前三題只有個位數加減，之後每三題加入新的算法） */
     var NEW_W = 3;                              /* 剛加入的算法被挑中的機率是舊算法的幾倍 */
     var TIME_BASE = 3.0;                        /* 限時（秒）＝ (TIME_BASE ＋ 每一行的檢查秒數加總) × 倍率 */
-    var TIME_MUL = [1.3, 0.85];                 /* 倍率：第 1 題 → 到頂 */
+    var TIME_MUL = [1.3, 1.5];                  /* 倍率：第 1 題 → 到頂（V1.71 由 1.3→0.85 改：後面的錯要算到十位、百位才看得出來，時間要給夠） */
+    var HIDE_LEVELS = 24;                       /* 幾題之後「錯得最隱密」（個位都對）：比行數早一點到頂 */
+    var UNIT_W = [3, 0.12];                     /* 錯在個位（差 1、個位十位對調）的權重：最簡單 → 最難。只看個位數就抓得到 */
+    var KEEP_W = [0.5, 3];                      /* 個位對、十位或百位錯（差 10、差 100、百位十位對調）的權重：最簡單 → 最難。要真的算過才抓得到 */
+    var HIDE_POW = 1.5;                         /* 越難越把錯藏在「檢查比較久」的那一行：權重＝檢查秒數的幾次方（0＝每一行機會一樣） */
+    var SMALL_TRUTH = 20;                       /* 結果小於這個數的行，錯的多半只能差 1、一眼就看出來：難題裡很少把錯放在這種行 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var MUL = '×', ADD = '＋', SUB = '−', DIV = '÷';   /* 畫面上顯示用的乘號、加號、減號、除號 */
     /* 每一種算法：[代號, 第幾個階段加入, 檢查這一行大約要幾秒, 名稱]。階段 1 是個位數加減，後面的都是「加入」 */
@@ -57,6 +68,8 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function linesFor(level) { return kit.clamp(Math.round(kit.ramp(level, LINES[0], LINES[1], RAMP_LEVELS)), LINES[0], LINES[1]); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    /* 錯得多隱密：0（看個位就抓到）～1（個位都對，要算到十位、百位）；鋸齒曲線，每 5 題有一題喘息 */
+    function hardFor(level) { return kit.wave(level, 0, 1, HIDE_LEVELS); }
     /* 第幾題在第幾個階段（1～8）：STAGES 裡有幾個「起點 ≤ 這一題」 */
     function stageFor(level) { var s = 0; STAGES.forEach(function (from) { if (level >= from) s++; }); return Math.max(1, s); }
     /* 這個階段已經加入的全部算法（代號） */
@@ -74,18 +87,22 @@
         return Math.round((TIME_BASE + avg * linesFor(level)) * kit.ramp(level, TIME_MUL[0], TIME_MUL[1], RAMP_LEVELS) * 1000);
     }
     function apply(op, x, y) { return op === ADD ? x + y : (op === SUB ? x - y : (op === DIV ? x / y : x * y)); }
-    /* 把結果寫錯：回傳一個「看起來合理的錯誤結果」（正整數、位數不變、不等於正確結果）。hard＝0（很明顯）～1（很細） */
+    /* 把結果寫錯：回傳一個「看起來合理的錯誤結果」（正整數、位數不變、不等於正確結果）。
+       hard＝0（多半錯在個位，看個位就抓到）～1（個位都對，錯在十位或百位，要真的算過） */
     function wrongOf(truth, hard, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
         var c = [];
         function add(v, w) { if (v > 0 && v !== truth && String(v).length === String(truth).length) c.push({ v: v, w: w }); }
-        add(truth + 10, (1 - hard) * 3 + 1); add(truth - 10, (1 - hard) * 3 + 1);
-        if (truth >= 200) { add(truth + 100, (1 - hard) * 2 + 0.3); add(truth - 100, (1 - hard) * 2 + 0.3); }
-        add(truth + 1, 0.5 + 2 * hard); add(truth - 1, 0.5 + 2 * hard);
-        if (truth >= 10) {                                         /* 十位個位對調（只換最後兩位） */
-            var t = truth % 100, ti = Math.floor(t / 10), u = t % 10;  /* Math.floor：無條件捨去成整數 */
-            if (ti !== u) add(truth - t + u * 10 + ti, 1 + 2 * hard);
-        }
+        var wu = kit.lerp(UNIT_W[0], UNIT_W[1], hard), wk = kit.lerp(KEEP_W[0], KEEP_W[1], hard);   /* kit.lerp(a, b, t)：a 到 b 之間、進度 t（0～1）的值 */
+        /* 錯在個位：差 1、十位個位對調（只換最後兩位） */
+        add(truth + 1, wu); add(truth - 1, wu);
+        var t = truth % 100, ti = Math.floor(t / 10), u = t % 10, hu = Math.floor(truth / 100) % 10;  /* Math.floor：無條件捨去成整數 */
+        if (truth >= 10 && ti !== u) add(truth - t + u * 10 + ti, wu);
+        /* 個位對、十位或百位錯：差 10（像是忘了進位、忘了借位）、差 100、百位十位對調 */
+        add(truth + 10, wk); add(truth - 10, wk);
+        if (truth >= 1000) { add(truth + 100, wk); add(truth - 100, wk); }
+        else if (truth >= 200) { add(truth + 100, wk * 0.35); add(truth - 100, wk * 0.35); }   /* 三位數差 100 用估的就知道不對，少出一點 */
+        if (truth >= 100 && hu !== ti) add(truth + (ti - hu) * 90, wk);
         var total = c.reduce(function (a, x) { return a + x.w; }, 0), x = rand() * total;
         for (var i = 0; i < c.length; i++) { x -= c[i].w; if (x <= 0) return c[i].v; }
         return c.length ? c[c.length - 1].v : truth + 10;
@@ -160,17 +177,24 @@
         while (out.length < n) out.push(kit.pick(pool, rand));
         return kit.shuffle(out, rand);                  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
     }
+    /* 挑哪一行寫錯：hard 0 時每一行機會一樣；越難越常挑「檢查比較久」的那一行，而且少挑結果很小的行（只能差 1，一眼看穿） */
+    function pickWrong(base, kinds, hard, rand) {
+        var w = base.map(function (l, i) { return Math.pow(LINE_S[kinds[i]], HIDE_POW * hard) * (l.truth < SMALL_TRUTH ? 1 - 0.95 * hard : 1); });   /* Math.pow(a, b)：a 的 b 次方 */
+        var x = rand() * w.reduce(function (a, b) { return a + b; }, 0);
+        for (var i = 0; i < w.length; i++) { x -= w[i]; if (x <= 0) return i; }
+        return w.length - 1;
+    }
     /* 出一題：{ stage 階段, kinds 每行的算法代號, lines 每一行 { expr, truth, shown, ok, text, right }, wrong 算錯的是第幾行（從 0 起算）, ms 限時（毫秒） } */
     function makeQuestion(level, rand) {
         rand = rand || Math.random;
-        var n = linesFor(level), hard = kit.ramp(level, 0, 1, RAMP_LEVELS);
+        var n = linesFor(level), hard = hardFor(level);
         var kinds = pickKinds(level, n, rand), base = [], seen = {};
         kinds.forEach(function (k) {
             var l = null;
             for (var t = 0; t < 40; t++) { l = makeLine(k, rand); if (!seen[l.expr]) break; }   /* 同一題裡不出現一模一樣的算式（試 40 次，實在不行就算了） */
             seen[l.expr] = true; base.push(l);
         });
-        var wrong = ri(0, n - 1, rand), wv = wrongOf(base[wrong].truth, hard, rand);
+        var wrong = pickWrong(base, kinds, hard, rand), wv = wrongOf(base[wrong].truth, hard, rand);
         var lines = base.map(function (l, i) {
             var shown = i === wrong ? wv : l.truth;
             return { expr: l.expr, kind: kinds[i], truth: l.truth, shown: shown, ok: shown === l.truth, text: l.expr + ' ＝ ' + shown, right: l.expr + ' ＝ ' + l.truth };
@@ -252,12 +276,12 @@
     var G = {
         id: ID,
         name: '哪一行算錯',
-        rule: '畫面上有好幾行算式，其中「有一行算錯」，**點出算錯的那一行**。一開始只有個位數加減，之後每隔幾題就加入新的算法：兩位數、乘法、除法、三位數，最後還有加減乘除混在一起的算式（**先乘除、後加減**）。點錯或來不及就結束，看你能連續答對幾題。越後面，行數越多、錯得越細！',
+        rule: '畫面上有好幾行算式，其中「有一行算錯」，**點出算錯的那一行**。一開始只有個位數加減，之後每隔幾題就加入新的算法：兩位數、乘法、除法、三位數，最後還有加減乘除混在一起的算式（**先乘除、後加減**）。點錯或來不及就結束，看你能連續答對幾題。一開始看個位數就抓得到，越後面，錯的那一行**個位數也對**，錯在十位或百位，要真的算過才行！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            linesFor: linesFor, stageFor: stageFor, kindsFor: kindsFor, newKindsFor: newKindsFor, timeMs: timeMs, ansMs: ansMs, apply: apply, wrongOf: wrongOf, makeLine: makeLine, pickKinds: pickKinds, makeQuestion: makeQuestion, rating: rating,
+            linesFor: linesFor, stageFor: stageFor, kindsFor: kindsFor, newKindsFor: newKindsFor, timeMs: timeMs, ansMs: ansMs, apply: apply, wrongOf: wrongOf, hardFor: hardFor, pickWrong: pickWrong, makeLine: makeLine, pickKinds: pickKinds, makeQuestion: makeQuestion, rating: rating,
             RAMP_LEVELS: RAMP_LEVELS, LINES: LINES, STAGES: STAGES, KINDS: KINDS, KIND: KIND, KIND_STAGE: KIND_STAGE, LINE_S: LINE_S, NEW_W: NEW_W, TIME_BASE: TIME_BASE, MAX_LEVEL: MAX_LEVEL
         }
     };

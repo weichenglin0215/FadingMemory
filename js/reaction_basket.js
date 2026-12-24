@@ -5,10 +5,13 @@
    介面不顯示已選合計（要自己心算）。關卡制，2 條命（結帳錯一次扣一條），成績＝通過關數。
    V1.28（玩家意見）：蔬果圖案改用 emoji（ITEMS 28 種）、名稱用咖啡色（不重要）；價格數字改成黑色並放大成 150%（要看的重點）。
    ───────────────────────────────────────────────────────────────────
-   · 六個價格互不相同的整數；總價 ＝ 挑 k 樣的和，k 由 K[0] 線性增加到 K[1]。
+   · 六個價格互不相同的整數；總價 ＝ 挑 k 樣的和，k 從 K_STEPS 裡隨機挑（前面 2 樣，後面 3～5 樣混著出，玩家不會知道要挑幾樣）。
+     V1.71 之前到頂固定挑 5 樣，其實只要想「哪一樣不要」，反而比挑 3 樣簡單。
+   · 習慣陷阱（V1.71）：多數人會「從最貴的開始，放得下就放」（greedyMask）。前 EASY_LEVELS 關價錢都是 5 的倍數，這樣做就會對；
+     之後先決定「這一關讓不讓這樣做過關」（HABIT_P，鋸齒曲線 kit.wave）再找題目，到頂時一定會差幾塊錢，得把最貴的拿出來重想。
    · 答案唯一：窮舉 2⁶−1 個非空子集合，合計等於總價的必須剛好 1 個；不夠就重抽（TRIES 次，保底用固定題）。
    · 陷阱：合計與總價只差 1～3 元的子集合至少 TRAP_MIN 個（0→4 線性），所以「差不多」的組合很多。
-   · 價格範圍：第 1～5 關 10～60 元、之後 5～99 元；限時 TIME_S 40→20 秒（線性）。
+   · 價格範圍：第 1～EASY_LEVELS 關 10～60 元（5 的倍數）、之後 5～99 元；限時 TIME_S 40→45 秒（V1.71 由 20 秒放寬：要考的是推理，不是手快）。
    · V1.32（玩家意見：只要把按鈕價格的個位數加起來，就能猜出哪幾個是答案）：
        1. 答案以外的按鈕，個位數有 DIGIT_P 的機率跟「某個正確答案」的個位數一樣（例如答案是 32、14、55，其他按鈕就可能是 52、64、25），
           這樣光看個位數湊不出答案。但不是每個、也不是每關都這樣（答案以外有 2 個以上時，至少 1 個有、至少 1 個沒有），不然六個按鈕會明顯分成兩組。
@@ -29,9 +32,11 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
-    var K = [2, 5];                             /* 總價由幾樣組成：第 1 關 → 到頂 */
+    var K_STEPS = [[5, [2]], [10, [2, 3]], [20, [3, 4]], [Infinity, [3, 3, 4, 5]]];   /* 總價由幾樣組成：[到第幾關為止, 從這裡面隨機挑]（Infinity＝之後都是；3 寫兩次＝比較常出，因為 3 樣最難找） */
+    var EASY_LEVELS = 5;                        /* 前幾關價錢都是 5 的倍數，而且「從最貴的開始拿」一定會對 */
+    var HABIT_P = [1.15, 0];                    /* 「從最貴的開始，放得下就放」會過關的關卡占多少：第 1 關 → 到頂（鋸齒曲線；超過 1 當作 1） */
     var TRAP_MIN = [0, 4];                      /* 「差 1～3 元」的子集合至少幾個 */
-    var TIME_S = [40, 20];                      /* 每關限時（秒） */
+    var TIME_S = [40, 45];                      /* 每關限時（秒）：第 1 關 → 到頂 */
     var DIGIT_P = 0.6;                          /* 答案以外的按鈕，個位數跟「某個正確答案」一樣的機率（0＝不特別做，1＝全部都做；答案以外有 2 個以上時，每關至少 1 個有做、至少 1 個沒做） */
     var LIVES = 2, TRIES = 3000;                    /* 命數（答錯一次扣一條，用完就結束）；TRIES：出題時最多重抽幾次 */
     /* 蔬果：[emoji 的 Unicode 碼位, 名稱]（標價是遊戲設定，不跟真實市價；用碼位寫，避免檔案編碼讓 emoji 變形） */
@@ -45,10 +50,17 @@
     function emojiOf(item) { return String.fromCodePoint(item[0]); }
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function kAt(level) { return Math.round(kit.ramp(level, K[0], K[1], RAMP_LEVELS)); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function trapMinAt(level) { return Math.round(kit.ramp(level, TRAP_MIN[0], TRAP_MIN[1], RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
+    function ksFor(level) { for (var i = 0; ; i++) if (level <= K_STEPS[i][0]) return K_STEPS[i][1]; }
+    /* 「從最貴的開始，放得下就放」的人會拿哪幾樣（位元：第 i 樣有拿＝第 i 個位元是 1） */
+    function greedyMask(prices, total) {
+        var order = prices.map(function (p, i) { return { p: p, i: i }; }).sort(function (a, b) { return b.p - a.p; }), sum = 0, mask = 0;
+        order.forEach(function (x) { if (sum + x.p <= total) { sum += x.p; mask |= 1 << x.i; } });
+        return mask;
+    }
+    function habitPFor(level) { return level <= EASY_LEVELS ? 1 : kit.clamp(kit.wave(level, HABIT_P[0], HABIT_P[1], RAMP_LEVELS), 0, 1); }  /* kit.wave(關卡, 起始值, 到頂值, 到頂關卡)：鋸齒難度，整體越來越難、每 5 關有一個喘息關 */  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+    function trapMinAt(level) { return level <= EASY_LEVELS ? 0 : Math.round(kit.ramp(level, TRAP_MIN[0], TRAP_MIN[1], RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     function timeMs(level) { return Math.round(kit.ramp(level, TIME_S[0], TIME_S[1], RAMP_LEVELS) * 1000); }
-    function priceRange(level) { return level <= 5 ? [10, 60] : [5, 99]; }
+    function priceRange(level) { return level <= EASY_LEVELS ? [10, 60] : [5, 99]; }
     /* 所有非空子集合的合計：回傳 [{mask, sum}] */
     function subsets(prices) {
         var out = [];
@@ -62,9 +74,10 @@
     /* 出題：回傳 { names, emojis, prices, total, mask（答案的子集合）, k, near（差 1～3 元的子集合數）, sameDigit（答案以外的按鈕裡，個位數跟某個正確答案一樣的有幾個）} */
     function makeLevel(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        var r = priceRange(level), k = kAt(level), need = trapMinAt(level), pick = kit.shuffle(ITEMS, rand).slice(0, 6), nd = 6 - k;  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
-        var pool = []; for (var p = r[0]; p <= r[1]; p++) pool.push(p);
+        var r = priceRange(level), k = kit.pick(ksFor(level), rand), need = trapMinAt(level), habit = rand() < habitPFor(level), pick = kit.shuffle(ITEMS, rand).slice(0, 6), nd = 6 - k;  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
+        var pool = []; for (var p = r[0]; p <= r[1]; p += level <= EASY_LEVELS ? 5 : 1) pool.push(p);
         for (var t = 0; t < TRIES; t++) {
+            if (t && t % 300 === 0) { k = kit.pick(ksFor(level), rand); nd = 6 - k; }       /* 抽 300 次還不成，就換一個樣數（有些樣數和「從最貴的開始拿會對」很難同時成立） */
             /* 先決定答案（k 個價格），總價 ＝ 它們的和；再決定其他按鈕：一定比總價小，個位數有機會跟答案的一樣 */
             var ans = kit.shuffle(pool, rand).slice(0, k), total = 0, taken = {}, digs = [];
             ans.forEach(function (v) { total += v; taken[v] = true; digs.push(v % 10); });  /* forEach：對陣列的每個元素各做一次 */
@@ -95,10 +108,11 @@
             if (eq.length !== 1) continue;
             var near = subs.filter(function (s) { var d = Math.abs(s.sum - total); return d >= 1 && d <= 3; }).length;  /* Math.abs：取絕對值（去掉負號） */
             if (near < need) continue;
-            return { names: pick.map(function (x) { return x[1]; }), emojis: pick.map(emojiOf), prices: prices, total: total, mask: mask, k: k, near: near, sameDigit: decoys.filter(function (v) { return digs.indexOf(v % 10) >= 0; }).length };
+            if ((greedyMask(prices, total) === mask) !== habit) continue;                  /* 「從最貴的開始拿」會不會過關，要跟這一關決定的一樣 */
+            return { names: pick.map(function (x) { return x[1]; }), emojis: pick.map(emojiOf), prices: prices, total: total, mask: mask, k: k, habit: habit, near: near, sameDigit: decoys.filter(function (v) { return digs.indexOf(v % 10) >= 0; }).length };
         }
-        var fp = [38, 52, 67, 45, 29, 83], fm = 1 | 2 | 8;     /* 保底：38＋52＋45 ＝ 135，唯一 */
-        return { names: pick.map(function (x) { return x[1]; }), emojis: pick.map(emojiOf), prices: fp, total: 135, mask: fm, k: 3, near: 0, sameDigit: 0 };
+        var fp = [38, 52, 67, 45, 29, 84], fm = 1 | 2 | 8;     /* 保底：38＋52＋45 ＝ 135，唯一（V1.71 把 83 改成 84：原本 83＋52 也是 135） */
+        return { names: pick.map(function (x) { return x[1]; }), emojis: pick.map(emojiOf), prices: fp, total: 135, mask: fm, k: 3, habit: false, near: 2, sameDigit: 0 };
     }
     function maskSum(prices, mask) { var s = 0; for (var i = 0; i < prices.length; i++) if (mask & (1 << i)) s += prices[i]; return s; }
     function maskText(q, mask) {
@@ -132,7 +146,7 @@
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
         var q = makeLevel(level, api.rand), mask = 0;
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        console.log('[菜籃總價] 第 ' + level + ' 關：總價 ' + q.total + '；價格 ' + q.prices.join(',') + '；答案 ' + maskText(q, q.mask) + '（' + q.k + ' 樣）；差 1～3 元的組合 ' + q.near + ' 個；個位數跟答案一樣的其他按鈕 ' + q.sameDigit + ' 個；限時 ' + timeMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[菜籃總價] 第 ' + level + ' 關：總價 ' + q.total + '；價格 ' + q.prices.join(',') + '；答案 ' + maskText(q, q.mask) + '（' + q.k + ' 樣）；從最貴的開始拿' + (q.habit ? '會對' : '會錯') + '；差 1～3 元的組合 ' + q.near + ' 個；個位數跟答案一樣的其他按鈕 ' + q.sameDigit + ' 個；限時 ' + timeMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var big = h('div', { 'class': 'basket-total', text: '總價 ' + q.total + ' 元' });
         var tip = h('div', { 'class': 'basket-tip', text: '挑幾樣，讓價格加起來剛好是總價' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
@@ -192,10 +206,10 @@
     var G = {
         id: ID,
         name: '菜籃總價',
-        rule: '上方是這次要買的總價。從下方六樣蔬菜水果挑幾樣，**讓標價加起來剛好等於總價**，按「結帳」。畫面不會幫你加總，**要自己算**。有兩條命，結帳錯一次扣一條。每關有時間限制，越後面要選的樣數越多、差一點點的組合越多。',
+        rule: '上方是這次要買的總價。從下方六樣蔬菜水果挑幾樣，**讓標價加起來剛好等於總價**，按「結帳」。畫面不會幫你加總，**要自己算**。有兩條命，結帳錯一次扣一條。每關有時間限制，越後面差一點點的組合越多，而且**「從最貴的開始拿」常常會差幾塊錢**。',
         mount: mount,
         score: SCORE,
-        test: { kAt: kAt, trapMinAt: trapMinAt, timeMs: timeMs, priceRange: priceRange, subsets: subsets, bitCount: bitCount, makeLevel: makeLevel, maskSum: maskSum, maskText: maskText, rating: rating, ITEMS: ITEMS, emojiOf: emojiOf, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, DIGIT_P: DIGIT_P, K: K, TRAP_MIN: TRAP_MIN, LIVES: LIVES }
+        test: { ksFor: ksFor, greedyMask: greedyMask, habitPFor: habitPFor, EASY_LEVELS: EASY_LEVELS, HABIT_P: HABIT_P, TIME_S: TIME_S, trapMinAt: trapMinAt, timeMs: timeMs, priceRange: priceRange, subsets: subsets, bitCount: bitCount, makeLevel: makeLevel, maskSum: maskSum, maskText: maskText, rating: rating, ITEMS: ITEMS, emojiOf: emojiOf, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, DIGIT_P: DIGIT_P, K_STEPS: K_STEPS, TRAP_MIN: TRAP_MIN, LIVES: LIVES }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

@@ -61,6 +61,40 @@ for (const lv of [1, 2, 3, 6, 7, 14, 15, 30, 60]) for (let i = 0; i < 20; i++) {
   // 和的雙胞胎：同一排／列有「一個數字等於另外兩個的和」
   const sumRate = lv => { let hit = 0, tot = 0; for (let i = 0; i < 60; i++) { const p = T.makePuzzle(lv, rnd), n = p.n; for (let r = 0; r < n; r++) for (const line of [0, 1]) { const arr = []; for (let c = 0; c < n; c++) arr.push(line ? p.nums[c * n + r] : p.nums[r * n + c]); tot++; let f = false; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) for (let d = b + 1; d < n; d++) if (a !== b && a !== d && arr[a] === arr[b] + arr[d]) f = true; if (f) hit++; } } return hit / tot; };
   const s1 = sumRate(1), s30 = sumRate(30); ok(s30 > s1, '同一排／列有「一個數＝另兩個的和」的比例：第 1 關 ' + (100 * s1).toFixed(0) + '% → 第 30 關 ' + (100 * s30).toFixed(0) + '%'); }
+// V1.71 起手點：用另一套寫法自己推一遍（不靠被測的 lineLogic），確認「不用猜就解得完」與「一開局能確定的格子」跟目標接近
+function deduce(p) {
+  const n = p.n, st = new Array(n * n).fill(null); let open = -1;
+  for (let round = 0; round < 60; round++) {
+    const found = new Map();
+    for (let q = 0; q < 2 * n; q++) {
+      const idx = Array.from({ length: n }, (_, c) => q < n ? q * n + c : c * n + q - n), target = q < n ? p.rowT[q] : p.colT[q - n], ways = [];
+      for (let m = 0; m < 2 ** n; m++) { const keep = idx.map((_, c) => (m >> c) % 2 === 1); if (idx.some((i, c) => st[i] !== null && st[i] !== keep[c])) continue; if (idx.reduce((a, i, c) => a + (keep[c] ? p.nums[i] : 0), 0) === target) ways.push(keep); }
+      idx.forEach((i, c) => { if (st[i] === null && ways.length && ways.every(w => w[c] === ways[0][c])) found.set(i, ways[0][c]); });
+    }
+    found.forEach((v, i) => { st[i] = v; });
+    if (open < 0) open = found.size / (n * n);
+    if (!found.size) break;
+  }
+  return { solved: st.every((v, i) => v === p.keep[i]), open };
+}
+{ const avg = {}; let near = 0, total = 0;
+  for (const lv of [1, 2, 3, 6, 7, 10, 14, 15, 20, 21, 25, 30, 60]) { let sum = 0; for (let i = 0; i < 20; i++) { const p = T.makePuzzle(lv, rnd), d = deduce(p); total++;
+      ok(d.solved, '第 ' + lv + ' 關：不用猜，一條線一條線推就解得完，而且跟答案一樣'); ok(Math.abs(d.open - p.open) < 1e-9, '第 ' + lv + ' 關：附的 open 跟自己推的一樣：' + p.open + ' vs ' + d.open);
+      if (Math.abs(d.open - T.openFor(lv)) <= T.OPEN_TOL * 2 + 1e-9) near++; sum += d.open; } avg[lv] = sum / 20; }
+  console.log('一開局能確定的格子比例：' + Object.keys(avg).map(k => '第 ' + k + ' 關 ' + avg[k].toFixed(2)).join('、'));
+  ok(near / total > 0.95, '起手點跟目標接近：' + near + '／' + total);
+  ok(avg[1] > 0.95 && avg[3] > 0.9 && avg[10] < 0.9 && avg[30] < 0.45 && avg[21] > avg[20], '起手點越來越少（第 1 關幾乎全部 → 第 30 關四成以下），第 21 關是喘息關'); }
+ok(T.openFor(1) === T.OPEN[0] && Math.abs(T.openFor(T.RAMP_LEVELS) - T.OPEN[1]) < 1e-9 && T.openFor(7) > T.openFor(8) && T.openFor(15) > T.openFor(16), '起手點目標：頭尾照參數、方陣剛變大的那一關放寬');
+for (const lv of [1, 2]) for (let i = 0; i < 40; i++) { const p = T.makePuzzle(lv, rnd); ok(T.mustDelete(p.nums, p.n, p.rowT, p.colT) >= T.EASY_MUST, '第 ' + lv + ' 關至少有 ' + T.EASY_MUST + ' 格比目標還大（一看就知道要刪）'); }
+// 有效的雙胞胎：放完之後，那一排（列）至少有兩種湊法
+{ let two = 0, tot = 0; for (let i = 0; i < 2000; i++) { const n = 4 + i % 3, mx = 9 + i % 22, nums = Array.from({ length: n * n }, () => 1 + Math.floor(rnd() * mx)), keep = nums.map(() => rnd() < 0.55), before = nums.slice();
+    if (!T.plantRival(nums, keep, n, mx, rnd)) continue; tot++; ok(nums.every(v => v >= 1 && v <= mx), 'plantRival 的數字都在 1～' + mx);
+    const t = T.targetsOf(nums, keep, n), changed = nums.map((v, k) => v !== before[k] ? k : -1).filter(k => k >= 0); if (!changed.length) { two++; continue; }
+    let hit = false; for (let q = 0; q < 2 * n; q++) { const idx = Array.from({ length: n }, (_, c) => q < n ? q * n + c : c * n + q - n); if (!idx.some(k => changed.includes(k))) continue; const g = q < n ? t.rowT[q] : t.colT[q - n]; let w = 0; for (let m = 0; m < 2 ** n; m++) if (idx.reduce((a, k, c) => a + ((m >> c) % 2 ? nums[k] : 0), 0) === g) w++; if (w >= 2) hit = true; }
+    if (hit) two++; }
+  ok(tot > 1500 && two === tot, '有效的雙胞胎讓那一排至少有兩種湊法：' + two + '／' + tot); }
+// 出題速度
+for (const lv of [1, 14, 30, 60]) { const t0 = Date.now(); for (let i = 0; i < 30; i++) T.makePuzzle(lv, rnd); const per = (Date.now() - t0) / 30; ok(per < 60, '第 ' + lv + ' 關出題夠快：' + per.toFixed(1) + ' 毫秒'); }
 // 版面：格子盡量占滿寬度（不同方陣大小）、字體大小的估計
 { ok(T.CELL_MAX >= 120 && T.HEAD_W > 0, '格子大小上限夠大（讓 3×3 也能占滿寬度）'); for (const n of [3, 4, 5, 6]) { const W = 472, cell = Math.min(T.CELL_MAX, Math.floor((W * 0.96 - T.HEAD_W - n * 4) / n)); const used = T.HEAD_W + n * cell + n * 4; ok(used >= W * 0.9 && used <= W, n + '×' + n + '：盤面寬 ' + used + ' px 占舞台 ' + Math.round(100 * used / W) + '%（≥ 90%）'); } }
 // 提示：標的是「跟答案不同」的格子

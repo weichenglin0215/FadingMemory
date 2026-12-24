@@ -31,7 +31,7 @@ ok(T.reduceExpr([2, '*', '(', 3, '+', 4, ')'], 'std').value === 14 && T.reduceEx
 ok(T.toText([8, '-', 3, '*', 2]) === '8 − 3 × 2' && T.toText(['(', 3, '+', 4, ')', '*', 2]) === '(3 + 4) × 2' && T.toText([2, '/', '(', 1, '+', 1, ')']) === '2 ÷ (1 + 1)', '算式文字');
 ok(T.stepsText(['3 × 2 ＝ 6', '8 − 6 ＝ 2']) === '① 3 × 2 ＝ 6　② 8 − 6 ＝ 2', '步驟文字');
 // 整題驗證：8000 題
-const stat = { div: 0, paren: 0, ltr: 0, noparen: 0 };
+const stat = { div: 0, paren: 0, ltr: 0, noparen: 0, pemdas: 0 };
 for (let i = 0; i < 8000; i++) {
   const lv = 1 + (i % 60), q = T.makeQuestion(lv, rnd);
   const std = T.reduceExpr(q.tokens, 'std');
@@ -47,11 +47,18 @@ for (let i = 0; i < 8000; i++) {
   ok(q.steps.length === q.tokens.filter(t => typeof t === 'number').length - 1, '步驟數＝運算符號數');
   if (q.tokens.includes('/')) stat.div++; if (q.tokens.includes('(')) stat.paren++; stat[q.decoyKind]++;
 }
-ok(stat.div > 1500, '除法有出現：' + stat.div); ok(stat.paren > 1500, '括號有出現：' + stat.paren); ok(stat.ltr > 1000 && stat.noparen > 300, '兩種錯法都有：' + JSON.stringify(stat));
+ok(stat.div > 1500, '除法有出現：' + stat.div); ok(stat.paren > 1500, '括號有出現：' + stat.paren); ok(stat.ltr > 1000 && stat.noparen > 200 && stat.pemdas > 1500, '三種錯法都有：' + JSON.stringify(stat));
 // 沒有括號的前期題目：不會有括號
 for (let i = 0; i < 400; i++) ok(!T.makeQuestion(1 + (i % 7), rnd).tokens.includes('('), '前 7 題沒有括號');
 // 答案個數：前面 2 個、第 OPTIONS4_FROM 題起 4 個；四個答案＝正確、正確的近似、錯誤、錯誤的近似（近似的只差個位數、個位數放成另一邊的）
-ok(T.optionCount(1) === 2 && T.optionCount(T.OPTIONS4_FROM - 1) === 2 && T.optionCount(T.OPTIONS4_FROM) === 4 && T.optionCount(60) === 4, '答案個數 2 → 4');
+ok(T.optionCount(1) === 2 && T.optionCount(T.OPTIONS3_FROM - 1) === 2 && T.optionCount(T.OPTIONS3_FROM) === 3 && T.optionCount(T.OPTIONS4_FROM - 1) === 3 && T.optionCount(T.OPTIONS4_FROM) === 4 && T.optionCount(60) === 4, '答案個數 2 → 3 → 4，一次只多一個');
+// V1.71 難度設計：把口訣記成「先乘再除、先加再減」的人（自己寫一份，用 JS 的運算順序重算），越後面越常算錯
+ok(T.reduceExpr([24, '/', 4, '*', 2], 'pemdas').value === 3 && T.reduceExpr([24, '/', 4, '*', 2], 'std').value === 12 && T.reduceExpr([10, '-', 3, '+', 2], 'pemdas').value === 5 && T.reduceExpr([10, '-', 3, '+', 2], 'std').value === 9, '24÷4×2、10−3＋2 範例');
+{ const half = toks => { const flat = a => { const g = a.join(' ').split(' - ').map(m => m.split(' + ').map(x => x.split(' / ').map(y => y.split(' * ').reduce((p, v) => p * Number(v), 1)).reduce((p, v) => p / v)).reduce((p, v) => p + v, 0)); return g.reduce((p, v) => p - v); }; let a = toks.slice(); while (a.includes('(')) { const c = a.indexOf(')'), o = a.lastIndexOf('(', c); a.splice(o, c - o + 1, flat(a.slice(o + 1, c))); } return flat(a); };
+  const L = [1, 5, 10, 15, 20, 25, 30], R = L.map(l => { let k = 0, m = 0; for (let i = 0; i < 400; i++) { const q = T.makeQuestion(l, rnd); if (Math.abs(half(q.tokens) - q.truth) < 1e-9) k++; if (T.reduceExpr(q.tokens, 'ltr').value === q.truth) m++; } return [k / 400, m / 400]; });
+  console.log('記成「先乘再除、先加再減」／由左到右一路算，算對的比例：' + L.map((l, i) => '第 ' + l + ' 題 ' + R[i].map(x => x.toFixed(2)).join('／')).join('、'));
+  ok(R[0][0] === 1 && R[1][0] === 1 && R[6][0] < 0.25 && R[4][0] < 0.6, '背錯口訣的人越後面越常錯'); }
+{ let d = 0, n = 0; for (let i = 0; i < 2000; i++) { const lv = T.OPTIONS3_FROM + i % (T.OPTIONS4_FROM - T.OPTIONS3_FROM), q = T.makeQuestion(lv, rnd), o = q.options[2]; ok(q.options.length === 3 && q.options[0] === q.truth && q.options[1] === q.decoy, '三個答案：正確、錯誤、另一個'); n++; if (['ltr', 'noparen', 'pemdas'].some(k => T.reduceExpr(q.tokens, k).value === o)) d++; } ok(d / n > 0.3, '第三個答案常常是另一種錯法：' + (d / n).toFixed(2)); }
 {
   let four = 0, swapped = 0, nearSame = 0;
   for (let i = 0; i < 6000; i++) {

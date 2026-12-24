@@ -6,8 +6,16 @@
      （後面幾關改成拿最後一根的人輸）。你先手。點一根火柴＝選取它和它右邊所有的火柴，再按「拿走」。
    · **每一關的開局都是「先手必勝」**，電腦每一步都走得很準；只要你走錯一步（讓電腦有辦法一路保持必勝），這一關就結束，並告訴你錯在哪。
      電腦只會在「自己已經輸定了」的局面下亂走，所以只要你每一步都走對，一定贏。
-   · 關卡：第 1～4 關 單堆、一次最多拿 3 根（搶 21）→ 第 5～10 關 兩堆 → 第 11～20 關 三堆（經典 3-5-7 那一類）→
-     第 21～25 關 四堆 → 第 26～30 關 四堆而且「拿最後一根的人輸」。堆數與根數線性增加。
+   · 關卡（V1.71 重排，新規則都在喘息關登場）：
+       第 1～5 關    兩堆小的：學會第一招「拿成兩堆一樣多，對方拿幾根我就跟著拿幾根」（一看就懂，最能感受「我控制全場」）；
+       第 6～10 關   一堆、限制一次最多拿幾根（搶 21）：第二招「留給對方固定的倍數」。每一關能拿的上限不一樣（3、3、4、2、5），
+                     死背「留 4 的倍數」的人會在第 8 關被騙——這是考「定勢」：同一招用順了，就看不到規則變了；
+       第 11～15 關  三堆，多半有兩堆一樣多：把第三堆整堆拿掉，就變回第一招；
+       第 16～20 關  三堆（經典 3-5-7 那一類）；
+       第 21～25 關  四堆；
+       第 26～30 關  四堆而且「拿最後一根的人輸」，其中 LAST_P 的題目，照一般規則算出來的那一步剛好會輸。
+   · 直覺陷阱（V1.71）：人看到三堆以上，會想「把最大的兩堆拿成一樣」「把最大的一堆拿光」「有兩堆一樣就把其他的拿掉」（habitMoves）。
+     以前第 5～10 關這樣做全對、第 11 關起突然全錯。現在第 11 關起先決定「這一題讓不讓這些直覺過關」（HABIT_P，鋸齒曲線 kit.wave），再去找符合的題目。
    · 頓悟：Nim 和——把各堆根數寫成二進位，「每一位數的 1 的個數都是偶數」的局面（XOR＝0）對下一個拿的人是輸的。
      每一步把局面拿成這樣就贏。失敗時畫面上會列出每一堆的二進位和 XOR。
    · 實作：不寫死公式，而是對「局面」做記憶化的完整搜尋（isWinning）：單堆限拿、普通規則、拿最後一根輸的規則都用同一個函式判斷。
@@ -26,12 +34,16 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（最後一個階段的最後一關） */
     var STAGES = [                              /* to＝這個階段的最後一關；piles＝幾堆；maxTake＝一次最多拿幾根（0＝不限）；misere＝拿最後一根的人輸；size＝每堆最多幾根：階段第 1 關 → 最後一關 */
-        { to: 4, piles: 1, maxTake: 3, misere: false, size: [9, 21] },
-        { to: 10, piles: 2, maxTake: 0, misere: false, size: [3, 8] },
-        { to: 20, piles: 3, maxTake: 0, misere: false, size: [3, 7] },
-        { to: 25, piles: 4, maxTake: 0, misere: false, size: [3, 8] },
+        { to: 5, piles: 2, maxTake: 0, misere: false, size: [3, 7] },
+        { to: 10, piles: 1, maxTake: [3, 3, 4, 2, 5], misere: false, size: [9, 21] },   /* maxTake 寫成一排數字＝這個階段每一關各用哪一個 */
+        { to: 15, piles: 3, maxTake: 0, misere: false, size: [3, 6] },
+        { to: 20, piles: 3, maxTake: 0, misere: false, size: [5, 8] },
+        { to: 25, piles: 4, maxTake: 0, misere: false, size: [4, 8] },
         { to: RAMP_LEVELS, piles: 4, maxTake: 0, misere: true, size: [3, 8] }
     ];
+    var HABIT_FROM = 11;                        /* 第幾關起開始控制「直覺過不過得了」（之前每一關只有一招，直覺就是正解） */
+    var HABIT_P = [1.3, 0.05];                  /* 「照直覺拿」第一步就對的題目占多少：第 1 關 → 到頂（鋸齒曲線；算出來超過 1 就當作 1，第 11 關大約 95%） */
+    var LAST_P = 0.2;                           /* 「拿最後一根的人輸」的階段裡，有多少題目是「照一般規則算出來的那一步會輸」（例如 1、1、1、5：這時「把大的整堆拿光」反而是對的，所以不能出太多，免得變成另一個捷徑） */
     var TIME_S = 120;                           /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒贏就失敗 */
     var COMPUTER_THINK_MS = 800;                /* 電腦「思考」多久才出手 */
     var COMPUTER_SHOW_MS = 700;                 /* 電腦選好要拿的火柴之後，停多久才真的拿走 */
@@ -46,9 +58,22 @@
         level = Math.max(1, level);
         var from = 1;
         for (var i = 0; i < STAGES.length; i++) {
-            if (level <= STAGES[i].to || i === STAGES.length - 1) return { st: STAGES[i], idx: Math.min(level, STAGES[i].to) - from + 1, len: STAGES[i].to - from + 1 };
+            if (level <= STAGES[i].to || i === STAGES.length - 1) {
+                var st = STAGES[i], idx = Math.min(level, st.to) - from + 1, mt = st.maxTake;
+                return { st: st, idx: idx, len: st.to - from + 1, maxTake: typeof mt === 'number' ? mt : mt[(idx - 1) % mt.length] };   /* maxTake 寫成一排數字時，取這一關的那一個 */
+            }
             from = STAGES[i].to + 1;
         }
+    }
+    function habitPFor(level) { return level < HABIT_FROM ? 1 : kit.clamp(kit.wave(level, HABIT_P[0], HABIT_P[1], RAMP_LEVELS), 0, 1); }  /* kit.wave(關卡, 起始值, 到頂值, 到頂關卡)：鋸齒難度，整體越來越難、每 5 關有一個喘息關 */
+    /* 人的直覺會怎麼拿（三堆以上）：① 把最大的兩堆拿成一樣多；② 把最大的一堆拿光；③ 三堆裡有兩堆一樣多，就把另一堆拿光。回傳這些拿法 */
+    function habitMoves(piles) {
+        var live = piles.map(function (p, i) { return { p: p, i: i }; }).filter(function (x) { return x.p > 0; }).sort(function (a, b) { return b.p - a.p; }), out = [];
+        if (!live.length) return out;
+        if (live.length > 1 && live[0].p > live[1].p) out.push({ pile: live[0].i, take: live[0].p - live[1].p });
+        out.push({ pile: live[0].i, take: live[0].p });
+        if (live.length === 3) for (var k = 0; k < 3; k++) { var a = live[(k + 1) % 3], b = live[(k + 2) % 3]; if (a.p === b.p) out.push({ pile: live[k].i, take: live[k].p }); }
+        return out;
     }
     /* 局面（各堆根數）的記憶化搜尋：輪到的人是否「有辦法贏」？
        普通規則：沒有火柴可拿＝輪到的人輸（上一個人拿走最後一根）；拿最後一根輸的規則：沒有火柴可拿＝輪到的人贏。 */
@@ -94,16 +119,22 @@
        隨機抽各堆根數，用 isWinning 檢查；不合（全部一樣大、總數太少、輸定了）就重抽，最多 500 次，再不行用保底題。 */
     function makePuzzle(level, rand) {
         rand = rand || Math.random;
-        var s = stageOf(level), st = s.st, hi = Math.round(kit.ramp(s.idx, st.size[0], st.size[1], Math.max(2, s.len)));  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-        for (var tr = 0; tr < 500; tr++) {
+        var s = stageOf(level), st = s.st, mt = s.maxTake, habit = rand() < habitPFor(level), wantLast = st.misere && rand() < LAST_P, hi = Math.round(kit.ramp(s.idx, st.size[0], st.size[1], Math.max(2, s.len)));  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
+        for (var tr = 0; tr < 1500; tr++) {
             var piles = [], i;
             if (st.piles === 1) piles.push(kit.randInt(Math.max(5, hi - 3), hi, rand));  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
             else for (i = 0; i < st.piles; i++) piles.push(kit.randInt(1, hi, rand));
-            if (total(piles) < 4) continue;
+            if (total(piles) < Math.min(4, hi)) continue;
             if (st.piles > 1 && piles.every(function (p) { return p === piles[0]; })) continue;     /* 全部一樣大太好猜 */
-            if (isWinning(piles, st.maxTake, st.misere)) return { piles: piles, maxTake: st.maxTake, misere: st.misere, level: level };
+            if (!isWinning(piles, mt, st.misere)) continue;
+            var win = winningMoves(piles, mt, st.misere), right = function (m) { return win.some(function (w) { return w.pile === m.pile && w.take === m.take; }); };   /* some：陣列裡有任何一個符合條件就回傳 true */
+            if (level >= HABIT_FROM && tr < 1000) {     /* 抽了 1000 次還找不到符合的，就不再要求 */
+                if (wantLast) { if (winningMoves(piles, mt, false).some(right)) continue; }   /* 照一般規則（拿最後一根贏）算出來的每一步，在這個規則下都會輸 */
+                else if (habitMoves(piles).some(right) !== habit) continue;
+            }
+            return { piles: piles, maxTake: mt, misere: st.misere, level: level, habit: habitMoves(piles).some(right) };
         }
-        return { piles: st.piles === 1 ? [hi - (hi % 4 === 0 ? 1 : 0)] : [1, 2, 3, 4].slice(0, st.piles).map(function (x) { return Math.min(x + 1, hi); }), maxTake: st.maxTake, misere: st.misere, level: level };  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
+        return { piles: st.piles === 1 ? [hi - (hi % (mt + 1) === 0 ? 1 : 0)] : [1, 2, 3, 4].slice(0, st.piles).map(function (x) { return Math.min(x + 1, hi); }), maxTake: mt, misere: st.misere, level: level };  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
     }
     /* 電腦出手：贏得了就走必勝的那一步；輸定了就隨機走（不挑最大或最小，免得有規律） */
     /* 電腦出手：有必勝走法就走（隨機挑一種）；輸定了就隨機亂走（不挑最大或最小，免得有規律讓玩家猜） */
@@ -118,7 +149,7 @@
         if (n >= 25) return '取火柴高手！';
         if (n >= 12) return '你掌握二進位了！';
         if (n >= 5) return '越來越有感覺了！';
-        return '想一想：把每堆根數寫成二進位，讓每一位的 1 都成雙！';
+        return '兩堆的時候，拿成兩堆一樣多；對方拿幾根，你就跟著拿幾根！';
     }
 
     /* ═══ 畫面 ═══ */
@@ -138,7 +169,7 @@
         var stage = api.stage, level = api.level;
         var pz = makePuzzle(level, api.rand), maxTake = pz.maxTake, misere = pz.misere;
         api.info = pz;
-        console.log('[取火柴] 第 ' + level + ' 關：' + pz.piles.join('、') + (maxTake ? '（限拿 ' + maxTake + '）' : '') + (misere ? '，拿最後一根輸' : ''));
+        console.log('[取火柴] 第 ' + level + ' 關：' + pz.piles.join('、') + (maxTake ? '（限拿 ' + maxTake + '）' : '') + (misere ? '，拿最後一根輸' : '') + (level >= HABIT_FROM ? '；照直覺拿第一步' + (pz.habit ? '會對' : '會錯') : ''));
         var piles = pz.piles.slice(), sel = null, busy = false, over = false;     /* sel：{ pile, count }（從該堆右邊算起要拿幾根） */
         var maxPile = Math.max.apply(null, pz.piles);   /* 最長那一堆有幾根：用它決定每根火柴的寬度（越多根越細，才排得下） */
         var W = stage.clientWidth || 472;
@@ -158,7 +189,9 @@
         btns.appendChild(btnClear); btns.appendChild(btnTake);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         wrap.appendChild(banner); wrap.appendChild(note); wrap.appendChild(rows); wrap.appendChild(turn); wrap.appendChild(reveal); wrap.appendChild(btns);
         stage.appendChild(wrap);                        /* 把整個遊戲區放進舞台（放進去，畫面上才看得到） */
-        if (level === 11 && kit.once('nim.binary')) turn.textContent = '想一想二進位：每堆根數寫成二進位，讓每一位的 1 成雙';  /* 第 11 關（第一次出現三堆以上）提醒玩家想想二進位；kit.once 保證這個提醒整個網頁只出現一次 */
+        /* 第 11 關（第一次出現三堆）先教看得懂的一招；第 16 關（三堆變大）再教萬用的那一招；kit.once 保證每個提醒整個網頁只出現一次 */
+        if (level === 11 && kit.once('nim.three')) turn.textContent = '三堆了：試試留下兩堆一樣多';
+        if (level === 16 && kit.once('nim.binary')) turn.textContent = '想一想二進位：每堆根數寫成二進位，讓每一位的 1 成雙';
 
         var rowEls = [], matchEls = [], origin = pz.piles.slice();
         piles.forEach(function (n, pi) {
@@ -249,6 +282,7 @@
                 reveal.appendChild(h('div', { 'class': 'nim-reveal__row nim-reveal__row--xor', text: 'XOR　' + toBin(x, w) + (x === 0 ? '' : '（不是 0）') }));
                 lines.push('你拿完後 XOR＝' + x + (x === 0 ? '' : '，不是 0'));
             }
+            if (maxTake) lines.push('一次最多拿 ' + maxTake + ' 根：每次都留 ' + (maxTake + 1) + ' 的倍數給電腦（' + (maxTake + 1) + '、' + 2 * (maxTake + 1) + '、' + 3 * (maxTake + 1) + '…），電腦拿幾根，你就補滿 ' + (maxTake + 1) + ' 根');
             kit.flash(stage, false, api.my);
             api.fail({ delay: FAIL_HOLD_MS, lines: lines });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
@@ -280,11 +314,11 @@
     var G = {
         id: ID,
         name: '取火柴',
-        rule: '桌上有幾堆火柴（一排一堆）。**你和電腦輪流，每回合只能從「同一堆」拿走任意根（至少 1 根）；拿走最後一根的人贏**（後面幾關相反：拿走最後一根的人輸）。你先手，點一根火柴會選取它和它右邊所有的火柴，再按「拿走」。每一關限時 2 分鐘，時間到就結束。**每一關你都有必勝的走法**，電腦每一步都會抓住你的失誤；只要你有一步走錯，這一關就結束，並告訴你錯在哪。提示：把每堆的根數寫成二進位看看。',
+        rule: '桌上有幾堆火柴（一排一堆）。**你和電腦輪流，每回合只能從「同一堆」拿走任意根（至少 1 根）；拿走最後一根的人贏**（後面幾關相反：拿走最後一根的人輸）。你先手，點一根火柴會選取它和它右邊所有的火柴，再按「拿走」。每一關限時 2 分鐘，時間到就結束。**每一關你都有必勝的走法**，電腦每一步都會抓住你的失誤；只要你有一步走錯，這一關就結束，並告訴你錯在哪。先從兩堆開始：想想看拿成什麼樣子，對方就拿你沒辦法？越後面堆數越多、規則也會變（**看清楚一次最多拿幾根、拿最後一根是贏還是輸**）。',
         mount: mount,
         score: SCORE,
         test: {
-            stageOf: stageOf, isWinning: isWinning, movesOf: movesOf, applyMove: applyMove, winningMoves: winningMoves, xorOf: xorOf, makePuzzle: makePuzzle,
+            stageOf: stageOf, habitPFor: habitPFor, habitMoves: habitMoves, HABIT_FROM: HABIT_FROM, LAST_P: LAST_P, isWinning: isWinning, movesOf: movesOf, applyMove: applyMove, winningMoves: winningMoves, xorOf: xorOf, makePuzzle: makePuzzle,
             computerMove: computerMove, rating: rating, STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL
         }
     };

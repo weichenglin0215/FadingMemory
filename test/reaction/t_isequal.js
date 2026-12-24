@@ -5,9 +5,8 @@ const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
 const SEED = seedOf(20261011); const rnd = rng(SEED);
 
 // 限時：線性、第 RAMP_LEVELS 題到頂
-ok(T.ansMs(1) === 7000 && T.ansMs(T.RAMP_LEVELS) === 3500 && T.ansMs(T.MAX_LEVEL) === 3500, '限時端點 7 → 3.5 秒');
-for (let l = 2; l <= T.MAX_LEVEL; l++) ok(T.ansMs(l) <= T.ansMs(l - 1), '限時單調不增 ' + l);
-ok(Math.abs(T.ansMs(16) - (7000 + 3500) / 2) < 200, '中點約等於平均（線性）');
+ok(T.ansMs(1) === T.ANS_S[0] * 1000 && T.ansMs(T.RAMP_LEVELS) === T.ANS_S[1] * 1000 && T.ansMs(T.MAX_LEVEL) === T.ANS_S[1] * 1000, '限時端點');
+for (let l = 2; l <= T.MAX_LEVEL; l++) ok(T.ansMs(l) >= T.ansMs(l - 1), '限時不會變短（V1.71）' + l);
 // 基本轉換
 ok(T.ratToDec({ n: 3, d: 8 }) === '0.375' && T.ratToDec({ n: 1, d: 2 }) === '0.5' && T.ratToDec({ n: 1, d: 125 }) === '0.008' && T.ratToDec({ n: 7, d: 80 }) === '0.0875', '分數→小數');
 ok(T.ratToPct({ n: 3, d: 8 }) === '37.5%' && T.ratToPct({ n: 1, d: 5 }) === '20%' && T.ratToPct({ n: 1, d: 125 }) === '0.8%', '分數→百分比');
@@ -15,8 +14,17 @@ ok(T.ratToFrac({ n: 6, d: 16 }) === '3/8', '約分');
 ok(T.normDec('03.750') === '3.75' && T.normDec('0.0') === '0' && T.normDec('10.0') === '10' && T.normDec('.5') === '0.5', 'normDec');
 ok(T.ratEq(T.parseForm('frac', '3/8'), T.parseForm('dec', '0.375')) && T.ratEq(T.parseForm('pct', '37.5%'), T.parseForm('dec', '0.375')) && !T.ratEq(T.parseForm('dec', '0.357'), T.parseForm('frac', '3/8')), 'parseForm/ratEq');
 // 分母與寫法組合隨題號解鎖
-ok(T.densFor(1).join() === '2,4,5,10' && T.densFor(6).indexOf(8) >= 0 && T.densFor(13).indexOf(25) >= 0 && T.densFor(21).indexOf(125) >= 0 && T.densFor(20).indexOf(125) < 0, '分母解鎖');
-ok(T.pairsFor(1).length === 1 && T.pairsFor(5).length === 3 && T.pairsFor(11).length === 6, '寫法組合解鎖');
+ok(T.densFor(1).join() === '2,4,5,10' && T.densFor(T.DEN_STEPS[1].from).indexOf(8) >= 0 && T.densFor(T.DEN_STEPS[2].from).indexOf(25) >= 0 && T.densFor(T.DEN_STEPS[3].from).indexOf(125) >= 0 && T.densFor(T.DEN_STEPS[3].from - 1).indexOf(125) < 0, '分母解鎖');
+ok(T.pairsFor(1).length === 1 && T.pairsFor(T.FORM_STEPS[1].from).length === 3 && T.pairsFor(T.FORM_STEPS[2].from).length === 6, '寫法組合解鎖');
+// V1.71 高段每一題都要真的換算：沒有背得出來的分母、沒有只要移小數點的「小數—百分比」
+ok(T.densFor(20).indexOf(2) >= 0 && T.densFor(21).every(d => d >= 8) && T.densFor(90).every(d => d >= 8), '第 21 題起沒有好背的分母');
+ok(T.pairsFor(T.DIRECT_TO).length === 6 && T.pairsFor(T.DIRECT_TO + 1).length === 4 && T.pairsFor(90).every(p => p.indexOf('frac') >= 0), '第 ' + (T.DIRECT_TO + 1) + ' 題起每一題都有分數');
+{ const f = T.DEN_STEPS.concat(T.FORM_STEPS).map(s => s.from).filter(x => x > 1); ok(new Set(f).size === f.length && f.filter(x => x > 5).every(x => x % 5 === 1), '新東西一次只多一樣，而且都在喘息題登場：' + f); }
+// V1.71 四捨五入陷阱
+ok(T.roundTrap('0.375', 3) === '0.38' && T.roundTrap('0.3125', 3) === '0.313' && T.roundTrap('37.5', 1) === '38' && T.roundTrap('31.25', 1) === '31.3' && T.roundTrap('0.995', 3) === '1' && T.roundTrap('0.35', 3) === null && T.roundTrap('20', 1) === null && T.roundTrap('0.0875', 3) === '0.088', '四捨五入：' + T.roundTrap('0.375', 3));
+{ const val = f => f.n / f.d, L = [1, 5, 10, 15, 20, 25, 30], R = L.map(l => { let k = 0, r = 0, n = 0; for (let i = 0; i < 2000; i++) { const q = T.makeQuestion(l, rnd, i % 2 === 0), d = Math.abs(val(q.A) - val(q.B)); if ((d < 0.01) === q.isEqual) k++; if (!q.isEqual) { n++; if (q.round) { r++; ok(d > 0 && d <= 0.0051, '四捨五入陷阱最多差 0.005：' + q.left.text + ' ' + q.right.text); } } } return [k / 2000, r / n]; });
+  console.log('「差不多就說相等」的人答對／四捨五入陷阱占不相等題：' + L.map((l, i) => '第 ' + l + ' 題 ' + R[i].map(x => x.toFixed(2)).join('／')).join('、'));
+  ok(R[0][0] > 0.95 && R[1][0] > 0.9 && R[6][0] < 0.72 && R[6][1] > 0.4 && R[0][1] === 0, '「差不多」的人越後面越常錯'); }
 // 每種分母都能寫成有限小數、而且小數轉回來還是原來的分數
 for (const d of [2, 4, 5, 8, 10, 16, 20, 25, 40, 50, 80, 125]) for (let n = 1; n < d; n++) {
   const r = { n, d };

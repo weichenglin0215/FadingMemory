@@ -12,12 +12,12 @@
 }
 
 .orderops-ask {
-    top: 170px;                                         /* 離上邊 170px */
+    top: 186px;                                         /* 離上邊 186px（前幾題的算式短、字最大，要留空隙） */
 }
 
 /* 「orderops-reveal」這個元素的樣式 */
 .orderops-reveal {
-    top: 230px;                                         /* 離上邊 230px */
+    top: 246px;                                         /* 離上邊 246px */
 }
 
 /* 「orderops-btn」這個元素的樣式 */

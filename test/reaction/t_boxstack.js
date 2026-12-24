@@ -69,6 +69,12 @@ ok(diffSum / nDiff >= T.DIFF_FRAC[0] * 2 / 3, '空格裡跟三種直覺填法都
   ok(seen.join() === order.filter(m => seen.indexOf(m) >= 0).join() && seen.length === 4, '階段的重量種類由簡單到難：' + seen.join(' → '));
   ok(T.STAGES.every((s, i) => i === 0 || (s.r * s.c >= T.STAGES[i - 1].r * T.STAGES[i - 1].c)), '架子只會越來越大');
 }
+// V1.71 難度設計：換規則的那一關架子不變大；起手點（一開始就能確定的空格）越後面越少。這裡用窮舉驗證「能確定」是真的
+ok(T.STAGES.every((s, i) => !i || s.mode === T.STAGES[i - 1].mode || (s.r === T.STAGES[i - 1].r && s.c === T.STAGES[i - 1].c)), '換規則的那一關，架子先不變大');
+{ const first = p => { const { r, c, vals, given } = p, rest = vals.slice(); given.forEach(v => { if (v) rest.splice(rest.indexOf(v), 1); }); const kinds = [...new Set(rest)], sure = new Set(), sp = new Map(kinds.map(v => [v, []])); given.forEach((g0, k) => { if (g0) return; const i = Math.floor(k / c), j = k % c, UL = [], DR = []; given.forEach((v, q) => { if (q === k) return; const a = Math.floor(q / c), b = q % c; if (a <= i && b <= j) UL.push(v); if (a >= i && b >= j) DR.push(v); }); const can = kinds.filter(v => UL.every(x => !x || x <= v) && DR.every(x => !x || x >= v) && rest.filter(x => x <= v).length > UL.filter(x => !x).length && rest.filter(x => x >= v).length > DR.filter(x => !x).length); can.forEach(v => sp.get(v).push(k)); ok(can.includes(p.sol[k]), '正解一定在夾出來的範圍裡'); if (can.length === 1) sure.add(k); }); sp.forEach((s, v) => { if (s.length === rest.filter(x => x === v).length) s.forEach(k => { sure.add(k); ok(p.sol[k] === v, '只剩這幾格能放的重量，就是正解'); }); }); return sure.size; };
+  const L = [1, 5, 7, 10, 15, 16, 20, 25, 26, 30], R = L.map(l => { const N = l > 12 ? 5 : 12; let f = 0, e = 0, d = 0, worst = 0; for (let i = 0; i < N; i++) { const t0 = Date.now(), p = T.makePuzzle(l, rnd); worst = Math.max(worst, Date.now() - t0); const n = first(p); ok(n === T.entryPoints(p.r, p.c, p.given, p.vals), '起手點跟獨立寫的一樣'); ok(n >= 1, '一定有地方下手'); f += n; e += p.empties; d += p.diff; } return [f / N, e / N, d / N, worst]; });
+  console.log('起手點／空格／跟直覺不同／最慢 ms：\n' + L.map((l, i) => '  第 ' + l + ' 關 ' + R[i].map((x, k) => k === 3 ? x : x.toFixed(2)).join('／')).join('\n'));
+  ok(R[9][0] / R[9][1] < R[0][0] / R[0][1] * 0.45, '起手點占空格的比例，到頂不到第 1 關的一半'); ok(R.every(r => r[3] < 1200), '出題夠快'); }
 // V1.43.1：空格數（EMPTY：第 1 關 → 第 30 關）
 {
   ok(T.EMPTY.length === 2 && T.emptyFor(1) === T.EMPTY[0] && T.emptyFor(30) === T.EMPTY[1] && T.emptyFor(90) === T.EMPTY[1], '空格數 第 1 關 ' + T.EMPTY[0] + '、第 30 關 ' + T.EMPTY[1] + '、之後維持');

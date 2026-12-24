@@ -180,6 +180,11 @@ vendor/three.min.js   Three.js r158（UMD 版）
 - **`js/reaction_kit.js`（`Reaction.kit`）**：所有新遊戲都用它，不要各自重寫。
   - `kit.round()`：一局的生命週期。`after(ms, fn)`／`loop(fn)`／`tween(ms, fn)`／`wait(ms)` 排出來的計時器、rAF 迴圈，在 `dispose()`（重開一局時呼叫舊的）時全部作廢；`tween` 有 `setTimeout` 保底，rAF 被暫停（瀏覽器分頁在背景）時也會跳到終點。**每個遊戲的 `round()` 開頭都要 `if (R) R.dispose(); R = kit.round();`。**
   - `kit.ramp(level, start, end, maxLevel)`：**線性**難度（第 1 關＝start、第 maxLevel 關＝end、之後維持 end）。使用者明確要求難度都是線性，不要乘係數縮小。
+  - `kit.wave(level, start, end, maxLevel)`、`kit.band(level)`（V1.71）：**鋸齒**難度（整體一樣從 start 走到 end，每 5 關有一個喘息關：第 6、11、16、21… 關）與低／中／高三段（第 1～6、7～20、21 關起）。
+    大小、時間仍用 `kit.ramp`；「陷阱、反直覺、起手點」用 `kit.wave`；新的盤面大小、新的規則放在喘息關登場，一次只多一件事。
+  - **難度設計的做法**（V1.71，完整說明見 `note/難度設計報告.md`）：①寫一個「習慣玩家」（例如只看個位數、從最貴的開始拿）；②每一題先抽籤決定讓不讓他過（`HABIT_P`，用 `kit.wave`）；③重抽題目直到符合。
+    推理型的遊戲改量「要會哪一招、要推幾層、一開始有幾個地方可以下手」，不要用提示數控制難度（量過，幾乎沒用）。二選一的遊戲，到頂時直覺要留三成多會對，不然「反著選」就全對。
+    選項不能洩漏答案（檢查「跟其他選項最像的」「最大的」「最小的」對的比例）；堵住一個習慣後，要再量一次有沒有做出新的捷徑。後段時間不要縮短。
   - `kit.result(root, {num, label, lines, isNew, sfx, bgm, onAgain})`：結算卡片，帶 `data-sfx`（`win／fail／perfect／neutral`）讓 `reaction.js` 自動播短旋律＋結算背景音樂；`bgm:false` 只播短旋律（多關卡遊戲每一關的小結算）。
   - `kit.tweenViewBox`（SVG 鏡頭推進）、`kit.hold`（按住／放開，切到背景視為放開）、`kit.pt／evT`（pointer 事件換成舞台邏輯座標／時間戳記）。
 - **`js/sfx.js`（`Sfx`）**：`Sfx.play('ok'|'bad'|'tick'|'go'|'click'|'flip'|'win'|'perfect'|'fail'|'pop'|'whoosh'|'zoom'|'done'|'noteL/C/R'|'kick')`、`Sfx.inflateStart/Stop`、`Sfx.pourStart/Stop`、`Sfx.bgm('result')／stopBgm`、`Sfx.toggle`。瀏覽器要有使用者手勢才會出聲，`reaction.js` 在整頁的 pointerdown／click／keydown 都呼叫 `Sfx.unlock()`。**沒有 Web Audio 時所有呼叫都是空操作**，舊遊戲用 `if (window.Sfx) Sfx.play(...)` 保護。

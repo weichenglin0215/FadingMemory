@@ -5,8 +5,11 @@
    · 玩法：標準數獨（每一橫排、每一直排、每個宮裡 1～N 各一次），另外盤面外圍有一圈數字：**那一排（那一列）裡，「1」和「N」中間夾著的數字加總**
      （1 和 N 誰先誰後都可以，位置也不固定）。例如 6×6 一排裡 1 在第 2 格、6 在第 5 格，夾心數字就是第 3、4 格相加。
      夾心 0＝1 和 N 緊緊相鄰。點格、點下面的數字。每題限時（4×4 150 秒、6×6 360 秒、9×9 900 秒，很寬裕）、填錯不會結束；全部填對就過關，換下一題；時間到還沒解開就結束，也可以按左上角「返回」提早結束，成績＝解開幾題。
-   · 關卡：4×4（第 1～5 關，題目給 5 → 2 個數字）→ 6×6（第 6～16 關，給 14 → 6 個）→ 9×9（第 17 關起，給 30 → 16 個）。
-     外圍的夾心數字一直都全部給（每排每列各一個）。
+   · 關卡：4×4（第 1～5 關，題目給 5 → 2 個數字）→ 6×6（第 6～15 關，給 14 → 6 個）→ 9×9（第 16 關起，給 32 → 16 個）。
+     V1.71：換大盤面都在「喘息關」（第 6、16 關），剛換的時候多給幾個數字。外圍的夾心數字一直都全部給（每排每列各一個）。
+   · 「一眼線」（V1.71，GIFTS）：外面的數字剛好是最大值（4×4 是 5、6×6 是 14、9×9 是 35）→ 中間夾了全部的數字 → 1 和最大數一定在兩端。
+     這是最有趣的第一招，前面的關卡一定有（第 2 關會把這一招寫在盤面下面），越後面越少，第 26 關起完全沒有。
+     4×4、6×6 也保證「不看外面的數字就解不出來」，才不會變成普通數獨。
    · 出題：先造完整的數獨盤，算出每一排每一列的夾心數字，再一格一格拿掉提示；**每拿一格都用回溯法確認「加上夾心數字之後答案仍然唯一」**才真的拿。
      回溯時：除了數獨的排／欄／宮規則，每一排每一列一旦 1 和 N 都放好了，夾在中間的數字加總一定要等於夾心數字，不可能達到就剪掉。
    · 夾心的「加總」會用到小技巧：例如夾心 0 → 1 和 N 相鄰；夾心很大 → 中間夾著好幾個大數；夾心 3 在 4×4 → 夾著的是 3。
@@ -28,9 +31,12 @@
     var RAMP_LEVELS = 30;                       /* 第幾關起難度到頂（9×9 的提示數到最少） */
     var STAGES = [                              /* 盤面大小的階段：boxR×boxC＝宮的形狀、to＝這個階段的最後一關、givens＝提示數：階段第 1 關 → 最後一關、len＝走幾關到頂 */
         { n: 4, boxR: 2, boxC: 2, to: 5, givens: [5, 2], len: 5, frac: 0.8, timeSec: 150 },
-        { n: 6, boxR: 2, boxC: 3, to: 16, givens: [14, 6], len: 11, frac: 0.92, timeSec: 360 },
-        { n: 9, boxR: 3, boxC: 3, to: 9999, givens: [30, 16], len: RAMP_LEVELS - 16, frac: 0.96, timeSec: 900 }   /* len：第 17 關起算，走到第 RAMP_LEVELS 關 */
+        { n: 6, boxR: 2, boxC: 3, to: 15, givens: [14, 6], len: 10, frac: 0.92, timeSec: 360 },
+        { n: 9, boxR: 3, boxC: 3, to: 9999, givens: [32, 16], len: RAMP_LEVELS - 15, frac: 0.96, timeSec: 900 }   /* len：第 16 關（喘息關）起算，走到第 RAMP_LEVELS 關 */
     ];
+    /* 「一眼線」：外面的數字剛好是最大值（4×4 是 5、6×6 是 14、9×9 是 35）的那幾條線——中間夾了全部的數字，所以 1 和最大數一定在兩端，一看就知道。
+       這是夾心數獨最有趣的第一招：前面的關卡一定有，越後面越少，最後完全沒有。[到第幾關為止, 至少幾條, 最多幾條] */
+    var GIFTS = [[3, 2, 99], [10, 1, 99], [15, 0, 2], [18, 1, 3], [25, 0, 1], [Infinity, 0, 0]];
     var HINTS = 3;                                  /* 每一題可以用幾次提示（目前 3 次） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var SLACK = 3;                              /* 提示數離目標不超過這麼多就收題（挖不下去時就停在能挖到的最少） */
@@ -62,6 +68,8 @@
         for (r = 0; r < n; r++) { var rv = [], cv = []; for (c = 0; c < n; c++) { rv.push(grid[r * n + c]); cv.push(grid[c * n + r]); } rows.push(sandwichOf(rv, n).sum); cols.push(sandwichOf(cv, n).sum); }
         return { rows: rows, cols: cols };
     }
+    /* 有幾條「一眼線」（外面的數字＝2 加到 n−1 的總和，所以 1 和 n 一定在這條線的兩端） */
+    function giftLines(clues, n) { var top = (n + 1) * (n - 2) / 2; return clues.rows.concat(clues.cols).filter(function (x) { return x === top; }).length; }  /* concat：把兩個陣列接起來；filter：留下符合條件的元素 */
     /* 這條線現在的狀況合不合夾心數字？（還不確定的話回傳 true）：1 和 N 都放好了，夾著的格子加總＝夾心、而且空格填得出夠大／夠小的數 */
     function lineFeasible(vals, n, clue) {
         var s = sandwichOf(vals, n);
@@ -108,11 +116,16 @@
         rec(grid, cand);
         return nodes > maxNodes ? -1 : count;
     }
-    /* 出一題：{ n, solution, givens, clues, count（提示數）, want } */
-    function makePuzzle(level, rand) {
+    /* 出一題的底稿：{ n, solution, givens, clues, count（提示數）, want, gifts（一眼線有幾條） } */
+    function makeOne(level, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
         var s = stageOf(level), g = geoOf(s.st), want = givensFor(level), t0 = Date.now();  /* Date.now()：現在的時間（毫秒），拿來算「經過了多久」 */
-        var sol = SE.randomSolution(g, rand), clues = cluesOf(g, sol);
+        var gf = GIFTS.filter(function (x) { return level <= x[0]; })[0], sol, clues, tr;
+        for (tr = 0; tr < 300; tr++) {                  /* 先挑一個「一眼線」數量合適的完整盤面（只排盤面，還沒挖洞，很快） */
+            sol = SE.randomSolution(g, rand); clues = cluesOf(g, sol);
+            var gn = giftLines(clues, g.N);
+            if (gn >= gf[1] && gn <= gf[2]) break;
+        }
         var givens = sol.slice(), count = g.cells;
         var order = kit.shuffle(Array.apply(null, Array(g.cells)).map(function (_, i) { return i; }), rand);  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
         for (var k = 0; k < order.length && count > want; k++) {
@@ -121,7 +134,14 @@
             givens[c] = 0;
             if (countSolutions(g, givens, clues, 2, 20000) === 1) count--; else givens[c] = save;
         }
-        return { n: g.N, solution: sol, givens: givens, clues: clues, count: count, want: want, level: level };
+        return { n: g.N, solution: sol, givens: givens, clues: clues, count: count, want: want, level: level, gifts: giftLines(clues, g.N) };
+    }
+    /* 出一題。4×4、6×6 還要確認「不看外面的夾心數字就解不出來」（不然就變成普通數獨了），不行就重出，最多 20 次 */
+    function makePuzzle(level, rand) {
+        for (var i = 0; ; i++) {
+            var p = makeOne(level, rand);
+            if (p.n === 9 || i >= 20 || SE.solve(geoOf(stageOf(level).st), p.givens, 2).count >= 2) return p;
+        }
     }
     /* 這個盤面上，哪些格子「夾在 1 和 N 中間、而且加總不對」（填滿的線才判斷）→ 布林陣列（標紅用） */
     function badSandwichCells(g, grid, clues) {
@@ -163,7 +183,8 @@
         console.log('[夾心數獨] 第 ' + api.level + ' 題：' + g.N + '×' + g.N + '，提示 ' + pz.count + ' 個（想要 ' + pz.want + '）；外圍 ' + pz.clues.rows.join(',') + '／' + pz.clues.cols.join(','));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
         var ctl = lib.mountBoard(api, g, pz, {
             frac: s.st.frac, maxLevel: 1, timeSec: s.st.timeSec, ring: { top: pz.clues.cols, left: pz.clues.rows },
-            tip: '外圍數字＝1 和 ' + g.N + ' 中間夾的和',
+            /* 平常寫規則；第 2 關和剛換大盤面的那一關，改教「一眼線」那一招 */
+            tip: api.level === 2 || (api.level > 1 && s.idx === 1) ? '外面寫 ' + (g.N + 1) * (g.N - 2) / 2 + ' 的線：1 和 ' + g.N + ' 在兩端' : '外圍數字＝1 和 ' + g.N + ' 中間夾的和',
             extraConflict: function (grid) { return badSandwichCells(g, grid, pz.clues); }
         });
         /* 給測試／debug 用：api.solve 自動走出正解、api.wrong 故意走錯一步、api.state 回報目前狀態（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
@@ -182,7 +203,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             STAGES: STAGES, RAMP_LEVELS: RAMP_LEVELS, stageOf: stageOf, givensFor: givensFor, sandwichOf: sandwichOf, cluesOf: cluesOf, lineFeasible: lineFeasible, countSolutions: countSolutions,
-            makePuzzle: makePuzzle, badSandwichCells: badSandwichCells, rating: rating, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL, geoOf: geoOf
+            makePuzzle: makePuzzle, giftLines: giftLines, GIFTS: GIFTS, badSandwichCells: badSandwichCells, rating: rating, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL, geoOf: geoOf
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

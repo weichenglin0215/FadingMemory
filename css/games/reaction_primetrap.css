@@ -60,6 +60,7 @@
 
 /* 「primetrap-btn」這個元素的樣式 */
 .primetrap-btn {
+    flex-direction: column;                             /* 按鈕裡的文字由上往下排：「合數」在上、「（非質數）」在下（不加的話兩段會擠在同一列，「合數」被擠成直的） */
     font-size: var(--fs-xl);                            /* 字級：主題變數 --fs-xl */
     height: 110px;                                      /* 高度：110px */
     line-height: 1.15;                                  /* 行高：1.15（文字每一行佔的高度） */
