@@ -127,6 +127,30 @@
             paintSound();
         }
 
+        /* 開發者測試模式（js/devmode.js）：只有開發者帳號看得到（或目前開著——換了帳號也一定關得掉）。兩個勾選框只能勾一個。 */
+        var devRow = null, DM = global.DevMode;
+        if (DM && (DM.isDeveloper() || DM.switchedOn())) {
+            var devOpts = [{ on: true, cls: 'set-dev__opt--test', text: '測試不記錄' }, { on: false, cls: 'set-dev__opt--ok', text: '正常' }].map(function (o) {
+                var box = h('span', { 'class': 'set-dev__box', attrs: { 'aria-hidden': 'true' } });
+                var el = h('button', { 'class': 'set-dev__opt ' + o.cls, type: 'button', attrs: { role: 'radio' } }, [box, h('span', { text: o.text })]);
+                el.addEventListener('click', function () {
+                    if (DM.switchedOn() === o.on) return;
+                    DM.setSwitch(o.on); sfx('click'); paintDev();
+                    toast(o.on ? '已開啟測試模式：所有遊戲都不記錄成績' : '已回到正常模式：成績照常記錄');
+                });
+                return { el: el, box: box, on: o.on };
+            });
+            devRow = h('div', { 'class': 'set-dev', attrs: { role: 'radiogroup', 'aria-label': '開發者測試模式' } }, devOpts.map(function (x) { return x.el; }));
+            var paintDev = function () {
+                devOpts.forEach(function (x) {
+                    var picked = DM.switchedOn() === x.on;
+                    x.box.textContent = picked ? '✅' : '☐';
+                    x.el.setAttribute('aria-checked', picked ? 'true' : 'false');
+                });
+            };
+            paintDev();
+        }
+
         /* 依目前身分重畫暱稱區（登入、改暱稱之後也會呼叫） */
         function paint() {
             var st = LB.identityState(), nick = LB.getNick();
@@ -154,7 +178,7 @@
             cls: 'dlg--set', title: '設定',
             children: [
                 h('div', { 'class': 'set-row' }, [h('div', { 'class': 'set-label', text: '暱稱' }), nickEl]),
-                hint, loginBtn, rename, soundRow
+                hint, loginBtn, rename, soundRow, devRow
             ],
             buttons: [{ text: '關閉', kind: 'line', cls: 'nav-close' }]          /* 白底藍框藍字，高度 2/3（.nav-close） */
         });

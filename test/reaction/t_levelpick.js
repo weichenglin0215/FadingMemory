@@ -69,7 +69,7 @@ ok(M.pickableLevels('sumdel') === 1, '存壞的值 → 1');
 M.pickGame('sumdel');
 ok(/reaction\.html\?game=sumdel$/.test(hrefs[hrefs.length - 1]), '一般點選：網址沒有 level：' + hrefs[hrefs.length - 1]);
 M.pickGame('sumdel', 1);
-ok(/reaction\.html\?game=sumdel$/.test(hrefs[hrefs.length - 1]), '挑第 1 關：不用多帶 level');
+ok(/reaction\.html\?game=sumdel&level=1$/.test(hrefs[hrefs.length - 1]), '挑第 1 關：也要帶 &level=1（沒帶會從優待關卡開始）');
 M.pickGame('sumdel', 6);
 ok(/reaction\.html\?game=sumdel&level=6$/.test(hrefs[hrefs.length - 1]), '挑第 6 關：網址帶 &level=6：' + hrefs[hrefs.length - 1]);
 // openLevelPicker
@@ -77,11 +77,11 @@ const cell = M.gameById.sumdel;
 // 要看彈窗內容就得有真的 h：用最小的假 DOM 元素
 global.UI.h = undefined;
 const sw = fs.readFileSync(ROOT + 'js/menu.js', 'utf8');
-ok(/function openLevelPicker\(c\)/.test(sw) && /var best = levelBestOf\(c\.id\), max = pickableLevels\(c\.id\);/.test(sw), 'openLevelPicker 用最佳關卡算出可挑的關數');
+ok(/function openLevelPicker\(c\)/.test(sw) && /best = levelBestOf\(c\.id\), normal = pickableLevels\(c\.id\);/.test(sw), 'openLevelPicker 用最佳關卡算出可挑的關數');
 ok(/for \(var n = 1; n <= max; n\+\+\)/.test(sw), '矩陣列出第 1 關～優待關卡（只有優待關卡以內）');
 ok(/if \(!best\) return null;/.test(sw), '沒有關卡紀錄（不是闖關遊戲、沒玩過）→ 長按沒有反應');
-ok(/if \(max < 2\) \{[^}]*Dlg\.toast\(/.test(sw), '最佳第 2 關以下 → 用小提示說明，不開空彈窗');
-ok(/pickGame\(c\.id, n\)/.test(sw), '點哪一格就從那一關開始');
+ok(/if \(normal < 2\) \{[^}]*Dlg\.toast\(/.test(sw), '最佳第 2 關以下 → 用小提示說明，不開空彈窗');
+ok(/pickGame\(c\.id, n, red\)/.test(sw), '點哪一格就從那一關開始');
 ok(/title: '選擇關卡'/.test(sw), '彈窗標題「選擇關卡」');
 // 沒有關卡紀錄、只有 1 關可挑時（用上面的假 Dlg 實際呼叫，不會畫彈窗）
 reset(); toasts.length = 0; lastDlg = null;

@@ -115,7 +115,7 @@
     display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
     align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中、直排時是左右置中） */
     justify-content: center;                            /* 子元素沿排列方向置中 */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
+    color: var(--c-blue);                               /* 加減乘除用藍色，跟數字分開、比較顯眼 */
     font-size: var(--fs-xl);                            /* 字級：主題變數 --fs-xl */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     line-height: 1;                                     /* 行高：1（文字每一行佔的高度） */

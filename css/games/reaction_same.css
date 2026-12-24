@@ -29,25 +29,24 @@
     border-color: var(--c-bad);                         /* 邊框顏色：主題變數 --c-bad */
 }
 
-/* SVG 圖形：高度 92%，寬度跟著比例自動（width:auto），不會被拉歪 */
-.same-svg {
-    height: 92%;                                        /* 高度：92% */
-    width: auto;                                        /* 寬度：auto */
-    max-width: 92%;                                     /* 最大寬度：92% */
+/* 一組圖案：一排或兩排，置中 */
+.same-set {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-2);
 }
 
-/* 文字版題目的大字 */
-.same-text {
-    font-size: 120px;                                   /* 字級：120px */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-    letter-spacing: 2px;                                /* 字與字之間的間距：2px */
-    white-space: nowrap;                                /* 文字不換行 */
+.same-row {
+    display: flex;
+    justify-content: center;
+    gap: var(--sp-2);
 }
 
-/* 太長的文字改用較小字級，才放得進框裡 */
-.same-text--long {
-    font-size: 84px;                                    /* 字級：84px */
+.same-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 /* 下方「相同／不同」兩顆按鈕的容器 */

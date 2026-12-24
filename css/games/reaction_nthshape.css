@@ -89,3 +89,23 @@
     background: var(--c-bad-soft);                      /* 背景：主題變數 --c-bad-soft */
     border-color: var(--c-bad);                         /* 邊框顏色：主題變數 --c-bad */
 }
+
+/* 左右輪流：兩個固定位置 */
+.nthshape-show--side {
+    justify-content: space-around;
+}
+
+.nthshape-slot {
+    width: 200px;
+    height: 190px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px dashed var(--c-ink-soft);
+    border-radius: var(--r-lg);
+}
+
+.nthshape-show .nthshape-slot svg {
+    width: 170px;
+    height: 170px;
+}

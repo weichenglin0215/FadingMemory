@@ -24,7 +24,9 @@ for (let l = f4 + 1; l < 80; l++) ok(T.givensFor(l) <= T.givensFor(l - 1), '4×4
 // 出題：提示唯一；前 8 關 3×3 不重複
 {
   const used = [], seen = new Set();
-  for (let lv = 1; lv <= Math.min(8, T.LEVELS3); lv++) { const p = T.makePuzzle(lv, rnd, used); used.push(p.solution.join(',')); seen.add(p.solution.join(',')); ok(T.countMatching(3, p.givens, 5) === 1, '第 ' + lv + ' 關：3×3 唯一'); ok(p.count === T.givensFor(lv), '第 ' + lv + ' 關：提示 ' + p.count); }
+  for (let lv = 1; lv <= Math.min(8, T.LEVELS3); lv++) { const p = T.makePuzzle(lv, rnd, used); used.push(p.solution.join(',')); seen.add(p.solution.join(',')); ok(T.countMatching(3, p.givens, 5, p.nums) === 1, '第 ' + lv + ' 關：3×3 唯一'); ok(p.count === T.givensFor(lv), '第 ' + lv + ' 關：提示 ' + p.count);
+    ok(p.solution[4] !== T.CENTER_BAN && p.givens[4] === 0 && new Set(p.solution).size === 9 && p.solution.every(v => v > 0), '中間不是 5、也不給中間 ' + p.solution);
+    ok(T.linesOf(3).every(l => l.reduce((a, i) => a + p.solution[i], 0) === p.M), '3×3 每條線都是 ' + p.M); }
   ok(seen.size === Math.min(8, T.LEVELS3), '3×3 這幾關每關一種，不重複：' + seen.size);
 }
 for (const lv of [9, 12, 20, 31, 60]) for (let i = 0; i < 10; i++) {
@@ -33,6 +35,9 @@ for (const lv of [9, 12, 20, 31, 60]) for (let i = 0; i < 10; i++) {
   ok(T.countMatching(4, p.givens, 2) === 1, '第 ' + lv + ' 關：4×4 答案唯一');
   ok(p.count >= T.givensFor(lv) && p.count <= T.givensFor(lv) + 3, '第 ' + lv + ' 關：提示數 ' + p.count + ' 接近目標 ' + T.givensFor(lv));
 }
+// 3×3 各關的數字組合；4×4 由底盤變出來的都合法
+for (let i = 0; i < 2000; i++) { const s = T.make3(1 + (i % 8), rnd); ok(new Set(s).size === 9 && Math.min(...s) >= 1 && s[4] !== 5 && T.linesOf(3).every(l => l.reduce((a, k) => a + s[k], 0) === 3 * s[4]), '3×3 合法 ' + s); }
+{ const kinds = new Set(); for (let i = 0; i < 2000; i++) { const s = T.make4(rnd); kinds.add(s.join()); ok(new Set(s).size === 16 && T.linesOf(4).every(l => l.reduce((a, k) => a + s[k], 0) === 34), '4×4 合法 ' + s); } ok(kinds.size > 500, '4×4 變化夠多 ' + kinds.size); }
 // 各線狀況
 {
   const grid = new Array(9).fill(0); grid[0] = 8; grid[1] = 1;

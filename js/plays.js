@@ -74,15 +74,16 @@
     function save(map) { sset(KEY, { g: map }); }
 
     /* 玩家按了「開始挑戰」：這款算「玩過」，最近一次是今天（局數不變，要玩完一局才 +1） */
+    function devOn() { return !!(global.DevMode && global.DevMode.on()); }   /* 開發者測試模式：遊玩次數不記、不回報 */
     function noteStart(id, now) {
-        if (!id) return;
+        if (!id || devOn()) return;
         var m = all(), day = localDay(now), e = m[id];
         if (e) { e.last = day; delete e.boot; } else m[id] = { n: 0, first: day, last: day };
         save(m);
     }
     /* 完成一局：局數 +1、最近一次是今天，並記一筆要回報給資料庫的次數 */
     function noteDone(id, now) {
-        if (!id) return;
+        if (!id || devOn()) return;
         var m = all(), day = localDay(now), e = m[id];
         if (!e) e = m[id] = { n: 0, first: day, last: day };
         e.n += 1; e.last = day; delete e.boot;
@@ -184,6 +185,7 @@
     function flush() {
         var lb = global.Leaderboard;
         if (!lb || !lb.rpc || !lb.pid) return Promise.resolve({ sent: 0, error: 'nolb' });
+        if (devOn()) return Promise.resolve({ sent: 0, error: 'devmode' });
         if (state.busy) return Promise.resolve({ sent: 0, error: 'busy' });
         if (Date.now() < state.downUntil) return Promise.resolve({ sent: 0, error: 'cooldown' });
         var today = taipeiDay(), q = readQ(), items = [];

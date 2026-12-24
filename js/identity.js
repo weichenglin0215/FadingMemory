@@ -340,7 +340,8 @@
     function syncBests(opts) {
         opts = opts || {};
         if (!LB.isLoggedIn()) return Promise.resolve({ ok: false, error: 'bad_token' });
-        var items = collect(opts.ids || null);
+        var dev = !!(global.DevMode && global.DevMode.on());
+        var items = dev ? [] : collect(opts.ids || null);      /* 測試模式：只下載、不上傳 */
         return call('MF_sync_bests', { p_player_id: LB.peekPid(), p_token: LB.token(), p_items: items }).then(function (r) {
             if (!r.ok) {
                 if (r.error === 'bad_token') LB.markRelogin();
@@ -348,7 +349,7 @@
                 return r;
             }
             var n = applyServer(r.data.items);
-            if (opts.all) store().set(KEY_SYNCAT, Date.now());
+            if (opts.all && !dev) store().set(KEY_SYNCAT, Date.now());
             /* 這次上傳過的項目，從「待上傳」名單拿掉 */
             var pend = store().get(KEY_BESTPEND, {}) || {};
             items.forEach(function (it) { delete pend[it.g]; });
@@ -363,6 +364,7 @@
        還沒登入就不用記：登入的時候會把本機全部上傳。 */
     function noteBest(id) {
         if (!id || !ID_RE.test(id) || !LB.isLoggedIn()) return;
+        if (global.DevMode && global.DevMode.on()) return;
         var pend = store().get(KEY_BESTPEND, {}) || {};
         pend[id] = 1;
         store().set(KEY_BESTPEND, pend);

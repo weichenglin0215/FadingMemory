@@ -47,14 +47,14 @@
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var TIME_S = 60;                            /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就在目前的位置放下橫板（頂不住就失敗） */
-    var BW = [64, 4];                           /* 下方方塊的寬度（px）：第 1 關 64 → 到頂 4（玩家企劃原本是 72 → 4，目前程式裡是 64 → 4） */
+    var BW = [96, 4];                           /* 下方基座寬度（px）：第 1 關 → 到頂（V1.68：第 1 關放寬成 150%） */
     var BH = 64;                                /* 下方方塊的高（px） */
     var OVERLAP = [32, 4];                      /* 方塊往中間移動時，進入橫板左右寬度的多少 px：第 1 關 → 到頂（數字越大越容易，越小越難） */
     var INDEXLINE = [0.85, 0];                     /* 橫板兩端往下的虛線長度比例：第 1 關 100% → 到頂 0%（上緣貼著橫板，下緣縮短） */
     var AMIN_EXTRA = 40;                        /* 方塊往外移動時，至少要完全離開橫板端點多少 px（振幅的下限 ＝ 進入深度 ÷ 2 ＋ 這個數字） */
     var FREQ_RATIO = [[2, 3], [3, 4], [4, 5], [5, 6]];  /* 慢的方塊頻率 ÷ 快的方塊頻率（p／q，約到最簡分數）：第 1 關只用第一個，越後面越多種（到頂時全部都可能）；
                                                    快的方塊頻率就是 OMEGA。兩塊「同時頂住橫板」的時機每 q 個快塊的週期重複一次（[1, 1] ＝ 頻率一樣，會一起靠攏、一起分開） */
-    var FIRST_MIN_S = 1.0;                      /* 一開局最前面這幾秒，保證不會出現「兩塊同時頂住橫板」，不能一開局就按放下 */
+    var FIRST_MIN_S = 1.5;
     var PHASE_FRAC = 0.9;                       /* 兩塊方塊「最靠近中間」的時刻，最多差到「還能保證 t* 成功」的幾成（越大左右越不同步） */
     var PLANK_H = 18;                           /* 橫板厚度（px） */
     var PLANK_W = [240, 320];                   /* 橫板寬度範圍（px） */
@@ -66,7 +66,7 @@
     var EDGE_X = 52;                            /* 橫板左右端離畫面邊緣至少多遠（橫板一定要完整看得到；方塊則可以移出畫面） */
     var MIN_GAP = 22;                           /* 兩塊方塊最靠近時，中間至少留多寬（px），不會碰在一起 */
     var MARGIN = 6;                             /* 統計用：方塊離畫面邊緣多遠算「在畫面內」（出題不再用它限制方塊的移動，方塊可以移出畫面） */
-    var FALL_MS = 420;                          /* 橫板落下的時間 */
+    var FALL_MS = 520;                          /* 橫板掉到基座上要多久（毫秒）；這段時間基座照樣移動，要預判落下的時間差（V1.68） */
     var TRIES = 400;                                /* 出題時最多重抽幾次，抽到符合條件的橋就停 */
     /* 干擾用的動態條紋背景（共用元件 js/reaction_bgstripe.js，各欄位的意思見該檔開頭）：from 是從第幾關開始出現（想關掉改成 0，想晚一點出現就調大）；數字寫成 [起, 終] 會從第 from 關起漸漸變強 */
     var BG = { from: 5, type: 'vstripe', diff: [1, 6], width: [96, 24], move: 'x', speed: [4, 32] };  /* 第 10 關起出現：直條紋、亮度差 3% → 6%（20 關內漸強）、條寬 28px、左右捲動 26px／秒 */
@@ -239,7 +239,7 @@
         var tip = h('div', { 'class': 'bridge-tip', text: '兩塊方塊都頂住橫板（碰到橫板的左右兩端）時，按「放下」' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
         stage.appendChild(tip);
 
-        var t0 = performance.now(), frozen = null, locked = false;  /* performance.now()：高精度的時間（毫秒），計時用 */
+        var t0 = performance.now(), frozen = null, locked = false, landed = false;   /* landed：橫板落到基座上了（基座這時才停住） */
         /* 重畫畫面：依目前的狀態（選中了什麼、填了什麼、對或錯…）更新每個元素的外觀 */
         function paint(t) {
             var p = posAt(cfg, t);
@@ -247,21 +247,30 @@
             return p;
         }
         paint(0);
-        var loop = my.loop(function (now) { if (locked) return false; paint((now - t0) / 1000); });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
+        var loop = my.loop(function (now) { if (landed) return false; paint((now - t0) / 1000); });
         /* rAF 被暫停（分頁在背景）時每 50 毫秒補畫一次 */
-        (function again() { my.after(50, function () { if (!locked && !api.over) { paint((performance.now() - t0) / 1000); again(); } }); })();
+        (function again() { my.after(50, function () { if (!landed && !api.over) { paint((performance.now() - t0) / 1000); again(); } }); })();
 
         /* 放下：立刻把兩塊方塊固定在目前的位置，再讓橫板落下 */
         function drop(tOverride) {
             if (locked || api.over) return;
             locked = true; api.stopTimer();            /* 放下了：停掉這一關的倒數（時間橫條停在原地） */
-            if (loop) loop.stop();
+            var fallS = FALL_MS / 1000;
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             var t = tOverride != null ? tOverride : (performance.now() - t0) / 1000;
-            var p = paint(t), res = judge(cfg.plank, p.L, p.R, END_MARGIN, BW_L);
             tip.style.visibility = 'hidden'; guideL.setAttribute('opacity', 0); guideR.setAttribute('opacity', 0);
-            var land = BTOP - PLANK_H, fallTo = res.reason === 'none' ? GROUND - PLANK_H : land;
-            my.tween(FALL_MS, function (e) { plank.setAttribute('y', (PLANK_Y0 + (fallTo - PLANK_Y0) * e).toFixed(2)); }, kit.easeInQuad).then(function () {  /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
+            var land = BTOP - PLANK_H;
+            /* 橫板往下掉的這段時間，基座照原本的規律繼續動；落到基座高度的那一刻才判定 */
+            my.tween(FALL_MS, function (e) { plank.setAttribute('y', (PLANK_Y0 + (land - PLANK_Y0) * e).toFixed(2)); }, kit.easeInQuad).then(function () {
+                landed = true;
+                if (loop) loop.stop();
+                var p = paint(t + fallS), res = judge(cfg.plank, p.L, p.R, END_MARGIN, BW_L);
+                var done = res.reason === 'none' ? my.tween(220, function (e) { plank.setAttribute('y', (land + (GROUND - PLANK_H - land) * e).toFixed(2)); }) : null;
+                if (done) done.then(function () { settle(res); }); else settle(res);
+            });
+        }
+        /* 橫板落定後：成功或翻倒／掉地的演出 */
+        function settle(res) {
                 if (res.ok) {
                     Sfx.play('ok');
                     msg.textContent = '穩穩的！橋搭好了'; msg.classList.add('bridge-msg--ok');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
@@ -283,18 +292,17 @@
                 my.tween(700, function (e) {
                     plank.setAttribute('transform', 'rotate(' + (sign * 34 * e).toFixed(1) + ' ' + px.toFixed(1) + ' ' + py.toFixed(1) + ') translate(0 ' + (e * 50).toFixed(1) + ')');
                 }, kit.easeInQuad).then(function () { api.fail({ delay: 500, lines: [FAIL_TEXT[res.reason]] }); });
-            });
         }
         /* 時間限制（V1.58.0）：時間橫條跑完就在目前的位置放下橫板（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；按「放下」時 drop 會先停掉倒數） */
         api.timer(TIME_S * 1000, function () { drop(); });
         kit.onTap(okBtn, function () { drop(); });      /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
 
         /* 驗證用：solve 在「成功時刻」放下（往後推幾個週期，等於玩家等到那一刻）；wrong 找一個一定失敗的時刻 */
-        api.solve = function () { drop(cfg.tStar + 2 * cfg.T); };
+        api.solve = function () { drop(cfg.tStar + 2 * cfg.T - FALL_MS / 1000); };     /* 傳的是「按下的時刻」 */
         api.wrong = function () {
             var tw = null;
             for (var i = 0; i < 400 && tw == null; i++) { var tt = cfg.T * i / 400, p = posAt(cfg, tt); if (!judge(cfg.plank, p.L, p.R, END_MARGIN, BW_L).ok) tw = tt; }
-            drop(tw == null ? 0 : tw);
+            drop(tw == null ? 0 : tw + cfg.T - FALL_MS / 1000);
         };
     }
 
@@ -302,7 +310,7 @@
     var G = {
         id: ID,
         name: '搭一座橋',
-        rule: '上方有一塊橫板，下方有兩塊方塊各自左右來回移動，**兩塊的速度不一樣**，一開始的位置和方向也是隨機的。**看準時機按「放下」**：兩塊方塊會立刻停住，橫板落下，**兩塊方塊都要頂住橫板**（整塊鑽到橫板下面也可以）；只頂住一邊，橫板就會傾斜滑落。每過一關，方塊越來越窄、動得越來越快、碰到橫板的部分越來越少，橫板兩端的虛線也越來越短。每一關限時 1 分鐘，時間到就在目前的位置放下。',
+        rule: '上方有一塊橫板，下方有兩塊方塊各自左右來回移動，**兩塊的速度不一樣**，一開始的位置和方向也是隨機的。**看準時機按「放下」**：橫板往下掉，**掉落途中兩塊方塊照樣在動**（要預判），落到方塊高度的那一刻才算數，**兩塊方塊都要頂住橫板**（整塊鑽到橫板下面也可以）；只頂住一邊，橫板就會傾斜滑落。每過一關，方塊越來越窄、動得越來越快、碰到橫板的部分越來越少，橫板兩端的虛線也越來越短。每一關限時 1 分鐘，時間到就在目前的位置放下。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

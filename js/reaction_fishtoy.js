@@ -137,19 +137,29 @@
     }
 
     /* 一條魚（SVG，朝 +x 方向游，身體中心在 (0,0)）：身體、尾巴、眼睛、嘴（兩片嘴唇＋張開的黑洞，用 setMouth 改角度） */
+    /* 兒童釣魚玩具的魚：直直插在轉盤的洞裡、頭朝上，上面的嘴巴一張一合（V1.68）。原點＝洞口中心，往上是負的 y */
+    var MOUTH_Y = 76;                           /* 嘴尖離洞口多高（px，原寸） */
     function drawFish(parent, color) {
-        var g = kit.svg('g', { 'class': 'fishtoy-fish' }, parent);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-        kit.svg('path', { 'class': 'fishtoy-tail fishtoy-c' + color, d: 'M-22,0 L-44,-15 Q-38,0 -44,15 Z' }, g);
-        kit.svg('ellipse', { 'class': 'fishtoy-body fishtoy-c' + color, cx: 0, cy: 0, rx: 27, ry: 16 }, g);
-        kit.svg('circle', { 'class': 'fishtoy-eye', cx: 12, cy: -6, r: 3.2 }, g);
-        var hole = kit.svg('path', { 'class': 'fishtoy-hole', d: '' }, g), up = kit.svg('line', { 'class': 'fishtoy-lip', x1: 25, y1: 0, x2: 25, y2: 0 }, g), lo = kit.svg('line', { 'class': 'fishtoy-lip', x1: 25, y1: 0, x2: 25, y2: 0 }, g);
+        var g = kit.svg('g', { 'class': 'fishtoy-fish' }, parent);
+        kit.svg('ellipse', { 'class': 'fishtoy-socket', cx: 0, cy: 0, rx: 23, ry: 10 }, g);
+        kit.svg('path', { 'class': 'fishtoy-tail fishtoy-c' + color, d: 'M-14,-22 L-30,-32 L-17,-42 Z M14,-22 L30,-32 L17,-42 Z' }, g);
+        kit.svg('path', { 'class': 'fishtoy-body fishtoy-c' + color, d: 'M-13,0 C-22,-18 -22,-42 -13,-58 L13,-58 C22,-42 22,-18 13,0 Q0,7 -13,0 Z' }, g);
+        var hole = kit.svg('path', { 'class': 'fishtoy-hole', d: '' }, g);
+        var up = kit.svg('path', { 'class': 'fishtoy-lip fishtoy-c' + color, d: '' }, g), lo = kit.svg('path', { 'class': 'fishtoy-lip fishtoy-c' + color, d: '' }, g);
+        [-7, 7].forEach(function (x) {
+            kit.svg('circle', { 'class': 'fishtoy-white', cx: x, cy: -44, r: 5.5 }, g);
+            kit.svg('circle', { 'class': 'fishtoy-eye', cx: x, cy: -45, r: 2.6 }, g);
+        });
         return { g: g, hole: hole, up: up, lo: lo };
     }
+    /* a＝嘴巴張開角度（0～MAX_OPEN）：閉起來兩片嘴唇的尖端併在一起，張開就往左右分開 */
     function setMouth(fs, a) {
-        var r = a * Math.PI / 360, L = 13, ux = 25 + L * Math.cos(r), uy = -L * Math.sin(r), lx = ux, ly = L * Math.sin(r);
-        fs.up.setAttribute('x2', ux.toFixed(2)); fs.up.setAttribute('y2', uy.toFixed(2)); fs.lo.setAttribute('x2', lx.toFixed(2)); fs.lo.setAttribute('y2', ly.toFixed(2));  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
-        fs.hole.setAttribute('d', a < 2 ? '' : 'M25,0 L' + ux.toFixed(2) + ',' + uy.toFixed(2) + ' L' + lx.toFixed(2) + ',' + ly.toFixed(2) + ' Z');
+        var sp = 19 * a / MAX_OPEN, tipY = (-MOUTH_Y).toFixed(1);
+        fs.up.setAttribute('d', 'M-13,-56 L' + (-sp).toFixed(2) + ',' + tipY + ' L0,-58 Z');
+        fs.lo.setAttribute('d', 'M13,-56 L' + sp.toFixed(2) + ',' + tipY + ' L0,-58 Z');
+        fs.hole.setAttribute('d', sp < 1 ? '' : 'M0,-58 L' + (-sp).toFixed(2) + ',' + tipY + ' L' + sp.toFixed(2) + ',' + tipY + ' Z');
     }
+
 
     /* setup(api)：每一關開始時呼叫一次，負責出題並把這一關的畫面建出來。api 是共用骨架給的工具：api.stage（這一關的畫面容器）、api.level（第幾關）、
        api.after（延遲執行，換關後自動作廢）、api.timer（倒數計時）、api.pass／api.fail（過關／失敗）。 */
@@ -160,24 +170,28 @@
         console.log('[釣魚玩具] 第 ' + level + ' 關：釣' + COLORS[q.target] + '色的魚（池塘裡 ' + q.fish.filter(function (f) { return f.color === q.target; }).length + ' 條）；轉速 ' + q.omega + ' 圈/秒、嘴巴張開比例 ' + q.duty + '、判定 ±' + q.tol + '°；保證的機會：第 ' + q.guaranteed.t.toFixed(2) + ' 秒（落水時間），窗口 ' + catchWindow(q).toFixed(3) + ' 秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
-        var cx = Math.round(W / 2), R = Math.min(W / 2 - 12, 176), cy = Math.round(H * 0.5), rf = Math.round(R * 0.66);
+        var cx = Math.round(W / 2), R = Math.min(W / 2 - 10, 208), cy = Math.round(H * 0.56), rf = Math.round(R * 0.74), KY = 0.52;   /* KY：斜著看轉盤，上下壓扁的比例 */
         var field = h('div', { 'class': 'fishtoy-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var goal = h('div', { 'class': 'fishtoy-goal' });
         goal.appendChild(h('span', { 'class': 'fishtoy-goal__t', text: '釣 ' })); goal.appendChild(h('span', { 'class': 'fishtoy-goal__c fishtoy-bg' + q.target, text: COLORS[q.target] + '色' })); goal.appendChild(h('span', { 'class': 'fishtoy-goal__t', text: ' 的魚' }));
         field.appendChild(goal);
         var svg = kit.svg('svg', { 'class': 'fishtoy-svg', viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, field);
-        kit.svg('circle', { 'class': 'fishtoy-pond', cx: cx, cy: cy, r: R }, svg);
-        kit.svg('circle', { 'class': 'fishtoy-ring', cx: cx, cy: cy, r: rf }, svg);
+        kit.svg('ellipse', { 'class': 'fishtoy-side', cx: cx, cy: cy + 18, rx: R, ry: R * KY }, svg);
+        kit.svg('ellipse', { 'class': 'fishtoy-pond', cx: cx, cy: cy, rx: R, ry: R * KY }, svg);
+        kit.svg('ellipse', { 'class': 'fishtoy-ring', cx: cx, cy: cy, rx: rf, ry: rf * KY }, svg);
+        var frontY = cy + rf * KY;                                    /* 釣竿對準的位置：轉盤最前面 */
+        kit.svg('ellipse', { 'class': 'fishtoy-front', cx: cx, cy: frontY, rx: 32, ry: 15 }, svg);
+        var fishG = kit.svg('g', {}, svg), fs = q.fish.map(function (f) { return drawFish(fishG, f.color); });
         var rod = kit.svg('g', { 'class': 'fishtoy-rodg' }, svg);
-        var tipX = cx + 78, tipY = 52, yHome = cy - rf - 118, yLand = cy - rf;
-        kit.svg('line', { 'class': 'fishtoy-spot', x1: cx, y1: cy - R - 6, x2: cx, y2: cy - rf + 22 }, svg);                 /* 落水點的指示線 */
+        var tipX = cx + 90, tipY = Math.max(48, frontY - 250), yLand = frontY - MOUTH_Y + 4, yHome = yLand - 120;
+        kit.svg('line', { 'class': 'fishtoy-spot', x1: cx, y1: yHome + 12, x2: cx, y2: yLand - 8 }, rod);
         kit.svg('line', { 'class': 'fishtoy-rod', x1: W - 6, y1: 18, x2: tipX, y2: tipY }, rod);
         var line = kit.svg('line', { 'class': 'fishtoy-line', x1: tipX, y1: tipY, x2: cx, y2: yHome }, rod);
         var hook = kit.svg('circle', { 'class': 'fishtoy-hook', cx: cx, cy: yHome, r: 9 }, rod);
         /* 魚（在池塘上轉動；每格影格更新位置和嘴巴） */
-        var fishG = kit.svg('g', {}, svg), fs = q.fish.map(function (f) { var d = drawFish(fishG, f.color); return d; });  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
-        var info = h('div', { 'class': 'qz-note fishtoy-info', text: level === 1 ? '釣竿 0.4 秒才落下：算好再點！' : '算好 0.4 秒，魚嘴張開時落水' }); info.style.top = (cy + R + 6) + 'px'; field.appendChild(info);
+
+        var info = h('div', { 'class': 'qz-note fishtoy-info', text: level === 1 ? '釣竿 0.4 秒才落下：算好再點！' : '算好 0.4 秒，魚嘴張開時落水' }); info.style.top = Math.round(cy + R * KY + 30) + 'px'; field.appendChild(info);
         var btn = kit.btnGrid(field, [{ text: '放釣竿', kind: 'primary', cls: 'fishtoy-btn', onTap: function () { drop(); } }], { cols: 1, h: 92, bottom: 12 });  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
         if (level === 1 && kit.once('fishtoy.hint')) kit.hintOn(stage, btn.btns[0], { mode: 'tap', delay: 900, text: '魚嘴張開、到釣竿下才放' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
 
@@ -185,11 +199,19 @@
         function nowS() { return (performance.now() - t0) / 1000; }
         q.nowS = nowS;                                                       /* 給驗證腳本用：目前的關卡時間（秒） */
         /* 畫：在時間 t 的池塘（魚的位置、嘴巴）；釣竿落下的進度 p（0～1） */
+        var order = '';
         function paint(t) {
-            q.fish.forEach(function (f, k) {
-                var a = angleAt(q, f, t); fs[k].g.setAttribute('transform', 'translate(' + cx + ',' + cy + ') rotate(' + a.toFixed(2) + ') translate(' + rf + ',0) rotate(90)');
+            var list = q.fish.map(function (f, k) {
+                /* 邏輯上的釣竿在 ROD_ANGLE（270°）；畫面上把它放在轉盤最前面（90°） */
+                var th = (angleAt(q, f, t) - ROD_ANGLE + 90) * Math.PI / 180, x = cx + rf * Math.cos(th), y = cy + rf * KY * Math.sin(th);
+                var sc = 0.86 + 0.14 * Math.sin(th);                  /* 後面的魚畫小一點 */
+                fs[k].g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + sc.toFixed(3) + ')');
                 setMouth(fs[k], mouthAt(q, f, t));
-            });
+                return { k: k, y: y };
+            }).sort(function (a, b) { return a.y - b.y; });
+            /* 前面的魚要蓋住後面的：順序變了才重排 */
+            var key = list.map(function (o) { return o.k; }).join(',');
+            if (key !== order) { order = key; list.forEach(function (o) { fishG.appendChild(fs[o.k].g); }); }
         }
         function paintHook(p) { var y = yHome + (yLand - yHome) * p * p; hook.setAttribute('cy', y.toFixed(1)); line.setAttribute('y2', y.toFixed(1)); }
         paint(0); paintHook(0);
@@ -249,7 +271,7 @@
     var G = {
         id: ID,
         name: '釣魚玩具',
-        rule: '池塘在轉，塑膠魚的嘴巴一張一合。**看準時機點一下放釣竿**——釣竿要 **0.4 秒**才會落到水面，所以要預判：落水的那一刻，**要剛好有指定顏色的魚、嘴巴張開著，經過釣竿正下方（畫面上方的指示線）**，才釣得起來。每關只能放一次釣竿；釣空、魚嘴閉著、或釣到別的顏色都算失敗。越後面，池塘轉得越快、魚嘴張開的時間越短、指定顏色的魚越少。',
+        rule: '池塘在轉，塑膠魚的嘴巴一張一合。**看準時機點一下放釣竿**——釣竿要 **0.4 秒**才會落到水面，所以要預判：落水的那一刻，**要剛好有指定顏色的魚、嘴巴張開著，轉到最前面的釣竿正下方**，才釣得起來。每關只能放一次釣竿；釣空、魚嘴閉著、或釣到別的顏色都算失敗。越後面，池塘轉得越快、魚嘴張開的時間越短、指定顏色的魚越少。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

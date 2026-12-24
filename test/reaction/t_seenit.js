@@ -38,7 +38,7 @@ ok(olds / (olds + news) > 0.35 && olds / (olds + news) < 0.65, '看過／新的�
 // 接線：沒有命、第 1 關看過按鈕停用、答錯失敗
 { const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_seenit.js'), 'utf8');
   ok(src.indexOf('lives:') < 0 && src.indexOf('api.lose') < 0 && src.indexOf('api.fail(') > 0, '沒有「命」，答錯直接失敗');
-  ok(src.indexOf('if (level === 1) bOld.disabled = true;') > 0 && src.indexOf('api.skip') < 0, '第 1 關「看過」按鈕停用，不再有暖身');
+  ok(src.indexOf('if (first) bOld.disabled = true;') > 0 && src.indexOf('api.skip') < 0, '第 1 關「看過」按鈕停用，不再有暖身');
   ok(G.rule.indexOf('三條命') < 0 && G.rule.indexOf('多 1 秒') > 0, '玩法說明更新'); }
 ok(T.rating(2) !== T.rating(10) && T.rating(10) !== T.rating(20) && T.rating(20) !== T.rating(30) && T.rating(30) !== T.rating(50), '評語分級');
 // V1.31：前 DISTINCT_LEVELS 關強制出現不同的圖案（預設 3）

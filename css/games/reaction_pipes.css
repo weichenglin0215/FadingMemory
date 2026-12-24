@@ -95,3 +95,29 @@
 .pipes-faucet {
     fill: var(--c-ink-soft);                            /* SVG 圖形的填色：主題變數 --c-ink-soft */
 }
+
+/* 連動閥：同一對用同一個顏色的框與編號 */
+.pipes-link {
+    fill: none;
+    stroke-width: 6;
+    pointer-events: none;
+}
+
+.pipes-link--0 { stroke: var(--c-orange); }
+.pipes-link--1 { stroke: var(--c-ok); }
+.pipes-link--2 { stroke: var(--c-bad); }
+.pipes-link--3 { stroke: var(--c-ink); }
+
+.pipes-linkdot--0 { fill: var(--c-orange); }
+.pipes-linkdot--1 { fill: var(--c-ok); }
+.pipes-linkdot--2 { fill: var(--c-bad); }
+.pipes-linkdot--3 { fill: var(--c-ink); }
+
+.pipes-linkno {
+    fill: var(--c-card);
+    font-size: 18px;
+    font-weight: var(--fw-black);
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+}

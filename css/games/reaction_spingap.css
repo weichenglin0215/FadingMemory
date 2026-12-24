@@ -15,7 +15,8 @@
 /* ═══ 穿過旋轉縫（.spingap-）═══ */
 .spingap-ring {
     fill: none;                                         /* SVG 圖形的填色：none */
-    stroke: var(--c-yellow);                            /* SVG 線條顏色：主題變數 --c-yellow */
+    stroke: var(--c-yellow);
+    opacity: 0.25;                            /* SVG 線條顏色：主題變數 --c-yellow */
     stroke-linecap: butt;                               /* SVG 線條端點形狀：butt */
 }
 
@@ -100,4 +101,12 @@
 /* 「spingap-msg」這個元素的樣式 */
 .spingap-msg {
     bottom: 22px;                                       /* 離下邊 22px */
+}
+
+/* 圓環內緣的細線（不透明，3px）：撞不撞就看這一條 */
+.spingap-rim {
+    fill: none;
+    stroke: var(--c-orange);
+    stroke-width: 3;
+    stroke-linecap: butt;
 }

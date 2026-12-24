@@ -342,7 +342,7 @@
         console.log('[鬼腳圖] 第 ' + level + ' 關：現有橫線 ' + q.rungs.length + ' 條；起點 ' + LABELS[q.start] + '、終點 ' + (q.target + 1) + '（現有的線走到 ' + (q.end0 + 1) + '）；答案 ' + answerGroups(q.solutions).length + ' 段：' + answerGroups(q.solutions).map(groupText).join('、') + '；正確路線經過 ' + visitedCols(q.rungs.concat([q.solutions[0]]), q.start).map(function (x) { return LABELS[x]; }).join('') + '；答案是正確路線的第 ' + (q.turn + 1) + '／' + q.turns + ' 個轉彎（前後藏了 ' + q.hide.before + '、' + q.hide.after + ' 個）' + '；路線同方向最多連走 ' + q.shape.maxRun + ' 步、回頭 ' + q.shape.rev + ' 次' + (q.sweep ? '、碰到甲與戊' : '') + '；各縫橫線數 ' + gapCounts(q.rungs).join(',') + '；要畫 ' + NEED + ' 條；限時 ' + timeMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         /* 畫出整張圖（js/ghostleg_core.js 的 drawBoard，「鬼腳圖減一」也用同一個，外觀一樣） */
-        var board = C.drawBoard(stage, q, LABELS, NEED > 1 ? '照現有的線走不到終點！要畫上 ' + NEED + ' 條橫線：按住一條直線、往旁邊拖。畫在同一條橫線上再畫一次＝刪掉它' : '照現有的線走不到終點！按住一條直線、往旁邊拖，畫上一條橫線');
+        var board = C.drawBoard(stage, q, LABELS, NEED > 1 ? '走不到終點！要畫 ' + NEED + ' 條橫線：按住直線往旁邊拖，原處再畫一次＝刪掉' : '照現有的線走不到終點！按住一條直線、往旁邊拖，畫上一條橫線');
         var gUser = board.gUser, gRoute = board.gRoute, gHint = board.gHint, endBoxes = board.endBoxes, msg = board.msg;
 
         /* 操作提示（只在第一次進遊戲時）：鉛筆圖示在「正確位置」畫出一條藍色水平橫線，重複播放（沒有手指圖示）；玩家一按下去就消失 */

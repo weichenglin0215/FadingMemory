@@ -33,7 +33,11 @@
     var TARGET_P = 0.25, MAX_GAP = 5;           /* 每個字是目標字的機率；連續最多幾個不是目標字 */
     var SEGMENT = 8;                            /* 每點到幾個換一個目標字 */
     var STROKES_LO = [3, 14], STROKES_HI = [8, 24];     /* 目標字的字群平均筆劃範圍：0 個 → 到頂 */
-    var INTERMISSION_MS = 1100;                 /* 換目標字時停多久 */
+    var INTERMISSION_MS = 1100;
+    var REWIND_MS = 1800;                       /* 目標字飄走後「倒帶」演多久（毫秒） */
+    var REWIND_HOLD_MS = 1400;                  /* 倒帶完停多久才出結算（毫秒） */
+    var REWIND_X = 0.45;                        /* 倒帶後，錯過的字停在畫面寬度的這個比例 */
+    var KEEP_GONE = 40;                         /* 保留幾個已經飄出畫面的字給倒帶用 */                 /* 換目標字時停多久 */
     var MIN_GROUP = 4;                              /* 「長得像的字」字群至少要幾個字才拿來出題 */
     var SOLVE_CAP = 12;                         /* 驗證用：api.solve 最多幫你點到幾個（再多就讓目標字飄走，遊戲才會結束） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
@@ -97,7 +101,7 @@
        api.after（延遲執行，換關後自動作廢）、api.timer（倒數計時）、api.pass／api.fail（過關／失敗）。 */
     function setup(api) {
         var stage = api.stage, S = api.S;
-        var W = stage.clientWidth || 472, H = stage.clientHeight || 640, hits = 0, seg = pickTarget(0, api.rand), since = 0, items = [], over = false, paused = false;
+        var W = stage.clientWidth || 472, H = stage.clientHeight || 640, hits = 0, seg = pickTarget(0, api.rand), since = 0, items = [], gone = [], over = false, paused = false;   /* gone：已經飄出畫面的字（倒帶時還要飄回來） */
         api.info = { get hits() { return hits; }, get target() { return seg.target; } };
         S.score = 0; api.setInfo('點到 0 個');
         console.log('[彈幕找字] 目標「' + seg.target + '」，干擾 ' + seg.mates.join(''));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
@@ -119,9 +123,11 @@
             for (var i = items.length - 1; i >= 0; i--) {
                 var it = items[i]; it.x -= it.data.speed * d;
                 it.el.style.transform = 'translate(' + (it.x - it.data.size / 2).toFixed(1) + 'px,' + (it.y - it.data.size / 2).toFixed(1) + 'px)';
-                if (it.x < -it.data.size) {                                                  /* 飄出畫面 */
-                    items.splice(i, 1); it.el.remove();
+                if (it.x < -it.data.size) {
+                    items.splice(i, 1);
                     if (it.data.isTarget) { miss(it); return; }
+                    gone.push(it);
+                    if (gone.length > KEEP_GONE) gone.shift().el.remove();
                 }
             }
         });
@@ -148,7 +154,7 @@
         }
         /* 每 SEGMENT 個換目標字：清掉畫面、停一下、告訴你新的目標字（筆劃越來越多） */
         function newTarget() {
-            paused = true; items.forEach(function (it) { it.el.remove(); }); items = [];
+            paused = true; items.concat(gone).forEach(function (it) { it.el.remove(); }); items = []; gone = [];
             seg = pickTarget(hits, api.rand, seg.target); since = 0; carry = 0;
             info.textContent = '換目標字！新的是「' + seg.target + '」'; goal.querySelector('.danmaku-goal__ch').textContent = seg.target; goal.classList.add('danmaku-goal--new');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             api.after(INTERMISSION_MS, function () { paused = false; info.textContent = ''; goal.classList.remove('danmaku-goal--new'); });  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
@@ -163,7 +169,37 @@
             api.fail({ delay: 3000, lines: [msg, '目標字是「' + seg.target + '」，形近字：' + seg.group.join('、')] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
         function wrong(it) { finish('「' + it.data.ch + '」不是目標字「' + seg.target + '」！', it); }
-        function miss() { finish('讓「' + seg.target + '」飄走了！', null); }
+        /* 目標字飄出畫面：像影片倒帶一樣，所有的字往右退回去，錯過的那個字變紅色回到畫面裡 */
+        function miss(lost) {
+            over = true;
+            var msg = '讓「' + seg.target + '」飄走了！';
+            info.textContent = msg + '　倒帶看看…';
+            kit.flash(stage, false, api.my);
+            lost.el.classList.add('danmaku-ch--lost');
+            var all = items.concat(gone, [lost]);
+            var back = (W * REWIND_X - lost.x) / lost.data.speed;     /* 要倒回幾秒前 */
+            var from = all.map(function (it) { return it.x; }), t = 0;
+            function place(k) {
+                all.forEach(function (it, n) {
+                    it.x = from[n] + it.data.speed * back * k;
+                    it.el.style.transform = 'translate(' + (it.x - it.data.size / 2).toFixed(1) + 'px,' + (it.y - it.data.size / 2).toFixed(1) + 'px)';
+                });
+            }
+            function end() {
+                place(1);
+                info.textContent = msg + '（紅色的那個字）';
+                api.fail({ delay: REWIND_HOLD_MS, lines: [msg, '目標字是「' + seg.target + '」，形近字：' + seg.group.join('、')] });
+            }
+            var done = false;
+            api.my.loop(function (now, dt) {
+                if (done || !arena.isConnected) return false;
+                t += Math.min(dt, 50);
+                if (t >= REWIND_MS) { done = true; end(); return false; }
+                var k = t / REWIND_MS;
+                place(k * k * (3 - 2 * k));
+            });
+            api.after(REWIND_MS + 600, function () { if (!done) { done = true; end(); } });   /* 畫面不在前景、動畫沒跑完時的保險 */
+        }
         /* 驗證用（會被重複呼叫，要冪等）：solve＝點掉畫面上的目標字（最多到 SOLVE_CAP 個，之後讓目標字飄走遊戲才會結束）、wrong＝點一個干擾字 */
         api.solve = function () {
             if (over || paused) return;

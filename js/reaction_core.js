@@ -78,6 +78,7 @@
        「時間越短越好」，這個共用函式完全不用改，呼叫端自己傳一個反過來比較的
        函式就行了。 */
     Reaction.setBest = function (id, val, better) {
+        if (global.DevMode && global.DevMode.on()) return false;     /* 開發者測試模式（js/devmode.js）：不記個人最佳 */
         if (Reaction.creditOnly(id, val)) return false;  /* 這一局一關都沒真的通過、成績只是進場優惠送的關卡：不算（見上面 Reaction.beginRun） */
         var b = Reaction.getBest(id);                   /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
         var isNew = b == null || better(val, b);

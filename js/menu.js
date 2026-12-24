@@ -140,7 +140,8 @@
         { id: 'blinkchar', name: '瞬間識字', cat: 'visual', img: 'img/reaction/blinkchar.png' },
         { id: 'mergechar', name: '左右合字', cat: 'logic', img: 'img/reaction/mergechar.png' },
         { id: 'followme', name: '照著走', cat: 'memory', img: 'img/reaction/followme.png' },
-        { id: 'bounce', name: '球會跑去哪', cat: 'guess', img: 'img/reaction/bounce.png' },
+        { id: 'bounce', name: '看不到彈珠', cat: 'guess', img: 'img/reaction/bounce.png' },
+        { id: 'pinball', name: '彈珠檯', cat: 'guess', img: 'img/reaction/pinball.png' },
         { id: 'cake', name: '分蛋糕', cat: 'guess', img: 'img/reaction/cake.png' },
         { id: 'seven', name: '逢七過', cat: 'number', img: 'img/reaction/seven.png' },
         { id: 'teacher', name: '老師說', cat: 'reaction', img: 'img/reaction/teacher.png' },
@@ -227,7 +228,6 @@
         { id: 'dishes', name: '洗盤子', cat: 'visual', img: 'img/reaction/dishes.png' },
         { id: 'beans', name: '挑豆子', cat: 'visual', img: 'img/reaction/beans.png' },
         { id: 'minus7', name: '一路減七', cat: 'number', img: 'img/reaction/minus7.png' },
-        { id: 'sushi', name: '迴轉壽司', cat: 'number', img: 'img/reaction/sushi.png' },
         { id: 'change', name: '找錢', cat: 'number', img: 'img/reaction/change.png' },
         { id: 'discount', name: '打了幾折', cat: 'number', img: 'img/reaction/discount.png' },
         { id: 'eyebrow', name: '畫眉毛', cat: 'hand', img: 'img/reaction/eyebrow.png' },
@@ -235,7 +235,6 @@
         { id: 'sumdel', name: '刪數湊和', cat: 'number', img: 'img/reaction/sumdel.png' },
         { id: 'magicsq', name: '魔方陣', cat: 'number', img: 'img/reaction/magicsq.png' },
         { id: 'nim', name: '取火柴', cat: 'logic', img: 'img/reaction/nim.png' },
-        { id: 'fifteen', name: '搶十五', cat: 'number', img: 'img/reaction/fifteen.png' },
         { id: 'piggybank', name: '撲滿有多少', cat: 'number', img: 'img/reaction/piggybank.png' },
         { id: 'fruitstock', name: '水果進出貨', cat: 'number', img: 'img/reaction/fruitstock.png' },
         { id: 'babyscale', name: '抱著量體重', cat: 'number', img: 'img/reaction/babyscale.png' },
@@ -263,15 +262,37 @@
     var UPD_DAYS = 14;           /* 改版幾天內算「改版了」 */
     var NEW_MAX = 3;             /* 一次最多放幾款「新上架」（其餘名額給改版；改版的不夠，才用更多新上架補滿） */
     var NEWEST = [
-        { id: 'floatstack', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
+        { id: 'pinball', kind: 'new', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'same', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'calendar', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'weekday', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'dough', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'seenchars', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'spingap', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'fishtoy', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'hiddendigit', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'nthshape', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'remainder', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'mirror', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'pearls', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'floatstack', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'lightsout', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'danmaku', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'whofirst', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'magicsq', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'bridge', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'swapeven', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'dishes', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'seenit', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'pipes', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'catroad', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'milktea', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
+        { id: 'bounce', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
         { id: 'dicechange', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
         { id: 'euler', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
         { id: 'wrongline', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
         { id: 'whosaid', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
-        { id: 'swapeven', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
         { id: 'sumdel', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
-        { id: 'dough', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
-        { id: 'dishes', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
         { id: 'pattern', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
         { id: 'cups', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
         { id: 'area', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
@@ -279,15 +300,9 @@
         { id: 'timestable', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
         { id: 'carpet', kind: 'upd', date: '2026-12-12', ver: 'V1.65.0.0' },
         { id: 'seesaw', kind: 'upd', date: '2026-12-06', ver: 'V1.63.1.0' },
-        { id: 'area', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'bread', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'ordercut', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
-        { id: 'dough', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
-        { id: 'bounce', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
-        { id: 'pinwheel', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'setclock', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
-        { id: 'mirror', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
-        { id: 'catroad', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'candy', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'stackup', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'swipecopy', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
@@ -295,7 +310,6 @@
         { id: 'halfcrowd', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'slicechar', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'price', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
-        { id: 'milktea', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'cake', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'beans', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
         { id: 'spot', kind: 'upd', date: '2026-12-06', ver: 'V1.63.0.0' },
@@ -394,13 +408,15 @@
     }
 
     /* 玩家點了一款遊戲：記下來（上次玩的、最近玩過），再跳到那款遊戲。
-       level（可省略）：從第幾關開始（長按遊戲格子挑的「選擇關卡」，網址多一個 &level=N，js/reaction.js 讀它） */
-    function pickGame(id, level) {
+       level（可省略）：從第幾關開始（長按遊戲格子挑的「選擇關卡」，網址多一個 &level=N，js/reaction.js 讀它）。
+       挑第 1 關也要帶上 &level=1：沒帶的話遊戲會照預設從「優待關卡」開始（V1.68 修正）。
+       noRecord：開發者帳號點了紅色號碼 → 網址多一個 &nr=1，那一頁不記錄任何成績（js/devmode.js）。 */
+    function pickGame(id, level, noRecord) {
         UI.store.set(LAST_GAME_KEY, id);
         var list = recentIds().filter(function (x) { return x !== id; });  /* filter：留下符合條件的元素，回傳新陣列 */
         list.unshift(id);
         UI.store.set(RECENT_KEY, list.slice(0, RECENT_MAX));
-        location.href = 'reaction.html?game=' + id + (level > 1 ? '&level=' + Math.floor(level) : '');
+        location.href = 'reaction.html?game=' + id + (level >= 1 ? '&level=' + Math.floor(level) : '') + (noRecord ? '&nr=1' : '');
     }
 
     /* ═══ 長按遊戲格子 → 「選擇關卡」（V1.65，玩家意見）═══
@@ -408,7 +424,9 @@
        想回頭練習前面的關卡：在遊戲格子上長按 LONG_PRESS_MS（2 秒），跳出「選擇關卡」彈窗，用方格矩陣列出第 1 關 ～ 優待關卡，
        點哪一關就從那一關開始玩（只出現優待關卡以內的關卡：最佳第 10 關 → 只列 1～9 關）。
        只有玩過、而且到過第 3 關以上的闖關遊戲才有（到過的最高關卡存在 localStorage 的 fm.reaction.lvbest.<id>，kit.noteLevel 寫的；
-       沒關卡的遊戲沒有這個紀錄，長按沒有反應）。 */
+       沒關卡的遊戲沒有這個紀錄，長按沒有反應）。
+       開發者測試帳號（js/devmode.js）例外：每一款闖關遊戲（有沒有玩過都可以）列出第 1～30 關；
+       藍色＝平常就能選的關（照常記錄成績），紅色＝超過那個範圍的關（進去之後不記錄任何成績）。 */
     var LONG_PRESS_MS = 2000;                   /* 長按幾毫秒才算（玩家指定：兩秒） */
     var LONG_PRESS_MOVE = 10;                   /* 手指按住後移動超過幾個螢幕像素，就當作是在捲動、不算長按 */
     var LV_COLS = 5;                            /* 「選擇關卡」矩陣每一排幾格 */
@@ -420,24 +438,37 @@
     }
     /* 這款遊戲最多可以挑到第幾關（優待關卡）；不到 2（沒有可以挑的）回傳 1 */
     function pickableLevels(id) { return Math.max(1, levelBestOf(id) - ENTRY_BACK); }
+    /* 這款是不是闖關遊戲（成績＝過了幾關／幾題，越大越好；看 js/score_specs.js） */
+    function isLevelGame(id) {
+        var spec = window.FM_SCORE_SPECS && window.FM_SCORE_SPECS[id];
+        return !!(spec && spec.better === 'max' && /[關題]/.test(spec.format || ''));
+    }
+    /* 這款要不要給開發者的 30 關選單 */
+    function devPicker(id) { return !!(window.DevMode && DevMode.isDeveloper() && isLevelGame(id)); }
     var levelCtl = null;                        /* 開著的「選擇關卡」彈窗（避免疊兩層） */
     function openLevelPicker(c) {
         if (levelCtl && levelCtl.isOpen()) return levelCtl;
-        var best = levelBestOf(c.id), max = pickableLevels(c.id);
-        if (!best) return null;                                         /* 沒有關卡紀錄：這款不是闖關遊戲、或還沒玩過 */
-        if (max < 2) { if (window.Dlg && Dlg.toast) Dlg.toast('玩到第 3 關以上，這裡就能選關卡'); return null; }
-        var grid = h('div', { 'class': 'lvpick__grid', attrs: { style: 'grid-template-columns: repeat(' + LV_COLS + ', 1fr)' } });
+        var dev = devPicker(c.id), best = levelBestOf(c.id), normal = pickableLevels(c.id);    /* normal：平常能選到第幾關 */
+        if (!dev) {
+            if (!best) return null;                                     /* 沒有關卡紀錄：這款不是闖關遊戲、或還沒玩過 */
+            if (normal < 2) { if (window.Dlg && Dlg.toast) Dlg.toast('玩到第 3 關以上，這裡就能選關卡'); return null; }
+        }
+        var max = dev ? Math.max(DevMode.DEV_LEVELS, normal) : normal;
+        var grid = h('div', { 'class': 'lvpick__grid', attrs: { style: 'grid-template-columns: repeat(' + LV_COLS + ', minmax(0, 1fr))' } });
         for (var n = 1; n <= max; n++) (function (n) {
+            var red = n > normal;                                       /* 只有開發者選單會出現 */
             grid.appendChild(h('button', {
-                'class': 'lvpick__btn', type: 'button', text: String(n), attrs: { 'aria-label': '從第 ' + n + ' 關開始' },
-                on: { click: function (e) { e.stopPropagation(); if (window.Sfx) { Sfx.unlock(); Sfx.play('go'); } if (levelCtl) levelCtl.close(); pickGame(c.id, n); } }
+                'class': 'lvpick__btn' + (red ? ' lvpick__btn--dev' : ''), type: 'button', text: String(n),
+                attrs: { 'aria-label': '從第 ' + n + ' 關開始' + (red ? '（測試用，不記錄成績）' : '') },
+                on: { click: function (e) { e.stopPropagation(); if (window.Sfx) { Sfx.unlock(); Sfx.play('go'); } if (levelCtl) levelCtl.close(); pickGame(c.id, n, red); } }
             }));
         })(n);
         var thumb = h('div', { 'class': 'lb-thumb' }), list = h('div', { 'class': 'lvpick__list' }, [grid]);
         var viewport = h('div', { 'class': 'lvpick__viewport' }, [list, thumb]);
         var scroller = null;
         levelCtl = Dlg.open({
-            cls: 'dlg--lvpick dlg--top', title: '選擇關卡', sub: c.name + '：最高到過第 ' + best + ' 關，可以從這些關卡開始',
+            cls: 'dlg--lvpick dlg--top', title: '選擇關卡',
+            sub: dev ? c.name + '：藍色照常記錄；紅色是測試用，不記錄任何成績' : c.name + '：最高到過第 ' + best + ' 關，可以從這些關卡開始',
             children: [viewport], buttons: [{ text: '取消', kind: 'line' }],
             onClose: function () { if (scroller) scroller.destroy(); }
         });
@@ -461,9 +492,9 @@
             document.addEventListener('pointermove', move, true);
             document.addEventListener('pointerup', stop, true);
             document.addEventListener('pointercancel', stop, true);
-            timer = setTimeout(function () { timer = null; stop(); if (levelBestOf(c.id)) { fired = true; openLevelPicker(c); } }, LONG_PRESS_MS);
+            timer = setTimeout(function () { timer = null; stop(); if (levelBestOf(c.id) || devPicker(c.id)) { fired = true; openLevelPicker(c); } }, LONG_PRESS_MS);
         });
-        cell.addEventListener('contextmenu', function (e) { if (levelBestOf(c.id)) e.preventDefault(); });      /* 手機長按會跳出系統選單（複製、儲存圖片…），有關卡的遊戲不要 */
+        cell.addEventListener('contextmenu', function (e) { if (levelBestOf(c.id) || devPicker(c.id)) e.preventDefault(); });      /* 手機長按會跳出系統選單（複製、儲存圖片…），有關卡的遊戲不要 */
         return { fired: function () { var f = fired; fired = false; return f; } };
     }
 

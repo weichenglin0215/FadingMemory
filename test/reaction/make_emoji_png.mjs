@@ -48,6 +48,8 @@ game('reaction_seenit.js').test.ITEMS.forEach(c => add(cp(c)));
 game('reaction_basket.js').test.ITEMS.forEach(c => add(cp(c)));
 game('reaction_candy.js').test.ITEMS.forEach(c => add(c.ch));
 globalThis.Reaction.kit.PERSON_EMOJI.forEach(add);
+Object.values(game('reaction_same.js').test.GROUPS).forEach(l => l.forEach(add));   // 相同嗎？的五類圖案
+game('reaction_calendar.js').test.ICONS.forEach(c => add(c.ch));         // 記行事曆的貼紙（'✚' 是自己畫的紅十字，見下面）
 console.log('要拍的 emoji：' + list.length + ' 個');
 
 // ─── 在瀏覽器裡畫圖＋檢查（這段字串會被送進頁面執行）───
@@ -61,7 +63,17 @@ const PAGE_JS = `(async function (list, CELL, COLS, FONT) {
   function draw(dy) {
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = FONT + 'px ' + FAM;
-    list.forEach(function (ch, i) { ctx.fillText(text(ch), (i % COLS) * CELL + CELL / 2, Math.floor(i / COLS) * CELL + CELL / 2 + dy); });
+    list.forEach(function (ch, i) {
+      var cx = (i % COLS) * CELL + CELL / 2, cy = Math.floor(i / COLS) * CELL + CELL / 2 + dy;
+      if (ch.charAt(0) === '✚') {   // 紅十字：字型裡的 ✚ 是黑色的文字符號，改成自己畫一個紅色的
+        var a = FONT * 0.19, b = FONT * 0.56;
+        ctx.fillStyle = '#e8232a'; ctx.beginPath();
+        [[-a, -b], [a, -b], [a, -a], [b, -a], [b, a], [a, a], [a, b], [-a, b], [-a, a], [-b, a], [-b, -a], [-a, -a]].forEach(function (p, k) { ctx[k ? 'lineTo' : 'moveTo'](cx + p[0], cy + p[1]); });
+        ctx.closePath(); ctx.fill(); ctx.fillStyle = '#000';
+        return;
+      }
+      ctx.fillText(text(ch), cx, cy);
+    });
   }
   function bbox(i) {
     var x0 = (i % COLS) * CELL, y0 = Math.floor(i / COLS) * CELL, d = ctx.getImageData(x0, y0, CELL, CELL).data;

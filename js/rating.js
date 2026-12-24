@@ -148,6 +148,7 @@
         var lb = LB();
         stars = Math.round(Number(stars));              /* Math.round：四捨五入成整數 */
         if (!id || !(stars >= 1 && stars <= MAX)) return Promise.resolve({ status: 'rejected' });
+        if (global.DevMode && global.DevMode.on()) return Promise.resolve({ status: 'devmode' });    /* 開發者測試模式：不評價 */
         if (!lb || !lb.rpc || !lb.pid) return Promise.resolve({ status: 'offline' });
         /* p_token：已登入就帶裝置憑證（用帳號的編號評價）；沒登入給 null＝匿名評價（沒有帳號的玩家也能評；匿名不能冒用已建立帳號的編號） */
         return lb.rpc('MF_submit_rating', { p_game_id: id, p_player_id: lb.pid(), p_stars: stars, p_token: (lb.token && lb.token()) || null }, CFG.TIMEOUT_MS).then(function (r) {
@@ -253,6 +254,7 @@
     /* 結算彈窗用的「五星評價」按鈕（放在「我有話要說」下面）。今天已經評過這款 → 回傳 null（不顯示）；
        評價送出成功（或資料庫說今天評過了）之後，按鈕自己從結算彈窗消失。 */
     function button(game) {
+        if (global.DevMode && global.DevMode.on()) return null;     /* 開發者測試模式：不顯示「五星評價」 */
         if (!game || !game.id || ratedToday(game.id)) return null;
         var el = h('button', {
             'class': 'btn btn--line btn--sm dlg__feedback dlg__rate', type: 'button',

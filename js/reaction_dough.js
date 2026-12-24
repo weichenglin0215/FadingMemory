@@ -1,151 +1,72 @@
 /* ═══════════════════════════════════════════════════════════════════
-   reaction_dough.js — 秒反應・擀水餃皮（企劃 417，V1.63.0 重新設計）
-   樣式：css/games/reaction_dough.css（這款專屬的 class 一律以「dough-」開頭；共用元件在 css/reaction_common.css）
-   一張形狀不規則的水餃皮放在撒了麵粉的木桌上。**按住邊緣往外拉、往裡推**，把它整成和虛線圓一樣大的圓。
-   做好按「好了」：吻合度 91.2318%、大小差 3.1%，**吻合度和大小差都要達到及格線才過關**。
+   reaction_dough.js — 秒反應・擀水餃皮（企劃 417；V1.68 改用麵團模擬）
+   樣式：css/games/reaction_dough.css（這款專屬的 class 一律以「dough-」開頭）
+   麵團計算：js/dough_sim.js（格點麵團：厚度、體積不變、太薄推不動）；畫面：WebGL2（js/glx.js），
+   木桌、麵團、擀麵棍的畫法由原型 note/介面改版企劃/原型/dough.html 搬來。
+   玩法：拖曳＝推擀麵棍，把麵皮推成虛線的形狀、大小也要對；三種粗細的棍子可以切換。按「完成」判定。
    ───────────────────────────────────────────────────────────────────
-   · 麵皮的邊緣是一條封閉曲線，由 N＝64 個看不見的控制點決定。每個控制點固定在一個角度（12 點鐘方向起每 5.625° 一個），
-     只改「離中心多遠」（半徑 rs[i]），所以麵皮怎麼拉都不會打結。畫的時候用平滑曲線（Catmull-Rom）把 64 個點串起來。
-   · 拉一下（pull）：按下去時抓住「手指所在角度」的那個控制點，手指往外移多少，那一點就往外多少；
-     附近的點跟著動，離得越遠動得越少。衰減用餘弦曲線（weight），中間和邊界都是平滑的，拉起來像橡皮筋、不會變成直線或折角。
-     另外相鄰兩點的半徑差最多 NEIGHBOR_MAX（拉很遠時會連旁邊一起帶出來，不會拉出尖刺）。
-   · 放手時麵皮會縮回一點（SPRING，像真的麵皮有筋性），剛拉過那一段的小皺摺會自己撫平一些（RELAX，表面張力；
-     沒有這個的話，很筋道的麵皮反覆拉會變成鋸齒狀、永遠修不圓）。
-   · 難度（線性，到 RAMP_LEVELS 關到頂）：拉一點時左右各帶動 SPREAD_PTS 個點（12 → 3，越少越難拉圓）、
-     圓度及格線 80% → 95%、大小差上限 15% → 3%、一開始越不規則（IRREG）、越小（START_FRAC）。每關限時 TIME_S 秒。
-   · V1.65（玩家意見）：第 3 關起目標不再只是圓形，會隨機出橢圓形、圓角三角形、圓角四方形、菱形、圓角五角星、飛碟型、「凸」字型、香蕉、菱角、
-     元寶型、不規則形（見 SHAPES、targetRadii）。每一種都是「從中心看得到全部邊緣」的形狀，所以也能用 64 個半徑描述，麵皮就整成它。
-   · 形狀吻合度（fitPct）＝ 麵皮和目標形狀重疊的面積 ÷ 兩個形狀合起來的面積 × 100（兩個形狀共用同一個中心，所以用每個方向較小／較大半徑的平方和相除）。
-     大小差（sizeDiffTo）＝ |麵皮面積 − 目標形狀面積| ÷ 目標形狀面積 × 100%。
-   · 畫面：麵皮有影子、中間厚邊緣薄的漸層、會跟著麵皮一起被拉開的麵粉顆粒、拉扯處的皺摺、手指按下的凹痕。
-   · 揭曉：麵皮和目標形狀（虛線）疊在一起，缺的地方橘色、多的地方藍色，寫出吻合度和大小差各自有沒有達到。
+   · 吻合度：兩個形狀的中心對齊後，重疊面積 ÷ 合起來的面積（擀歪位置沒關係）。大小差：面積差幾 %。兩項都及格才過關。
+   · 第 1、2 關目標是圓，第 TARGET_FROM 關起隨機：橢圓、三角、四方、菱形、星形、飛碟、「凸」、香蕉、菱角、元寶、不規則形。
+   · 難度（線性，到 RAMP_LEVELS 關到頂）：及格線變嚴、麵團越硬（推得動的量變少）、一次帶動的範圍變窄、一開始的麵團變小。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
-    /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
-       檔案由上往下大致分成：① 參數區（標題寫著可以自己調整的參數：難度、秒數、文字大多在這）；② 純函式（只做計算、不碰畫面：出題、判斷對錯，單元測試直接測它們）；③ 畫面（mount 是進場、setup 是每一關開始時呼叫，負責把畫面建出來並處理點擊）。
-       最後的 Reaction.register(G) 把這款遊戲「登記」給選單（沒有這行，選單就看不到它）。'use strict' 是嚴格模式：打錯變數名稱會直接報錯，而不是默默建立新變數。
-       這款遊戲的代號是 'dough'：選單、成績、存檔都靠它；樣式在 css/games/reaction_dough.css，裡面的 class 名稱一律以 dough- 開頭。 */
     'use strict';
-
     var ID = 'dough';                                   /* 這款遊戲的代號：選單、成績、存檔、CSS class 前綴都用它 */
-    var SCORE = { better: 'max', decimals: 0, format: '{v} 關', label: '關卡', min: 1, max: 90 };  /* 成績規格：better（max＝越大越好、min＝越小越好）、decimals 小數位數、format 顯示格式、label 名稱、min／max 合理範圍（超出範圍的成績不會送排行榜） */
-    var h = UI.h, kit = Reaction.kit;                   /* h：建立網頁元素的小工具；kit：闖關遊戲共用的工具箱 */
+    var SCORE = { better: 'max', decimals: 0, format: '{v} 關', label: '關卡', min: 1, max: 90 };
+    var h = UI.h, kit = Reaction.kit;
 
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
-    var TIME_S = 60;                            /* 每一關的時間限制（秒）：時間到就用麵皮目前的樣子判定 */
-    var FIT_MIN = [80, 95];                     /* 形狀吻合度及格線（%）：第 1 關 → 到頂（使用者企劃 80% → 95%；V1.65 起目標不只是圓形，所以改叫吻合度，算法見 fitPct） */
-    var SIZE_MAX = [15, 3];                     /* 大小差上限（%）：第 1 關 → 到頂（使用者企劃 15% → 3%） */
-    var SPREAD_PTS = [12, 3];                   /* 拉一個控制點時，左右各帶動幾個點：第 1 關 → 到頂（越少越難拉圓） */
-    var IRREG = [0.24, 0.34];                   /* 一開始的不規則程度（最長和最短半徑相差的程度：0.24 ≈ 圓度 76%）：第 1 關 → 到頂 */
-    var START_FRAC = [0.74, 0.62];              /* 一開始的平均半徑占樣品半徑的比例：第 1 關 → 到頂 */
-    var SAMPLE_R = 168;                         /* 樣品圓的半徑（px） */
-    var N = 64;                                 /* 麵皮邊緣的控制點數（畫面上看不到） */
-    var R_LO = 40, R_HI = 226;                  /* 控制點半徑的下限、上限（px）：不會縮成一點、也不會拉出畫面 */
-    var CIRCLE_GAP = 4;                         /* 目標形狀的及格線至少比「整成圓的吻合度」高幾個百分點（見 fitNeed） */
-    var FIT_CAP = 97;                           /* 吻合度及格線的上限（%）：再高就連手很穩也拉不到了 */
-    var SLOPE_MAX = 16;                         /* 目標形狀相鄰兩個控制點的半徑最多差幾 px（要小於 NEIGHBOR_MAX，玩家才拉得出來） */
-    var NEIGHBOR_MAX = 20;                      /* 拉扯時相鄰兩點的半徑最多差幾 px（超過就帶著旁邊一起動） */
-    var SPRING = 0.08;                          /* 放手時縮回拉動量的幾成（麵皮的筋性） */
-    var RELAX = 0.5;                            /* 放手後把剛拉過那一段的小皺摺撫平的程度 0～1（麵皮的表面張力；0＝不撫平） */
-    var GRAB_MIN = 30;                          /* 按在離中心這麼近的地方不算抓到（角度不準） */
-    var SPECKS = 70;                            /* 麵皮上的麵粉顆粒數量（畫面效果） */
-    var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
+    var TIME_S = 90;                            /* 每一關的時間限制（秒）：時間到就用麵皮目前的樣子判定 */
+    var FIT_MIN = [80, 87];                     /* 形狀吻合度及格線（%）：第 1 關 → 到頂 */
+    var SIZE_MAX = [15, 8];                     /* 大小差上限（%）：第 1 關 → 到頂 */
+    var START_SIZE = [0.6, 0.42];               /* 一開始麵團的面積占目標的比例：第 1 關 → 到頂 */
+    /* ─── 麵團的物理性質：改完重新整理頁面就生效（計算的程式在 js/dough_sim.js）───
+       「厚度」的單位：1＝麵皮剛好擀到題目大小時的平均厚度。 */
+    var STIFF = [25, 60];                       /* 麵團的筋道（0 軟 → 100 硬）：第 1 關 → 到頂。越硬，棍子走一樣遠、麵皮跟得越少 */
+    var SOFT = [18, 8];                         /* 帶動的範圍（越大，棍子旁邊的麵皮跟著動越多）：第 1 關 → 到頂 */
+    var DOUGH = {
+        gripSoft: 0.72,                         /* 筋道 0 的時候，棍子走 1 px 麵皮跟著走幾 px */
+        gripPerStiff: 0.0058,                   /* 筋道每多 1，上面那個數字少多少（帶動力＝gripSoft − gripPerStiff × 筋道） */
+        flat: 0.55,                             /* 厚度流平的速度 0～1：越大，厚的地方越快流向薄的地方 */
+        press: 0.22,                            /* 棍子壓過去把麵皮壓平的力道（還要乘上 flat） */
+        round: 0.25,                            /* 邊緣自動變圓滑的程度 0～1：越大，尖角越留不住 */
+        back: 0,                                /* 回縮 0～1：放手後麵皮往回彈多少（0＝不回縮） */
+        thinStop: 0.38,                         /* 棍子底下的厚度薄到這個值，就完全推不動 */
+        thinFull: 0.78,                         /* 厚度在這個值以上，推得動的力道是 100%（兩者之間漸漸變小；要大於 thinStop） */
+        thickMin: 0.2,                          /* 麵皮最薄可以到多薄 */
+        thickMax: 6,                            /* 麵皮最厚可以到多厚 */
+        stretchMin: 0.6,                        /* 推一小步，厚度最多變成原來的幾倍（變薄那一邊） */
+        stretchMax: 1.5                         /* 推一小步，厚度最多變成原來的幾倍（堆厚那一邊） */
+    };
+    var CIRCLE_GAP = 4;                         /* 目標不是圓時，及格線至少比「整成圓的吻合度」高幾個百分點 */
+    var FIT_CAP = 90;                           /* 吻合度及格線的上限（%） */
+    var PINS = [                                /* 三種擀麵棍：r＝粗細（半徑）、len＝半長（px）、w/h＝按鈕上小圖示的大小 */
+        { name: '細棍', r: 8, len: 45, w: 56, h: 6 },
+        { name: '中棍', r: 15, len: 72, w: 76, h: 12 },
+        { name: '粗棍', r: 25, len: 100, w: 100, h: 19 }
+    ];
+    var ROUND_PX = 10;                          /* 目標形狀的尖角磨圓半徑（px） */
+    var N = 64, SAMPLE_R = 168;                 /* 描述目標形狀用：64 個方向的半徑（實際大小由模擬縮放成同樣面積） */
+    var VIEW_W = 440, VIEW_H = 420;             /* 麵團那一塊（模擬座標）要放得進畫面的寬與高 */
+    var TOP_UI = 112, BOTTOM_UI = 158;          /* 畫面上方提示＋讀數、下方兩排按鈕占掉的高度（px） */
+    var MAX_LEVEL = 90;                         /* 最後一關 */
+    var LIVE_LEVELS = 3;                        /* 畫面上方即時顯示「吻合」「大小差」的關數：第 1～LIVE_LEVELS 關才有，之後要自己用眼睛判斷 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
-    function ramp(level, pair) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function fitMinFor(level) { return Math.round(ramp(level, FIT_MIN) * 10000) / 10000; }  /* Math.round：四捨五入成整數 */
-    function sizeMaxFor(level) { return Math.round(ramp(level, SIZE_MAX) * 10000) / 10000; }
-    function spreadFor(level) { return Math.round(ramp(level, SPREAD_PTS)); }
-    function irregFor(level) { return Math.round(ramp(level, IRREG) * 1000) / 1000; }
-    function startFracFor(level) { return Math.round(ramp(level, START_FRAC) * 1000) / 1000; }
-    /* 多邊形面積（鞋帶公式）；pts＝[{x, y}] */
-    function area(pts) { var s = 0; for (var i = 0; i < pts.length; i++) { var a = pts[i], b = pts[(i + 1) % pts.length]; s += a.x * b.y - b.x * a.y; } return Math.abs(s) / 2; }  /* Math.abs：取絕對值（去掉負號） */
-    /* 多邊形的重心（面積重心） */
-    function centroid(pts) {
-        var A = 0, cx = 0, cy = 0;
-        for (var i = 0; i < pts.length; i++) { var a = pts[i], b = pts[(i + 1) % pts.length], cr = a.x * b.y - b.x * a.y; A += cr; cx += (a.x + b.x) * cr; cy += (a.y + b.y) * cr; }
-        return A === 0 ? { x: 0, y: 0 } : { x: cx / (3 * A), y: cy / (3 * A) };
-    }
-    /* 把多邊形的重心移到原點 */
-    function recenter(pts) { var c = centroid(pts); return pts.map(function (p) { return { x: p.x - c.x, y: p.y - c.y }; }); }  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
-    /* 第 i 個控制點的角度（弧度）：0 號在 12 點鐘方向，順時針 */
+    function ramp(level, pair) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }
+    function fitMinFor(level) { return Math.round(ramp(level, FIT_MIN) * 100) / 100; }
+    function sizeMaxFor(level) { return Math.round(ramp(level, SIZE_MAX) * 100) / 100; }
+    function startSizeFor(level) { return Math.round(ramp(level, START_SIZE) * 1000) / 1000; }
+    function stiffFor(level) { return Math.round(ramp(level, STIFF)); }
+    function softFor(level) { return Math.round(ramp(level, SOFT)); }
+    /* 筋道 → 帶動力（棍子走 1 px，麵團跟著走多少） */
+    function gripFor(level) { return Math.round((DOUGH.gripSoft - DOUGH.gripPerStiff * stiffFor(level)) * 1000) / 1000; }
+    /* 第 i 個方向的角度（弧度）：0 號在 12 點鐘方向，順時針 */
     function angleOf(i) { return -Math.PI / 2 + i / N * 2 * Math.PI; }
-    /* 64 個半徑 → 64 個點（以麵皮中心為原點） */
-    function points(rs) { return rs.map(function (r, i) { var a = angleOf(i); return { x: r * Math.cos(a), y: r * Math.sin(a) }; }); }
-    /* 平滑封閉曲線（Catmull-Rom）：每兩個控制點之間取 per 個點。量圓度和面積用的就是畫出來的這條線 */
-    function smooth(pts, per) {
-        var out = [], n = pts.length;
-        for (var i = 0; i < n; i++) {
-            var p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
-            for (var k = 0; k < per; k++) {
-                var t = k / per, t2 = t * t, t3 = t2 * t;
-                out.push({
-                    x: 0.5 * (2 * p1.x + (p2.x - p0.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (3 * p1.x - p0.x - 3 * p2.x + p3.x) * t3),
-                    y: 0.5 * (2 * p1.y + (p2.y - p0.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (3 * p1.y - p0.y - 3 * p2.y + p3.y) * t3)
-                });
-            }
-        }
-        return out;
-    }
-    /* 同一條平滑曲線寫成 SVG 的路徑文字（貝茲曲線），(cx, cy) 是麵皮中心在畫面上的位置 */
-    function pathD(pts, cx, cy) {
-        var n = pts.length, f = function (x, y) { return (cx + x).toFixed(1) + ',' + (cy + y).toFixed(1); };
-        var d = 'M' + f(pts[0].x, pts[0].y);
-        for (var i = 0; i < n; i++) {
-            var p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
-            d += ' C' + f(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6) + ' ' + f(p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6) + ' ' + f(p2.x, p2.y);
-        }
-        return d + ' Z';
-    }
-    /* 控制點 i、k 沿著圓周差幾格（繞一圈取短的那邊） */
-    function circDist(i, k) { var d = Math.abs(i - k) % N; return Math.min(d, N - d); }
-    /* 抓住的點往外移 1 時，離它 d 格的點移多少：餘弦曲線，從 1 平滑降到 0（第 R＋1 格起不動） */
-    function weight(d, R) { return d > R ? 0 : 0.5 * (1 + Math.cos(Math.PI * d / (R + 1))); }
-    /* 抓住第 k 個點往外移 delta px（負的＝往裡推），R＝左右各帶動幾格。回傳新的半徑陣列 */
-    function pull(rs, k, delta, R) {
-        var out = rs.map(function (r, i) { return kit.clamp(r + delta * weight(circDist(i, k), R), R_LO, R_HI); });  /* kit.clamp(值, 下限, 上限)：把值限制在範圍內 */
-        /* 橡皮筋：從抓住的點往兩邊走，相鄰兩點差太多就把外側那點帶過來（原本就比較陡的地方保持原樣） */
-        for (var d = 1; d <= N / 2; d++) {
-            [-1, 1].forEach(function (side) {
-                var i = ((k + side * d) % N + N) % N, j = ((k + side * (d - 1)) % N + N) % N;
-                var lim = Math.max(NEIGHBOR_MAX, Math.abs(rs[i] - rs[j]));
-                out[i] = kit.clamp(out[i], out[j] - lim, out[j] + lim);
-            });
-        }
-        return out;
-    }
-    /* 放手：往拉之前的樣子縮回 SPRING 成 */
-    function springBack(before, after) { return after.map(function (r, i) { return r - SPRING * (r - before[i]); }); }
-    /* 撫平：剛拉過的那一段（第 k 點左右 R＋2 格），每個點往左右鄰居的平均靠一點，做兩次。amount＝這一下拉了多少 px，
-       拉得越多撫得越明顯（幾乎沒拉就幾乎不撫平，所以光是點一點不能把麵皮「揉圓」） */
-    function relax(rs, k, R, amount) {
-        var s = RELAX * Math.min(1, Math.abs(amount) / 20), out = rs.slice();
-        for (var pass = 0; pass < 2; pass++) {
-            var from = out.slice();                     /* 這一次撫平前的樣子 */
-            for (var d = -(R + 2); d <= R + 2; d++) {
-                var i = ((k + d) % N + N) % N, avg = (from[(i + N - 1) % N] + from[(i + 1) % N]) / 2;
-                out[i] = from[i] + s * weight(Math.abs(d), R + 3) * (avg - from[i]);
-            }
-        }
-        return out;
-    }
-    /* 拉完放手後麵皮的樣子：before＝拉之前、after＝手指拉到的樣子、k＝抓住的點、R＝帶動幾格 */
-    function release(before, after, k, R) { return relax(springBack(before, after), k, R, after[k] - before[k]); }
-    /* 手指在中心的 (dx, dy) 方向 → 抓到哪一個控制點 */
-    function nearestIndex(dx, dy) { var i = Math.round((Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI) * N); return ((i % N) + N) % N; }
-    /* 角度 a（弧度）那個方向的邊緣半徑（兩個控制點之間內插） */
-    function radiusAt(rs, a) {
-        var f = (a + Math.PI / 2) / (2 * Math.PI) * N; f = ((f % N) + N) % N;
-        var i = Math.floor(f), u = f - i;
-        return rs[i % N] * (1 - u) + rs[(i + 1) % N] * u;
-    }
-    /* ═══ 目標形狀（V1.65，玩家意見：第 3 關起目標不只是圓形，要整成橢圓、三角形、星形、香蕉……）═══
-       每一種形狀都用「半徑函式」描述：站在形狀中心往 θ 方向看，邊緣離你多遠 r(θ)（形狀必須是「從中心看得到全部邊緣」的，
-       像圓、橢圓、圓角多邊形、星形都是；麵皮的 64 個控制點也是一個角度一個半徑，所以麵皮可以整成這些形狀）。
-       做法：形狀先用多邊形（一串頂點）或橢圓公式描述 → 往 640 個方向各射一條線量出半徑（rayRadius）→
-       用「高斯模糊」把尖角磨圓（circBlur，σ 是幾度；星形的角要留著所以磨得少）→ 取 64 個控制點的方向 →
-       整體縮放成面積約等於樣品圓（SAMPLE_R），但最大半徑不能超過 R_HI − 6（不然麵皮拉不到）。 */
+    function points(rs) { return rs.map(function (r, i) { var a = angleOf(i); return [r * Math.cos(a), r * Math.sin(a)]; }); }
+
+    /* ═══ 目標形狀：站在中心往 θ 方向看，邊緣離你多遠 r(θ)；取 64 個方向，尖角用高斯模糊磨圓 ═══ */
     var TARGET_FROM = 3;                        /* 第幾關起目標形狀不再只是圓形 */
     var SHAPE_M = 640;                          /* 描述形狀時往幾個方向量半徑（要是 N 的倍數） */
     /* 一條從原點出發、朝 (dx, dy) 的射線，跟多邊形 pts（[[x,y]…]，封閉）相交，回傳「最遠的那個交點」離原點多遠（沒有交點回傳 0） */
@@ -202,76 +123,19 @@
         for (i = 0; i < n; i++) { var s = 0; for (j = -rad; j <= rad; j++) s += ker[j + rad] * arr[((i + j) % n + n) % n]; out.push(s / sum); }
         return out;
     }
-    /* 限制坡度：相鄰兩個控制點的半徑最多差 lim px（兩點各讓一半，半徑的總和不變，所以面積幾乎不變）。
-       麵皮拉扯時相鄰兩點最多差 NEIGHBOR_MAX（橡皮筋，見 pull），目標形狀如果有比這更陡的角，玩家怎麼拉都拉不出來，所以先把太陡的角磨緩 */
-    function limitSlope(arr, lim) {
-        var out = arr.slice(), n = out.length;
-        for (var pass = 0; pass < 400; pass++) {
-            var moved = false;
-            for (var i = 0; i < n; i++) {
-                var j = (i + 1) % n, d = out[j] - out[i];
-                if (Math.abs(d) > lim + 1e-6) { var e = (Math.abs(d) - lim) / 2 * (d > 0 ? 1 : -1); out[i] += e; out[j] -= e; moved = true; }   /* Math.abs：取絕對值 */
-            }
-            if (!moved) break;
-        }
-        return out;
-    }
-    /* 一種形狀 kind 的 64 個控制點半徑（已縮放好）。不規則形（blob）每次隨機長一個 */
+    /* 一種形狀 kind 的 64 個方向半徑。不規則形（blob）每次隨機長一個 */
     function targetRadii(kind, rand) {
         rand = rand || Math.random;
         var raw = [], i, tr;
         if (kind === 'circle') return new Array(N).fill(SAMPLE_R);
-        if (kind === 'blob') {
-            tr = blob(0.3, 150, rand);                  /* 平均半徑 150 的隨機起伏（blob 會把半徑夾在 R_LO～R_HI，所以先用 150，下面再縮放成面積一樣大） */
-        } else {
-            var S = SHAPES[kind], M = SHAPE_M, per = M / N;
-            for (i = 0; i < M; i++) raw.push(S.r(angleOf(i / per)));
-            var blurred = circBlur(raw, S.blur * M / 360);
+        if (kind === 'blob') tr = blob(0.3, SAMPLE_R, rand);
+        else {
+            var S = SHAPES[kind], per = SHAPE_M / N;
+            for (i = 0; i < SHAPE_M; i++) raw.push(S.r(angleOf(i / per)));
+            var blurred = circBlur(raw, S.blur * SHAPE_M / 360);
             tr = []; for (i = 0; i < N; i++) tr.push(blurred[i * per]);
         }
-        /* 縮放：面積＝樣品圓面積，但最大半徑 ≤ R_HI − 6、最小半徑 ≥ R_LO + 10 */
-        var A0 = Math.PI * SAMPLE_R * SAMPLE_R, a = area(smooth(points(tr), 4)), s = Math.sqrt(A0 / a);
-        var mx = Math.max.apply(null, tr);              /* apply：把整個陣列當成一個個參數傳進去 */
-        if (mx * s > R_HI - 6) s = (R_HI - 6) / mx;
-        tr = limitSlope(tr.map(function (r) { return r * s; }), SLOPE_MAX);   /* 太陡的角磨緩（拉得出來才公平） */
         return tr.map(function (r) { return Math.round(r * 1000) / 1000; });
-    }
-    /* 這一關的目標形狀種類：前 TARGET_FROM − 1 關是圓形，之後隨機（不跟上一題同一種由呼叫的人處理） */
-    function targetKindFor(level, rand) { return level < TARGET_FROM ? 'circle' : kit.pick(SHAPE_KINDS, rand || Math.random); }
-    /* 麵皮跟目標形狀的「吻合度」（%）：兩個形狀重疊的面積 ÷ 合起來的面積（IoU）× 100。
-       兩個形狀都是「從中心看得到全部邊緣」的，所以在每個方向取較小半徑的平方和、較大半徑的平方和（扇形面積 ½r²dθ）相除就是了。 */
-    function fitPct(rs, tr) {
-        var M = 256, inter = 0, uni = 0;
-        for (var i = 0; i < M; i++) { var a = angleOf(i / M * N), r1 = radiusAt(rs, a), r2 = radiusAt(tr, a); inter += Math.min(r1, r2) * Math.min(r1, r2); uni += Math.max(r1, r2) * Math.max(r1, r2); }
-        return Math.round(inter / uni * 100 * 10000) / 10000;
-    }
-    /* 「整成一個圓」最多能有多吻合（%）：掃過各種半徑的圓，取最高的。方形、菱形、不規則形跟圓本來就很像，如果及格線比這個還低，
-       玩家把麵皮整成一個大小剛好的圓就過關了（失去「整成目標形狀」的意義），所以這種目標的及格線要比它高 */
-    function circleFit(tr) {
-        var best = 0, mean = Math.sqrt(area(smooth(points(tr), 4)) / Math.PI), r;
-        for (r = Math.floor(mean * 0.85); r <= Math.ceil(mean * 1.15); r += 2) best = Math.max(best, fitPct(new Array(N).fill(r), tr));
-        return best;
-    }
-    /* 這一題實際的吻合度及格線（%）：關卡的及格線，跟「整成圓就能拿到的吻合度 + CIRCLE_GAP」取較高的，但最高 FIT_CAP */
-    function fitNeed(level, tr) {
-        var need = fitMinFor(level);
-        if (tr && tr.length === N && Math.max.apply(null, tr) - Math.min.apply(null, tr) > 0.5) need = Math.max(need, circleFit(tr) + CIRCLE_GAP);   /* 目標本身就是圓（半徑全一樣）就不用加 */
-        return Math.round(Math.min(need, FIT_CAP) * 10000) / 10000;
-    }
-    /* 麵皮面積跟目標形狀面積差多少（%） */
-    function sizeDiffTo(rs, tr) { var A0 = area(smooth(points(tr), 4)), A = area(smooth(points(rs), 4)); return Math.round(Math.abs(A - A0) / A0 * 100 * 10000) / 10000; }
-
-    /* 一張麵皮：{ level, rs（64 個半徑）, kind（目標形狀種類）, tr（目標形狀的 64 個半徑）, sampleR, spread, fitMin, sizeMax, irreg, specks（麵粉顆粒） } */
-    function makeDough(level, rand, kind) {
-        rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
-        kind = kind || targetKindFor(level, rand);      /* 這一關的目標形狀（kind 可以指定，測試用） */
-        var tr = targetRadii(kind, rand), trMean = tr.reduce(function (a, b) { return a + b; }, 0) / N;
-        var amp = irregFor(level), r0 = trMean * startFracFor(level), need = fitNeed(level, tr), i, rs, tries = 0;
-        /* 抽到「一開始就快要吻合」的形狀就重抽（最多抽 30 次），保證每一關都真的要動手整形 */
-        do { rs = blob(amp, r0, rand); tries++; } while (tries < 30 && fitPct(rs, tr) > need - 1.5);
-        var specks = [];
-        for (i = 0; i < SPECKS; i++) specks.push({ a: kit.randFloat(0, 6.28, rand), f: Math.sqrt(rand()) * 0.9, s: kit.randFloat(1, 3.4, rand), dark: rand() < 0.25 });
-        return { level: level, rs: rs, kind: kind, tr: tr, sampleR: SAMPLE_R, spread: spreadFor(level), fitMin: need, sizeMax: sizeMaxFor(level), irreg: amp, specks: specks };
     }
     /* 抽一個不規則的麵皮形狀（64 個半徑）：amp＝不規則程度、r0＝平均半徑 */
     function blob(amp, r0, rand) {
@@ -289,35 +153,63 @@
         var hi = Math.max.apply(null, f), lo = Math.min.apply(null, f), mid = (hi + lo) / 2, half = (hi - lo) / 2;
         var shape = f.map(function (v) { return 1 + amp * (v - mid) / half; });
         var mean = shape.reduce(function (s, v) { return s + v; }, 0) / N;
-        return shape.map(function (v) { return kit.clamp(r0 * v / mean, R_LO, R_HI); });
+        return shape.map(function (v) { return r0 * v / mean; });
     }
-    /* 判定：{ fit 吻合度, size 大小差, okFit, okSize, ok }。tr＝目標形狀的 64 個半徑（沒給就是樣品圓） */
-    function judge(rs, level, tr) {
-        tr = tr && tr.length === N ? tr : new Array(N).fill(SAMPLE_R);
-        var ft = fitPct(rs, tr), sz = sizeDiffTo(rs, tr);
-        var need = fitNeed(level, tr), okFit = ft >= need, okSize = sz <= sizeMaxFor(level);
-        return { fit: ft, size: sz, need: need, okFit: okFit, okSize: okSize, ok: okFit && okSize };
+    function targetKindFor(level, rand) { return level < TARGET_FROM ? 'circle' : kit.pick(SHAPE_KINDS, rand || Math.random); }
+    /* 這一題實際的吻合度及格線：目標跟圓很像的形狀，及格線要比「整成圓」高（circle＝整成圓的吻合度；目標是圓就傳 0） */
+    function fitNeed(level, circle) { return Math.round(Math.min(Math.max(fitMinFor(level), circle ? circle + CIRCLE_GAP : 0), FIT_CAP) * 100) / 100; }
+    /* 判定：score＝模擬算出來的 { fit, size（面積多／少幾 %） } */
+    function judge(score, level, need) {
+        need = need == null ? fitMinFor(level) : need;
+        var fit = Math.round(score.fit * 100) / 100, size = Math.round(Math.abs(score.size) * 100) / 100;
+        var okFit = fit >= need, okSize = size <= sizeMaxFor(level);
+        return { fit: fit, size: size, bigger: score.size > 0, need: need, okFit: okFit, okSize: okSize, ok: okFit && okSize };
     }
     function whyText(j, level) {
-        var t = '吻合度 ' + j.fit.toFixed(4) + '%（及格線 ' + (j.need != null ? j.need : fitMinFor(level)).toFixed(4) + '%）、大小差 ' + j.size.toFixed(4) + '%（上限 ' + sizeMaxFor(level).toFixed(4) + '%）';
+        var t = '吻合度 ' + j.fit.toFixed(4) + '%（及格線 ' + j.need.toFixed(4) + '%）、大小' + (j.bigger ? '大了 ' : '小了 ') + j.size.toFixed(4) + '%（上限 ' + sizeMaxFor(level).toFixed(4) + '%）';
         if (j.ok) return t + '——過關！';
         return (j.okFit ? '' : '形狀不太像！') + (j.okSize ? '' : '大小不對！') + t;
     }
-    /* 這一關麵皮的軟硬（給提示列用） */
-    function softText(spread) { return spread >= 9 ? '麵皮很軟：拉一下，附近一大片跟著動' : (spread >= 6 ? '麵皮有點筋：只帶動附近一段' : '麵皮很筋道：只有手指附近會動'); }
+    /* 出一題：在模擬 sim 上擺好目標與一開始的麵團 */
+    function makeDough(sim, level, rand, kind) {
+        rand = rand || Math.random;
+        kind = kind || targetKindFor(level, rand);
+        var poly = points(targetRadii(kind, rand));
+        Object.assign(sim.o, DOUGH);                  /* 上面「麵團的物理性質」整組交給模擬 */
+        sim.o.grip = gripFor(level); sim.o.soft = softFor(level);
+        sim.reset(poly, kind === 'circle' ? 0 : ROUND_PX, startSizeFor(level), kit.randFloat(0, 6.28, rand));
+        var circle = 0;
+        if (kind !== 'circle') {                      /* 整成一個「面積剛好的圓」能有多吻合 */
+            var keep = sim.F.slice(), R = sim.R0, i;
+            for (i = 0; i < sim.N * sim.N; i++) sim.F[i] = Math.hypot(sim.OX + (i % sim.N) * sim.C - sim.CX, sim.OY + (i / sim.N | 0) * sim.C - sim.CY) - R;
+            circle = sim.score().fit;
+            sim.F.set(keep);
+        }
+        var q = { level: level, kind: kind, circle: circle, need: fitNeed(level, circle), sizeMax: sizeMaxFor(level), name: SHAPES[kind] ? SHAPES[kind].name : SHAPE_NAME[kind] };
+        return q;
+    }
+    /* 自動推第 n 棍（測試與 debug 用）：先用粗棍把大小推出來、再用中棍、最後用細棍修邊（下一棍推哪裡由 dough_sim.js 的 doughPlan 決定） */
+    function autoStroke(sim, rand, n) {
+        var pin = PINS[n < 10 ? 2 : (n < 22 ? 1 : 0)], p = doughPlan(sim, pin.r, pin.len, n < 20 ? 0.9 : 0.7, rand), x = p.p0[0], y = p.p0[1], i;
+        for (i = 1; i <= 12; i++) {
+            var nx = p.p0[0] + (p.p1[0] - p.p0[0]) * i / 12, ny = p.p0[1] + (p.p1[1] - p.p0[1]) * i / 12;
+            sim.push(x, y, nx, ny, p.n[0], p.n[1], pin.r, pin.len); sim.relax(true); x = nx; y = ny;
+        }
+        for (i = 0; i < 6; i++) sim.relax(false);
+        return p;
+    }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
         if (n >= 15) return '包水餃師傅！';
         if (n >= 9) return '手感很好！';
         if (n >= 5) return '不錯喔！';
         if (n >= 2) return '再接再厲！';
-        return '凹的往外拉、凸的往裡推！';
+        return '缺的往外推、凸的往裡推！';
     }
 
-    /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.run(root, ctx, {
-            id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 5, stageClass: 'dough-stage',
+            id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 4, stageClass: 'dough-stage',
             numText: function (v) { return v + ' 關'; },
             rating: rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
@@ -325,167 +217,226 @@
         });
     }
 
-    var gradSeq = 0;                                    /* 漸層的編號（每一關各用自己的，避免和上一關的撞名） */
+    /* ═══ 畫面（WebGL）：整個畫布只建一次，之後每一關重複使用（瀏覽器能開的 WebGL 畫布數量有限） ═══ */
+    var FRAG = `
+uniform sampler2D T,Q;uniform vec4 uPin,uPn2;uniform float uRes;uniform vec2 uSh,uCss;uniform vec3 uView;out vec4 o;
+const float uBmp=1.3,uCon=.8,uHi=.6,uFl=.45,uThin=.6;
+const vec3 L=vec3(-.50,-.62,.60);
+vec4 w4(float t){return vec4(((-t+3.)*t-3.)*t+1.,((3.*t-6.)*t)*t+4.,((-3.*t+3.)*t+3.)*t+1.,t*t*t)/6.;}
+vec2 bs(sampler2D s,vec2 p){p=(p-vec2(10.,200.))/2.;p=clamp(p,vec2(1.),vec2(238.));vec2 i=floor(p),f=p-i;vec4 x=w4(f.x),y=w4(f.y);vec2 gx=vec2(x.x+x.y,x.z+x.w),gy=vec2(y.x+y.y,y.z+y.w);vec4 h=vec4(x.y/gx.x-1.,x.w/gx.y+1.,y.y/gy.x-1.,y.w/gy.y+1.);
+  vec2 a=texture(s,(i+vec2(h.x,h.z)+.5)/240.).rg,b=texture(s,(i+vec2(h.y,h.z)+.5)/240.).rg,c=texture(s,(i+vec2(h.x,h.w)+.5)/240.).rg,d=texture(s,(i+vec2(h.y,h.w)+.5)/240.).rg;return (a*gx.x+b*gx.y)*gy.x+(c*gx.x+d*gx.y)*gy.y;}
+float hgt(vec2 p){vec2 d=bs(T,p);float w=5.+3.*clamp(d.y,.3,3.),e=clamp(-d.x/w,0.,1.);return sqrt(1.-(1.-e)*(1.-e))*(2.2+3.2*clamp(d.y,.2,5.));}
+vec3 wood(vec2 p){float pl=floor(p.y/142.);vec2 q=vec2(p.x+pl*171.,p.y);float n=fbm(vec2(q.x*.006,q.y*.06+pl*9.)),r=fbm(vec2(q.x*.018,q.y*.42));vec3 c=mix(vec3(.42,.25,.13),vec3(.62,.41,.22),n)*(.84+.30*r);float g=abs(fract(p.y/142.)-.0);g=min(g,1.-g)*142.;return c*(1.-.45*smoothstep(1.8,.4,g));}
+float pinD(vec2 p){vec2 a=uPn2.xy,d=p-uPin.xy;float u=dot(d,a),v=dot(d,vec2(-a.y,a.x)),L2=uPin.w,r=uPin.z;float b=max(abs(u)-L2,abs(v)-r);float hr=r*.5+2.,c=max(abs(u)-L2-34.,abs(v)-hr);vec2 k=vec2(abs(u)-L2-30.,v);return min(min(b,c),length(k*vec2(.8,1.))-hr*1.25);}
+void main(){
+  vec2 p=(vec2(uv.x,1.-uv.y)*uCss-uView.xy)/uView.z;vec3 l=normalize(L);vec3 c=wood(p);
+  float fl=fbm(p*.02+3.)*.7+fbm(p*.11)*.5,sp=smoothstep(.62,.95,vn(p*1.3)*vn(p*.43+7.)+.35);c=mix(c,vec3(.93,.90,.82),clamp(smoothstep(.45,.95,fl)*.42*smoothstep(330.,120.,length(p-vec2(250.,440.)))+sp*.25*uFl,0.,.8));
+  vec2 d=bs(T,p);float rs=0.;
+  for(int i=1;i<=5;i++)rs+=smoothstep(5.,-7.,bs(T,p-vec2(2.6,3.6)*float(i)).x)*.2;c*=1.-.46*rs;
+  float m=smoothstep(.9,-.9,d.x);
+  if(d.x<2.){
+    float h=hgt(p);vec2 g=vec2(hgt(p+vec2(1.5,0.))-hgt(p-vec2(1.5,0.)),hgt(p+vec2(0.,1.5))-hgt(p-vec2(0.,1.5)))/3.;
+    vec2 mg=vec2(vn(p*.55+9.)-vn(p*.55+vec2(1.1,0.)+9.),vn(p*.55+9.)-vn(p*.55+vec2(0.,1.1)+9.))*.10*uFl;
+    vec3 n=normalize(vec3(-(g*1.15*uBmp+mg),1.));
+    float t=1.-exp(-1.9*max(d.y,0.)-.5);vec3 al=mix(vec3(.80,.66,.45),vec3(.93,.865,.73),mix(1.,t,uThin));al*=.975+.05*fbm(p*.05+2.);al=mix(al,vec3(.97,.95,.90),uFl*(.35*smoothstep(.50,.85,fbm(p*.06+20.))+.5*sp));
+    float li=.50+.62*max(0.,dot(n,l))+.06*n.z;li=.97+(li-.95)*uCon;vec3 wr=mix(vec3(1.,.90,.74),vec3(1.),clamp(li,0.,1.));vec3 s=al*li*wr;
+    vec3 hv=normalize(l+vec3(0.,0.,1.));s+=uHi*(.16*pow(max(0.,dot(n,hv)),22.)+.10*pow(max(0.,dot(n,hv)),90.));c=mix(c,s,m);
+  }
+  if(uRes>0.){vec2 q=p-uSh;float t=bs(Q,q).x;float a=smoothstep(1.,-1.,t),b=m;c=mix(c,vec3(.86,.22,.02),uRes*.72*a*(1.-b));c=mix(c,vec3(.05,.24,.72),uRes*.62*b*(1.-a));}
+  if(uPn2.w>0.){
+    float z=uPn2.z;vec2 so=vec2(7.,10.)+vec2(10.,16.)*z;c*=1.-.40*uPn2.w*(1.-.4*z)*smoothstep(7.+9.*z,-7.-9.*z,pinD(p-so));
+    float e=pinD(p);if(e<1.5){vec2 a=uPn2.xy,f=p-uPin.xy,ny=vec2(-a.y,a.x);float u=dot(f,a),v=dot(f,ny),r=uPin.z,hr=r*.5+2.;bool body=abs(u)<uPin.w;float R=body?r:abs(u)>uPin.w+22.?hr*1.25:hr;float k=clamp(v/R,-1.,1.);vec3 n=normalize(vec3(ny*k+a*(body?smoothstep(uPin.w-5.,uPin.w,abs(u))*.5*sign(u):0.),sqrt(max(0.,1.-k*k))+.12));
+      float gr=fbm(vec2(u*.03+3.,asin(k)*R*.22+9.));vec3 al=mix(vec3(.56,.31,.13),vec3(.80,.53,.27),gr);al=mix(al,vec3(.93,.90,.82),.30*smoothstep(.5,.8,fbm(vec2(u*.06,v*.09)+4.))*float(body));if(!body)al*=.82;
+      vec3 s=al*(.30+.95*max(0.,dot(n,l)))+.22*pow(max(0.,dot(n,normalize(l+vec3(0.,0.,1.)))),40.);c=mix(c,s,smoothstep(1.,-1.,e)*uPn2.w);}
+  }
+  vec2 w=uv-.5;c*=1.05-.45*dot(w,w);c=max(c,0.);c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));o=vec4(c+(h21(p)-.5)/255.,1.);}`;
 
-    /* setup(api)：每一關開始時呼叫一次，負責出題並把這一關的畫面建出來。api 是共用骨架給的工具：api.stage（這一關的畫面容器）、api.level（第幾關）、
-       api.after（延遲執行，換關後自動作廢）、api.timer（倒數計時）、api.pass／api.fail（過關／失敗）。 */
-    function setup(api) {
-        var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
-        var q = makeDough(level, api.rand), rs = q.rs.slice();  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
-        api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        var j0 = judge(rs, level, q.tr);
-        var kindName = SHAPES[q.kind] ? SHAPES[q.kind].name : SHAPE_NAME[q.kind];
-        console.log('[擀水餃皮] 第 ' + level + ' 關：目標形狀 ' + kindName + '；拉一下帶動左右各 ' + q.spread + ' 點、不規則 ' + q.irreg + '；及格線 吻合度 ' + q.fitMin + '%、大小差 ≤ ' + q.sizeMax + '%；一開始吻合度 ' + j0.fit.toFixed(2) + '%、大小差 ' + j0.size.toFixed(2) + '%');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
-
-        var W = stage.clientWidth || 472, H = stage.clientHeight || 640, cx = Math.round(W / 2), cy = Math.round(H * 0.47);
-        var field = h('div', { 'class': 'dough-field' });
-        stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-        var tip = h('div', { 'class': 'qz-note dough-tip', text: level === 1 ? '按住麵皮邊緣往外拉、往裡推，整成虛線圓' : (q.kind !== 'circle' ? '把麵皮整成虛線的「' + kindName + '」' : softText(q.spread)) });
-        field.appendChild(tip);
-        var svg = kit.svg('svg', { 'class': 'dough-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-        /* 麵皮的漸層：中間厚（亮白）、邊緣薄（偏黃、透一點） */
-        var gid = 'dough-grad-' + (++gradSeq), defs = kit.svg('defs', {}, svg), grad = kit.svg('radialGradient', { id: gid, cx: '46%', cy: '42%', r: '62%' }, defs);
-        kit.svg('stop', { offset: '0%', 'class': 'dough-stop-core' }, grad);
-        kit.svg('stop', { offset: '66%', 'class': 'dough-stop-mid' }, grad);
-        kit.svg('stop', { offset: '100%', 'class': 'dough-stop-rim' }, grad);
-        /* 砧板上撒的麵粉：幾抹淡淡的粉痕＋一百多顆大小不一的粉粒（位置亂數，中間比較密；畫一次就不再動） */
-        var gFlour = kit.svg('g', {}, svg), i;
-        for (i = 0; i < 5; i++) { var sx = Math.random() * W, sy = H * 0.15 + Math.random() * H * 0.75; kit.svg('ellipse', { 'class': 'dough-smear', cx: sx.toFixed(1), cy: sy.toFixed(1), rx: (30 + Math.random() * 55).toFixed(1), ry: (8 + Math.random() * 16).toFixed(1), transform: 'rotate(' + (Math.random() * 180).toFixed(0) + ' ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ')' }, gFlour); }
-        for (i = 0; i < 130; i++) { var fa = Math.random() * 6.283, fr = i < 90 ? 60 + Math.pow(Math.random(), 1.3) * 230 : 0, fx = i < 90 ? cx + fr * Math.cos(fa) : Math.random() * W, fy = i < 90 ? cy + fr * Math.sin(fa) * 1.15 : Math.random() * H; kit.svg('circle', { 'class': 'dough-flourdot', cx: fx.toFixed(1), cy: fy.toFixed(1), r: (0.7 + Math.pow(Math.random(), 3) * 3.2).toFixed(1), opacity: (0.35 + Math.random() * 0.65).toFixed(2) }, gFlour); }
-        /* 由下往上一層一層：影子 → 麵皮 → 邊緣內圈的亮線 → 中間隆起 → 麵粉顆粒 → 皺摺 → 樣品圓（蓋在麵皮上才看得到目標）→ 平均圓 → 指痕 */
-        var shade1 = kit.svg('path', { 'class': 'dough-shadow dough-shadow--wide' }, svg);
-        var shade2 = kit.svg('path', { 'class': 'dough-shadow' }, svg);
-        var skin = kit.svg('path', { 'class': 'dough-dough', fill: 'url(#' + gid + ')' }, svg);
-        var rim = kit.svg('path', { 'class': 'dough-rim' }, svg);
-        var belly = kit.svg('path', { 'class': 'dough-belly' }, svg);
-        var gSpeck = kit.svg('g', {}, svg);
-        var specks = q.specks.map(function (s) { return kit.svg('circle', { 'class': 'dough-speck' + (s.dark ? ' dough-speck--dark' : ''), r: (s.dark ? s.s * 0.55 : s.s).toFixed(1) }, gSpeck); });
-        var creases = [];
-        for (var c = -3; c <= 3; c++) creases.push(kit.svg('path', { 'class': 'dough-crease', opacity: 0 }, svg));
-        kit.svg('path', { 'class': 'dough-sample', d: pathD(points(q.tr), cx, cy) }, svg);      /* 目標形狀（虛線）：圓形或第 3 關起的各種形狀，用跟麵皮同一種平滑曲線畫 */
-        var miss = kit.svg('path', { 'class': 'dough-miss' }, svg), extra = kit.svg('path', { 'class': 'dough-extra' }, svg);   /* 揭曉時：橘色＝目標有、麵皮沒蓋到的地方；藍色＝麵皮多出來的地方 */
-        var press = kit.svg('ellipse', { 'class': 'dough-press', rx: 30, ry: 24, opacity: 0 }, svg);
-        var info = h('div', { 'class': 'qz-note dough-info' }); info.style.display = 'none'; field.appendChild(info);  /* 結果卡：圓度、大小差各一行（揭曉時才出現，蓋在按鈕的位置） */
-        var btn = kit.btnGrid(field, [{ text: '好了！', kind: 'primary', cls: 'dough-btn', onTap: function () { done(); } }], { cols: 1, h: 84, bottom: 10 });  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
-
-        var phase = 'roll', down = null, pulls = 0;
-
-        /* 重畫麵皮。drag：正在拉的狀態（畫皺摺用），沒有在拉就不給 */
-        function paint(drag) {
-            var p = points(rs), d = pathD(p, cx, cy);
-            skin.setAttribute('d', d);                  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
-            shade1.setAttribute('d', pathD(p, cx + 2, cy + 9)); shade2.setAttribute('d', pathD(p, cx + 1, cy + 5));
-            rim.setAttribute('d', pathD(points(rs.map(function (r) { return r * 0.88; })), cx, cy));
-            belly.setAttribute('d', pathD(points(rs.map(function (r) { return r * 0.5; })), cx - 3, cy - 4));
-            /* 麵粉顆粒黏在麵皮上：位置＝那個方向的半徑 × 固定比例，所以麵皮拉開、顆粒也跟著拉開 */
-            q.specks.forEach(function (s, i) { var r = radiusAt(rs, s.a) * s.f; specks[i].setAttribute('cx', (cx + r * Math.cos(s.a)).toFixed(1)); specks[i].setAttribute('cy', (cy + r * Math.sin(s.a)).toFixed(1)); });
-            /* 皺摺：拉扯處附近畫幾條順著拉扯方向的細紋，拉得越多越明顯 */
-            creases.forEach(function (el, n) {
-                if (!drag) { el.setAttribute('opacity', 0); return; }
-                var i = ((drag.k + (n - 3) * 2) % N + N) % N, moved = Math.abs(rs[i] - drag.base[i]), a = angleOf(i), bend = (n - 3) * 0.025;
-                var r1 = rs[i] * (0.7 + 0.03 * (n % 3)), r2 = rs[i] * 0.95;
-                el.setAttribute('d', 'M' + (cx + r1 * Math.cos(a - bend)).toFixed(1) + ',' + (cy + r1 * Math.sin(a - bend)).toFixed(1) + ' Q' + (cx + (r1 + r2) / 2 * Math.cos(a + bend)).toFixed(1) + ',' + (cy + (r1 + r2) / 2 * Math.sin(a + bend)).toFixed(1) + ' ' + (cx + r2 * Math.cos(a)).toFixed(1) + ',' + (cy + r2 * Math.sin(a)).toFixed(1));
-                el.setAttribute('opacity', Math.min(0.75, moved / 40).toFixed(2));
-            });
-        }
-        paint();
-
-        /* 手指按下：抓住那個方向的邊緣；之後只看手指沿著那個方向移動了多少 */
-        field.addEventListener('pointerdown', function (e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
-            if (phase !== 'roll' || api.over || down) return;
-            var p = kit.localPt(e, field), dx = p.x - cx, dy = p.y - cy;
-            if (Math.hypot(dx, dy) < GRAB_MIN) return;
-            e.preventDefault(); try { field.setPointerCapture(e.pointerId); } catch (err) { }  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
-            var k = nearestIndex(dx, dy), a = angleOf(k);
-            down = { id: e.pointerId, k: k, ux: Math.cos(a), uy: Math.sin(a), s0: dx * Math.cos(a) + dy * Math.sin(a), base: rs.slice() };
-            showPress();
-        });
-        field.addEventListener('pointermove', function (e) {
-            if (!down || e.pointerId !== down.id || phase !== 'roll') return;
-            var p = kit.localPt(e, field), s = (p.x - cx) * down.ux + (p.y - cy) * down.uy;  /* s：手指在抓住方向上的位置 */
-            rs = pull(down.base, down.k, s - down.s0, q.spread);
-            showPress(); paint(down);
-        });
-        /* 放手：麵皮彈回一點（用一小段動畫表現筋性） */
-        function up(e) {
-            if (!down || e.pointerId !== down.id) return;
-            var from = rs, to = release(down.base, rs, down.k, q.spread);
-            if (to.some(function (r, i) { return Math.abs(r - down.base[i]) > 0.5; })) pulls++;
-            down = null; press.setAttribute('opacity', 0);
-            rs = to;
-            api.my.tween(180, function (u) { if (down || rs !== to) return; var back = rs; rs = from.map(function (r, i) { return r + (to[i] - r) * u; }); paint(); rs = back; });
-            paint();
-        }
-        field.addEventListener('pointerup', up); field.addEventListener('pointercancel', up);
-        /* 指痕：畫在抓住的那一點、邊緣稍微往內的地方（跟著麵皮一起移動） */
-        function showPress() { var r = Math.max(10, rs[down.k] - 24); press.setAttribute('cx', (cx + r * down.ux).toFixed(1)); press.setAttribute('cy', (cy + r * down.uy).toFixed(1)); press.setAttribute('opacity', 1); }
-        function done() { if (phase !== 'roll' || api.over) return; finish(); }
-
-        /* 操作提示（只在第一次進遊戲時）：從麵皮比較凹的地方往虛線圓拉 */
-        if (level === 1 && kit.once('dough.hint')) {
-            var low = 0; rs.forEach(function (r, i) { if (q.tr[i] - r > q.tr[low] - rs[low]) low = i; });       /* 麵皮離目標最缺的那一個方向 */
-            var a0 = angleOf(low), x0 = cx + rs[low] * Math.cos(a0), y0 = cy + rs[low] * Math.sin(a0);
-            kit.hintOn(stage, null, { mode: 'drag', x: x0, y: y0, dx: (q.tr[low] - rs[low]) * Math.cos(a0), dy: (q.tr[low] - rs[low]) * Math.sin(a0), delay: 800, text: '按住邊緣往外拉' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
-        }
-
-        /* 揭曉時畫出麵皮跟目標形狀差在哪裡：把圓周切成 192 個小扇形，目標比麵皮遠的那幾塊（缺的）併成橘色一條路徑、麵皮比目標遠的那幾塊（多的）併成藍色 */
-        function diffWedges(missEl, extraEl) {
-            var M = 192, dm = '', de = '';
-            for (var i = 0; i < M; i++) {
-                var a0 = angleOf(i / M * N), a1 = angleOf((i + 1) / M * N), am = (a0 + a1) / 2, rd = radiusAt(rs, am), rt = radiusAt(q.tr, am);
-                if (Math.abs(rd - rt) < 0.8) continue;
-                var lo = Math.min(rd, rt), hi = Math.max(rd, rt);
-                var d = 'M' + (cx + lo * Math.cos(a0)).toFixed(1) + ',' + (cy + lo * Math.sin(a0)).toFixed(1) + ' L' + (cx + hi * Math.cos(a0)).toFixed(1) + ',' + (cy + hi * Math.sin(a0)).toFixed(1) +
-                    ' L' + (cx + hi * Math.cos(a1)).toFixed(1) + ',' + (cy + hi * Math.sin(a1)).toFixed(1) + ' L' + (cx + lo * Math.cos(a1)).toFixed(1) + ',' + (cy + lo * Math.sin(a1)).toFixed(1) + ' Z ';
-                if (rt > rd) dm += d; else de += d;
-            }
-            missEl.setAttribute('d', dm); extraEl.setAttribute('d', de);
-        }
-        /* 結果：寫出吻合度和大小差各自有沒有達到；疊上缺的（橘）、多的（藍） */
-        function finish() {
-            if (phase !== 'roll' || api.over) return;
-            phase = 'end'; api.stopTimer(); down = null; press.setAttribute('opacity', 0); paint(); btn.el.style.display = 'none';  /* 揭曉時把按鈕收起來，讓出位置給結果卡 */
-            var j = judge(rs, level, q.tr);
-            diffWedges(miss, extra);                    /* 畫出缺的、多的 */
-            var why = whyText(j, level);
-            [[j.okFit, '吻合度 ' + j.fit.toFixed(4) + '%（需 ≥' + q.fitMin.toFixed(4) + '%）'], [j.okSize, '大小差 ' + j.size.toFixed(4) + '%（需 ≤' + q.sizeMax.toFixed(4) + '%）']].forEach(function (row) {
-                info.appendChild(h('div', { 'class': 'dough-row ' + (row[0] ? 'dough-row--ok' : 'dough-row--bad'), text: (row[0] ? '✔ ' : '✘ ') + row[1] }));
-            });
-            info.style.display = '';
-            tip.textContent = j.ok ? '形狀對、大小剛好，可以包了！' : (j.okFit ? '大小不對' : '形狀不太像（橘色＝缺的、藍色＝多的）');
-            if (j.ok) { kit.flash(stage, true, api.my); Sfx.play('ok'); api.pass({ delay: 2300 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
-            kit.flash(stage, false, api.my);
-            api.fail({ delay: 4200, lines: [why, '拉了 ' + pulls + ' 下', '凹進去的往外拉、凸出來的往裡推；越後面麵皮越筋道，要一小段一小段修'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
-        }
-        /* 驗證用：solve＝一次一次把差最多的那一點拉到虛線圓上（跟玩家用同一個 pull），及格就按好了；wrong＝直接按好了（形狀不對） */
-        api.solve = function () {
-            if (phase !== 'roll') return;
-            for (var n = 0; n < 600 && !judge(rs, level, q.tr).ok; n++) {
-                var worst = 0; rs.forEach(function (r, i) { if (Math.abs(r - q.tr[i]) > Math.abs(rs[worst] - q.tr[worst])) worst = i; });
-                rs = release(rs, pull(rs, worst, (q.tr[worst] - rs[worst]) / (1 - SPRING), q.spread), worst, q.spread); pulls++;
-            }
-            finish();
+    var gfx = null;
+    function getGfx() {
+        if (gfx) return gfx;
+        var cv = document.createElement('canvas'); cv.className = 'dough-cv';
+        var G3 = GLX(cv), gl = G3.gl;
+        var make = function () {
+            var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+            [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); });
+            [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+            return t;
         };
-        api.wrong = function () { if (phase === 'roll') done(); };
-        /* 時間限制：時間橫條跑完就用麵皮目前的樣子判定（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；判定時 finish 會先停掉倒數） */
-        api.timer(TIME_S * 1000, function () { done(); });
+        var out = { cv: cv, G: G3, gl: gl, prog: G3.prog(null, GLX_NOISE + FRAG), tex: make(), tgt: make() };
+        cv.addEventListener('webglcontextlost', function () { gfx = null; });
+        gfx = out;
+        return out;
     }
 
-    /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
+    /* setup(api)：每一關開始時呼叫一次 */
+    function setup(api) {
+        var stage = api.stage, level = api.level;
+        var sim = new DoughSim(), q = makeDough(sim, level, api.rand), NN = sim.N * sim.N;
+        api.info = q;
+        console.log('[擀水餃皮] 第 ' + level + ' 關：目標 ' + q.name + '；及格線 吻合度 ' + q.need + '%、大小差 ≤ ' + q.sizeMax + '%；帶動力 ' + sim.o.grip + '、範圍 ' + sim.o.soft);
+        var W = stage.clientWidth || 472, H = stage.clientHeight || 700;
+        var sc = Math.min(W / VIEW_W, Math.max(200, H - TOP_UI - BOTTOM_UI) / VIEW_H);
+        var offX = W / 2 - sim.CX * sc, offY = TOP_UI + (H - TOP_UI - BOTTOM_UI) / 2 - sim.CY * sc;
+        var field = h('div', { 'class': 'dough-field' });
+        stage.appendChild(field);
+
+        var g = null;
+        try { g = getGfx(); } catch (err) { console.error(err); }
+        if (!g) { field.appendChild(h('div', { 'class': 'qz-note dough-tip', text: '這台裝置不支援 WebGL2，無法顯示麵團' })); return; }
+        var dpr = Math.min(2, window.devicePixelRatio || 1);
+        g.cv.width = Math.round(W * dpr); g.cv.height = Math.round(H * dpr);
+        g.cv.style.width = W + 'px'; g.cv.style.height = H + 'px';
+        field.appendChild(g.cv);
+
+        var buf = new Float32Array(NN * 2), tb = new Float32Array(NN * 2), i;
+        function upload(t, b) { g.gl.bindTexture(g.gl.TEXTURE_2D, t); g.gl.texImage2D(g.gl.TEXTURE_2D, 0, g.gl.RG16F, sim.N, sim.N, 0, g.gl.RG, g.gl.FLOAT, b); }
+        for (i = 0; i < NN; i++) tb[i * 2] = sim.T[i];
+        upload(g.tgt, tb);
+
+        /* 目標形狀的虛線外框 */
+        var svg = kit.svg('svg', { 'class': 'dough-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H }, field);
+        var dash = kit.svg('g', {}, svg);
+        var line = 'M' + sim.outline(sim.T).map(function (p) { return (offX + p[0] * sc).toFixed(1) + ' ' + (offY + p[1] * sc).toFixed(1); }).join('L') + 'Z';
+        kit.svg('path', { 'class': 'dough-sample-under', d: line }, dash);
+        kit.svg('path', { 'class': 'dough-sample', d: line }, dash);
+
+        var tip = h('div', { 'class': 'qz-note dough-tip', text: level === 1 ? '拖曳擀麵棍，把麵皮推到虛線' : '擀成虛線的「' + q.name + '」' });
+        field.appendChild(tip);
+        var cells = null;                              /* 上方兩格即時讀數：只有前 LIVE_LEVELS 關有 */
+        if (level <= LIVE_LEVELS) {
+            var live = h('div', { 'class': 'dough-live' });
+            cells = ['吻合 ≥' + Math.ceil(q.need) + '%', '大小差 ≤' + Math.round(q.sizeMax) + '%'].map(function (name) {
+                var b = h('b', { text: '' });
+                live.appendChild(h('span', {}, [name, b]));
+                return b;
+            });
+            field.appendChild(live);
+        }
+
+        var pin = { x: sim.CX, y: sim.CY, ax: 1, ay: 0, z: 1, a: 0, down: null, k: 1 };
+        var phase = 'roll', undo = [], strokes = 0, dirty = true, calm = 10, res = 0, resTo = 0, shift = [0, 0], frameN = 0, moved = 0, snapped = false;
+
+        var pinRow = h('div', { 'class': 'dough-row dough-pins' }), bar = h('div', { 'class': 'dough-row dough-bar' });
+        var pinBtns = PINS.map(function (p, k) {
+            var icon = h('i', {}); icon.style.width = p.w + 'px'; icon.style.height = p.h + 'px';
+            var b = h('button', { type: 'button', 'class': 'dough-b' }, [icon, p.name]);
+            b.addEventListener('click', function () { pick(k); });
+            pinRow.appendChild(b);
+            return b;
+        });
+        function pick(k) { pin.k = k; pinBtns.forEach(function (b, i) { b.classList.toggle('dough-b--on', i === k); }); dirty = true; }
+        function barBtn(text, cls, fn) { var b = h('button', { type: 'button', 'class': 'dough-b' + (cls ? ' ' + cls : ''), text: text }); b.addEventListener('click', fn); bar.appendChild(b); return b; }
+        barBtn('復原', '', function () { if (phase === 'roll' && undo.length) { sim.load(undo.pop()); calm = 2; dirty = true; } });
+        barBtn('重來', '', function () { if (phase !== 'roll' || api.over) return; undo.push(sim.snap()); makeAgain(); });
+        barBtn('完成', 'dough-b--ok', function () { finish(); });
+        field.appendChild(pinRow); field.appendChild(bar);
+        pick(1);
+        var first = sim.snap();                        /* 「重來」回到這一關一開始的麵團 */
+        function makeAgain() { sim.load(first); calm = 2; dirty = true; }
+
+        function show() {
+            var s = sim.score(), j = judge(s, level, q.need);
+            if (!cells) return s;
+            cells[0].textContent = j.fit.toFixed(4) + '%'; cells[0].className = j.okFit ? 'dough-ok' : '';
+            cells[1].textContent = j.size < 0.5 ? '剛好' : (j.bigger ? '大 ' : '小 ') + j.size.toFixed(0) + '%'; cells[1].className = j.okSize ? 'dough-ok' : '';
+            return s;
+        }
+        show();
+
+        /* 手指按下：放下擀麵棍；拖曳：棍子推著麵團走（棍子永遠跟推的方向垂直） */
+        function toSim(e) { var p = kit.localPt(e, field); return [(p.x - offX) / sc, (p.y - offY) / sc]; }
+        g.cv.onpointerdown = function (e) {
+            if (phase !== 'roll' || api.over || pin.down != null) return;
+            e.preventDefault(); try { g.cv.setPointerCapture(e.pointerId); } catch (err) { }
+            var p = toSim(e);
+            pin.down = e.pointerId; pin.x = p[0]; pin.y = p[1]; moved = 0; snapped = false; dirty = true;
+        };
+        g.cv.onpointermove = function (e) {
+            if (e.pointerId !== pin.down || phase !== 'roll') return;
+            var list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+            (list && list.length ? list : [e]).forEach(function (ev) { var p = toSim(ev); drag(p[0], p[1]); });
+        };
+        g.cv.onpointerup = g.cv.onpointercancel = function (e) { if (e.pointerId === pin.down) release(); };
+        function drag(x, y) {
+            var dx = x - pin.x, dy = y - pin.y, d = Math.hypot(dx, dy);
+            if (d < 1.2) return;
+            var nx = -dy / d, ny = dx / d;
+            if (nx * pin.ax + ny * pin.ay < 0) { nx = -nx; ny = -ny; }
+            var t = moved < 12 ? 0.75 : Math.min(0.5, d * 0.035);
+            pin.ax += (nx - pin.ax) * t; pin.ay += (ny - pin.ay) * t;
+            var l = Math.hypot(pin.ax, pin.ay) || 1; pin.ax /= l; pin.ay /= l;
+            if (moved > 5) {
+                if (!snapped) { undo.push(sim.snap()); if (undo.length > 15) undo.shift(); snapped = true; strokes++; }
+                sim.push(pin.x, pin.y, x, y, pin.ax, pin.ay, PINS[pin.k].r, PINS[pin.k].len);
+            }
+            pin.x = x; pin.y = y; moved += d; calm = 60; dirty = true;
+        }
+        function release() { pin.down = null; calm = 90; dirty = true; }
+
+        api.my.loop(function () {
+            if (!stage.isConnected) return false;
+            frameN++;
+            var z = pin.down != null ? 0 : 1, a = pin.down != null ? 1 : 0;
+            if (Math.abs(z - pin.z) > 0.01) { pin.z += (z - pin.z) * 0.25; dirty = true; }
+            if (Math.abs(a - pin.a) > 0.01) { pin.a += (a - pin.a) * (a ? 0.4 : 0.08); dirty = true; }
+            else if (pin.a !== a) { pin.a = a; dirty = true; }
+            if (Math.abs(resTo - res) > 0.01) { res += (resTo - res) * 0.12; dirty = true; }
+            if (calm > 0 && phase === 'roll') { calm--; sim.relax(pin.down != null); dirty = true; if (cells && (frameN % 8 === 0 || !calm)) show(); }
+            if (!dirty) return;
+            dirty = false;                              /* 沒有變化就不重畫，省電 */
+            for (var i = 0; i < NN; i++) { buf[i * 2] = sim.F[i]; buf[i * 2 + 1] = sim.H[i]; }
+            upload(g.tex, buf);
+            var P = PINS[pin.k];
+            g.G.draw(g.prog, null, { T: g.tex, Q: g.tgt, uPin: [pin.x, pin.y - 3 * pin.z, P.r, P.len], uPn2: [pin.ax, pin.ay, pin.z, pin.a], uRes: res, uSh: shift, uCss: [W, H], uView: [offX, offY, sc] });
+        });
+
+        if (level === 1 && kit.once('dough.hint')) {
+            var plan = doughPlan(sim, PINS[1].r, PINS[1].len);
+            kit.hintOn(stage, null, { mode: 'drag', x: offX + plan.p0[0] * sc, y: offY + plan.p0[1] * sc, dx: (plan.p1[0] - plan.p0[0]) * sc, dy: (plan.p1[1] - plan.p0[1]) * sc, delay: 800, text: '拖曳擀麵棍，往虛線推' });
+        }
+
+        /* 揭曉：目標外框移到麵皮中心再比；橘色＝還缺的、藍色＝多出來的 */
+        function finish() {
+            if (phase !== 'roll' || api.over) return;
+            phase = 'end'; api.stopTimer(); pin.down = null;
+            for (var i = 0; i < 20; i++) sim.relax(false);
+            var s = show(), j = judge(s, level, q.need), why = whyText(j, level);
+            shift = s.shift; resTo = 1; dirty = true;
+            dash.setAttribute('transform', 'translate(' + (shift[0] * sc).toFixed(1) + ' ' + (shift[1] * sc).toFixed(1) + ')');
+            pinRow.style.display = 'none'; bar.style.display = 'none';
+            var info = h('div', { 'class': 'qz-note dough-info' });
+            [[j.okFit, '吻合度 ' + j.fit.toFixed(4) + '%（需 ≥' + j.need.toFixed(4) + '%）'], [j.okSize, '大小差 ' + j.size.toFixed(4) + '%（需 ≤' + q.sizeMax.toFixed(4) + '%）']].forEach(function (row) {
+                info.appendChild(h('div', { 'class': row[0] ? 'dough-ok' : 'dough-bad', text: (row[0] ? '✔ ' : '✘ ') + row[1] }));
+            });
+            info.appendChild(h('div', { 'class': 'dough-legend', text: '橘色＝還缺的、藍色＝多出來的' }));
+            field.appendChild(info);
+            tip.textContent = j.ok ? '形狀對、大小剛好，可以包了！' : (j.okFit ? '大小不對' : '形狀不太像');
+            if (j.ok) { kit.flash(stage, true, api.my); Sfx.play('ok'); api.pass({ delay: 2300 }); return; }
+            kit.flash(stage, false, api.my);
+            api.fail({ delay: 4200, lines: [why, '推了 ' + strokes + ' 棍', '缺的地方從裡面往外推、多出來的從外面往裡推；麵團太薄就推不動了'] });
+        }
+        /* 驗證用：solve＝自動擀到及格再按完成；wrong＝直接按完成 */
+        api.solve = function () {
+            if (phase !== 'roll') return;
+            for (var n = 0; n < 120 && !judge(sim.score(), level, q.need).ok; n++) autoStroke(sim, api.rand, n);
+            dirty = true; finish();
+        };
+        api.wrong = function () { if (phase === 'roll') finish(); };
+        api.timer(TIME_S * 1000, function () { finish(); });
+    }
+
     var G = {
         id: ID,
         name: '擀水餃皮',
-        rule: '桌上有一張形狀不規則的水餃皮。**按住邊緣往外拉、往裡推**，附近的麵皮會像橡皮筋一樣跟著動，放手時還會縮回一點。整成和虛線一樣的形狀、一樣大，按「好了」。前兩關虛線是圓，第 ' + TARGET_FROM + ' 關起會是橢圓、三角、星形、香蕉、元寶、「凸」字……**形狀吻合度和大小都要及格**才過關（吻合度 ' + FIT_MIN[0] + '% → ' + FIT_MIN[1] + '%、大小差 ' + SIZE_MAX[0] + '% → ' + SIZE_MAX[1] + '%；形狀跟圓很像的題目，吻合度要求會再高一點，不能整成圓蒙混）。越後面麵皮越筋道，**拉一下只帶動附近一點點**。每一關限時 ' + TIME_S + ' 秒。',
+        rule: '木桌上有一團麵皮。**拖曳擀麵棍把它推開**，缺的地方從裡面往外推、多出來的從外面往裡推；麵團的量不會變，**擀得越開就越薄**，太薄就推不動。**三種粗細的棍子**可以切換：粗棍推大塊、細棍修邊。擀成和虛線一樣的形狀、一樣大，按「完成」。前兩關虛線是圓，第 ' + TARGET_FROM + ' 關起會是橢圓、三角、星形、香蕉、元寶、「凸」字……**形狀吻合度和大小都要及格**才過關。越後面麵團越硬、越小，及格線越嚴。每一關限時 ' + TIME_S + ' 秒。',
         mount: mount,
         score: SCORE,
-        /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            fitMinFor: fitMinFor, sizeMaxFor: sizeMaxFor, spreadFor: spreadFor, irregFor: irregFor, startFracFor: startFracFor, area: area, centroid: centroid, recenter: recenter,
-            SHAPES: SHAPES, STAR_INNER: STAR_INNER, SHAPE_KINDS: SHAPE_KINDS, TARGET_FROM: TARGET_FROM, SHAPE_M: SHAPE_M, rayRadius: rayRadius, circBlur: circBlur, limitSlope: limitSlope, SLOPE_MAX: SLOPE_MAX, targetRadii: targetRadii, targetKindFor: targetKindFor, fitPct: fitPct, sizeDiffTo: sizeDiffTo, circleFit: circleFit, fitNeed: fitNeed, CIRCLE_GAP: CIRCLE_GAP, FIT_CAP: FIT_CAP,
-            angleOf: angleOf, points: points, smooth: smooth, pathD: pathD, circDist: circDist, weight: weight, pull: pull, springBack: springBack, relax: relax, release: release, nearestIndex: nearestIndex, radiusAt: radiusAt, makeDough: makeDough, judge: judge, whyText: whyText, softText: softText, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, FIT_MIN: FIT_MIN, SIZE_MAX: SIZE_MAX, SPREAD_PTS: SPREAD_PTS, IRREG: IRREG, START_FRAC: START_FRAC, SAMPLE_R: SAMPLE_R, N: N, R_LO: R_LO, R_HI: R_HI, NEIGHBOR_MAX: NEIGHBOR_MAX, SPRING: SPRING, RELAX: RELAX, MAX_LEVEL: MAX_LEVEL
+            fitMinFor: fitMinFor, sizeMaxFor: sizeMaxFor, startSizeFor: startSizeFor, stiffFor: stiffFor, softFor: softFor, gripFor: gripFor, angleOf: angleOf, points: points,
+            SHAPES: SHAPES, SHAPE_KINDS: SHAPE_KINDS, TARGET_FROM: TARGET_FROM, targetRadii: targetRadii, targetKindFor: targetKindFor, circBlur: circBlur, rayRadius: rayRadius, blob: blob,
+            fitNeed: fitNeed, judge: judge, whyText: whyText, makeDough: makeDough, autoStroke: autoStroke, rating: rating,
+            DOUGH: DOUGH, LIVE_LEVELS: LIVE_LEVELS, RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, FIT_MIN: FIT_MIN, SIZE_MAX: SIZE_MAX, START_SIZE: START_SIZE, STIFF: STIFF, SOFT: SOFT, CIRCLE_GAP: CIRCLE_GAP, FIT_CAP: FIT_CAP, PINS: PINS, N: N, MAX_LEVEL: MAX_LEVEL
         }
     };
-    /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);
 })();

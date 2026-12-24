@@ -20,7 +20,7 @@ const MAX_WAIT = Number(process.env.MAX_WAIT) || 60000;
 // 這次補上時間限制的遊戲（不含「自己控制節奏」的遊戲）；新遊戲要有時間限制，也請加進這個清單
 export const LIST = [
   'sudoku4', 'sudoku6e', 'sudoku6m', 'sudoku9e', 'sudoku9m', 'sudoku9h', 'sandwich', 'takuzu', 'nim', 'magicsq', 'sumdel',
-  'fifteen', 'piggybank', 'numline', 'colorrecall', 'stackup', 'bridge', 'twobags', 'halfcrowd', 'dough', 'eyebrow',
+  'piggybank', 'numline', 'colorrecall', 'stackup', 'bridge', 'twobags', 'halfcrowd', 'dough', 'eyebrow',
   'diff', 'curves', 'mirror', 'bounce', 'spot', 'shapes', 'bread', 'cake', 'mixcolor', 'matchcolor', 'cups', 'backnum',
   'hangpic', 'chicks', 'followme', 'area', 'samelen', 'halfvol', 'rightangle', 'blindcircle', 'stamp'
 ];

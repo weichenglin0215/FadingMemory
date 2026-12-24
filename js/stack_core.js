@@ -157,7 +157,7 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
        sim.blocks 是盤面上的方塊（含目前姿勢），sim.circles 是浮空圓形。
        outLimit：滑出畫面幾成算掉了（預設 1＝整塊）；stopOnOut：一有方塊掉了就停止模擬。 */
     function create(o) {
-        var sim = { W: o.W, ZH: o.ZH, trapTop: o.trapTop == null ? 0.5 : o.trapTop, outLimit: o.outLimit == null ? 1 : o.outLimit, stopOnOut: !!o.stopOnOut, blocks: [], circles: [], nextId: 1, history: [], wallH: 0, wallH0: o.wallH > 0 ? o.wallH : 0 };  /* history：做過的每一步（replay 用）；wallH：兩側牆「現在」的高度（px），0＝沒有牆；wallH0：一開始的高度（replay 從頭重做用） */
+        var sim = { W: o.W, ZH: o.ZH, trapTop: o.trapTop == null ? 0.5 : o.trapTop, outLimit: o.outLimit == null ? 1 : o.outLimit, stopOnOut: !!o.stopOnOut, blocks: [], circles: [], nextId: 1, history: [], wallH: 0, wallH0: o.wallH > 0 ? o.wallH : 0, friction: o.friction == null ? FRICTION : o.friction };   /* friction：這個盤面方塊與圓形的摩擦係數 */  /* history：做過的每一步（replay 用）；wallH：兩側牆「現在」的高度（px），0＝沒有牆；wallH0：一開始的高度（replay 從頭重做用） */
         var world = null, floor = null, bodies = {}, circleBodies = [], wallBodies = [];
         var rpx = planck.Settings.polygonRadius * PPM;  /* 多邊形外圈緩衝的厚度（px） */
         /* 整局沿用同一個物理世界（引擎會記住每個接觸點上一步的受力，塔才穩得住；每一步都重建的話，微斜的高塔會慢慢滑） */
@@ -190,7 +190,7 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
         function makeBody(b) {
             var body = world.createBody({ type: 'dynamic', position: planck.Vec2(b.x / PPM, b.y / PPM), angle: b.a || 0 });
             var shape = inset(localVerts(b, sim.trapTop), rpx).map(function (p) { return planck.Vec2(p[0] / PPM, p[1] / PPM); });
-            body.createFixture(new planck.Polygon(shape), { density: 1, friction: FRICTION, restitution: 0 });
+            body.createFixture(new planck.Polygon(shape), { density: 1, friction: sim.friction, restitution: 0 });
             bodies[b.id] = body;
             return body;
         }
@@ -198,7 +198,7 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
         sim.addCircle = function (c) {
             sim.history.push({ op: 'circle', c: copy(c) });
             var body = world.createBody({ position: planck.Vec2(c.x / PPM, c.y / PPM) });
-            body.createFixture(new planck.Circle(c.r / PPM), { friction: FRICTION });
+            body.createFixture(new planck.Circle(c.r / PPM), { friction: sim.friction });
             circleBodies.push(body);
             sim.circles.push(c);
             return c;
@@ -312,7 +312,7 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
         /* 目前的盤面（純資料，可以拿去複製一個新盤面做「如果放這裡會怎樣」的試算） */
         sim.snapshot = function () {
             return {
-                W: sim.W, ZH: sim.ZH, trapTop: sim.trapTop, outLimit: sim.outLimit, stopOnOut: sim.stopOnOut, nextId: sim.nextId, wallH: sim.wallH,
+                W: sim.W, ZH: sim.ZH, trapTop: sim.trapTop, outLimit: sim.outLimit, stopOnOut: sim.stopOnOut, nextId: sim.nextId, wallH: sim.wallH, friction: sim.friction,
                 circles: sim.circles.map(function (c) { var d = {}; for (var k in c) d[k] = c[k]; return d; }),
                 blocks: sim.blocks.map(function (bl) { return { id: bl.id, kind: bl.kind, w: bl.w, h: bl.h, hue: bl.hue, x: bl.x, y: bl.y, a: bl.a }; })
             };
@@ -345,7 +345,7 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
         }
         var r = settle();
         /* 超過天花板的方塊編號：停穩之後已經碰到終點的話，不判（玩家意見：終點就在天花板下緣，碰到終點的塔一定頂到天花板） */
-        function overCeil() { return opts.goal && sim.touching(opts.goal).length ? [] : sim.overCeiling(); }
+        function overCeil() { return opts.noCeiling || (opts.goal && sim.touching(opts.goal).length) ? [] : sim.overCeiling(); }   /* noCeiling：沒有天花板（浮空疊疊樂） */
         if (!opts.removeFallen) {
             fallen = sim.judge();
             ceiling = overCeil().filter(function (k) { return !fallen.some(function (f) { return f.id === k; }); });

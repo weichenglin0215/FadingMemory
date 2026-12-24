@@ -96,40 +96,44 @@
     function mount(root, ctx) {
         /* V1.28 起這個看過嗎改版（不再有暖身、沒有命、emoji 圖案、每關限時 +1 秒），舊版的最佳紀錄不能比：第一次進來清掉（只清一次） */
         Reaction.migrateBest(ID, function () { return null; }, '.v128');
-        var hist = [], kinds = [];
+        var hist = [], kinds = [], run = null, base = 1;  /* base：這一局從第幾關開始（進場優惠或選關時不是 1） */
         Reaction.emojiPng.whenReady(root, function () { kit.run(root, ctx, {   /* 圖案改貼 PNG（每種裝置看到的都一樣）：圖集載好才開始 */
-            id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 8, resume: false,
+            id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 8,
             numText: function (v) { return v + ' 關'; },
             rating: rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
-            setup: function (api) { if (api.level === 1) { hist.length = 0; kinds.length = 0; } setup(api, hist, kinds); }
+            /* api.S 換了＝開了新的一局：重新記「這一局出現過哪些圖案」 */
+            setup: function (api) { if (api.S !== run) { run = api.S; hist.length = 0; kinds.length = 0; base = api.level; } setup(api, hist, kinds, base); }
         }); });
     }
 
     /* setup(api)：每一關開始時呼叫一次，負責出題並把這一關的畫面建出來。api 是共用骨架給的工具：api.stage（這一關的畫面容器）、api.level（第幾關）、
        api.after（延遲執行，換關後自動作廢）、api.timer（倒數計時）、api.pass／api.fail（過關／失敗）。 */
-    function setup(api, hist, kinds) {
+    function setup(api, hist, kinds, base) {
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
         var tr = nextTrial(hist, api.rand, kinds);
         hist.push(tr.item); kinds.push(tr.kind);
+        var first = hist.length === 1;              /* 這一局的第一題（不一定是第 1 關） */
+        if (tr.seenAt) tr.seenAt += base - 1;       /* 換算成畫面上的關卡編號 */
+        tr.level = level;
         api.info = tr;                                  /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
         console.log('[這個看過嗎] 第 ' + level + ' 關：' + nameOf(tr.item) + '（' + (tr.kind === 'old' ? '看過，上次在第 ' + tr.seenAt + ' 關' : '新的') + '）；限時 ' + timeMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var pic = h('div', { 'class': 'seenit-pic' }, [Reaction.emojiPng.el(emojiOf(tr.item), PIC_FONT)]);
         var name = h('div', { 'class': 'seenit-name', text: nameOf(tr.item) });
-        var info = h('div', { 'class': 'seenit-info', text: level === 1 ? '第一個圖案，一定是新的' : '這個圖案在前面的關卡出現過嗎？' });
+        var info = h('div', { 'class': 'seenit-info', text: first ? '第一個圖案，一定是新的' : '這個圖案在前面的關卡出現過嗎？' });
         stage.appendChild(pic); stage.appendChild(name); stage.appendChild(info);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var bOld = h('button', { 'class': 'btn btn--go', text: '看過' });
         var bNew = h('button', { 'class': 'btn btn--primary', text: '新的' });
-        if (level === 1) bOld.disabled = true;                                 /* 第 1 關還沒有看過的圖案，只能按「新的」 */
+        if (first) bOld.disabled = true;                                 /* 第 1 關還沒有看過的圖案，只能按「新的」 */
         stage.appendChild(h('div', { 'class': 'rx-btnrow' }, [bNew, bOld]));
         api.timer(timeMs(level), function () { judge(null); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
-        if (level === 1 && kit.once('seenit.hint')) kit.hintOn(stage, bNew, { mode: 'tap', delay: 500, text: '第一個圖案一定是新的' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
+        if (first && kit.once('seenit.hint')) kit.hintOn(stage, bNew, { mode: 'tap', delay: 500, text: '第一個圖案一定是新的' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
 
         /* 判定玩家的答案：答對就過關（api.pass），答錯或超時就失敗（api.fail） */
         function judge(sayOld) {
             if (api.over) return;
-            if (sayOld === true && level === 1) return;                          /* 第 1 關的「看過」按鈕無法使用 */
+            if (sayOld === true && first) return;                          /* 第 1 關的「看過」按鈕無法使用 */
             bOld.disabled = bNew.disabled = true;
             var isOld = tr.kind === 'old';
             if (sayOld === isOld) { pic.classList.add('seenit-pic--ok'); api.pass({ delay: 300 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
@@ -142,14 +146,14 @@
         kit.onTap(bNew, function () { judge(false); });
         /* 給測試／debug 用：api.solve 自動走出正解、api.wrong 故意走錯一步、api.state 回報目前狀態（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
         api.solve = function () { judge(tr.kind === 'old'); };
-        api.wrong = function () { judge(level === 1 ? null : tr.kind !== 'old'); };
+        api.wrong = function () { judge(first ? null : tr.kind !== 'old'); };
     }
 
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
         id: ID,
         name: '這個看過嗎',
-        rule: '每一關出現一個食物圖案和名稱。**判斷它是「新的」，還是前面的關卡「看過」了**。新圖案和看過的圖案會混在一起出現。**前幾關的圖案一定都是新的**（第 1 關只能按「新的」），之後才考你看過沒有。**答錯或來不及就結束**，每一關的限時比上一關多 1 秒，看你能撐到第幾關。',
+        rule: '每一關出現一個食物圖案和名稱。**判斷它是「新的」，還是前面的關卡「看過」了**。新圖案和看過的圖案會混在一起出現。**前幾關的圖案一定都是新的**（開始的第一題只能按「新的」），之後才考你看過沒有。下次再玩會從你最佳關卡的前一關開始。**答錯或來不及就結束**，每一關的限時比上一關多 1 秒，看你能撐到第幾關。',
         mount: mount,
         score: SCORE,
         test: { DISTINCT_LEVELS: DISTINCT_LEVELS, itemCount: itemCount, emojiOf: emojiOf, nameOf: nameOf, timeMs: timeMs, nextTrial: nextTrial, rating: rating, ITEMS: ITEMS, MAX_REPEAT: MAX_REPEAT, SAME_MAX: SAME_MAX, MAX_LEVEL: MAX_LEVEL, P_OLD: P_OLD, TIME0_S: TIME0_S, TIME_STEP_S: TIME_STEP_S }

@@ -42,8 +42,8 @@ for (let n = 0; n <= 40; n++) for (let rep = 0; rep < 100; rep++) {
     ok(s.v === 1 && s.blob.length === 3, '一開始是髒的、有 3 團形狀');
     for (let j = i + 1; j < p.spots.length; j++) { const t = p.spots[j], gap = Math.hypot(s.x - t.x, s.y - t.y) - s.r - t.r; ST.minGap = Math.min(ST.minGap, gap); ok(gap >= T.MIN_GAP - 0.35, '兩塊污漬不重疊（座標四捨五入到 0.1）（邊距 ' + gap.toFixed(1) + '）'); }
   });
-  ok(p.pats.length === T.patsFor(n) + 1 && p.pats[p.pats.length - 1].kind === 'flower', '花紋數 ＋ 盤心的一朵花');
-  ok(p.pats.slice(0, -1).every(q => { const d = T.insideDist(p, q.x, q.y); return d > T.RIM_INSET - 9 && d < T.RIM_INSET + 9; }) && p.pats.every(q => ['petal', 'dot', 'arc', 'flower'].includes(q.kind) && q.hue >= 0 && q.hue < T.HUES), '花紋沿著盤緣排一圈（離盤緣約 ' + T.RIM_INSET + '）');
+  ok(p.pats.length === T.patsFor(n) && p.pats.every(q => q.kind !== 'flower'), '花紋只在盤緣，盤心沒有大花');
+  ok(p.pats.every(q => { const d = T.insideDist(p, q.x, q.y); return d > T.RIM_INSET - 9 && d < T.RIM_INSET + 9; }) && p.pats.every(q => ['petal', 'dot', 'arc'].includes(q.kind) && q.hue >= 0 && q.hue < T.HUES), '花紋沿著盤緣排一圈（離盤緣約 ' + T.RIM_INSET + '）');
 }
 console.log('污漬半徑最小是「該有的半徑」的 ' + (100 * shr).toFixed(0) + '%（擠不下才會縮）'); ok(shr >= 0.5 * 0.85 - 1e-9, '縮小的幅度有限');
 console.log('共 ' + ST.n + ' 個盤子；污漬最貼近的邊距 ' + ST.minGap.toFixed(1) + '、離盤緣最近 ' + ST.edge.toFixed(1) + '；形狀 ' + JSON.stringify(seenKind) + '；遍數 ' + JSON.stringify(seenTimes));

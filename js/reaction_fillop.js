@@ -178,6 +178,9 @@
         var eqLine = h('div', { 'class': 'qz-big fillop-target', text: '＝ ' + q.target });
         var live = h('div', { 'class': 'qz-note fillop-live', text: q.blanks.length > 1 ? '每個空格選一個符號' : '選出正確的符號' });
         stage.appendChild(row); stage.appendChild(eqLine); stage.appendChild(live);
+        /* 數字和空格多時一排放不下（左右兩端會被切掉）：量第一個到最後一個元素的總寬，超出就改用緊湊版（字與按鈕縮小） */
+        var last = row.lastChild;
+        if (last.offsetLeft + last.offsetWidth - row.firstChild.offsetLeft > row.clientWidth - 8) row.classList.add('fillop-row--tight');
         var okBtn = null;
         if (q.blanks.length > 1) {
             var grid = kit.btnGrid(stage, [{ text: '確定', kind: 'go', cls: 'fillop-ok fillop-ok--off', onTap: function () { if (allChosen()) judge(); } }], { h: 84 });  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */

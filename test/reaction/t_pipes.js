@@ -47,11 +47,16 @@ for (let level = 1; level <= 30; level++) {
     ok(T.solved(sol, N, L.buckets, L.faucet), 'the generating solution is solved');
     const f = T.flow(sol, N, L.faucet); ok(f.wet.every((w, i) => w === (sol[i] !== 0)) && f.leaks.length === 0, 'solution wets exactly the tree, no leak');
     ok(!T.solved(L.board, N, L.buckets, L.faucet), 'scrambled board is not solved');
-    let rotOk = true; L.board.forEach((m, i) => { if (!sol[i]) { if (m !== 0) rotOk = false; } else if (T.tapsFor(m, sol[i]) < 0) rotOk = false; });
+    ok(L.links.length === Math.min(T.linksFor(level), L.links.length) && L.links.every(l => sol[l[0]] && sol[l[1]] && l[0] !== l[1]) && new Set([].concat(...L.links)).size === L.links.length * 2, '連動閥成對、不重複 (L' + level + ')');
+    ok(L.steps === L.par + T.slackFor(level) && L.par === T.tapsToSolve(L.board, sol, L.links), '步數上限＝最少次數＋寬限');
+    let rotOk = true; L.board.forEach((m, i) => { if (sol[i] && T.tapsFor(m, sol[i]) < 0) rotOk = false; });
+    L.links.forEach(l => { if (T.tapsPair(L.board, sol, l[0], l[1]) < 0) rotOk = false; });
     ok(rotOk, 'board cells are rotations of the solution cells');
-    const need = T.tapsToSolve(L.board, sol); tapMin = Math.min(tapMin, need); tapsSum[level].push(need);
+    const need = L.par; tapMin = Math.min(tapMin, need); tapsSum[level].push(need);
     // 照答案轉完一定過關
-    const b = L.board.slice(); for (let i = 0; i < b.length; i++) if (b[i]) b[i] = T.rotN(b[i], T.tapsFor(b[i], sol[i]));
+    const b = L.board.slice(), done = {};
+    L.links.forEach(l => { const k = T.tapsPair(b, sol, l[0], l[1]); b[l[0]] = T.rotN(b[l[0]], k); b[l[1]] = T.rotN(b[l[1]], k); done[l[0]] = done[l[1]] = true; });
+    for (let i = 0; i < b.length; i++) if (sol[i] && !done[i]) b[i] = T.rotN(b[i], T.tapsFor(b[i], sol[i]));
     ok(T.solved(b, N, L.buckets, L.faucet), 'applying the planned taps solves the level');
     ok(need >= T.minTapsFor(level), '至少要轉 ' + T.minTapsFor(level) + ' 下：' + need);
     sizeByLevel[level] = L.S;
@@ -62,6 +67,7 @@ for (let level = 1; level <= 30; level++) {
     sol.forEach((m, i) => { const x = i % N, y = Math.floor(i / N); if (x === 0 && (m & W_)) ok(false, 'opening off the left'); if (x === N - 1 && (m & E_)) ok(false, 'opening off the right'); if (y === N - 1 && (m & S_)) ok(false, 'opening off the bottom'); if (y === 0 && (m & N_) && i !== L.faucet) ok(false, 'opening off the top'); });
   }
 }
+ok(T.linksFor(T.LINK_FROM - 1) === 0 && T.linksFor(T.LINK_FROM) === T.LINKS[0] && T.linksFor(30) === T.LINKS[1] && T.slackFor(1) === T.SLACK[0] && T.slackFor(30) === T.SLACK[1], '連動閥與步數寬限曲線');
 ok(treeFail === 0, 'tree generation never fails (' + treeFail + ')');
 ok(tapMin >= T.MIN_TAPS[0], 'at least MIN_TAPS taps needed (' + tapMin + ')');
 // 水龍頭位置每一關隨機：每個棋盤大小 100 次裡，位置不只一種；第 10 關起有很多不同位置

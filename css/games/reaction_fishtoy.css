@@ -226,3 +226,32 @@
 .fishtoy-btn--off {
     opacity: 0.45;                                      /* 透明度 0.45（1＝完全不透明、0＝全透明） */
 }
+
+/* 直立的魚：轉盤側面、洞口、眼白、嘴唇、最前面的落點 */
+.fishtoy-side {
+    fill: var(--fty-pond-line);
+}
+
+.fishtoy-socket {
+    fill: var(--fty-hole);
+    opacity: 0.7;
+}
+
+.fishtoy-white {
+    fill: var(--c-card);
+    stroke: var(--c-ink-soft);
+    stroke-width: 1.5;
+}
+
+.fishtoy-front {
+    fill: none;
+    stroke: var(--fty-spot);
+    stroke-width: 4;
+    stroke-dasharray: 7 5;
+}
+
+path.fishtoy-lip {
+    stroke: var(--c-ink-soft);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+}

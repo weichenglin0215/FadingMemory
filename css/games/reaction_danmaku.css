@@ -82,7 +82,38 @@
     font-family: var(--font-note);                      /* 字型：主題變數 --font-note */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     text-align: center;                                 /* 文字置中 */
-    text-shadow: -2px -2px 0 var(--c-ink), 2px -2px 0 var(--c-ink), -2px 2px 0 var(--c-ink), 2px 2px 0 var(--c-ink), 0 3px 0 var(--c-ink);  /* 文字陰影 */
+    text-shadow: 3.0px 0.0px 0 var(--c-ink),
+        2.9px 0.8px 0 var(--c-ink),
+        2.6px 1.5px 0 var(--c-ink),
+        2.1px 2.1px 0 var(--c-ink),
+        1.5px 2.6px 0 var(--c-ink),
+        0.8px 2.9px 0 var(--c-ink),
+        0.0px 3.0px 0 var(--c-ink),
+        -0.8px 2.9px 0 var(--c-ink),
+        -1.5px 2.6px 0 var(--c-ink),
+        -2.1px 2.1px 0 var(--c-ink),
+        -2.6px 1.5px 0 var(--c-ink),
+        -2.9px 0.8px 0 var(--c-ink),
+        -3.0px 0.0px 0 var(--c-ink),
+        -2.9px -0.8px 0 var(--c-ink),
+        -2.6px -1.5px 0 var(--c-ink),
+        -2.1px -2.1px 0 var(--c-ink),
+        -1.5px -2.6px 0 var(--c-ink),
+        -0.8px -2.9px 0 var(--c-ink),
+        -0.0px -3.0px 0 var(--c-ink),
+        0.8px -2.9px 0 var(--c-ink),
+        1.5px -2.6px 0 var(--c-ink),
+        2.1px -2.1px 0 var(--c-ink),
+        2.6px -1.5px 0 var(--c-ink),
+        2.9px -0.8px 0 var(--c-ink),
+        1.5px 0.0px 0 var(--c-ink),
+        1.1px 1.1px 0 var(--c-ink),
+        0.0px 1.5px 0 var(--c-ink),
+        -1.1px 1.1px 0 var(--c-ink),
+        -1.5px 0.0px 0 var(--c-ink),
+        -1.1px -1.1px 0 var(--c-ink),
+        -0.0px -1.5px 0 var(--c-ink),
+        1.1px -1.1px 0 var(--c-ink), 0 4px 0 var(--c-ink);  /* 文字陰影 */
     will-change: transform;                             /* 提示瀏覽器這個屬性會變動，先準備好（讓動畫更順） */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
@@ -130,4 +161,11 @@
     font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
     z-index: 3;                                         /* 疊放順序：數字越大越在上面（3） */
+}
+
+/* 倒帶時，錯過的那個目標字：紅字 */
+.danmaku-ch.danmaku-ch--lost {
+    color: var(--c-bad);
+    z-index: 2;
+    text-shadow: 3px 0 0 var(--c-card), -3px 0 0 var(--c-card), 0 3px 0 var(--c-card), 0 -3px 0 var(--c-card), 2px 2px 0 var(--c-card), -2px 2px 0 var(--c-card), 2px -2px 0 var(--c-card), -2px -2px 0 var(--c-card);
 }

@@ -43,6 +43,11 @@
     var FILL = [0.5, 0.8];          /* 樹佔棋盤格數的比例：第 1 關 → 最後 */
     var MIN_TAPS = [5, 20];          /* 打亂後至少要轉幾次才解得開：第 1 關 → 最後 */
     var SPREAD_POW = 2.0;            /* 長樹時往遠處長的力道（越大越往棋盤另一端延伸） */
+    /* V1.68：三個讓「一格一格順著轉」行不通的設計 */
+    var DECOY = [0.6, 1.0];          /* 干擾水管：空格裡有多少比例也放水管（不一定要用到）：第 1 關 → 到頂 */
+    var LINK_FROM = 4;               /* 第幾關起有「連動閥」（兩格一起轉） */
+    var LINKS = [1, 4];              /* 連動閥的對數：第 LINK_FROM 關 → 到頂 */
+    var SLACK = [16, 6];             /* 步數上限＝打亂後最少要轉的次數＋這麼多（第 1 關 → 到頂） */
     var TURN_BONUS = 2;              /* 尾端延長時，轉彎的權重是直走的幾倍 */
     var CELL = 90;                   /* SVG 單位：一格的邊長 */
     var FAUCET_H = 56;               /* 水龍頭那一條的高度 */
@@ -178,7 +183,22 @@
     /* 把一格轉成目標形狀至少要點幾下 */
     /* 把一格轉成目標形狀至少要點幾下 */
     function tapsFor(cur, goal) { for (var t = 0; t < 4; t++) { if (rotN(cur, t) === goal) return t; } return -1; }
-    function tapsToSolve(board, sol) { var s = 0; for (var i = 0; i < board.length; i++) if (board[i]) s += tapsFor(board[i], sol[i]); return s; }
+    /* 連動閥兩格一起轉：回傳讓兩格同時正確最少要轉幾次（干擾水管 sol＝0，轉哪個方向都可以）；做不到回 −1 */
+    function tapsPair(board, sol, a, b) {
+        for (var t = 0; t < 4; t++) if ((!sol[a] || rotN(board[a], t) === sol[a]) && (!sol[b] || rotN(board[b], t) === sol[b])) return t;
+        return -1;
+    }
+    /* 照答案轉完一共要點幾下（連動的一對只算一次；干擾水管不用轉） */
+    function tapsToSolve(board, sol, links) {
+        var s = 0, done = {};
+        (links || []).forEach(function (l) { s += tapsPair(board, sol, l[0], l[1]); done[l[0]] = done[l[1]] = true; });
+        for (var i = 0; i < board.length; i++) if (sol[i] && !done[i]) s += tapsFor(board[i], sol[i]);
+        return s;
+    }
+    function decoyFor(level) { return kit.ramp(level, DECOY[0], DECOY[1], RAMP_LEVELS); }
+    function linksFor(level) { return level < LINK_FROM ? 0 : Math.round(kit.ramp(level - LINK_FROM + 1, LINKS[0], LINKS[1], RAMP_LEVELS - LINK_FROM + 1)); }
+    function slackFor(level) { return Math.round(kit.ramp(level, SLACK[0], SLACK[1], RAMP_LEVELS)); }
+    var DECOY_SHAPES = [1 | 4, 1 | 4, 1 | 2, 1 | 2, 1 | 2, 1 | 2 | 4];     /* 直管、彎管、三通的比例 */
 
     /* 出一關：先長出一棵樹當答案，再把每格隨機旋轉打亂，打亂後不能已經是解答、至少要轉 MIN_TAPS 次 */
     function makeLevel(level, rand) {
@@ -189,13 +209,26 @@
         /* 最多嘗試 300 次長出樹 */
         for (var t = 0; t < 300 && !tree; t++) tree = makeTree(N, B, S, rand, faucet);
         if (!tree) throw new Error('pipes: cannot build a tree');
-        var sol = tree.cells, board, need = minTapsFor(level);
+        var sol = tree.cells, need = minTapsFor(level), board, links, i;
+        /* 干擾水管：沒被答案用到的格子也放水管，看不出哪些格子是正確路線 */
+        var empty = []; for (i = 0; i < N * N; i++) if (!sol[i]) empty.push(i);
+        var decoy = sol.map(function () { return 0; });
+        kit.shuffle(empty, rand).slice(0, Math.round(empty.length * decoyFor(level))).forEach(function (c) { decoy[c] = kit.pick(DECOY_SHAPES, rand); });
+        /* 連動閥：挑幾對「答案裡的格子」綁在一起（打亂時兩格轉一樣多次，所以一定解得開） */
+        var tcells = []; for (i = 0; i < N * N; i++) if (sol[i] && bits(sol[i]) > 0) tcells.push(i);
+        var picked = kit.shuffle(tcells, rand), nL = Math.min(linksFor(level), Math.floor(picked.length / 2));
+        links = []; for (i = 0; i < nL; i++) links.push([picked[i * 2], picked[i * 2 + 1]]);
         /* 最多嘗試 200 次打亂 */
-        for (var a = 0; a < 200; a++) {
-            board = sol.map(function (m) { return m ? rotN(m, Math.floor(rand() * 4)) : 0; });
-            if (!solved(board, N, tree.leaves, faucet) && tapsToSolve(board, sol) >= need) break;
+        for (var at = 0; at < 200; at++) {
+            board = sol.map(function (m, k) { var piece = m || decoy[k]; return piece ? rotN(piece, Math.floor(rand() * 4)) : 0; });
+            links.forEach(function (l) {                /* 連動的兩格：轉一樣多次 */
+                var r = Math.floor(rand() * 4);
+                board[l[0]] = rotN(sol[l[0]], r); board[l[1]] = rotN(sol[l[1]], r);
+            });
+            if (!solved(board, N, tree.leaves, faucet) && tapsToSolve(board, sol, links) >= need) break;
         }
-        return { level: level, N: N, B: B, S: S, faucet: faucet, sol: sol, board: board, buckets: tree.leaves, time: timeFor(level) };
+        var par = tapsToSolve(board, sol, links);
+        return { level: level, N: N, B: B, S: S, faucet: faucet, sol: sol, board: board, links: links, par: par, steps: par + slackFor(level), buckets: tree.leaves, time: timeFor(level) };
     }
     /* 依通過關數給評語 */
     function rating(n) {
@@ -218,9 +251,9 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* level 目前關卡（先減 1，startLevel 會先加 1）；passed 已過幾關；L 這關資料；board 目前每格開口；state 目前階段；token 流水號；times 每關花的秒數 */
-            var level = (startAt || 1) - 1, passed = level, L = null, board = null, state = 'idle', token = 0, times = [], t0 = 0, newRec = false, cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
+            var level = (startAt || 1) - 1, passed = level, L = null, board = null, state = 'idle', token = 0, times = [], t0 = 0, newRec = false, cd = null, left = 0;     /* cd：這一關的倒數（kit.countdown 的回傳物件）；left：剩幾步 */
             /* 建立畫面元素 */
-            var T = kit.top(root, { tip: ' ' });         /* 最上方的資訊區（「第 N 關」＋剩幾秒＋時間倒數橫條＋說明文字「水桶 N／M」，V1.58.0 統一，見 kit.top） */
+            var T = kit.top(root, { steps: true, tip: ' ' });   /* 最上方的資訊區（「第 N 關」＋剩幾秒＋時間倒數橫條＋步數橫條＋說明文字，見 kit.top） */
             var field = h('div', { 'class': 'pipes-field' });
             [field].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             ctx.setMeta(Reaction.getBest(ID) != null ? '最佳 ' + Reaction.getBest(ID) + ' 關' : '');  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
@@ -244,12 +277,18 @@
                     (function (i) {
                         var x = (i % L.N) * CELL, y = Math.floor(i / L.N) * CELL;
                         var cg = kit.svg('g', { 'class': 'pipes-cell', transform: 'translate(' + x + ',' + y + ')' }, g);
-                        kit.svg('rect', { 'class': 'pipes-tile' + (L.sol[i] ? '' : ' pipes-tile--empty'), x: 2, y: 2, width: CELL - 4, height: CELL - 4, rx: 10 }, cg);
+                        kit.svg('rect', { 'class': 'pipes-tile' + (L.board[i] ? '' : ' pipes-tile--empty'), x: 2, y: 2, width: CELL - 4, height: CELL - 4, rx: 10 }, cg);
                         var lines = {}, leaks = {}, c = CELL / 2;
                         var ends = { 1: [c, 0], 2: [CELL, c], 4: [c, CELL], 8: [0, c] };
                         DIRS.forEach(function (d) { lines[d] = kit.svg('line', { 'class': 'pipes-pipe', x1: c, y1: c, x2: ends[d][0], y2: ends[d][1] }, cg); });
                         var hub = kit.svg('circle', { 'class': 'pipes-hub', cx: c, cy: c, r: 15 }, cg);
-                        if (!L.sol[i]) hub.setAttribute('display', 'none');           /* 樹外的空格不畫水管中心 */
+                        L.links.forEach(function (l, li) {                     /* 連動閥的記號：同一對同一個顏色與編號 */
+                            if (l[0] !== i && l[1] !== i) return;
+                            kit.svg('rect', { 'class': 'pipes-link pipes-link--' + li, x: 5, y: 5, width: CELL - 10, height: CELL - 10, rx: 9 }, cg);
+                            kit.svg('circle', { 'class': 'pipes-linkdot pipes-linkdot--' + li, cx: 17, cy: 17, r: 12 }, cg);
+                            kit.svg('text', { 'class': 'pipes-linkno', x: 17, y: 18 }, cg).textContent = String(li + 1);
+                        });
+                        if (!L.board[i]) hub.setAttribute('display', 'none');
                         var bucket = null;
                         if (L.buckets.indexOf(i) >= 0) bucket = kit.svg('circle', { 'class': 'pipes-bucket', cx: c, cy: c, r: 26 }, cg);  /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */
                         DIRS.forEach(function (d) { leaks[d] = kit.svg('circle', { 'class': 'pipes-leak', cx: ends[d][0] + (d === 2 ? -6 : d === 8 ? 6 : 0), cy: ends[d][1] + (d === 4 ? -6 : d === 1 ? 6 : 0), r: 8 }, cg); });
@@ -274,7 +313,7 @@
                     e.g.setAttribute('class', 'pipes-cell' + (f.wet[i] ? ' pipes-cell--wet' : '') + (board[i] ? ' pipes-cell--pipe' : ''));
                 }
                 var full = L.buckets.filter(function (b) { return f.wet[b]; }).length;  /* filter：留下符合條件的元素，回傳新陣列 */
-                T.setTip('水桶 ' + full + '／' + L.buckets.length + (f.leaks.length ? '　漏水 ' + f.leaks.length + ' 處' : ''));
+                T.setTip('水桶 ' + full + '／' + L.buckets.length + '　剩 ' + left + ' 步' + (f.leaks.length ? '　漏水 ' + f.leaks.length + ' 處' : ''));
                 return f;
             }
 
@@ -284,7 +323,8 @@
                 level++;
                 /* 產生這關 */
                 L = makeLevel(level);
-                board = L.board.slice();                /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
+                board = L.board.slice();
+                left = L.steps; T.steps.set(left, L.steps);
                 var id = ++token;
                 state = 'play';
                 T.setHead('第 ' + level + ' 關');
@@ -292,7 +332,7 @@
                 ctx.setMeta(kit.meta(['已過 ' + passed + ' 關', Reaction.getBest(ID) != null ? '最佳 ' + Reaction.getBest(ID) : '']));
                 t0 = performance.now();                 /* performance.now()：高精度的時間（毫秒），計時用 */
                 /* 主控台印出這關的實際資料（棋盤大小、水桶數、T 管數、至少要轉幾下、限時） */
-                try { console.info('[接水管] 第 ' + level + ' 關：' + L.N + '×' + L.N + '、水桶 ' + L.B + '、T 管 ' + (L.B - 1) + '、水龍頭第 ' + (L.faucet + 1) + ' 欄、樹 ' + L.S + ' 格、至少要轉 ' + tapsToSolve(L.board, L.sol) + ' 下、限時 ' + L.time.toFixed(1) + ' 秒'); } catch (e) { }
+                try { console.info('[接水管] 第 ' + level + ' 關：' + L.N + '×' + L.N + '、水桶 ' + L.B + '、T 管 ' + (L.B - 1) + '、水龍頭第 ' + (L.faucet + 1) + ' 欄、樹 ' + L.S + ' 格、至少要轉 ' + L.par + ' 下、限時 ' + L.time.toFixed(1) + ' 秒'); } catch (e) { }
                 /* 倒數：kit.countdown 讓時間橫條由左向右增長，每個畫面更新一次「剩幾秒」（資訊區右上角） */
                 cd = kit.countdown(my, T.time, L.time * 1000, function () { if (id === token && state === 'play') timeUp(); },
                     function (left) { T.setInfo('剩 ' + Math.max(0, Math.ceil(left / 1000)) + ' 秒'); });  /* Math.ceil：無條件進位成整數 */
@@ -302,7 +342,12 @@
             function turn(i) {
                 if (state !== 'play' || !board[i]) return;
                 board[i] = rot(board[i]);
-                Sfx.play('click');                      /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+                L.links.forEach(function (l) {                             /* 連動閥：另一格一起轉 */
+                    var j = l[0] === i ? l[1] : l[1] === i ? l[0] : -1;
+                    if (j >= 0) board[j] = rot(board[j]);
+                });
+                left--; T.steps.set(left);
+                Sfx.play('click');
                 var f = paint();
                 /* 接通了 → 過關 */
                 if (solved(board, L.N, L.buckets, L.faucet)) {
@@ -314,17 +359,17 @@
                     Sfx.play('win');
                     ctx.setMeta(kit.meta(['已過 ' + passed + ' 關', '最佳 ' + Reaction.getBest(ID)]));
                     my.after(NEXT_MS, startLevel);
-                }
+                } else if (left <= 0) timeUp('步數用完了');
                 return f;
             }
 
             /* 時間到：把答案亮出來，稍後結算 */
-            function timeUp() {
+            function timeUp(why) {
                 state = 'over'; token++;
                 if (cd) cd.stop();                      /* 時間橫條停在整條紅色 */
-                T.setInfo('時間到');
+                T.setInfo(why || '時間到');
                 /* 顯示答案（樹的原始形狀） */
-                board = L.sol.slice();                   /* 亮出答案 */
+                board = board.map(function (m, i) { return L.sol[i] || m; });     /* 亮出答案（干擾水管維持原樣） */
                 paint();
                 T.setTip('答案是這樣接');
                 Sfx.play('bad');
@@ -335,7 +380,7 @@
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: passed,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: passed + ' 關', label: rating(passed),
-                        lines: ['第 ' + level + ' 關（' + L.N + '×' + L.N + '、' + L.B + ' 個水桶）沒接完'].concat(avg != null ? ['過關平均 ' + Leaderboard.fake4(avg).toFixed(4) + ' 秒'] : []),
+                        lines: ['第 ' + level + ' 關（' + L.N + '×' + L.N + '、' + L.B + ' 個水桶）' + (why || '時間到') + '，沒接完'].concat(avg != null ? ['過關平均 ' + Leaderboard.fake4(avg).toFixed(4) + ' 秒'] : []),
                         isNew: newRec && passed > 0, sfx: passed >= 3 ? 'win' : 'fail', onAgain: function () { round(1); },
                         resume: { level: back, run: function () { round(back); } }
                     });
@@ -343,13 +388,20 @@
             }
 
             /* G.debug：測試用後門，solve() 可以照答案一格一格轉到位 */
+            /* 照答案解開要依序點哪些格子（給測試用） */
+            function plan() {
+                var out = [], done = {}, i, t, k;
+                L.links.forEach(function (l) { k = tapsPair(board, L.sol, l[0], l[1]); for (t = 0; t < k; t++) out.push(l[0]); done[l[0]] = done[l[1]] = true; });
+                for (i = 0; i < board.length; i++) if (L.sol[i] && !done[i]) { k = tapsFor(board[i], L.sol[i]); for (t = 0; t < k; t++) out.push(i); }
+                return out;
+            }
             G.debug = {
-                state: function () { return { level: level, passed: passed, state: state, N: L && L.N, B: L && L.B, faucet: L && L.faucet, board: board && board.slice(), sol: L && L.sol.slice(), buckets: L && L.buckets.slice(), time: L && L.time }; },
+                state: function () { return { level: level, passed: passed, state: state, N: L && L.N, B: L && L.B, faucet: L && L.faucet, board: board && board.slice(), sol: L && L.sol.slice(), links: L && L.links.map(function (l) { return l.slice(); }), left: left, steps: L && L.steps, buckets: L && L.buckets.slice(), time: L && L.time }; },
                 turn: turn,
                 timeUp: function () { if (state === 'play') timeUp(); },
                 /* 照答案把每一格轉到位（用 turn，所以會真的觸發判定）*/
-                solve: function () { for (var i = 0; i < board.length; i++) { if (!board[i]) continue; var k = tapsFor(board[i], L.sol[i]); for (var t = 0; t < k; t++) turn(i); } },
-                solveAllButOne: function () { var left = null; for (var i = 0; i < board.length; i++) { if (!board[i]) continue; var k = tapsFor(board[i], L.sol[i]); if (k && left == null) { left = i; continue; } for (var t = 0; t < k; t++) turn(i); } return left; }
+                solve: function () { plan().forEach(function (i) { turn(i); }); },
+                solveAllButOne: function () { var q = plan(); var last = q.pop(); q.forEach(function (i) { turn(i); }); return last; }
             };
             /* 開場等 400 毫秒再開始第一關 */
             my.after(400, startLevel);
@@ -365,12 +417,12 @@
     var G = {
         id: ID,
         name: '接水管',
-        rule: '點一格水管，它就轉一下。把上方水龍頭流出來的水（**水龍頭的位置每一關都不一樣**），**接到每一個水桶**，而且**管子不能漏水**（紅點就是漏水的地方）。後面的棋盤更大、水桶更多、路線更複雜。每一關都有時間限制，看你能接幾關！',
+        rule: '點一格水管，它就轉一下。把上方水龍頭流出來的水（水龍頭的位置每一關都不一樣），**接到每一個水桶**，而且管子不能漏水（紅點就是漏水的地方）。盤面上有些水管是**用不到的干擾管**，有**同號框的兩格是連動閥**（轉一格，另一格跟著轉），而且**轉的步數有限**，要先想好路線再動手。後面的棋盤更大、水桶更多、路線更複雜。每一關也有時間限制，看你能接幾關！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { rot: rot, rotN: rotN, bits: bits, gridFor: gridFor, bucketsFor: bucketsFor, timeFor: timeFor, sizeFor: sizeFor, fillFor: fillFor, minTapsFor: minTapsFor, makeTree: makeTree, flow: flow, solved: solved, tapsFor: tapsFor, tapsToSolve: tapsToSolve, makeLevel: makeLevel, rating: rating, N_: N_, E_: E_, S_: S_, W_: W_, RAMP_LEVELS: RAMP_LEVELS, MIN_TAPS: MIN_TAPS, FILL: FILL, GRID_START: GRID_START, GRID_END: GRID_END, BUCKETS_START: BUCKETS_START, BUCKETS_END: BUCKETS_END, TIME_START: TIME_START, TIME_END: TIME_END }
+        test: { rot: rot, rotN: rotN, bits: bits, gridFor: gridFor, bucketsFor: bucketsFor, timeFor: timeFor, sizeFor: sizeFor, fillFor: fillFor, minTapsFor: minTapsFor, makeTree: makeTree, flow: flow, solved: solved, tapsFor: tapsFor, tapsPair: tapsPair, tapsToSolve: tapsToSolve, decoyFor: decoyFor, linksFor: linksFor, slackFor: slackFor, LINK_FROM: LINK_FROM, LINKS: LINKS, SLACK: SLACK, DECOY: DECOY, makeLevel: makeLevel, rating: rating, N_: N_, E_: E_, S_: S_, W_: W_, RAMP_LEVELS: RAMP_LEVELS, MIN_TAPS: MIN_TAPS, FILL: FILL, GRID_START: GRID_START, GRID_END: GRID_END, BUCKETS_START: BUCKETS_START, BUCKETS_END: BUCKETS_END, TIME_START: TIME_START, TIME_END: TIME_END }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

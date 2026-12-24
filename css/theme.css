@@ -903,36 +903,6 @@
     --mn7-key-edge: hsl(210, 10%, 50%);
     /* 自訂變數 --mn7-key-edge（下面用 var(--mn7-key-edge) 取用；可以由 JS 動態設定） */
 
-    /* ── V1.34 迴轉壽司（.ssh-）：彩色盤子、輸送帶、壽司 ── */
-    --ssh-goal: hsl(14, 74%, 46%);
-    /* 自訂變數 --ssh-goal（下面用 var(--ssh-goal) 取用；可以由 JS 動態設定） */
-    --ssh-plate-in: hsl(45, 40%, 98%);
-    /* 自訂變數 --ssh-plate-in（下面用 var(--ssh-plate-in) 取用；可以由 JS 動態設定） */
-    --ssh-c-white: hsl(210, 14%, 80%);
-    /* 自訂變數 --ssh-c-white（下面用 var(--ssh-c-white) 取用；可以由 JS 動態設定） */
-    --ssh-c-red: hsl(2, 74%, 56%);
-    /* 自訂變數 --ssh-c-red（下面用 var(--ssh-c-red) 取用；可以由 JS 動態設定） */
-    --ssh-c-green: hsl(138, 46%, 48%);
-    /* 自訂變數 --ssh-c-green（下面用 var(--ssh-c-green) 取用；可以由 JS 動態設定） */
-    --ssh-c-blue: hsl(212, 66%, 56%);
-    /* 自訂變數 --ssh-c-blue（下面用 var(--ssh-c-blue) 取用；可以由 JS 動態設定） */
-    --ssh-c-gold: hsl(44, 90%, 54%);
-    /* 自訂變數 --ssh-c-gold（下面用 var(--ssh-c-gold) 取用；可以由 JS 動態設定） */
-    --ssh-belt-a: hsl(210, 8%, 76%);
-    /* 自訂變數 --ssh-belt-a（下面用 var(--ssh-belt-a) 取用；可以由 JS 動態設定） */
-    --ssh-belt-b: hsl(210, 8%, 68%);
-    /* 自訂變數 --ssh-belt-b（下面用 var(--ssh-belt-b) 取用；可以由 JS 動態設定） */
-    --ssh-belt-edge: hsl(210, 8%, 50%);
-    /* 自訂變數 --ssh-belt-edge（下面用 var(--ssh-belt-edge) 取用；可以由 JS 動態設定） */
-    --ssh-rice: hsl(48, 40%, 96%);
-    /* 自訂變數 --ssh-rice（下面用 var(--ssh-rice) 取用；可以由 JS 動態設定） */
-    --ssh-salmon: hsl(14, 88%, 62%);
-    /* 自訂變數 --ssh-salmon（下面用 var(--ssh-salmon) 取用；可以由 JS 動態設定） */
-    --ssh-egg: hsl(46, 92%, 62%);
-    /* 自訂變數 --ssh-egg（下面用 var(--ssh-egg) 取用；可以由 JS 動態設定） */
-    --ssh-shrimp: hsl(354, 70%, 72%);
-    /* 自訂變數 --ssh-shrimp（下面用 var(--ssh-shrimp) 取用；可以由 JS 動態設定） */
-
     /* ── V1.34 找錢（.chg-）：老式收銀機的綠色液晶、抽屜 ── */
     --chg-price: hsl(212, 62%, 44%);
     /* 自訂變數 --chg-price（下面用 var(--chg-price) 取用；可以由 JS 動態設定） */
@@ -987,44 +957,17 @@
     --ebw-ghost: hsl(2, 80%, 66%);
     /* 自訂變數 --ebw-ghost（下面用 var(--ebw-ghost) 取用；可以由 JS 動態設定） */
 
-    /* ── V1.63 擀水餃皮（.dough-）：撒了麵粉的木頭砧板、像真的水餃皮的麵皮 ── */
-    --dgh-table: hsl(31, 42%, 62%);
-    /* 木頭砧板的底色 */
-    --dgh-wood-line: hsla(24, 40%, 36%, 0.22);
-    /* 木紋 */
-    --dgh-flour: hsla(0, 0%, 100%, 0.62);
-    /* 砧板上的麵粉粒 */
-    --dgh-smear: hsla(40, 40%, 96%, 0.09);
-    /* 手抹過的淡淡粉痕 */
-    --dgh-flour-heap: hsla(40, 40%, 96%, 0.5);
-    /* 中間撒的一攤麵粉 */
-    --dgh-sample: hsl(212, 62%, 40%);
-    /* 樣品圓（目標） */
-    --dgh-miss: hsla(24, 90%, 52%, 0.62);
-    /* 揭曉時：目標形狀有、麵皮沒蓋到的地方（橘） */
-    --dgh-extra: hsla(208, 72%, 48%, 0.5);
-    /* 揭曉時：麵皮多出目標形狀的地方（藍） */
-    --dgh-dough-core: hsl(45, 62%, 96%);
-    /* 麵皮中心（厚、亮） */
-    --dgh-dough: hsl(43, 56%, 91%);
-    /* 麵皮中段 */
-    --dgh-dough-rim: hsl(38, 48%, 83%);
-    /* 麵皮邊緣（薄、偏黃） */
-    --dgh-dough-edge: hsl(34, 38%, 66%);
-    /* 麵皮最外圈的線 */
-    --dgh-shadow: hsla(22, 45%, 20%, 0.13);
-    /* 麵皮的影子 */
-    --dgh-rim-light: hsla(45, 80%, 98%, 0.55);
-    /* 邊緣內側的亮線 */
-    --dgh-belly: hsla(45, 80%, 99%, 0.2);
-    /* 中間隆起的亮部 */
-    --dgh-speck: hsla(0, 0%, 100%, 0.85);
-    /* 麵皮上的麵粉顆粒 */
-    --dgh-grain: hsla(32, 40%, 48%, 0.3);
-    /* 麵皮上的淡褐色小點 */
-    --dgh-crease: hsla(32, 40%, 52%, 0.55);
-    /* 拉扯時的皺摺 */
-    --dgh-press: hsla(30, 38%, 46%, 0.2);
+    /* 擀水餃皮（木桌、麵團、擀麵棍本身由 WebGL 畫） */
+    --dgh-table: hsl(31, 42%, 44%);   /* 木桌底色（WebGL 畫出來之前） */
+    --dgh-outline: hsl(0, 0%, 100%);   /* 目標虛線 */
+    --dgh-outline-under: hsla(0, 0%, 0%, 0.45);   /* 虛線下面墊的深色 */
+    --dgh-paper: hsla(42, 68%, 95%, 0.95);   /* 按鈕與讀數的米色底 */
+    --dgh-line: hsl(40, 33%, 67%);   /* 按鈕邊框 */
+    --dgh-ink: hsl(31, 24%, 18%);   /* 按鈕文字 */
+    --dgh-accent: hsl(24, 72%, 45%);   /* 讀數數字、選中的棍子 */
+    --dgh-on: hsl(40, 100%, 86%);   /* 選中的棍子底色 */
+    --dgh-pin-a: hsl(34, 68%, 63%);   /* 小擀麵棍：亮面 */
+    --dgh-pin-b: hsl(29, 49%, 48%);   /* 小擀麵棍：暗面 */
     /* 手指按下的凹痕 */
     /* V1.34 新遊戲顏色 end */
     --pr-scale: 1.66;
@@ -1269,7 +1212,8 @@
     /* 自訂變數 --cr-road（下面用 var(--cr-road) 取用；可以由 JS 動態設定） */
     --cr-road-edge: #8A6F43;
     /* 自訂變數 --cr-road-edge（下面用 var(--cr-road-edge) 取用；可以由 JS 動態設定） */
-    --cr-alley: #FFD93B;
+    --cr-rock: hsl(30, 5%, 42%);       /* 貓咪走山路：擋路的大石頭 */
+    --cr-rock-hi: hsl(35, 8%, 64%);    /* 石頭亮面 */
     /* 貓咪走山路：窄巷兩側的黃色邊線 */
     --cr-cat: #F3B24F;
     /* 自訂變數 --cr-cat（下面用 var(--cr-cat) 取用；可以由 JS 動態設定） */

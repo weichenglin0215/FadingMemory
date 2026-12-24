@@ -101,7 +101,7 @@
         return Math.round(plate.vis * tough * s.v * 1000) / 1000;
     }
     /* 做一個盤子：{ n, vis, sim, shape, outline, rb, spots（[{ x, y, r, need, times, hue, v, blob }]，座標以盤心為原點）, pats（[{ kind, x, y, rot, size, hue }]）}
-       kind＝盤子的形狀（沒給就隨機）。污漬在盤子裡面（離盤緣至少 EDGE_PAD）、彼此不重疊（至少隔 MIN_GAP）；花紋沿著盤緣往內 RIM_INSET 排成一圈，另外盤心有一朵大的 */
+       kind＝盤子的形狀（沒給就隨機）。污漬在盤子裡面（離盤緣至少 EDGE_PAD）、彼此不重疊（至少隔 MIN_GAP）；花紋沿著盤緣往內 RIM_INSET 排成一圈 */
     function makePlate(n, rand, kind) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數，結果才能重現） */
         kind = kind || kit.pick(SHAPE_KINDS, rand);
@@ -143,7 +143,7 @@
             var px = P.x + (Q.x - P.x) * f, py = P.y + (Q.y - P.y) * f;
             pats.push({ kind: kinds[pj % 3], x: Math.round(px * 10) / 10, y: Math.round(py * 10) / 10, rot: Math.round(Math.atan2(py, px) * 180 / Math.PI + 90), size: 9 + (pj % 3) * 2, hue: Math.floor(rand() * HUES) });
         }
-        pats.push({ kind: 'flower', x: 0, y: 0, rot: Math.round(rand() * 72), size: 26, hue: Math.floor(rand() * HUES) });
+        /* V1.68 玩家意見：盤心那朵大花（像海星）拿掉了——常被當成怎麼刷都刷不掉的污垢 */
         plate.pats = pats;
         return plate;
     }

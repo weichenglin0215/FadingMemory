@@ -322,6 +322,14 @@
             o2.lines = [Reaction.voidRun === cid || !E0 ? '你的紀錄剛被管理者重設，這一局不計入最佳紀錄。' : '這次從第 ' + E0.from + ' 關開始，還沒有通過新的關卡，不計入最佳紀錄。'].concat(o.lines || []);
             o = o2;
         }
+        /* 開發者測試模式（js/devmode.js）：分數照樣顯示，但不說「新紀錄」，並註明這一局不記錄 */
+        if (global.DevMode && global.DevMode.on()) {
+            var o4 = {};
+            for (var k4 in o) if (Object.prototype.hasOwnProperty.call(o, k4)) o4[k4] = o[k4];
+            o4.isNew = false;
+            o4.lines = ['測試模式：這一局不記錄任何成績。'].concat(o.lines || []);
+            o = o4;
+        }
         /* 「再玩一次」「從前面繼續」是新的一局：優惠要重新登記（再玩一次＝從第 1 關，沒有優惠；從前面繼續＝從那一關開始，跳過的關卡仍算已過） */
         if (cid && (o.onAgain || o.resume)) {
             var o3 = {};
@@ -399,6 +407,7 @@
        kit.leaveVerdict(id, score, better)：回傳 'none'（沒刷新個人最佳）／'silent'（刷新了但進不了榜）／'card'（有機會進榜或不確定）。 */
     kit.leaveVerdict = function (id, score, better) {
         if (typeof score !== 'number' || !isFinite(score)) return 'none';
+        if (global.DevMode && global.DevMode.on()) return 'none';        /* 測試模式：什麼都不記，按「返回」直接離開 */
         if (Reaction.creditOnly(id, score)) return 'none';      /* 這一局一關都沒真的通過，成績只是進場優惠送的關卡：不算刷新 */
         var b = Reaction.getBest(id);
         if (b != null && !(better === 'min' ? score < b : score > b)) return 'none';
@@ -728,6 +737,7 @@
     kit.noteLevel = function (id, level) {
         if (!id || !(level > 1)) return false;
         if (Reaction.voidRun === id) return false;          /* 這一局作廢了（見 reaction_core.js 的 Reaction.voidRun）：到過的關卡不記 */
+        if (global.DevMode && global.DevMode.on()) return false;     /* 開發者測試模式：到過的關卡不記 */
         if (level <= kit.levelBest(id)) return false;
         UI.store.set(kit.lvKey(id), Math.floor(level));
         if (global.Identity && global.Identity.noteBest) global.Identity.noteBest(id);       /* V1.35.0：已登入的話，稍後把新的最佳關卡同步到帳號 */
@@ -753,9 +763,23 @@
             Reaction.startAt = null;
             var want = Math.floor(pick.level);
             if (want >= 1 && want < from) from = want;
+            /* 超過平常能選的關卡：只有開發者帳號（選擇關卡的紅色號碼）與本機測試連結可以，而且這一頁從此不記錄任何成績 */
+            else if (want > from && global.DevMode && global.DevMode.anyLevel()) { from = want; global.DevMode.latch(); }
         }
         Reaction.beginRun(id, from, legacyAdd);              /* 登記這一局從第幾關開始：優惠送的關卡不算成績（見 reaction_core.js） */
         return from;
+    };
+    /* kit.devStart(id)：給「連續答對幾題」、平常一定從第 1 題開始的遊戲（一路減七、找錢、打了幾折、錯覺大師）用。
+       回傳「開局時算已經答對幾題」：平常是 0；開發者（或本機測試連結）挑了第 N 關時是 N − 1，而且這一頁從此不記錄任何成績。只用一次。 */
+    kit.devStart = function (id) {
+        var pick = Reaction.startAt;
+        if (!pick || pick.id !== id) return 0;
+        Reaction.startAt = null;
+        var want = Math.floor(pick.level);
+        if (!(want > 1) || !(global.DevMode && global.DevMode.anyLevel())) return 0;
+        global.DevMode.latch();
+        if (global.Dlg && Dlg.toast) Dlg.toast('測試模式：從第 ' + want + ' 題開始，不記錄成績');
+        return want - 1;
     };
     /* kit.enter(id, startFn, legacyAdd)：舊式闖關遊戲（自己有 round(從第幾關開始) 函式的那些）在 mount 最後一行呼叫它，
        取代原本的 round(1)——算出進場關卡、開局、再跳「這次從第幾關開始」的小提示。回傳進場關卡。 */
@@ -769,6 +793,7 @@
        Dlg.toast 是彈窗公版的短暫小提示（見 js/dialog.js）；在 Node 測試環境沒有 Dlg 就什麼都不做。 */
     kit.entryNotice = function (id, from) {
         if (!(from > 1) || !global.Dlg || !Dlg.toast) return;
+        if (global.DevMode && global.DevMode.on()) { Dlg.toast('測試模式：從第 ' + from + ' 關開始，不記錄成績'); return; }
         Dlg.toast('你最高玩到第 ' + kit.levelBest(id) + ' 關，這次從第 ' + from + ' 關開始');
     };
 

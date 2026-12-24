@@ -22,8 +22,8 @@ for (let l = 2; l <= 60; l++) ok(T.iconsFor(l) >= T.iconsFor(l - 1) && T.viewMs(
 for (let y = 2025; y <= 2031; y++) for (let m = 1; m <= 12; m++) { const l = T.monthLayout(y, m); ok(l.first >= 0 && l.first <= 6 && l.days >= 28 && l.days <= 31 && l.rows >= 4 && l.rows <= 6 && l.rows === Math.ceil((l.first + l.days) / 7), y + '/' + m + ' 月曆排法'); }
 // 圖示
 ok(T.ICONS.length === 10 && new Set(T.ICONS.map(i => i.id)).size === 10, '10 種圖示');
-T.ICONS.forEach(i => { ok(T.SHAPES[i.id] && T.SHAPES[i.id].length >= 1 && i.name.length >= 2, i.id + ' 有畫法與名字'); if (i.pair) ok(T.iconOf(i.pair).pair === i.id, i.id + ' 與 ' + i.pair + ' 互為長得像'); });
-ok(T.iconOf('tooth').name === '牙醫' && T.iconOf('hospital').name === '回診' && T.iconOf('cake').name === '生日蛋糕' && T.iconOf('box').name === '喜餅' && T.iconOf('bill').name === '繳費單', '企劃提到的圖示名字');
+T.ICONS.forEach(i => { ok(i.ch && Reaction.emojiPng.has(i.ch) && i.name.length >= 2, i.id + ' 有圖集圖示與名字'); if (i.pair) ok(T.iconOf(i.pair).pair === i.id, i.id + ' 與 ' + i.pair + ' 互為長得像'); });
+ok(T.iconOf('medical').name === '醫療' && T.iconOf('hospital').name === '回診' && T.iconOf('cake').name === '生日蛋糕' && T.iconOf('box').name === '喜餅' && T.iconOf('bill').name === '繳費單', '企劃提到的圖示名字');
 
 // ── 整關 ──
 let total = 0, pairShown = 0, askPair = 0, firstDays = {};
@@ -38,7 +38,7 @@ for (let i = 0; i < 2000; i++) {
   ok(q.asks.length === Math.min(T.asksFor(lv), q.placements.length) && new Set(q.asks).size === q.asks.length && q.asks.every(a => q.placements.some(p => p.icon === a)), '問的圖示都在月曆上、不重複');
   ok(q.asks.every(a => T.dayOf(q, a) >= 1), 'dayOf 找得到');
   ok(q.viewMs === T.viewMs(lv) && q.respMs === T.respMs(lv), '時間');
-  const ids = q.placements.map(p => p.icon), hasPair = (ids.includes('tooth') && ids.includes('hospital')) || (ids.includes('cake') && ids.includes('box')); if (hasPair) pairShown++;
+  const ids = q.placements.map(p => p.icon), hasPair = (ids.includes('medical') && ids.includes('hospital')) || (ids.includes('cake') && ids.includes('box')); if (hasPair) pairShown++;
   if (q.asks.some(a => { const p = T.iconOf(a).pair; return p && ids.includes(p); })) askPair++;
   firstDays[q.first] = 1;
 }
@@ -46,7 +46,7 @@ console.log('同時貼了長得像的一對：' + pairShown + '／' + total + '�
 ok(Object.keys(firstDays).length === 7, '七種排法都有出現');
 ok(pairShown / total > 0.5 && askPair / total > 0.3, '常常出現長得像的一對、而且常常問到它');
 // 越後面長得像的一對越常出現
-{ let early = 0, late = 0, n = 600; for (let i = 0; i < n; i++) { const a = T.makeLevel(1, rnd).placements.map(p => p.icon), b = T.makeLevel(24, rnd).placements.map(p => p.icon); if ((a.includes('tooth') && a.includes('hospital')) || (a.includes('cake') && a.includes('box'))) early++; if ((b.includes('tooth') && b.includes('hospital')) || (b.includes('cake') && b.includes('box'))) late++; } ok(late > early + n * 0.2, '長得像的一對越後面越常：第 1 關 ' + (100 * early / n).toFixed(0) + '% → 第 24 關 ' + (100 * late / n).toFixed(0) + '%'); }
+{ let early = 0, late = 0, n = 600; for (let i = 0; i < n; i++) { const a = T.makeLevel(1, rnd).placements.map(p => p.icon), b = T.makeLevel(24, rnd).placements.map(p => p.icon); if ((a.includes('medical') && a.includes('hospital')) || (a.includes('cake') && a.includes('box'))) early++; if ((b.includes('medical') && b.includes('hospital')) || (b.includes('cake') && b.includes('box'))) late++; } ok(late > early + n * 0.2, '長得像的一對越後面越常：第 1 關 ' + (100 * early / n).toFixed(0) + '% → 第 24 關 ' + (100 * late / n).toFixed(0) + '%'); }
 // 程式裡的接線
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_calendar.js'), css = rd('../../css/games/reaction_calendar.css').split(/\s+/).join(' '), boot = rd('../../js/boot.js');
   ok(/api\.fail\(\{ delay: 3400/.test(src) && /calendar-cell--bad/.test(src) && /revealAll/.test(src), '失敗：貼紙全部回來、紅圈綠圈、停格 2 秒以上');

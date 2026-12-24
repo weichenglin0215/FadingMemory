@@ -51,7 +51,9 @@
     var WALL = [1, 0];                          /* 左右牆面的高度（占疊塔區高度的比例）：第 1 關 → 到頂。1＝一路高到天花板虛線，0＝沒有牆（第 RAMP_LEVELS 關起） */
     var GOAL_R = BLOCK_H / 2 + 3;               /* 「終」圓圈的半徑（px）：比踏腳圓形大一點，一眼就看得到 */
     var GOAL_GAP = 2;                           /* 「終」圓圈離畫面左右邊、離天花板虛線各留幾 px */
-    var BONUS_MIN = 3, BONUS_MAX = 6;           /* 圓形上的數字（碰到多給幾塊） */
+    var BONUS_MIN = 3, BONUS_MAX = 6;
+    var FRICTION = 0.35;                        /* 方塊的摩擦係數：越小越滑（V1.68 玩家要更平滑；重心疊疊樂是 0.6） */
+    var GOAL_KEEP = 150;                        /* 「終」附近這個半徑內（px）不放踏腳圓形，免得一塊方塊直接搭過去 */           /* 圓形上的數字（碰到多給幾塊） */
     var NO_TRI_FIRST = 2;                       /* 每一關的前幾塊不發三角形 */
     var CIRCLE_R = BLOCK_H / 2 - 1;             /* 圓形半徑（比一層的一半小 1px） */
     var CIRCLE_SIDE = 6;                        /* 圓形離畫面左右邊至少幾 px */
@@ -115,7 +117,7 @@
             for (var t = 0; t < PLACE_TRIES; t++) {
                 var cand = { x: Math.round(pickX(prev, p.dx, lo, hi, rand)), y: Math.round(low + band * (i + rand())), r: CIRCLE_R };
                 var hit = circles.some(function (o) { return Math.hypot(o.x - cand.x, o.y - cand.y) < 2 * CIRCLE_R + CIRCLE_SPACE; });  /* some：跟任何一個太近就算撞到 */
-                if (goal && Math.hypot(goal.x - cand.x, goal.y - cand.y) < goal.r + CIRCLE_R + CIRCLE_SPACE) hit = true;   /* 也不可以壓到「終」圓圈 */
+                if (goal && Math.hypot(goal.x - cand.x, goal.y - cand.y) < Math.max(GOAL_KEEP, goal.r + CIRCLE_R + CIRCLE_SPACE)) hit = true;   /* 也不可以壓到「終」圓圈 */
                 if (!hit) { c = cand; break; }
             }
             if (!c) continue;                           /* 實在擠不下：少放這一個 */
@@ -165,11 +167,11 @@
         var ZH = Math.max(240, H - PREVIEW_H - BAR_H - BELOW_H);        /* 疊塔區高度：扣掉預覽、橫桿、「放下」鈕、地板與間距 */
         var q = makeLevel(level, W, ZH, api.rand), goal = q.goal;
         function curWall() { return wallOn ? q.wall : 0; }               /* 現在牆的高度：勾選框沒勾就是 0 */
-        var sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP, outLimit: 1, wallH: curWall() });   /* outLimit 1＝整塊滑出畫面才算掉了；wallH＝兩側牆高 */
-        var f = SU.field(api, { W: W, ZH: ZH, previewH: PREVIEW_H, trapTop: TRAP_TOP, guide: 'edges' });
+        var sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP, outLimit: 1, wallH: curWall(), friction: FRICTION });   /* outLimit 1＝整塊滑出畫面才算掉了；wallH＝兩側牆高 */
+        var f = SU.field(api, { W: W, ZH: ZH, previewH: PREVIEW_H, trapTop: TRAP_TOP, guide: 'edges', noCeil: true });
         f.setWalls(curWall());
         var got = q.circles.map(function () { return false; }), idx = [], goalHit = false;
-        sim.addCircle({ x: goal.x, y: goal.y, r: goal.r });              /* 「終」圓圈也是固定的實心圓：方塊可以靠在它上面 */
+        /* 「終」只是感應區，沒有實體：方塊不能掛在它上面（V1.68） */              /* 「終」圓圈也是固定的實心圓：方塊可以靠在它上面 */
         var goalIdx = f.addCircle(goal, '終', 'stackfield-circle--goal');
         q.circles.forEach(function (c) { sim.addCircle({ x: c.x, y: c.y, r: c.r }); idx.push(f.addCircle(c, String(c.bonus))); });
         var left = START_BLOCKS, total = START_BLOCKS, used = 0, current = null;
@@ -210,11 +212,11 @@
             f.message('');
             left--; api.stepsLeft(left);
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效 */
-            var res = SP.drop(sim, current, f.x0(), { removeFallen: true, goal: goal });   /* goal：停穩之後碰到「終」圓圈的話，不判斷超過天花板 */
+            var res = SP.drop(sim, current, f.x0(), { removeFallen: true, noCeiling: true });   /* goal：停穩之後碰到「終」圓圈的話，不判斷超過天花板 */
             f.play(res).then(function () {
                 sim.commit();
                 f.sync(sim.blocks);
-                if (res.fallen.length) { f.message((res.ceiling.length ? '超過天花板' : '整塊滑出畫面') + '，拿掉 ' + res.fallen.length + ' 塊', 'bad'); Sfx.play('bad'); }
+                if (res.fallen.length) { f.message('整塊滑出畫面' + '，拿掉 ' + res.fallen.length + ' 塊', 'bad'); Sfx.play('bad'); }
                 var gained = 0;
                 q.circles.forEach(function (c, i) {
                     if (got[i] || !sim.touching(c).length) return;
@@ -265,7 +267,7 @@
     var G = {
         id: ID,
         name: '浮空疊疊樂',
-        rule: '拖曳下方的橫桿決定方塊的左右位置，按「放下」就照真實物理掉落。把方塊一層層疊高，**讓停下來的方塊碰到「終」圓圈**（在天花板虛線下緣的最左邊或最右邊）就過關；停穩後已經碰到「終」，就不算超過天花板。盤面上固定在空中的圓形可以當踏腳石，碰到還會多拿到圓形上那麼多塊。每一關開局有 ' + START_BLOCKS + ' 塊，歪著、斜靠著都沒關係，**整塊滑出畫面或超過天花板才浪費掉**，方塊用完就結束。畫面**兩側牆面**擋著方塊，越後面越矮，第 ' + RAMP_LEVELS + ' 關起沒有牆；標題列的「開啟牆面」可以自己關掉。方塊兩側的虛線幫你看清楚寬度，考的是重心和穩定。每一塊限時 ' + TIME_S + ' 秒，時間到就放在目前的位置。',
+        rule: '拖曳下方的橫桿決定方塊的左右位置，按「放下」就照真實物理掉落。把方塊一層層疊高，**讓停下來的方塊碰到「終」圓圈**（在上方的最左邊或最右邊）就過關；「終」只是感應區，**撐不住方塊**，要靠自己疊上去。盤面上固定在空中的圓形可以當踏腳石，碰到還會多拿到圓形上那麼多塊。每一關開局有 ' + START_BLOCKS + ' 塊，歪著、斜靠著都沒關係，**整塊滑出畫面才浪費掉**，方塊用完就結束。畫面**兩側牆面**擋著方塊，越後面越矮，第 ' + RAMP_LEVELS + ' 關起沒有牆；標題列的「開啟牆面」可以自己關掉。方塊兩側的虛線幫你看清楚寬度，考的是重心和穩定。每一塊限時 ' + TIME_S + ' 秒，時間到就放在目前的位置。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
@@ -274,7 +276,7 @@
             WALL: WALL, GOAL_R: GOAL_R, GOAL_GAP: GOAL_GAP,
             START_BLOCKS: START_BLOCKS, TIME_S: TIME_S, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, BLOCK_H: BLOCK_H, TRAP_TOP: TRAP_TOP,
             CIRCLES: CIRCLES, CIRCLE_LOW: CIRCLE_LOW, CIRCLE_DX: CIRCLE_DX, CIRCLE_R: CIRCLE_R, CIRCLE_SIDE: CIRCLE_SIDE, CIRCLE_SPACE: CIRCLE_SPACE,
-            BONUS_MIN: BONUS_MIN, BONUS_MAX: BONUS_MAX, NO_TRI_FIRST: NO_TRI_FIRST, PREVIEW_H: PREVIEW_H
+            BONUS_MIN: BONUS_MIN, BONUS_MAX: BONUS_MAX, NO_TRI_FIRST: NO_TRI_FIRST, PREVIEW_H: PREVIEW_H, FRICTION: FRICTION, GOAL_KEEP: GOAL_KEEP
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

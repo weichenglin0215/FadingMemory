@@ -107,9 +107,9 @@
     function setup(api) {
         var stage = api.stage, S = api.S;
         var W = stage.clientWidth || 472;
-        var count = 0, q = null, typed = '', phase = 'ask';
+        var count = kit.devStart(ID), q = null, typed = '', phase = 'ask';     /* count：答對幾題；平常是 0（開發者選關才會從中間開始） */
         api.info = { get count() { return count; }, get q() { return q; }, get typed() { return typed; }, get phase() { return phase; } };
-        S.score = 0; api.setInfo('答對 0 題');
+        S.score = count; api.setInfo('答對 ' + count + ' 題');
         console.log('[找錢] 開始：價錢上限 ' + maxPriceFor(0) + ' → ' + maxPriceFor(RAMP_LEVELS) + '；每題限時 ' + timeMs(0) + ' → ' + timeMs(RAMP_LEVELS) + ' 毫秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'change-field' });

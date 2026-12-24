@@ -80,7 +80,6 @@
         ['dishes', 'drag', 1500, 1],
         ['beans', 'drag', 1500, 1],
         ['minus7', 'tap', 4500, 1],
-        ['sushi', 'tap', 2500, 1],
         ['change', 'tap', 1500, 1],
         ['discount', 'tap', 1500, 1],
         

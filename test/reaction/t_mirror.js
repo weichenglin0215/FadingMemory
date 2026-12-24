@@ -52,4 +52,20 @@ ok(T.shapeHw('clip', 1, FW, 640) <= T.hwFor(1) && T.shapeHw('wave', 1, FW, 640) 
 // 最窄時手指容許誤差
 ok((T.hwFor(99) - T.BALL_R) / T.gainFor(99) > 7.5, '最窄時手指容許誤差還有 ' + ((T.hwFor(99) - T.BALL_R) / T.gainFor(99)).toFixed(1) + 'px');
 ok(/S 型/.test(G.rule) && /螺旋/.test(G.rule) && /迴紋針/.test(G.rule) && T.FLIP_BOTH_FROM === 8, '玩法說明');
+// V1.68 干擾物：各關種類、位置避開起點終點、石頭旁邊一定過得去
+{ ok([1, 5].every(l => T.countFor(T.PEBBLE, l) === 0) && T.countFor(T.PEBBLE, 6) === 1 && T.countFor(T.PEBBLE, 30) === 4 && T.countFor(T.MILL, 14) === 0 && T.countFor(T.MILL, 30) === 3, '干擾物出現的關卡與個數');
+  const count = { rock: 0, runner: 0, mill: 0, crosser: 0 };
+  for (let k = 0; k < 600; k++) {
+    const lv = 1 + (k % 36), P = T.makePath(lv, 472, 640, Math.random), list = T.makeHazards(lv, P, Math.random), s = P.pts[0], g = P.pts[P.pts.length - 1];
+    if (lv < T.PEBBLE[0]) ok(list.length === 0, '前幾關沒有干擾物');
+    for (const hz of list) { count[hz.type]++; for (let t = 0; t < 8; t += 0.05) ok(!T.hitHazard(s, [hz], t), '不會碰到起點 ' + hz.type + ' lv' + lv); }
+    for (const hz of list.filter(h => h.type === 'rock')) {
+      let best = -1; for (let j = 0; j < P.pts.length; j++) if (Math.hypot(P.pts[j].x - hz.x, P.pts[j].y - hz.y) < P.hw) { best = j; break; }
+      const i = P.pts.reduce((m, p, j) => Math.hypot(p.x - hz.x, p.y - hz.y) < Math.hypot(P.pts[m].x - hz.x, P.pts[m].y - hz.y) ? j : m, 0);
+      const c = P.pts[i], d = Math.hypot(hz.x - c.x, hz.y - c.y) || 1, away = { x: c.x - (hz.x - c.x) / d * (P.hw - T.BALL_R), y: c.y - (hz.y - c.y) / d * (P.hw - T.BALL_R) };
+      ok(!T.hitHazard(away, [hz], 0), '石頭另一邊過得去 lv' + lv);
+    }
+  }
+  ok(count.rock > 100 && count.runner > 50 && count.mill > 50 && count.crosser > 50, '各種干擾物都有出現 ' + JSON.stringify(count));
+}
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');

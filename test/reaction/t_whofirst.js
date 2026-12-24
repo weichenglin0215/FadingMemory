@@ -28,6 +28,8 @@ for (let l = 1; l <= T.MAX_LEVEL; l++) for (let i = 0; i < 60; i++) {
   ok(l >= T.RAMP_LEVELS ? Math.min(q.sizeL, q.sizeR) <= T.LAMP[1] + 1.01 : Math.max(q.sizeL, q.sizeR) >= Math.min(base, cap) * 0.99 - 1.5, '大的那盞接近基準大小');
   ok(q.frames === T.framesAt(l), '影格數');
 }
+ok(T.ansAt(1) === T.ANS_MS[0] && T.ansAt(T.RAMP_LEVELS) === T.ANS_MS[0] * 3, '封頂關卡作答時間 3 倍');
+ok(T.periodAt(T.MOVE_FROM - 1) === 0 && Math.abs(T.periodAt(T.MOVE_FROM) - T.MOVE_PERIOD[0]) < 1e-9 && Math.abs(T.periodAt(T.RAMP_LEVELS) - T.MOVE_PERIOD[1]) < 1e-9, '第 16 關起上下移動、越後面越快');
 ok(T.rating(2) !== T.rating(6) && T.rating(6) !== T.rating(10) && T.rating(10) !== T.rating(20) && T.rating(20) !== T.rating(30), '評語分級');
 // V1.27：燈的大小慢慢縮小：第 1 關 220px → 到頂 10px，離左右邊緣 20px
 ok(Math.abs(T.lampAt(1) - 220) < 1e-9 && Math.abs(T.lampAt(T.RAMP_LEVELS) - 10) < 1e-9 && Math.abs(T.lampAt(T.MAX_LEVEL) - 10) < 1e-9 && T.EDGE === 20, '燈直徑 220 → 10px、離邊緣 20px');

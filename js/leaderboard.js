@@ -394,7 +394,14 @@
        · AbortController：逾時就中止請求，不讓玩家一直等。
        · 沒有用 fetch 的 keepalive 選項：它搭配跨網域的預檢請求（CORS preflight）在部分瀏覽器不支援。
          「玩家剛送出就離開頁面」的情況改由 submit() 的「先寫入待送佇列、收到答覆才刪」處理。 */
+    /* 測試模式時不准送出的寫入函式（各功能自己已經擋掉，這裡是最後一道保險） */
+    var DEV_BLOCKED = { MF_submit_score: 1, MF_register: 1, MF_log_plays: 1, MF_submit_rating: 1 };
+    function devOn() { return !!(global.DevMode && global.DevMode.on()); }
     function rpc(name, args, timeoutMs) {
+        if (devOn()) {
+            if (DEV_BLOCKED[name]) return Promise.resolve({ ok: false, error: 'devmode', ms: 0 });
+            if (name === 'MF_sync_bests') args = { p_player_id: args.p_player_id, p_token: args.p_token, p_items: [] };   /* 只下載、不上傳 */
+        }
         if (!global.fetch) return Promise.resolve({ ok: false, error: 'nofetch' });
         var ctl = global.AbortController ? new global.AbortController() : null;
         var timer = ctl ? global.setTimeout(function () { ctl.abort(); }, timeoutMs) : null;
@@ -498,6 +505,7 @@
 
     /* 還沒送出去的成績（連不上網路時）：每款遊戲只留最好的一筆 */
     function savePending(id, score, better) {
+        if (devOn()) return;
         var p = store().get(KEY_PENDING, {}) || {};
         var cur = p[id];
         if (!cur || isBetter(score, cur.score, better)) p[id] = { score: score, at: Date.now() };
@@ -507,6 +515,7 @@
     /* 補送之前沒送出去的成績（要已登入才送）。資料庫有給出明確答覆（不管收不收）就刪掉那一筆；連線失敗就留著，下次再說。
        憑證失效（bad_token）→ 標記「需要重新登入」、成績留著，等玩家重新登入之後再補送。 */
     function flushPending() {
+        if (devOn()) return Promise.resolve();          /* 之前正常模式留下的待送成績先放著，回到正常模式再送 */
         var p = store().get(KEY_PENDING, {}) || {};
         var ids = Object.keys(p);
         if (!ids.length || !isLoggedIn()) return Promise.resolve();
@@ -647,6 +656,7 @@
         if (!supports(g) || typeof value !== 'number' || !isFinite(value)) return Promise.resolve({ status: 'skip' });
         var spec = g.score, id = g.id;
         var score = Math.round(value * 10000) / 10000;
+        if (devOn()) { log('測試模式：成績不記錄、不送排行榜', id, score); return Promise.resolve({ status: 'skip' }); }
         log('結算', g.name, '成績', fmt(spec, score), '（原始數字 ' + score + '）');
         /* 超出這款遊戲 score.min～max 的成績不送（例如 0 關、沒成功的不可能任務）：
            資料庫也會用同一個範圍擋掉，在這裡先擋可以省一次連線，而且不會問玩家任何事 */

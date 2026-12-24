@@ -14,8 +14,7 @@
    · 同時對比：從第 CONTRAST_FROM 關起，樣品杯和奶茶杯放在不同的背景上（深色木桌 vs 白色托盤），同一個顏色看起來不一樣。
    · 難度（線性）：容許顏色差 8 → 1（TOL）、攪勻延遲 0.3 → 0.6 秒（MIX_LAG）、流量（每秒加幾成牛奶）0.16 → 0.3（RATE）、
      後面的關卡紅茶濃度不同、牛奶換成奶精（流量 ×1.5、顏色偏黃）。
-   · 白色漩渦：牛奶倒下去時在杯子上層噴出白色小粒子，繞著漩渦中心轉、慢慢散開、淡出（粒子池、水波紋擺動、切線力、阻尼，
-     改寫自 flower-moon 專案的 touchInk.js 粒子特效）。
+   · 牛奶流體（V1.68）：倒牛奶時杯子裡的牛奶像雲一樣翻滾下沉（js/milk_fluid.js），只用「牛奶色＋透明度」疊在茶上，不會有深色的髒邊。
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
     /* 新手導讀：整個檔案包在 (function () { ... })(); 裡（叫「立即執行函式」），裡面的變數都是這個檔案私有的，不會跟別的遊戲檔案的同名變數打架。
@@ -31,10 +30,10 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var TOL = [8, 1];                           /* 容許的顏色差（ΔE）：第 1 關 → 到頂 */
-    var MIX_LAG = [0.3, 0.6];                   /* 攪勻的延遲（秒，一階延遲的時間常數）：第 1 關 → 到頂 */
-    var RATE = [0.16, 0.30];                    /* 流量：每秒多加幾成牛奶（f 的增加速度）：第 1 關 → 到頂 */
+    var MIX_LAG = [0.1, 0.3];                   /* 攪勻的延遲（秒，一階延遲的時間常數）：第 1 關 → 到頂 */
+    var RATE = [0.12, 0.24];                    /* 流量：每秒多加幾成牛奶（f 的增加速度）：第 1 關 → 到頂 */
     var F_TARGET = [0.22, 0.72];                /* 樣品杯的牛奶比例 f* 範圍 */
-    var T_RANGE = [1.2, 3.8];                   /* 按住多久到目標（秒）的範圍：太短按不準、太長無聊 */
+    var T_RANGE = [1.2, 4.0];                   /* 按住多久到目標（秒）的範圍：太短按不準、太長無聊 */
     var CONTRAST_FROM = 4;                      /* 第幾關起樣品杯與奶茶杯的背景不同（同時對比） */
     var CREAMER_FROM = 8, CREAMER_P = 0.5;      /* 第幾關起牛奶可能換成奶精、機率 */
     var CREAMER_RATE = 1.5;                     /* 奶精的流量倍率 */
@@ -42,10 +41,42 @@
     var SETTLE_LAGS = 3;                        /* 放手後等幾倍的延遲時間才揭曉（顏色穩定了才比） */
     var JOIN_KEEP = 2 / 3;                      /* 結算合併時，每杯留下的比例：左杯留左邊這麼多、右杯留右邊這麼多（1/2＝各留一半、杯子疊在同一個位置；2/3＝各留三分之二、合成的杯子寬 4/3 倍，奶茶面積更大、更好比）。要在 0.5～1 之間 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
-    var SWIRL_MAX = 260;                        /* 白色漩渦的粒子池上限 */
     var BAD_TEXT = '顏色差異太大';              /* 沒過關時寫在牛奶杯上方的大字 */
     var MILK = [250, 246, 234];                 /* 牛奶的顏色（RGB） */
     var CREAMER = [252, 244, 218];              /* 奶精的顏色（偏黃） */
+
+    /* ─── 放手後的「攪勻表演」───
+       放手（而且真的倒過牛奶）之後，先讓牛奶雲繼續翻動 FLUID_TAIL_S 秒、漸漸混進茶裡，才把兩杯併在一起揭曉。 */
+    var FLUID_TAIL_S = 3;                       /* 表演幾秒 */
+    var TAIL_SPEED = 2;                         /* 表演期間的「時間快慢」（倒牛奶時用下面的 FLUID.speed）。建議 1～3 */
+    var TAIL_MIX = 1;                           /* 表演期間的「混色速度」（倒牛奶時用下面的 FLUID.mix）。0～1 */
+    var TAIL_FADE_S = 1.2;                      /* 最後幾秒把剩下的牛奶雲淡出（整杯變成均勻的顏色），才不會突然跳掉 */
+
+    /* ─── 牛奶流體（雲狀翻滾）的參數：改完重新整理頁面就生效（計算的程式在 js/milk_fluid.js）─── */
+    var FLUID = {
+        /* 前十項跟原型 note/介面改版企劃/原型/ink.html 同名（玩家指定的值） */
+        visc: 0,            /* 黏稠度 0～1：越大越像濃漿、翻不動 */
+        size: 1,            /* 牛奶滴尺寸（倍率） */
+        speed: 1,           /* 時間快慢（倍率）：整個流體演得多快 */
+        mix: 0.56,          /* 混色速度 0～1：越大邊緣糊得越快 */
+        eddyS: 80,          /* 漩渦尺寸 */
+        eddy: 0,            /* 漩渦強度 0～1（0＝不另外加漩渦） */
+        conf: 0.72,         /* 細小漩渦保留 0～1：越大花紋越細 */
+        auto: 1,            /* 自動攪動：1 開、0 關 */
+        autoF: 0.16,        /* 攪動力道 0～1 */
+        autoS: 3,           /* 倒完後再攪幾秒（流體時間；時間快慢調成 2 倍時，實際只有一半秒數） */
+        /* 進階 */
+        fade: 2.2,          /* 牛奶雲淡掉的時間常數（秒）：越小淡得越快 */
+        buoy: 300,          /* 牛奶比茶重、往下沉的力道 */
+        vort: 9,            /* 捲邊的強度（還要乘上 conf） */
+        damp: 0.18,         /* 阻尼：越大越快停下來 */
+        pourSpeed: 330,     /* 牛奶沖下去的速度 */
+        pourR: 15,          /* 牛奶柱半徑（還要乘上 size） */
+        pourRate: 20,       /* 倒進去時把周圍推開的力道 */
+        pourSway: 55,       /* 牛奶柱左右擺動的幅度 */
+        density: 6,         /* 牛奶雲顯示的濃度：越大越白 */
+        alpha: 0.94         /* 牛奶雲最不透明的程度 0～1 */
+    };
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 小工具：讓 [第 1 關的值, 到頂的值] 這種成對的設定，依關卡線性變化 */
@@ -135,53 +166,16 @@
     }
 
     /* 白色漩渦：粒子池（改寫自 touchInk.js 的粒子物理）。drawIn(ctx, w, h)：在這個畫布上畫；spawn(x, y, n)：在 (x, y) 噴 n 顆；step(dt)：前進 dt 秒 */
-    /* 白色漩渦：一個「粒子池」（預先建好 SWIRL_MAX 顆粒子，用完就回收重用，不會一直產生新物件拖慢速度）。
-       回傳 spawn（噴出幾顆粒子）、step（前進 dt 秒：重力、阻力、繞漩渦中心的力、水波擺動）、draw（畫到畫布上）。 */
-    function makeSwirl(vx, vy) {
-        var pool = [], i, cursor = 0, alive = 0;
-        for (i = 0; i < SWIRL_MAX; i++) pool.push({ alive: false, x: 0, y: 0, vx: 0, vy: 0, size: 0, life: 0, maxLife: 0, r: 0, g: 0, b: 0, phase: 0, freq: 0, amp: 0, isLine: false });
-        var P = { GRAVITY: 30, DRAG: 0.25, SWAY: [3, 7], SWIRL: 26, RADIUS: 95, LIFE: [0.8, 2.2], SIZE: [1.5, 4.5], LINE_RATIO: 0.4, LINE_SCALE: 5 };  /* 漩渦粒子的物理參數：重力、阻力、擺動幅度、漩渦力、影響半徑、壽命範圍、大小範圍、線狀粒子的比例與長度 */
-        return {
-            alive: function () { return alive; },
-            spawn: function (x, y, n, col) {
-                for (var k = 0; k < n; k++) {
-                    var p;
-                    if (alive < SWIRL_MAX) { do { p = pool[cursor]; cursor = (cursor + 1) % SWIRL_MAX; } while (p.alive); alive++; } else { p = pool[cursor]; cursor = (cursor + 1) % SWIRL_MAX; }
-                    p.alive = true; p.x = x + (Math.random() - 0.5) * 16; p.y = y + (Math.random() - 0.5) * 8;
-                    p.vx = (Math.random() - 0.5) * 50; p.vy = 30 + Math.random() * 40;
-                    p.size = P.SIZE[0] + Math.random() * (P.SIZE[1] - P.SIZE[0]);
-                    p.maxLife = P.LIFE[0] + Math.random() * (P.LIFE[1] - P.LIFE[0]); p.life = p.maxLife;
-                    p.r = Math.min(255, col[0] * (0.94 + Math.random() * 0.1)); p.g = Math.min(255, col[1] * (0.94 + Math.random() * 0.1)); p.b = Math.min(255, col[2] * (0.94 + Math.random() * 0.1));
-                    p.isLine = Math.random() < P.LINE_RATIO;
-                    p.phase = Math.random() * 6.2832; p.freq = 1.5 + Math.random() * 2.5; p.amp = P.SWAY[0] + Math.random() * (P.SWAY[1] - P.SWAY[0]);
-                }
-            },
-            step: function (dt, time) {
-                var dragK = Math.exp(Math.log(P.DRAG) * dt);
-                for (var k = 0; k < SWIRL_MAX; k++) {
-                    var p = pool[k]; if (!p.alive) continue;
-                    p.life -= dt; if (p.life <= 0) { p.alive = false; alive--; continue; }
-                    var dx = p.x - vx, dy = p.y - vy, d2 = dx * dx + dy * dy;
-                    if (d2 < P.RADIUS * P.RADIUS && d2 > 1) {                              /* 繞著漩渦中心的切線力（越靠近越強） */
-                        var d = Math.sqrt(d2), fall = 1 - d / P.RADIUS;
-                        p.vx += (-dy / d) * P.SWIRL * fall * dt * 6; p.vy += (dx / d) * P.SWIRL * fall * dt * 6;
-                    }
-                    p.vx += Math.sin(time * p.freq + p.phase) * p.amp * dt * 3;             /* 水波紋擺動 */
-                    p.vy += P.GRAVITY * dt;
-                    p.vx *= dragK; p.vy *= dragK;
-                    p.x += p.vx * dt; p.y += p.vy * dt;
-                }
-            },
-            draw: function (ctx) {
-                for (var k = 0; k < SWIRL_MAX; k++) {
-                    var p = pool[k]; if (!p.alive) continue;
-                    var lr = p.life / p.maxLife, alpha = Math.pow(lr, 0.8) * 0.8, size = p.size * (1 + (1 - lr) * 1.3);   /* 慢慢散開：越舊越大、越淡 */
-                    ctx.fillStyle = ctx.strokeStyle = 'rgba(' + (p.r | 0) + ',' + (p.g | 0) + ',' + (p.b | 0) + ',' + alpha.toFixed(3) + ')';
-                    if (p.isLine) { ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.016 * P.LINE_SCALE, p.y - p.vy * 0.016 * P.LINE_SCALE); ctx.lineWidth = size; ctx.stroke(); }
-                    else { ctx.beginPath(); ctx.arc(p.x, p.y, size, 0, 6.2832); ctx.fill(); }
-                }
-            }
-        };
+    /* 牛奶流體的畫布只建一次，之後每一關重複使用（瀏覽器能開的 WebGL 畫布數量有限）。不支援 WebGL2 就沒有牛奶雲，只看顏色變化 */
+    var fluid = null, fluidCv = null;
+    function getFluid() {
+        if (fluid) return fluid;
+        try {
+            var cv = document.createElement('canvas'); cv.className = 'milktea-swirl';
+            fluid = MilkFluid(cv, FLUID); fluidCv = cv;
+            cv.addEventListener('webglcontextlost', function () { fluid = null; });
+        } catch (err) { console.error(err); }
+        return fluid;
     }
 
     /* setup(api)：每一關開始時呼叫一次，負責出題並把這一關的畫面建出來。api 是共用骨架給的工具：api.stage（這一關的畫面容器）、api.level（第幾關）、
@@ -196,7 +190,7 @@
         var field = h('div', { 'class': 'milktea-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         field.appendChild(h('div', { 'class': 'qz-note milktea-tip', text: '按住倒牛奶，兩杯一樣顏色就放手' }));
-        var pw = Math.floor((W - 120) / 2), ph = 330, py = 56, cw = 124, cwb = 92, chh = 200;  /* Math.floor：無條件捨去成整數 */
+        var pw = Math.floor((W - 96) / 2), ph = 356, py = 56, cw = 156, cwb = 116, chh = 248;  /* Math.floor：無條件捨去成整數 */
         /* 建立一個「展示台」（左邊是客人點的樣品、右邊是你的奶茶）：背景底色 bg、標題 title，放在 x 位置 */
         function panel(x, bg, title) {
             var p = h('div', { 'class': 'milktea-panel milktea-panel--' + bg }), cap = h('div', { 'class': 'milktea-cap', text: title });
@@ -218,11 +212,15 @@
         }
         var cupL = cup(pL, q.sample, pw / 2), cupR = cup(pR, q.t0, pw / 2);
         /* 漩渦畫布：蓋在奶茶杯上，用杯子的液面形狀剪裁 */
-        var cv = h('canvas', { 'class': 'milktea-swirl' });
-        cv.width = cw; cv.height = chh; cv.style.cssText = 'left:' + (pw / 2 - cw / 2) + 'px;top:' + (ph - chh - 22) + 'px;width:' + cw + 'px;height:' + chh + 'px;';
-        pR.appendChild(cv);
-        var cctx = cv.getContext('2d'), swirl = makeSwirl(cw / 2, 80);
-        /* 牛奶壺：奶茶杯上方，倒的時候傾斜、噴出一條白色細線到液面 */
+        var fl = getFluid(), cup24 = cupPath(cw, cwb, chh, 24), flT = 99;     /* flT：放手後過了幾秒 */
+        if (fl) {
+            fl.reset();
+            var dpr = Math.min(2, window.devicePixelRatio || 1);
+            fluidCv.width = Math.round(cw * dpr); fluidCv.height = Math.round(chh * dpr);
+            fluidCv.style.cssText = 'left:' + (pw / 2 - cw / 2) + 'px;top:' + (ph - chh - 22) + 'px;width:' + cw + 'px;height:' + chh + 'px;clip-path:path("' + cup24 + '");';
+            fl.draw(q.milk, 24 / chh);
+            pR.appendChild(fluidCv);
+        }
         var jug = h('div', { 'class': 'milktea-jug' });
         jug.style.cssText = 'left:' + (pw / 2 - 30) + 'px;top:' + (ph - chh - 22 - 92) + 'px;';
         jug.appendChild(h('div', { 'class': 'milktea-jug__body' })); jug.appendChild(h('div', { 'class': 'milktea-jug__lip' }));
@@ -236,30 +234,33 @@
         var btn = h('div', { 'class': 'milktea-btn' }, [h('div', { 'class': 'milktea-btn__text', text: '按住倒牛奶' })]);
         field.appendChild(btn);
 
-        var f = 0, shownColor = q.t0.slice(), pouring = false, done = false, loop = null, ctl = null, tHold = 0;  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */  /* f：目前倒進去的牛奶比例（0～1）；shownColor：畫面上目前顯示的顏色（會慢慢追上真正的混合色）；pouring：正在倒；done：已放手；loop：每幀更新；ctl：按鈕控制；tHold：按住多久 */
+        var f = 0, shownColor = q.t0.slice(), pouring = false, done = false, loop = null, ctl = null, poured = false;  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */  /* f：目前倒進去的牛奶比例（0～1）；shownColor：畫面上目前顯示的顏色（會慢慢追上真正的混合色）；pouring：正在倒；done：已放手；loop：每幀更新；ctl：按鈕控制；poured：真的按著倒過牛奶（放手後要表演攪勻） */
         api.timer(timeMs(), function () { release(); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
         if (level === 1 && kit.once('milktea.hint')) kit.hintOn(stage, btn, { mode: 'hold', delay: 700, text: '按住倒牛奶，一樣顏色就放手' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
         ctl = kit.hold(btn, {                           /* kit.hold(元素, { down, up })：處理「按住」：手指按下呼叫 down、放開呼叫 up（手機與滑鼠通用） */
-            down: function () { if (done || api.over) return; pouring = true; btn.classList.add('milktea-btn--on'); jug.classList.add('milktea-jug--pour'); stream.classList.add('milktea-stream--on'); Sfx.play('click'); animate(); },  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+            down: function () { if (done || api.over) return; pouring = true; poured = true; btn.classList.add('milktea-btn--on'); jug.classList.add('milktea-jug--pour'); stream.classList.add('milktea-stream--on'); Sfx.play('click'); animate(); },  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             up: function () { if (pouring) release(); }
         });
         /* 每個畫格：f 增加（按住時）、顏色延遲地跟上、漩渦粒子前進並重畫（放手後漩渦繼續散開，直到粒子消失）。
            畫面沒有東西在動的時候不開這個迴圈（省電）；按下倒牛奶或放手時呼叫 animate() 開起來。my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
         function frame(now, dt) {
-            if (!cv.isConnected) { loop = null; return false; }                                                        /* 換關了：停止 */
+            if (!cupR.svg.isConnected) { loop = null; return false; }                                                        /* 換關了：停止 */
             var d = Math.min(dt, 50) / 1000;
             var goal = mixColor(q.t0, q.milk, f);       /* 沒在倒、漩渦散完、顏色也跟上了：畫面不會再變，把迴圈停掉（省電） */
-            if (!pouring && !swirl.alive() && Math.abs(shownColor[0] - goal[0]) + Math.abs(shownColor[1] - goal[1]) + Math.abs(shownColor[2] - goal[2]) < 1) { loop = null; return false; }
+            if (!pouring && (!fl || flT > FLUID_TAIL_S) && Math.abs(shownColor[0] - goal[0]) + Math.abs(shownColor[1] - goal[1]) + Math.abs(shownColor[2] - goal[2]) < 1) { loop = null; return false; }
             if (pouring) {
                 f = Math.min(1, f + q.rate * d);
-                swirl.spawn(cw / 2, 26, 3, q.milk);
+                flT = 0;
                 if (f >= 1) release();
             }
             shownColor = lagStep(shownColor, mixColor(q.t0, q.milk, f), d, q.tau);
             cupR.liquid.style.fill = css(shownColor);
-            swirl.step(d, now / 1000);
-            cctx.clearRect(0, 0, cw, chh); cctx.save();
-            var cp = new Path2D(cupPath(cw, cwb, chh, 24)); cctx.clip(cp); swirl.draw(cctx); cctx.restore();
+            if (fl && flT <= FLUID_TAIL_S) {
+                if (!pouring) flT += d;
+                fl.frame(d, pouring, done ? { speed: TAIL_SPEED, mix: TAIL_MIX } : null);      /* 放手後：時間加快、混色加快 */
+                fl.draw(q.milk, 24 / chh);
+                if (done) fluidCv.style.opacity = Math.max(0, Math.min(1, (FLUID_TAIL_S - flT) / TAIL_FADE_S));     /* 最後 TAIL_FADE_S 秒淡出 */
+            }
         }
         function animate() { if (!loop) loop = api.my.loop(frame); }
         /* 結算：兩杯「合成一杯」（V1.57.2.0 玩家意見）。兩個展示台換成同一個大展示台（背景一起變成中性色，不再有同時對比的錯覺），
@@ -296,8 +297,10 @@
             animate();                                  /* 讓顏色攪勻、漩渦散開的動畫跑完（跑完自己會停） */
             btn.classList.remove('milktea-btn--on'); jug.classList.remove('milktea-jug--pour'); stream.classList.remove('milktea-stream--on');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             if (ctl) ctl.destroy();
+            if (api.stopTimer) api.stopTimer();         /* 放手了：時間條停住，別在表演攪勻時繼續倒數 */
             var finalColor = mixColor(q.t0, q.milk, f), de = deltaE(finalColor, q.sample), ok = de <= q.tol;
             var settleMs = Math.round(q.tau * 1000 * SETTLE_LAGS) + 200;
+            if (fl && poured) settleMs = Math.max(settleMs, Math.round(FLUID_TAIL_S * 1000));      /* 等牛奶跟茶攪勻的表演演完，才併杯揭曉 */
             info.textContent = '顏色還在攪勻……';              /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             api.after(settleMs, function () {           /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
                 var pJ = joinCups();                                                                                 /* 兩杯合成一杯：靠攏、垂直切齊、沒有線條 */
@@ -327,8 +330,8 @@
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            tolFor: tolFor, lagFor: lagFor, rateFor: rateFor, timeMs: timeMs, rgbToLab: rgbToLab, deltaE: deltaE, mixColor: mixColor, lagStep: lagStep, css: css, hslToRgb: hslToRgb, makeLevel: makeLevel, cupPath: cupPath, makeSwirl: makeSwirl, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, TOL: TOL, MIX_LAG: MIX_LAG, RATE: RATE, F_TARGET: F_TARGET, T_RANGE: T_RANGE, CONTRAST_FROM: CONTRAST_FROM, CREAMER_FROM: CREAMER_FROM, CREAMER_RATE: CREAMER_RATE, TIME_S: TIME_S, SETTLE_LAGS: SETTLE_LAGS, JOIN_KEEP: JOIN_KEEP, MILK: MILK, CREAMER: CREAMER, MAX_LEVEL: MAX_LEVEL, SWIRL_MAX: SWIRL_MAX, BAD_TEXT: BAD_TEXT
+            tolFor: tolFor, lagFor: lagFor, rateFor: rateFor, timeMs: timeMs, rgbToLab: rgbToLab, deltaE: deltaE, mixColor: mixColor, lagStep: lagStep, css: css, hslToRgb: hslToRgb, makeLevel: makeLevel, cupPath: cupPath, rating: rating,
+            RAMP_LEVELS: RAMP_LEVELS, TOL: TOL, MIX_LAG: MIX_LAG, RATE: RATE, F_TARGET: F_TARGET, T_RANGE: T_RANGE, CONTRAST_FROM: CONTRAST_FROM, CREAMER_FROM: CREAMER_FROM, CREAMER_RATE: CREAMER_RATE, TIME_S: TIME_S, SETTLE_LAGS: SETTLE_LAGS, JOIN_KEEP: JOIN_KEEP, MILK: MILK, CREAMER: CREAMER, MAX_LEVEL: MAX_LEVEL, FLUID_TAIL_S: FLUID_TAIL_S, TAIL_SPEED: TAIL_SPEED, TAIL_MIX: TAIL_MIX, TAIL_FADE_S: TAIL_FADE_S, FLUID: FLUID, BAD_TEXT: BAD_TEXT
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

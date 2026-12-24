@@ -36,7 +36,8 @@
     var K_START = 3, K_END = 12;
     var TIME_START = 60, TIME_END = 35;             /* 每關限時（秒）：第 1 關 60 秒 → 到頂 35 秒（越後面越短） */
     var CELL = 100;                           /* SVG 單位：一格邊長 */
-    var NEXT_MS = 1500, ANSWER_MS = 2800;           /* NEXT_MS：過關後停多久才換下一關（毫秒，1500＝1.5 秒）；ANSWER_MS：時間到、亮出答案後停多久才結算（毫秒，2800＝2.8 秒） */
+    var NEXT_MS = 1500, ANSWER_MS = 2800;
+    var DEMO_FIRST_MS = 1200, DEMO_STEP_MS = 1100;  /* 失敗後示範解法：第一步前停多久、之後每一步隔多久（毫秒） */           /* NEXT_MS：過關後停多久才換下一關（毫秒，1500＝1.5 秒）；ANSWER_MS：時間到、亮出答案後停多久才結算（毫秒，2800＝2.8 秒） */
 
     /* 純函式（也給 Node 測試用） */
     /* ═══ 純函式（也給 Node 測試用）═══ */
@@ -218,14 +219,35 @@
             /* 時間到：失敗結束，把最少步數的解答用虛線框疊在盤面上 */
             function timeUp() {
                 state = 'over'; token++;
-                if (cd) cd.stop(); meta();                  /* 時間橫條停在整條紅色 */
+                if (cd) cd.stop(); meta();
                 T.setInfo('時間到');
-                T.setTip('按這幾格就能關燈（最少 ' + P.min + ' 步）');
-                for (var i = 0; i < P.N * P.N; i++) hintEls[i].setAttribute('display', ((P.minMask >> i) & 1) ? 'inline' : 'none');
                 logs.push('第 ' + level + ' 關時間到（最少 ' + P.min + ' 步）');
                 Sfx.play('bad');
-                /* 結算，kit.resumeFrom 可從前 5 關繼續 */
-                my.after(ANSWER_MS, function () {
+                demo(function () {
+                    T.setTip('全部關掉了！下次照這樣按');
+                    my.after(ANSWER_MS, showResult);
+                });
+            }
+            /* 從「失敗當下的盤面」一步一步示範怎麼全部關掉：先框出要按的那一格，按下去，再框下一格 */
+            function demo(done) {
+                var sol = solveMin(P.N, board), steps = [], k = 0;
+                for (var i = 0; i < P.N * P.N; i++) if ((sol.mask >> i) & 1) steps.push(i);
+                function frame(i) { for (var j = 0; j < P.N * P.N; j++) hintEls[j].setAttribute('display', j === i ? 'inline' : 'none'); }
+                T.setTip('看看怎麼解：一共 ' + steps.length + ' 步');
+                (function next() {
+                    if (k >= steps.length) { frame(-1); done(); return; }
+                    frame(steps[k]);
+                    T.setTip('示範第 ' + (k + 1) + '／' + steps.length + ' 步：按框起來的那一格');
+                    my.after(k ? DEMO_STEP_MS : DEMO_FIRST_MS, function () {
+                        board ^= toggleMask(P.N, steps[k]);
+                        for (var j = 0; j < P.N * P.N; j++) cellEls[j].setAttribute('class', 'lightsout-cell' + (((board >> j) & 1) ? ' lightsout-cell--on' : ''));
+                        Sfx.play('click');
+                        k++;
+                        my.after(350, next);
+                    });
+                })();
+            }
+            function showResult() {
                     var back = kit.resumeFrom(level);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: passed,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
@@ -234,7 +256,6 @@
                         isNew: newRec && passed > 0, sfx: passed >= 5 ? 'win' : 'fail', onAgain: function () { round(1); },
                         resume: { level: back, run: function () { round(back); } }
                     });
-                });
             }
 
             /* G.debug：測試用後門 */
@@ -258,7 +279,7 @@
     var G = {
         id: ID,
         name: '關燈',
-        rule: '點一盞燈，它和上下左右的燈都會「亮變暗、暗變亮」。想辦法在時間內**把所有的燈都關掉**！剛好用**最少的步數**過關，會得到「完美」。**時間到就失敗**，一次失敗就結束。',
+        rule: '點一盞燈，它和上下左右的燈都會「亮變暗、暗變亮」。想辦法在時間內**把所有的燈都關掉**！剛好用**最少的步數**過關，會得到「完美」。**時間到就失敗**，一次失敗就結束（失敗後會一步一步示範當時的盤面要怎麼解）。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

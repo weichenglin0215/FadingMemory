@@ -77,6 +77,21 @@
     color: var(--c-on-accent);                          /* 文字顏色：主題變數 --c-on-accent */
 }
 
+/* 緊湊版：一排放不下時（數字多、空格多）把間距、字、按鈕都縮小 */
+.fillop-row--tight {
+    gap: 3px;                                           /* 子元素之間的空隙：3px */
+}
+
+.fillop-row--tight .fillop-num,
+.fillop-row--tight .fillop-fixed {
+    font-size: var(--fs-xxl);                           /* 字級：主題變數 --fs-xxl */
+}
+
+.fillop-row--tight .fillop-op {
+    width: 64px;                                        /* 寬度：64px */
+    height: 64px;                                       /* 高度：64px */
+}
+
 /* 「fillop-target」這個元素的樣式 */
 .fillop-target {
     font-size: var(--fs-xxxl);                          /* 字級：主題變數 --fs-xxxl */

@@ -360,7 +360,7 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
             newRec = false;
             /* streak 連續答對題數；lastKind 上一題的種類 */
-            var streak = 0, lastKind = null;
+            var streak = kit.devStart(ID), lastKind = null;     /* 平常是 0（開發者選關才會從中間開始） */
             /* 最上方的資訊區（「第 N 題」＋時間倒數橫條＋題目文字，V1.58.0 統一，見 kit.top）；揭曉真相的文字最多兩行 */
             var T = kit.top(root, { tip: true, tipLines: 2 });
             var field = h('div', { 'class': 'illusion-field' });

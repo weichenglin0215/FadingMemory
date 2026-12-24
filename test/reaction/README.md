@@ -53,7 +53,7 @@ node test/reaction/rules_check.mjs                  全部 108 款的玩法說�
 
 ## 深思篇（V1.41.0）與 CSS 重整的驗證工具
 
-`t_sudokulib.js`（數獨引擎與六款變體）、`t_sandwich.js`、`t_takuzu.js`、`t_sumdel.js`、`t_magicsq.js`、`t_nim.js`、`t_fifteen.js`、`t_tianji.js`、`t_flipten.js`：出題器的唯一解／不用猜、必勝（取火柴與搶十五用完整搜尋，並跟 XOR 定理、井字遊戲的和局互相驗證）、田忌賽馬的貪心＝暴力搜尋、翻牌湊十的完美記憶策略＝模擬玩一遍、難度曲線、提示、答案不偏心。
+`t_sudokulib.js`（數獨引擎與六款變體）、`t_sandwich.js`、`t_takuzu.js`、`t_sumdel.js`、`t_magicsq.js`、`t_nim.js`、`t_tianji.js`、`t_flipten.js`：出題器的唯一解／不用猜、必勝（取火柴用完整搜尋，並跟 XOR 定理互相驗證）、田忌賽馬的貪心＝暴力搜尋、翻牌湊十的完美記憶策略＝模擬玩一遍、難度曲線、提示、答案不偏心。
 
 ```
 node test/reaction/browser_think.mjs                 深思篇 14 款：用真的滑鼠事件操作（點格、點數字鍵、點火柴、點牌、點馬、翻牌…）＋G.debug 走完解開；失敗型故意走錯會結算；自由解題的款按「返回」會先結算、再按才離開；全程沒有 JS 錯誤
@@ -70,7 +70,7 @@ node test/reaction/css_fingerprint.mjs diff 甲.json 乙.json 比對兩份指紋
 node test/reaction/browser_orig8.mjs                 原創篇 8 款：真的滑鼠操作（點格子、數字鍵、−／＋、標記鈕、清單再點格子、計算機的鍵）、各關卡版面放得下、答錯會結算、自由解題按「返回」先結算、沒有 JS 錯誤
 node test/reaction/shot_level.mjs 輸出資料夾 timetable:30 expiry:30   跳到指定關卡、存整個舞台的截圖（看最難的關卡放不放得下）
 node test/reaction/shot_old.mjs 輸出資料夾 pillbox:14 ghostleg:20          舊式闖關遊戲（沒有 debug.goto 的：分藥盒、撥時鐘、零錢分類、誰先到？、神準落下、鬼腳圖）從指定關卡開局、存截圖
-node test/reaction/shot_state.mjs 輸出.png fifteen "400:Reaction.current.debug.goto(8)" "600:Reaction.current.debug.wrong()"   依序執行幾段 JavaScript 後存截圖（看按完之後的中間狀態）
+node test/reaction/shot_state.mjs 輸出.png nim "400:Reaction.current.debug.goto(8)" "600:Reaction.current.debug.wrong()"   依序執行幾段 JavaScript 後存截圖（看按完之後的中間狀態）
 ```
 
 `css_fingerprint.mjs` 是改 CSS 組織（拆檔、class 改名）時用的：改之前拍一份、改之後拍一份，指紋一樣＝畫面上每個元素的每個樣式都沒變（class 名稱不納入指紋，所以改名不影響）。注意：`getComputedStyle` 裡自訂屬性（`--xxx`）的順序每次不同，指紋會先排序；倒數計時條這類本來就在動的元素每次都不同，要先拍兩次基準、扣掉本來就會變動的元素再比。

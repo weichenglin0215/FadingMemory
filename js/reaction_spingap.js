@@ -38,7 +38,12 @@
     var OMEGA_REV = [0.25, 0.66];               /* 圓環轉速（圈／秒）：第 1 發 → 到頂 */
     var GAP_DEG = [90, 30];                     /* 缺口的寬度（度）：第 1 發 → 到頂 */
     var SPEED_STEP = [0.05, 0.20];              /* 每一圈比上一圈變快或變慢多少（比例）：每圈在 5%～20% 之間隨機，快或慢也隨機 */
-    var SPEED_BAND = 0.15;                      /* 實際轉速最多離「基準轉速」快或慢多少（比例）：避免連續變快、越跑越遠 */
+    var SPEED_BAND = 0.15;
+    /* ═══ 防「定位作弊」（V1.68）：從第 VAR_FROM 發起，缺口寬度和轉速每一發一起放大或縮小同一個倍率，
+       缺口通過正上方花的時間（缺口÷轉速）跟原本難度一樣，但看不出下一發缺口會在什麼時刻到哪裡。可以自己調： */
+    var VAR_FROM = 15;                          /* 第幾發起開始縮放 */
+    var VAR_SCALE = [0.75, 1.75];               /* 倍率範圍（1.6＝轉速 160%、缺口也 160%） */
+    var VAR_MIN_DIFF = 0.25;                    /* 跟上一發的倍率至少差這麼多 */                      /* 實際轉速最多離「基準轉速」快或慢多少（比例）：避免連續變快、越跑越遠 */
     var FLIGHT_S = 0.6;                         /* 砲彈從砲口飛到環內緣要幾秒（固定，企劃指定 0.6 秒） */
     var RING_R = 178;                           /* 圓環中心線的半徑（邏輯 px） */
     var RING_W = 24;                            /* 圓環的粗細 */
@@ -75,14 +80,26 @@
     /* 缺口中心在第 t 秒的角度 */
     function gapAt(phi0, omega, t) { return phi0 + omega * t; }
     /* 砲彈半徑在環上對應的角度（度）：缺口要多留這麼多給砲彈 */
-    function ballHalfDeg() { return Math.asin(BALL_R / RING_R) * 180 / Math.PI; }
+    /* 撞不撞看的是圓環的「內緣」（畫面上那條細線），所以砲彈佔的角度用內緣半徑算 */
+    function ballHalfDeg() { return Math.asin(BALL_R / (RING_R - RING_W / 2)) * 180 / Math.PI; }
+    /* 這一發的縮放倍率（VAR_FROM 之前是 1）；prev＝上一發的倍率 */
+    function nextScale(prev, level, rand) {
+        rand = rand || Math.random;
+        if (level < VAR_FROM) return 1;
+        var k = 1;
+        for (var i = 0; i < 30; i++) {
+            k = kit.randFloat(VAR_SCALE[0], VAR_SCALE[1], rand);
+            if (prev == null || Math.abs(k - prev) >= VAR_MIN_DIFF) break;
+        }
+        return k;
+    }
     /* 這一發的容許誤差（度）：缺口中心離正上方的差距要 ≤ 缺口一半 − 砲彈半徑對應的角度 */
-    function tolDeg(level) { return gapFor(level) / 2 - ballHalfDeg(); }
+    function tolDeg(level, k) { return gapFor(level) * (k || 1) / 2 - ballHalfDeg(); }     /* k：這一發的缺口倍率 */
     /* 容許的「時間誤差」（毫秒）＝ 容許角度 ÷ 轉速 */
-    function tolMs(level) { return tolDeg(level) / omegaDeg(level) * 1000; }
+    function tolMs(level, k) { return tolDeg(level, k) / (omegaDeg(level) * (k || 1)) * 1000; }
     /* 判定：phiAtContact＝砲彈抵達環的那一刻，缺口中心的角度 */
-    function judgeShot(level, phiAtContact) {
-        var diff = norm180(phiAtContact - TOP_DEG), tol = tolDeg(level);
+    function judgeShot(level, phiAtContact, k) {
+        var diff = norm180(phiAtContact - TOP_DEG), tol = tolDeg(level, k);
         return { pass: Math.abs(diff) <= tol + 1e-9, diff: diff, tol: tol };  /* Math.abs：取絕對值（去掉負號） */
     }
     /* 從現在起（缺口中心角度 phi、轉速 omega 度／秒），最早什麼時候發射，砲彈抵達時缺口剛好在正上方？回傳「幾秒後發射」（0 以上） */
@@ -140,14 +157,16 @@
         kit.bgStripe(stage, api.my, level, BG);        /* 在舞台最底下墊一層淡淡的旋轉螺紋（BG.from 關之後才出現），干擾對旋轉缺口的判斷 */
         var W = stage.clientWidth || 472, cx = W / 2, cy = CENTER_Y;
         /* 這一圈的轉速：接著上一圈（上一發剛結束、carry.level ＝ level − 1）的轉速變快或變慢 5%～20%；第一圈（或中途開始）在基準附近隨機 */
-        var om = nextOmega(carry && carry.level === level - 1 ? carry.om : null, level, api.rand), gap = gapFor(level), geom = ballGeom();
+        var om = nextOmega(carry && carry.level === level - 1 ? carry.om : null, level, api.rand), geom = ballGeom();
+        var k = nextScale(carry && carry.level === level - 1 ? carry.k : null, level, api.rand);
+        var spin = om * k, gap = gapFor(level) * k;                  /* 實際的轉速與缺口 */
         /* 環的起始角度：接著上一發轉（第 1 發隨機） */
         var now0 = performance.now();                   /* performance.now()：高精度的時間（毫秒），計時用 */
-        var phi0 = (level === 1 || !carry) ? kit.randFloat(-180, 180, api.rand) : carry.phi + carry.om * (now0 - carry.t) / 1000;
+        var phi0 = (level === 1 || !carry) ? kit.randFloat(-180, 180, api.rand) : carry.phi + carry.spin * (now0 - carry.t) / 1000;
         var tBase = now0;
-        function phiNow(tMs) { return gapAt(phi0, om, (tMs - tBase) / 1000); }
-        api.info = { omega: om, base: omegaDeg(level), gap: gap, tol: tolDeg(level), tolMs: tolDeg(level) / om * 1000 };
-        console.log('[穿過旋轉縫] 第 ' + level + ' 發：轉速 ' + om.toFixed(4) + ' 度/秒（基準 ' + omegaDeg(level).toFixed(4) + '，上一圈 ' + (carry && carry.level === level - 1 ? carry.om.toFixed(4) : '—') + '），缺口 ' + gap.toFixed(4) + ' 度，容許 ±' + tolDeg(level).toFixed(4) + ' 度（±' + (tolDeg(level) / om * 1000).toFixed(1) + ' ms）');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        function phiNow(tMs) { return gapAt(phi0, spin, (tMs - tBase) / 1000); }
+        api.info = { omega: spin, base: omegaDeg(level), scale: k, gap: gap, tol: tolDeg(level, k), tolMs: tolDeg(level, k) / spin * 1000 };
+        console.log('[穿過旋轉縫] 第 ' + level + ' 發：轉速 ' + om.toFixed(4) + ' 度/秒（基準 ' + omegaDeg(level).toFixed(4) + '，上一圈 ' + (carry && carry.level === level - 1 ? carry.om.toFixed(4) : '—') + '），缺口 ' + gap.toFixed(4) + ' 度，容許 ±' + tolDeg(level, k).toFixed(4) + ' 度（±' + (tolDeg(level, k) / spin * 1000).toFixed(1) + ' ms），倍率 ' + k.toFixed(2));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var svg = kit.svg('svg', { 'class': 'spingap-svg', viewBox: '0 0 ' + W + ' 640', width: W, height: 640 }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
         var C = 2 * Math.PI * RING_R;
@@ -156,6 +175,11 @@
             'stroke-dasharray': (C * (1 - gap / 360)).toFixed(2) + ' ' + (C * gap / 360).toFixed(2)
         }, svg);
         /* 正上方的出口記號（一個小三角形） */
+        var rIn = RING_R - RING_W / 2, Cin = 2 * Math.PI * rIn;       /* 內緣細線：撞不撞就看這一條 */
+        var rim = kit.svg('circle', {
+            cx: cx, cy: cy, r: rIn + 1.5, 'class': 'spingap-rim',
+            'stroke-dasharray': (2 * Math.PI * (rIn + 1.5) * (1 - gap / 360)).toFixed(2) + ' ' + (2 * Math.PI * (rIn + 1.5) * gap / 360).toFixed(2)
+        }, svg);
         kit.svg('path', { d: 'M' + (cx - 14) + ' ' + (cy - RING_R - RING_W / 2 - 22) + ' L' + (cx + 14) + ' ' + (cy - RING_R - RING_W / 2 - 22) + ' L' + cx + ' ' + (cy - RING_R - RING_W / 2 - 4) + ' Z', 'class': 'spingap-mark' }, svg);
         var ball = kit.svg('circle', { cx: cx, cy: geom.y0, r: BALL_R, 'class': 'spingap-ball', visibility: 'hidden' }, svg);
         var cannon = h('div', { 'class': 'spingap-cannon', html: cannonSvg() });
@@ -167,12 +191,12 @@
         stage.appendChild(msg);
 
         var state = 'ready', tFire = 0;
-        function paintRing(tMs) { ring.setAttribute('transform', 'rotate(' + (phiNow(tMs) + gap / 2).toFixed(3) + ' ' + cx + ' ' + cy + ')'); }  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
+        function paintRing(tMs) { var rot = 'rotate(' + (phiNow(tMs) + gap / 2).toFixed(3) + ' ' + cx + ' ' + cy + ')'; ring.setAttribute('transform', rot); rim.setAttribute('transform', rot); }  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
         paintRing(performance.now());
         var loop = api.my.loop(function () {            /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
             var t = performance.now();
             if (state !== 'blocked') paintRing(t);
-            carry = { phi: phiNow(t), om: om, t: t, level: level };
+            carry = { phi: phiNow(t), om: om, k: k, spin: spin, t: t, level: level };
             if (state === 'flying' || state === 'passed') {
                 var s = (t - tFire) / 1000, y = geom.y0 - geom.v * s;
                 ball.setAttribute('cy', y.toFixed(2));
@@ -189,7 +213,7 @@
             tip.textContent = '砲彈飛行中…';                 /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             /* 抵達環內緣的那一刻判定 */
             api.after(FLIGHT_S * 1000, function () {
-                var phi = phiNow(tFire + FLIGHT_S * 1000), r = judgeShot(level, phi);
+                var phi = phiNow(tFire + FLIGHT_S * 1000), r = judgeShot(level, phi, k);
                 console.log('[穿過旋轉縫] 抵達：缺口中心 ' + norm180(phi).toFixed(4) + ' 度，差 ' + r.diff.toFixed(4) + ' 度，容許 ±' + r.tol.toFixed(4) + ' 度 → ' + (r.pass ? '穿出' : '撞環'));
                 var line = '缺口與砲彈差 ' + Math.abs(r.diff).toFixed(4) + ' 度（容許 ±' + r.tol.toFixed(4) + ' 度）';
                 if (r.pass) {
@@ -211,12 +235,12 @@
         /* 給測試／debug 用：api.solve 自動走出正解、api.wrong 故意走錯一步、api.state 回報目前狀態（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
         api.solve = function () {
             if (scheduled || state !== 'ready') return; scheduled = true;
-            var d = perfectDelay(phiNow(performance.now()), om);
+            var d = perfectDelay(phiNow(performance.now()), spin);
             api.after(d * 1000, fire);
         };
         api.wrong = function () {
             if (scheduled || state !== 'ready') return; scheduled = true;
-            var d = perfectDelay(phiNow(performance.now()), om) + 180 / om;           /* 再多等半圈：缺口在正下方 */
+            var d = perfectDelay(phiNow(performance.now()), spin) + 180 / spin;           /* 再多等半圈：缺口在正下方 */
             api.after(d * 1000, fire);
         };
     }
@@ -225,12 +249,12 @@
     var G = {
         id: ID,
         name: '穿過旋轉縫',
-        rule: '圓環一直在旋轉，環上有一個缺口。點一下螢幕，環裡的砲台會射出砲彈，飛 0.6 秒後抵達環的上緣，**那一刻缺口要剛好轉到上方**，砲彈才能穿出去。**撞到環就結束**，看你能射出幾顆。**每一圈的轉速都不一樣**（比上一圈快或慢 5%～20%），別想靠節奏！越後面，整體轉得越快、缺口越小！',
+        rule: '圓環一直在旋轉，環上有一個缺口。點一下螢幕，環裡的砲台會射出砲彈，飛 0.6 秒後抵達環的上緣，**那一刻缺口要剛好轉到上方**，砲彈才能穿出去。**撞到環就結束**，看你能射出幾顆。**每一圈的轉速都不一樣**（比上一圈快或慢 5%～20%），別想靠節奏！越後面，整體轉得越快、缺口越小！**第 15 發起，缺口寬度和轉速每一發一起放大或縮小**（缺口通過上方的時間不變），別想靠畫面上的定點抓時機。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            omegaDeg: omegaDeg, nextOmega: nextOmega, gapFor: gapFor, norm180: norm180, gapAt: gapAt, ballHalfDeg: ballHalfDeg, tolDeg: tolDeg, tolMs: tolMs, judgeShot: judgeShot, perfectDelay: perfectDelay, ballGeom: ballGeom, rating: rating,
+            omegaDeg: omegaDeg, nextOmega: nextOmega, nextScale: nextScale, VAR_FROM: VAR_FROM, VAR_SCALE: VAR_SCALE, VAR_MIN_DIFF: VAR_MIN_DIFF, RING_W: RING_W, gapFor: gapFor, norm180: norm180, gapAt: gapAt, ballHalfDeg: ballHalfDeg, tolDeg: tolDeg, tolMs: tolMs, judgeShot: judgeShot, perfectDelay: perfectDelay, ballGeom: ballGeom, rating: rating,
             RAMP_LEVELS: RAMP_LEVELS, SPEED_STEP: SPEED_STEP, SPEED_BAND: SPEED_BAND, OMEGA_REV: OMEGA_REV, GAP_DEG: GAP_DEG, FLIGHT_S: FLIGHT_S, RING_R: RING_R, BALL_R: BALL_R, TOP_DEG: TOP_DEG, MAX_LEVEL: MAX_LEVEL
         }
     };

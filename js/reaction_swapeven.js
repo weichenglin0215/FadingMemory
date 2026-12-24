@@ -44,6 +44,8 @@
     var CW_MAX = 78;                            /* 一張牌最寬幾 px */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var TRIES = 30000;                          /* 出題最多試幾次（抽不到就用保底題） */
+    var OP_W = [40, 30];                        /* 符號欄的寬度（px）：每排 4 張以內／5 張以上 */
+    var OP_FONT = 1.3;                          /* 符號字級 ＝ 符號欄寬 × 這個數（V1.68 玩家意見：放大並改藍色） */
     var OP_ORDER = ['+', '−', '×', '÷'];        /* 符號的排列順序（畫面上的字就是這四個） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
@@ -153,7 +155,7 @@
         function rowText(nums, ops) { return nums.map(function (n, i) { return i < nums.length - 1 ? n + ops[i] : String(n); }).join(''); }  /* map：把陣列的每個元素轉換成別的東西；join：用指定的字串把陣列接成一串 */
         console.log('[換一張就平] 第 ' + level + ' 關：每排 ' + k + ' 張；上 ' + rowText(A, q.oa) + '＝' + fmt(q.vA) + '、下 ' + rowText(B, q.ob) + '＝' + fmt(q.vB) + '；答案 ' + q.all.map(function (a) { return '上' + A[a.i] + '↔下' + B[a.j]; }).join('、') + '；限時 ' + timeMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
-        var W = stage.clientWidth || 472, opW = k >= 5 ? 22 : 28, cw = Math.min(CW_MAX, Math.floor((W - 16 - (k - 1) * opW) / k)), ch = Math.round(cw * 1.35);  /* Math.floor：無條件捨去成整數；opW＝牌與牌之間的空隙（寫符號） */
+        var W = stage.clientWidth || 472, opW = k >= 5 ? OP_W[1] : OP_W[0], cw = Math.min(CW_MAX, Math.floor((W - 16 - (k - 1) * opW) / k)), ch = Math.round(cw * 1.35);  /* Math.floor：無條件捨去成整數；opW＝牌與牌之間的空隙（寫符號） */
         var x0 = Math.round((W - (k * cw + (k - 1) * opW)) / 2);
         var yA = 144, yB = yA + ch + 112;
         /* 數字字級：讓「這一關最寬的數字」（盤面上最大那個數字的位數 × 最寬的一個數字）剛好填滿答案卡的寬度（扣掉邊框、留一點空隙），高度也不能超過卡片；量字寬用瀏覽器真正的字型 */
@@ -195,7 +197,7 @@
         [q.oa, q.ob].forEach(function (os, row) {       /* forEach：對陣列的每個元素各做一次 */
             os.forEach(function (o, idx) {
                 var el = h('div', { 'class': 'swapeven-op', text: o });
-                el.style.cssText = 'left:' + (x0 + (idx + 1) * cw + idx * opW) + 'px;top:' + (row === 0 ? yA : yB) + 'px;width:' + opW + 'px;height:' + ch + 'px;';
+                el.style.cssText = 'left:' + (x0 + (idx + 1) * cw + idx * opW) + 'px;top:' + (row === 0 ? yA : yB) + 'px;width:' + opW + 'px;height:' + ch + 'px;font-size:' + Math.round(opW * OP_FONT) + 'px;';
                 stage.appendChild(el);
             });
         });

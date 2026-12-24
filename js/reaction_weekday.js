@@ -36,6 +36,9 @@
     var FAR_MIN = 45;                               /* far 題型相差的最少天數（最多天數見上面的 FAR_MAX） */
     var YEARS = [2025, 2031];                   /* 題目的年份範圍（含 2028 閏年） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
+    var CAL_MAX_DAYS = 42;                      /* 答完的月曆：相差幾天以內整段排出來；超過就只排頭尾，中間折成一行 */
+    var CAL_EDGE_WEEKS = 2;                     /* 折起來的時候，頭、尾各留幾週 */
+    var PASS_MS = 3200;                         /* 答對後月曆停多久（毫秒，不含數日子的動畫）才進下一關 */
     var NAMES = ['日', '一', '二', '三', '四', '五', '六'];         /* 星期的字（日＝0，跟 Date.getUTCDay 一致） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
@@ -63,6 +66,25 @@
         var out = [], y = a.y, m = a.m;
         while (y < b.y || (y === b.y && m <= b.m)) { out.push({ y: y, m: m }); m++; if (m > 12) { m = 1; y++; } }
         return out;
+    }
+    /* 答完之後的月曆（V1.68 玩家意見）：第一排固定是星期日～星期六，下面從題目的日期一天接一天排到正確答案那天（往回推的題目就由早到晚排）。
+       回傳 { rows: [[7 格…]…], skip: 折掉幾週 }；每一格是 null（不在範圍內）或 { y, m, d, label, step }：
+       step＝從「已知那天」走幾步會到它（已知＝0，目標＝|offset|）；label＝日期（第一格與每月 1 號寫成「月/日」）。 */
+    function calendarRows(known, offset) {
+        var n = Math.abs(offset), start = offset >= 0 ? known : addDays(known, offset), first = dow(start.y, start.m, start.d), cells = [], rows = [], i;
+        for (i = 0; i < first; i++) cells.push(null);
+        for (i = 0; i <= n; i++) {
+            var dt = addDays(start, i);
+            cells.push({ y: dt.y, m: dt.m, d: dt.d, label: i === 0 || dt.d === 1 ? dt.m + '/' + dt.d : String(dt.d), step: offset >= 0 ? i : n - i });
+        }
+        while (cells.length % 7) cells.push(null);
+        for (i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+        var skip = 0;
+        if (n > CAL_MAX_DAYS && rows.length > CAL_EDGE_WEEKS * 2 + 1) {
+            skip = rows.length - CAL_EDGE_WEEKS * 2;
+            rows = rows.slice(0, CAL_EDGE_WEEKS).concat([null], rows.slice(rows.length - CAL_EDGE_WEEKS));
+        }
+        return { rows: rows, skip: skip };
     }
     /* 往後的一組日期：{ from, to }（to 在 from 之後） */
     function forwardPair(type, year, rand) {
@@ -178,44 +200,47 @@
             var ok = i === T.w;
             btns[T.w].classList.add('weekday-opt--ok'); /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             if (i >= 0 && !ok) btns[i].classList.add('weekday-opt--bad');
+            var steps = revealCalendar();
             if (ok) {
                 info.textContent = explainText(q);      /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                 kit.flash(stage, true, api.my);         /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
-                api.pass({ delay: 1600 });              /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+                api.stopTimer();
+                api.pass({ delay: steps.ms + PASS_MS });    /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
                 return;
             }
             kit.flash(stage, false, api.my);
-            var steps = revealCalendar();
             info.textContent = (i >= 0 ? '你選了' + dayName(i) + '，' : '時間到！') + '答案是' + dayName(T.w);
             api.after(700 + steps.ms, function () { info.textContent = explainText(q); });  /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
             api.fail({ delay: 700 + steps.ms + 2400, lines: [i >= 0 ? '你選了' + dayName(i) + '，答案是' + dayName(T.w) : '時間到！答案是' + dayName(T.w), explainText(q)] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
-        /* 畫月曆（相差的月份在兩個以內才畫），從已知那天一格一格數到目標；回傳 { ms：動畫總時間 } */
+        /* 畫月曆（星期日～星期六），從已知那天一格一格數到目標；回傳 { ms：動畫總時間 } */
         function revealCalendar() {
-            if (q.months.length > 2) return { ms: 0 };
             page.style.display = 'none'; ask.style.display = 'none';
-            var cs = q.months.length === 1 ? 40 : 31, cal = h('div', { 'class': 'weekday-cal' }), cells = {};
-            q.months.forEach(function (mo) {            /* forEach：對陣列的每個元素各做一次 */
-                var box = h('div', { 'class': 'weekday-cal__m' });
-                box.appendChild(h('div', { 'class': 'weekday-cal__title', text: mo.y + ' 年 ' + mo.m + ' 月' }));
-                var g = h('div', { 'class': 'weekday-cal__grid' });
-                g.style.gridTemplateColumns = 'repeat(7, ' + cs + 'px)'; g.style.gridAutoRows = cs + 'px';
-                NAMES.forEach(function (n) { g.appendChild(h('div', { 'class': 'weekday-day weekday-day--head', text: n })); });
-                for (var b = 0; b < dow(mo.y, mo.m, 1); b++) g.appendChild(h('div', { 'class': 'weekday-day weekday-day--blank' }));
-                for (var d = 1; d <= daysIn(mo.y, mo.m); d++) { var c = h('div', { 'class': 'weekday-day', text: String(d) }); cells[mo.y + '-' + mo.m + '-' + d] = c; g.appendChild(c); }
-                box.appendChild(g); cal.appendChild(box);
-            });
-            body.appendChild(cal);
-            /* 一天一天走：從已知那天走到目標（倒著推就往前走） */
-            var n = Math.abs(q.offset), dir = q.offset > 0 ? 1 : -1, stepMs = kit.clamp(Math.round(1500 / Math.max(1, n)), 30, 140);  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
-            cells[K.y + '-' + K.m + '-' + K.d].classList.add('weekday-day--from');
-            for (var s = 1; s <= n; s++) (function (s) {
-                api.after(500 + s * stepMs, function () {
-                    var dt = addDays(K, dir * s), el = cells[dt.y + '-' + dt.m + '-' + dt.d];
-                    el.classList.add(s === n ? 'weekday-day--to' : 'weekday-day--walk'); Sfx.play('tick');  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+            var memo = stage.querySelector('.weekday-memo'); if (memo) memo.style.display = 'none';
+            body.style.top = '50px';
+            body.classList.add('weekday-body--cal');     /* 月曆出現：月曆與說明改成由上往下排 */
+            var plan = calendarRows(K, q.offset), cells = {}, cal = h('div', { 'class': 'weekday-cal' });
+            var box = h('div', { 'class': 'weekday-cal__m' });
+            box.appendChild(h('div', { 'class': 'weekday-cal__title', text: dateText(K) + (q.offset > 0 ? ' 往後數' : ' 往前數') }));
+            var g = h('div', { 'class': 'weekday-cal__grid' });
+            NAMES.forEach(function (n) { g.appendChild(h('div', { 'class': 'weekday-day weekday-day--head', text: n })); });
+            plan.rows.forEach(function (row) {            /* forEach：對陣列的每個元素各做一次 */
+                if (!row) { g.appendChild(h('div', { 'class': 'weekday-day weekday-day--skip', text: '⋮ 中間 ' + plan.skip + ' 週（星期照樣輪）' })); return; }
+                row.forEach(function (c) {
+                    if (!c) { g.appendChild(h('div', { 'class': 'weekday-day weekday-day--blank' })); return; }
+                    var el = h('div', { 'class': 'weekday-day', text: c.label }); cells[c.step] = el; g.appendChild(el);
                 });
-            })(s);
-            return { ms: 500 + n * stepMs };
+            });
+            box.appendChild(g); cal.appendChild(box);
+            body.insertBefore(cal, info);
+            var n = Math.abs(q.offset), stepMs = kit.clamp(Math.round(1400 / Math.max(1, n)), 25, 130), shown = 0;  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
+            cells[0].classList.add('weekday-day--from');
+            for (var s = 1; s <= n; s++) if (cells[s]) { shown++; (function (s, k) {
+                api.after(300 + k * stepMs, function () {
+                    cells[s].classList.add(s === n ? 'weekday-day--to' : 'weekday-day--walk'); Sfx.play('tick');  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+                });
+            })(s, shown); }
+            return { ms: 300 + shown * stepMs };
         }
         /* 給測試／debug 用：api.solve 自動走出正解、api.wrong 故意走錯一步、api.state 回報目前狀態（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
         api.solve = function () { judge(T.w); };
@@ -232,7 +257,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             timeMs: timeMs, farMax: farMax, dayName: dayName, daysIn: daysIn, dow: dow, addDays: addDays, diffDays: diffDays, mod7: mod7, typesFor: typesFor, monthsBetween: monthsBetween,
-            forwardPair: forwardPair, makeLevel: makeLevel, explainText: explainText, dateText: dateText, rating: rating,
+            forwardPair: forwardPair, calendarRows: calendarRows, makeLevel: makeLevel, explainText: explainText, dateText: dateText, rating: rating,
             RAMP_LEVELS: RAMP_LEVELS, TIME_S: TIME_S, FROM: FROM, SAME_UNTIL: SAME_UNTIL, FAR_MAX: FAR_MAX, FAR_MIN: FAR_MIN, YEARS: YEARS, MAX_LEVEL: MAX_LEVEL, NAMES: NAMES
         }
     };

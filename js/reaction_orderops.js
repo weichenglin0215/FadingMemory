@@ -36,6 +36,7 @@
     var MAX_ANS = 999;                          /* 正確答案最大多少 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var SAME_MAX = 4;                           /* 正確答案放在同一個位置最多連續幾次 */
+    var FS_MIN = 24;                            /* 算式字級最小縮到多少 px */
     var OPTIONS4_FROM = 15;                     /* 第幾題起改成四個答案（之前是兩個） */
 
     var OP_TEXT = { '+': '+', '-': '−', '*': '×', '/': '÷', '(': '(', ')': ')' };  /* 畫面上顯示的符號（減、乘、除用數學符號 − × ÷，括號用全形） */
@@ -236,12 +237,13 @@
         console.log('[先乘除] 第 ' + level + ' 題：' + q.text + ' ＝ ？ 正確 ' + q.truth + '，錯誤 ' + q.decoy + '（' + (q.decoyKind === 'ltr' ? '由左到右' : '忽略括號') + '），答案 ' + q.options.join('／') + '，限時 ' + ansMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var eq = h('div', { 'class': 'qz-big orderops-eq', text: q.text });
-        /* 算式越長，字越小（約略估算：每個字寬 0.62 倍字級），保證一行放得下 */
+        /* 算式越長，字越小（先用字數約略估一個字級，放上畫面後量到超出寬度再一級一級縮小），保證一行放得下 */
         var fs = Math.max(50, Math.min(100, Math.floor(500 / (q.text.length * 0.60))));
         eq.style.fontSize = fs + 'px';
         var ask = h('div', { 'class': 'qz-note orderops-ask', text: '正確答案是哪一個？' });
         var reveal = h('div', { 'class': 'qz-note orderops-reveal' });
         stage.appendChild(eq); stage.appendChild(ask); stage.appendChild(reveal);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+        while (eq.scrollWidth > eq.clientWidth && fs > FS_MIN) eq.style.fontSize = (fs -= 2) + 'px';  /* scrollWidth：內容實際寬度；clientWidth：看得到的寬度 */
         /* 正確答案放在 slot，其餘答案隨機填進剩下的位置 */
         var others = kit.shuffle(q.options.filter(function (v) { return v !== q.truth; }), api.rand), vals = [];  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
         for (var si = 0; si < count; si++) vals.push(si === slot ? q.truth : others.shift());

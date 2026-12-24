@@ -364,7 +364,7 @@ details.how summary { cursor: pointer; font-weight: 700; }
 
     /* >>> 自動產生開始（node test/leaderboard/gen_games_sql.cjs --write 會重寫這兩行標記之間的內容，請不要手改；來源：js/menu.js 的分類與遊戲清單、各遊戲檔案的 score 設定） */
     var CATS = [{"id":"memory","name":"記憶"},{"id":"visual","name":"視覺"},{"id":"reaction","name":"反應"},{"id":"number","name":"數字"},{"id":"logic","name":"邏輯"},{"id":"hand","name":"手感"},{"id":"guess","name":"目測"}];
-    var ORDER = ["rainbow","inkword","speed","impossible","shapes","racefirst","shapegrid","hexcolor","numchain","sumten","swipecopy","spot","huesort","kinetic","groupphoto","fishbite","matchcolor","colorrecall","mixcolor","tissue","scallion","pour","milktea","layerdrink","coinsort","coins","landolt","fadee","pendulum","drop","sticks","cups","chicks","sneakmove","illusion","diff","findsquare","candy","bread","numline","curves","rps","balloon","skyshot","rocketland","bubblespray","emojisort","price","schulte","timestable","same","backnum","setclock","timeafter","tearcal","weekday","expiry","fridge","hangpic","stamp","mirror","catroad","copycurve","flipten","flipcent","flip3cent","witness","glyphspin","clearer","alignchar","flashlight","seenit","seenchars","doorslit","stars","blinkchar","mergechar","followme","bounce","cake","seven","teacher","flags","cardslap","pipes","carpet","wirelink","blockfill","multifill","takuzu","checkers","lightsout","lights","tapback","pattern","farpair","spinpick","ghostleg","ghostleg2","euler","seq","polyrhythm","area","halfvol","pinwheel","blindcircle","samelen","rightangle","mathcheck","fracduel","primetrap","sum100","triple100","maxexpr","oddsock","twinsock","basket","passersby","whofirst","watchoff","handsmeet","stackup","floatstack","bridge","halfcrowd","isequal","orderops","remainder","hiddendigit","wrongline","fillop","dicechange","whosaid","nthshape","spingap","sudokuone","sandwich","sudoku4","sudoku6e","sudoku6m","sudoku9e","sudoku9m","sudoku9h","chequeamt","boxstack","mahjong3","reversi","gomoku","swapeven","seesaw","gaspump","rotary","menuslice","calendar","slicechar","ordercut","butterfly","danmaku","heartbeat","pearls","fishtoy","countbills","dishes","beans","minus7","sushi","change","discount","eyebrow","dough","sumdel","magicsq","nim","fifteen","piggybank","fruitstock","babyscale","halfchar","twobags","pillbox","forestpeek","invoice"];
+    var ORDER = ["rainbow","inkword","speed","impossible","shapes","racefirst","shapegrid","hexcolor","numchain","sumten","swipecopy","spot","huesort","kinetic","groupphoto","fishbite","matchcolor","colorrecall","mixcolor","tissue","scallion","pour","milktea","layerdrink","coinsort","coins","landolt","fadee","pendulum","drop","sticks","cups","chicks","sneakmove","illusion","diff","findsquare","candy","bread","numline","curves","rps","balloon","skyshot","rocketland","bubblespray","emojisort","price","schulte","timestable","same","backnum","setclock","timeafter","tearcal","weekday","expiry","fridge","hangpic","stamp","mirror","catroad","copycurve","flipten","flipcent","flip3cent","witness","glyphspin","clearer","alignchar","flashlight","seenit","seenchars","doorslit","stars","blinkchar","mergechar","followme","bounce","pinball","cake","seven","teacher","flags","cardslap","pipes","carpet","wirelink","blockfill","multifill","takuzu","checkers","lightsout","lights","tapback","pattern","farpair","spinpick","ghostleg","ghostleg2","euler","seq","polyrhythm","area","halfvol","pinwheel","blindcircle","samelen","rightangle","mathcheck","fracduel","primetrap","sum100","triple100","maxexpr","oddsock","twinsock","basket","passersby","whofirst","watchoff","handsmeet","stackup","floatstack","bridge","halfcrowd","isequal","orderops","remainder","hiddendigit","wrongline","fillop","dicechange","whosaid","nthshape","spingap","sudokuone","sandwich","sudoku4","sudoku6e","sudoku6m","sudoku9e","sudoku9m","sudoku9h","chequeamt","boxstack","mahjong3","reversi","gomoku","swapeven","seesaw","gaspump","rotary","menuslice","calendar","slicechar","ordercut","butterfly","danmaku","heartbeat","pearls","fishtoy","countbills","dishes","beans","minus7","change","discount","eyebrow","dough","sumdel","magicsq","nim","piggybank","fruitstock","babyscale","halfchar","twobags","pillbox","forestpeek","invoice"];
     var GAMES = {
         "rainbow": {"name":"七彩陷阱","cat":"reaction","better":"max","decimals":0,"format":"{v} 個"},
         "inkword": {"name":"字的顏色","cat":"memory","better":"max","decimals":0,"format":"{v} 關"},
@@ -444,7 +444,8 @@ details.how summary { cursor: pointer; font-weight: 700; }
         "blinkchar": {"name":"瞬間識字","cat":"visual","better":"max","decimals":0,"format":"{v} 關"},
         "mergechar": {"name":"左右合字","cat":"logic","better":"max","decimals":0,"format":"{v} 關"},
         "followme": {"name":"照著走","cat":"memory","better":"max","decimals":0,"format":"{v} 關"},
-        "bounce": {"name":"球會跑去哪","cat":"guess","better":"max","decimals":0,"format":"{v} 關"},
+        "bounce": {"name":"看不到彈珠","cat":"guess","better":"max","decimals":0,"format":"{v} 關"},
+        "pinball": {"name":"彈珠檯","cat":"guess","better":"max","decimals":0,"format":"{v} 關"},
         "cake": {"name":"分蛋糕","cat":"guess","better":"max","decimals":0,"format":"{v} 關"},
         "seven": {"name":"逢七過","cat":"number","better":"max","decimals":0,"format":"{v} 個"},
         "teacher": {"name":"老師說","cat":"reaction","better":"max","decimals":0,"format":"{v} 題"},
@@ -531,7 +532,6 @@ details.how summary { cursor: pointer; font-weight: 700; }
         "dishes": {"name":"洗盤子","cat":"visual","better":"max","decimals":0,"format":"{v} 個"},
         "beans": {"name":"挑豆子","cat":"visual","better":"max","decimals":0,"format":"{v} 關"},
         "minus7": {"name":"一路減七","cat":"number","better":"max","decimals":0,"format":"{v} 題"},
-        "sushi": {"name":"迴轉壽司","cat":"number","better":"max","decimals":0,"format":"{v} 關"},
         "change": {"name":"找錢","cat":"number","better":"max","decimals":0,"format":"{v} 題"},
         "discount": {"name":"打了幾折","cat":"number","better":"max","decimals":0,"format":"{v} 題"},
         "eyebrow": {"name":"畫眉毛","cat":"hand","better":"max","decimals":0,"format":"{v} 關"},
@@ -539,7 +539,6 @@ details.how summary { cursor: pointer; font-weight: 700; }
         "sumdel": {"name":"刪數湊和","cat":"number","better":"max","decimals":0,"format":"{v} 關"},
         "magicsq": {"name":"魔方陣","cat":"number","better":"max","decimals":0,"format":"{v} 關"},
         "nim": {"name":"取火柴","cat":"logic","better":"max","decimals":0,"format":"{v} 關"},
-        "fifteen": {"name":"搶十五","cat":"number","better":"max","decimals":0,"format":"{v} 關"},
         "piggybank": {"name":"撲滿有多少","cat":"number","better":"max","decimals":0,"format":"{v} 關"},
         "fruitstock": {"name":"水果進出貨","cat":"number","better":"max","decimals":0,"format":"{v} 關"},
         "babyscale": {"name":"抱著量體重","cat":"number","better":"max","decimals":0,"format":"{v} 關"},

@@ -26,12 +26,14 @@
 
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
-    var SHAPES_N = [2, 6];                      /* 圖形種類：第 1 關 → 到頂 */
-    var SEQ_N = [3, 9];                         /* 閃現幾次：第 1 關 → 到頂 */
+    var SHAPES_N = [3, 6];                      /* 圖形種類：第 1 關 → 到頂 */
+    var SEQ_N = [4, 11];                        /* 閃現幾次：第 1 關 → 到頂 */
+    var SIDE_FROM = 11;                         /* 第幾關起：圖形一左一右輪流出現，題目問「左邊（右邊）第幾個」 */
+    var SIDE_MIN_SEQ = 6;                       /* 左右輪流時至少閃幾次（每邊至少 3 個） */
     var SHOW_MS = [800, 600];                   /* 每次閃現多久（毫秒）：第 1 關 → 到頂 */
     var GAP_MS = 200;                           /* 兩次之間的空檔（毫秒） */
     var ANS_S = [7, 10];                       /* 作答限時（秒）：第 1 關 → 到頂 */
-    var COLOR_FROM = 8;                         /* 第幾關起圖形有顏色（而且有「同形不同色」） */
+    var COLOR_FROM = 5;                         /* 第幾關起圖形有顏色（而且有「同形不同色」） */
     var EXTRA = [1, 2];                         /* 「同形不同色」多幾顆按鈕：COLOR_FROM 關 → 到頂 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     /* 八種形狀（SVG 畫在 100×100 裡）與六種顏色（色相）*/
@@ -42,7 +44,10 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function shapesFor(level) { return kit.clamp(Math.round(kit.ramp(level, SHAPES_N[0], SHAPES_N[1], RAMP_LEVELS)), SHAPES_N[0], SHAPES_N[1]); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
-    function seqFor(level) { return kit.clamp(Math.round(kit.ramp(level, SEQ_N[0], SEQ_N[1], RAMP_LEVELS)), SEQ_N[0], SEQ_N[1]); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
+    function seqFor(level) {
+        var n = kit.clamp(Math.round(kit.ramp(level, SEQ_N[0], SEQ_N[1], RAMP_LEVELS)), SEQ_N[0], SEQ_N[1]);
+        return level >= SIDE_FROM ? Math.max(SIDE_MIN_SEQ, n) : n;
+    }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
     function showMs(level) { return Math.round(kit.ramp(level, SHOW_MS[0], SHOW_MS[1], RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
     function ansMs(level) { return Math.round(kit.ramp(level, ANS_S[0], ANS_S[1], RAMP_LEVELS) * 1000); }
     function extraFor(level) { return level < COLOR_FROM ? 0 : kit.clamp(Math.round(kit.ramp(level, EXTRA[0], EXTRA[1], RAMP_LEVELS - COLOR_FROM + 1)), EXTRA[0], EXTRA[1]); }
@@ -86,14 +91,27 @@
             pool = kit.shuffle(pool, rand);
         }
         var L = seqFor(level), seq = [];
-        for (i = 0; i < L; i++) seq.push(kit.randInt(0, pool.length - 1, rand));  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
-        /* 至少 2 種不同的圖形出現，不然問題沒意義 */
-        if (new Set(seq).size < 2) seq[L - 1] = (seq[L - 1] + 1) % pool.length;
+        /* 不會連續兩次出現同一個（形狀和顏色都一樣，同一個位置連閃兩次很容易以為只出現一次，V1.68 玩家意見） */
+        for (i = 0; i < L; i++) {
+            var v0 = kit.randInt(0, pool.length - (i ? 2 : 1), rand);
+            if (i && v0 >= seq[i - 1]) v0++;
+            seq.push(v0);
+        }
+        /* 左右輪流的關卡：第 1、3、5…個在左邊，第 2、4、6…個在右邊；問「某一邊的第幾個」 */
+        if (level >= SIDE_FROM) {
+            var side = rand() < 0.5 ? 0 : 1, mine = [];
+            for (i = side; i < L; i += 2) mine.push(i);
+            var tn = 0, wn = mine.map(function (v, k) { var w = (k === 0 || k === mine.length - 1) ? 0.6 : 1; tn += w; return w; });
+            var xn = rand() * tn, nth = mine.length;
+            for (i = 0; i < mine.length; i++) { xn -= wn[i]; if (xn <= 0) { nth = i + 1; break; } }
+            var at = mine[nth - 1];
+            return { pool: pool, seq: seq, ask: at + 1, side: side ? '右' : '左', nth: nth, ans: seq[at] };
+        }
         /* 問第幾個：頭尾權重 0.6、中間 1 */
         var ws = seq.map(function (v, k) { return (k === 0 || k === L - 1) ? 0.6 : 1; });  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
         var tot = ws.reduce(function (a, b) { return a + b; }, 0), x = rand() * tot, ask = L;  /* reduce：把陣列的元素一個一個累積成一個值（例如加總） */
         for (i = 0; i < L; i++) { x -= ws[i]; if (x <= 0) { ask = i + 1; break; } }
-        return { pool: pool, seq: seq, ask: ask, ans: seq[ask - 1] };
+        return { pool: pool, seq: seq, ask: ask, side: null, nth: ask, ans: seq[ask - 1] };
     }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
@@ -122,22 +140,26 @@
         var q = makeLevel(level, api.rand);
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
         var nm = function (it) { return (level >= COLOR_FROM ? it.cname + '色' : '') + SHAPE_NAME[it.shape]; };
-        console.log('[第幾個出現] 第 ' + level + ' 關：' + q.pool.length + ' 種圖形；順序 ' + q.seq.map(function (i) { return nm(q.pool[i]); }).join('、') + '；問第 ' + q.ask + ' 個 → ' + nm(q.pool[q.ans]) + '；每次 ' + showMs(level) + ' ms，限時 ' + ansMs(level) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        var where = q.side ? q.side + '邊第 ' + q.nth + ' 個' : '第 ' + q.ask + ' 個';
+        console.log('[第幾個出現] 第 ' + level + ' 關：' + q.pool.length + ' 種圖形；順序 ' + q.seq.map(function (i) { return nm(q.pool[i]); }).join('、') + '；問' + where + ' → ' + nm(q.pool[q.ans]) + '；每次 ' + showMs(level) + ' ms，限時 ' + ansMs(level) + ' ms');
 
-        var tip = h('div', { 'class': 'qz-note nthshape-tip', text: '請看圖形依序出現，要記得第幾個' });
-        var show = h('div', { 'class': 'nthshape-show' });
+        var tip = h('div', { 'class': 'qz-note nthshape-tip', text: q.side === null ? '請看圖形依序出現，要記得第幾個' : '圖形一左一右輪流出現，分開記左邊和右邊' });
+        var show = h('div', { 'class': 'nthshape-show' + (q.side === null ? '' : ' nthshape-show--side') });
+        var slots = null;                           /* 左右輪流時的兩個固定位置 */
+        if (q.side !== null) { slots = [h('div', { 'class': 'nthshape-slot' }), h('div', { 'class': 'nthshape-slot' })]; show.appendChild(slots[0]); show.appendChild(slots[1]); }
         var strip = h('div', { 'class': 'nthshape-strip' });
         stage.appendChild(tip); stage.appendChild(show); stage.appendChild(strip);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var phase = 'show', btns = null;
         var t = 700, sm = showMs(level);
-        q.seq.forEach(function (pi) {
-            api.after(t, function () { show.innerHTML = itemSvg(q.pool[pi]); Sfx.play('tick'); });  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
-            api.after(t + sm, function () { show.innerHTML = ''; });  /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
+        q.seq.forEach(function (pi, k) {
+            var target = slots ? slots[k % 2] : show;
+            api.after(t, function () { target.innerHTML = itemSvg(q.pool[pi]); Sfx.play('tick'); });
+            api.after(t + sm, function () { target.innerHTML = ''; });
             t += sm + GAP_MS;
         });
         api.after(t + 100, function () {
             phase = 'ask';
-            tip.textContent = '第 ' + q.ask + ' 個出現的是哪一個圖形？';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+            tip.textContent = where + '出現的是哪一個圖形？';
             tip.classList.add('nthshape-tip--ask');     /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             var cols = q.pool.length <= 4 ? q.pool.length : 4;
             btns = kit.btnGrid(stage, q.pool.map(function (it, i) {  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
@@ -155,7 +177,7 @@
             /* 揭曉：整個順序排成一列，被問的那一個圈起來 */
             strip.innerHTML = '';                       /* innerHTML = ''：把元素裡面的東西全部清掉 */
             q.seq.forEach(function (pi, k) {
-                var c = h('div', { 'class': 'nthshape-cell' + (k + 1 === q.ask ? ' nthshape-cell--ask' : ''), html: itemSvg(q.pool[pi]) + '<span>' + (k + 1) + '</span>' });
+                var c = h('div', { 'class': 'nthshape-cell' + (k + 1 === q.ask ? ' nthshape-cell--ask' : ''), html: itemSvg(q.pool[pi]) + '<span>' + (q.side === null ? k + 1 : (k % 2 ? '右' : '左') + (Math.floor(k / 2) + 1)) + '</span>' });
                 strip.appendChild(c);
             });
             show.innerHTML = '';
@@ -167,7 +189,7 @@
             kit.flash(stage, false, api.my);
             api.fail({                                  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
                 delay: 2600, lines: [
-                    (i == null ? '時間到！' : '選錯了') + '，第 ' + q.ask + ' 個出現的是：' + nm(q.pool[q.ans]),
+                    (i == null ? '時間到！' : '選錯了') + '，' + where + '出現的是：' + nm(q.pool[q.ans]),
                     '完整順序：' + q.seq.map(function (pi) { return nm(q.pool[pi]); }).join('、')
                 ]
             });
@@ -181,13 +203,13 @@
     var G = {
         id: ID,
         name: '第幾個出現',
-        rule: '畫面中央會**依序閃現幾個圖形**（同一個圖形可以重複出現），閃完後會問**「第幾個出現的是哪一個圖形」**，請點出下面的答案。後面還會出現同一種形狀、不同顏色的圖形。答錯或來不及就結束，看你能過幾關。',
+        rule: '畫面中央會**依序閃現幾個圖形**（同一個圖形可以重複出現，但不會連續兩次），閃完後會問**「第幾個出現的是哪一個圖形」**，請點出下面的答案。後面還會出現同一種形狀、不同顏色的圖形，第 11 關起圖形**一左一右輪流出現**，問的是「左邊第幾個」。答錯或來不及就結束，看你能過幾關。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             shapesFor: shapesFor, seqFor: seqFor, showMs: showMs, ansMs: ansMs, extraFor: extraFor, shapeSvg: shapeSvg, makeLevel: makeLevel, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, COLOR_FROM: COLOR_FROM, SHAPES: SHAPES, SHAPE_NAME: SHAPE_NAME, HUES: HUES, MAX_LEVEL: MAX_LEVEL, SHAPES_N: SHAPES_N, SEQ_N: SEQ_N, SHOW_MS: SHOW_MS, ANS_S: ANS_S
+            RAMP_LEVELS: RAMP_LEVELS, SIDE_FROM: SIDE_FROM, SIDE_MIN_SEQ: SIDE_MIN_SEQ, COLOR_FROM: COLOR_FROM, SHAPES: SHAPES, SHAPE_NAME: SHAPE_NAME, HUES: HUES, MAX_LEVEL: MAX_LEVEL, SHAPES_N: SHAPES_N, SEQ_N: SEQ_N, SHOW_MS: SHOW_MS, ANS_S: ANS_S
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

@@ -17,7 +17,8 @@ for (let run = 0; run < 12; run++) {
   while (t < 150) { t += 0.016; s += T.difficulty(t).speed * 0.016; T.extendRoad(road, s + 900, t); }
   for (let i = 0; i < road.pts.length; i++) {
     const p = road.pts[i];
-    ok(p.hw >= T.ALLEY_MIN_HW - 1e-6 && p.hw <= T.HW[0] * 1.3 + 1e-6 && (p.k < 0.999 || p.hw >= T.HW[1] * 0.7 - 1e-6), '半寬在合理範圍：' + p.hw);
+    ok(p.hw >= T.HW[1] * 0.7 - 1e-6 && p.hw <= T.HW[0] * 1.3 + 1e-6, '半寬在合理範圍：' + p.hw);
+    if (i) ok(Math.abs(p.hw - road.pts[i - 1].hw) < 3.01 || i < 62, '邊緣平滑：相鄰兩點路寬差 ' + Math.abs(p.hw - road.pts[i - 1].hw).toFixed(2));
     ok(p.c - p.hw >= T.EDGE_PAD - 1e-6 && p.c + p.hw <= W - T.EDGE_PAD + 1e-6, '山路不超出畫面 i=' + i + ' c=' + p.c.toFixed(1) + ' hw=' + p.hw.toFixed(1));
     if (i) { const dc = Math.abs(p.c - road.pts[i - 1].c); stats.maxStep = Math.max(stats.maxStep, dc / T.STEP); }
     stats.minW = Math.min(stats.minW, 2 * p.hw);
@@ -26,25 +27,21 @@ for (let run = 0; run < 12; run++) {
   stats.maxLat = Math.max(stats.maxLat, stats.maxStep * T.SPEED[1]);
 }
 ok(stats.maxStep <= T.SLOPE[1] + 1e-6, '中心線斜率不超過上限 ' + stats.maxStep.toFixed(3));
-ok(stats.minW >= 2 * T.CAT_R && stats.minW < 2 * T.HW[1] * 0.8, '最窄的地方約 ' + stats.minW.toFixed(1) + ' px（不會窄於貓咪寬度 ' + 2 * T.CAT_R + '）');
-// 窄巷（V1.63.0）：長度＝貓咪高度的 150%～500%、寬度縮成 50%～80%、突然進出、之間有喘息、裡面彎度放緩
-ok(T.ALLEY_LEN.join() === '1.5,5' && T.ALLEY_RATIO.join() === '0.5,0.8' && T.ALLEY_EDGE <= 24 && T.ALLEY_MIN_HW >= T.CAT_R, '玩家意見的數字');
-{ const a = { from: 100, to: 200, ratio: 0.6 };
-  ok(T.alleyK(a, 99) === 1 && T.alleyK(a, 100) === 1 && Math.abs(T.alleyK(a, 100 + T.ALLEY_EDGE) - 0.6) < 1e-9 && Math.abs(T.alleyK(a, 150) - 0.6) < 1e-9 && T.alleyK(a, 201) === 1 && T.alleyK(null, 150) === 1, 'alleyK：進出口很短、中間固定');
-  let lo = 9, hi = 0, loL = 9e9, hiL = 0; for (let i = 0; i < 3000; i++) { const p = rnd(), x = T.newAlley(0, p, rnd); lo = Math.min(lo, x.ratio); hi = Math.max(hi, x.ratio); loL = Math.min(loL, x.to / T.CAT_H); hiL = Math.max(hiL, x.to / T.CAT_H); }
-  ok(lo >= 0.5 && lo < 0.53 && hi <= 0.8 && hi > 0.78 && loL >= 1.5 && loL < 1.6 && hiL <= 5 && hiL > 4.7, '抽出來的範圍 ' + lo.toFixed(2) + '～' + hi.toFixed(2) + '、' + loL.toFixed(2) + '～' + hiL.toFixed(2) + ' 倍貓高');
-  ok(T.newAlley(0, 0, () => 0).ratio >= 0.7 - 1e-9 && T.newAlley(0, 0, () => 0.999).to / T.CAT_H <= 3.26, '開場的窄巷比較寬、比較短'); }
+ok(stats.minW >= 2 * T.HW[1] * 0.7 - 1e-6, '路本身不會故意縮窄：最窄 ' + stats.minW.toFixed(1) + ' px');
+// 落石區（V1.68 玩家意見：不縮窄路，改放障礙物）
+{ let lo = 9, hi = 0, loL = 9e9, hiL = 0, L = 0; for (let i = 0; i < 3000; i++) { const p = rnd(), x = T.newAlley(0, p, rnd); lo = Math.min(lo, x.ratio); hi = Math.max(hi, x.ratio); loL = Math.min(loL, x.to / T.CAT_H); hiL = Math.max(hiL, x.to / T.CAT_H); if (x.side < 0) L++; }
+  ok(lo >= 0.5 && lo < 0.53 && hi <= 0.8 && hi > 0.78 && loL >= 1.5 && loL < 1.6 && hiL <= 5 && hiL > 4.7 && L > 1300 && L < 1700, '落石區的範圍 ' + lo.toFixed(2) + '～' + hi.toFixed(2) + '、' + loL.toFixed(2) + '～' + hiL.toFixed(2) + ' 倍貓高、左右各半'); }
 for (let run = 0; run < 8; run++) {
   const road = T.newRoad(W, rnd); let s = 0, t = 0; while (t < 120) { t += 0.016; s += T.difficulty(t).speed * 0.016; T.extendRoad(road, s + 600, t); }
-  const A = road.alleys; ok(A.length >= 12, '兩分鐘裡有很多個窄巷：' + A.length);
-  ok(A[0].from === T.ALLEY_FIRST, '開場一段之後才有第一個窄巷');
-  for (let i = 1; i < A.length; i++) ok(A[i].from - A[i - 1].to >= T.ALLEY_GAP[1] * 0.75 - 1e-6, '兩個窄巷之間有喘息的路段：' + (A[i].from - A[i - 1].to).toFixed(0) + ' px');
-  for (const a of A) {
-    if (a.to + 40 > (road.pts.length - 1) * T.STEP) continue;
-    const i0 = Math.ceil((a.from + T.ALLEY_EDGE) / T.STEP), i1 = Math.floor((a.to - T.ALLEY_EDGE) / T.STEP);
-    for (let i = i0; i <= i1; i++) { ok(Math.abs(road.pts[i].k - a.ratio) < 1e-9 && road.pts[i].hw >= T.CAT_R, '窄巷裡寬度縮成 ' + a.ratio.toFixed(2)); }
-    for (let i = Math.ceil(a.from / T.STEP); i <= Math.floor(a.to / T.STEP); i++) ok(Math.abs(road.pts[i].c - road.pts[i - 1].c) / T.STEP <= T.ALLEY_SLOPE + 0.061, '窄巷裡彎度放緩 ' + (Math.abs(road.pts[i].c - road.pts[i - 1].c) / T.STEP).toFixed(2));
-    ok(road.pts[Math.floor(a.from / T.STEP) - 2].k === 1 && road.pts[Math.ceil(a.to / T.STEP) + 2].k === 1, '窄巷前後路寬回到原本');
+  const A = road.alleys; ok(A.length >= 12, '兩分鐘裡有很多個落石區：' + A.length);
+  ok(A[0].from === T.ALLEY_FIRST, '開場一段之後才有第一個落石區');
+  for (let i = 1; i < A.length; i++) ok(A[i].from - A[i - 1].to >= T.ALLEY_GAP[1] * 0.75 - 1e-6, '兩個落石區之間有喘息的路段');
+  ok(road.rocks.length >= A.length - 1, '每個落石區都有石頭：' + road.rocks.length);
+  for (const r of road.rocks) {
+    if (r.s + 40 > (road.pts.length - 1) * T.STEP) continue;
+    const p = T.roadAt(road, r.s), free = 2 * p.hw - r.rx;
+    ok(free >= 2 * T.CAT_R && Math.abs(r.x - (p.c + r.side * p.hw)) < 1e-6, '石頭貼著路邊、旁邊走得過：剩 ' + free.toFixed(1));
+    ok(T.rockHit(road, r.s, r.x - r.side * r.rx * 0.9) && !T.rockHit(road, r.s, r.x - r.side * (r.rx + 2)) && !T.rockHit(road, r.s, T.safeX(road, r.s)), '撞石頭的判定；安全走法不會撞到');
   }
 }
 // 一開始的一段筆直寬路
@@ -60,9 +57,9 @@ function bot(botV, look, seconds, seed) {
   let s = 0, t = 0, x = W / 2;
   while (t < seconds) {
     const dt = 0.016; t += dt; s += T.difficulty(t).speed * dt; T.extendRoad(road, s + 900, t);
-    const want = T.roadAt(road, s + look).c, mv = botV * dt, dx = want - x;
+    const want = T.safeX(road, s + look), mv = botV * dt, dx = want - x;
     x += Math.abs(dx) <= mv ? dx : Math.sign(dx) * mv;
-    if (T.fallen(road, s, x)) return t;
+    if (T.fallen(road, s, x) || T.rockHit(road, s, x)) return t;
   }
   return Infinity;
 }

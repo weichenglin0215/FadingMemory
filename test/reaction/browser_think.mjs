@@ -1,6 +1,6 @@
-// 「深思篇」14 款（數獨4／6入門／6中階／9入門／9中階／9高階、夾心數獨、黑白不連三、刪數湊和、魔方陣、取火柴、搶十五、田忌賽馬、翻牌湊十）的瀏覽器端驗證。
+// 「深思篇」13 款（數獨4／6入門／6中階／9入門／9中階／9高階、夾心數獨、黑白不連三、刪數湊和、魔方陣、取火柴、田忌賽馬、翻牌湊十）的瀏覽器端驗證。
 // 每款：①用真的滑鼠事件操作（點格、點數字鍵、點火柴…，驗證按鈕有接對）；②用各遊戲的 G.debug 走完「解開」；
-//       ③失敗型的遊戲（取火柴、搶十五、田忌賽馬、翻牌湊十）故意走錯，確認會結算；自由解題的遊戲按「返回」確認會先結算、再按才離開；
+//       ③失敗型的遊戲（取火柴、田忌賽馬、翻牌湊十）故意走錯，確認會結算；自由解題的遊戲按「返回」確認會先結算、再按才離開；
 //       ④全程沒有 JS 錯誤。
 // 前置：本機伺服器已開（例如在專案根目錄執行  python -m http.server 8743）。
 // 用法（在專案根目錄）：  node test/reaction/browser_think.mjs            全部
@@ -11,7 +11,7 @@ import { connect, openGame, sleep } from './cdp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../');
 const FREE = ['sudoku4', 'sudoku6e', 'sudoku6m', 'sudoku9e', 'sudoku9m', 'sudoku9h', 'sandwich', 'takuzu', 'sumdel', 'magicsq'];
-const FAIL_TYPE = ['nim', 'fifteen', 'flipten'];
+const FAIL_TYPE = ['nim', 'flipten'];
 const ALL = FREE.concat(FAIL_TYPE);
 const only = process.argv.slice(2);
 const ids = only.length ? only : ALL;
@@ -88,11 +88,11 @@ const T = {
     return true;
   },
   async magicsq(id) {
-    const pz = await api('a.info'), e = pz.givens.indexOf(0), need = pz.solution[e];
+    const pz = await api('a.info'), e = pz.givens.indexOf(0), need = pz.solution[e], k = pz.nums.indexOf(need);
     await clickEl('.magicsq-cell', e); await sleep(100);
-    await clickEl('.magicsq-key', need - 1); await sleep(100);
+    await clickEl('.magicsq-key', k); await sleep(100);
     ok((await api('a.state().grid[' + e + ']')) === need, id + '：點格、點數字');
-    ok(await J('document.querySelectorAll(".magicsq-key")[' + (need - 1) + '].disabled'), id + '：用過的數字鍵變灰');
+    ok(await J('document.querySelectorAll(".magicsq-key")[' + k + '].disabled'), id + '：用過的數字鍵變灰');
     await api('(a.solve(), 1)');
     await waitFor(async () => (await state()).cleared === 1, 4000, id + ' 解開');
     return true;
@@ -112,33 +112,6 @@ const T = {
     await waitFor(async () => (await state()).level >= 6, 4000, id + ' 換下一關');
     await api('(a.wrong(), 1)');
     await waitFor(resultShown, 9000, id + ' 走錯後結算');
-    return true;
-  },
-  async fifteen(id) {
-    await J('(Reaction.current.debug.goto(8), 1)'); await sleep(400);
-    const free = await api('Object.keys(document.querySelectorAll(".fifteen-card")).length');
-    const c0 = await api('(function(){ var g = Reaction.current.debug.api().info; return g.A; })()');
-    await clickEl('.fifteen-card:not(.fifteen-card--taken)', 0); await sleep(100);
-    ok(await J('document.querySelectorAll(".fifteen-card--sel").length') === 1, id + '：點牌會選取');
-    await J('(Reaction.current.debug.goto(8), 1)'); await sleep(400);
-    for (let i = 0; i < 10 && (await state()).cleared < 1; i++) { await api('(a.solve(), 1)'); await sleep(2000); }
-    ok((await state()).cleared >= 1, id + '：走好步贏了過關');
-    await waitFor(async () => (await state()).level >= 9, 4000, id + ' 換下一關');
-    // V1.43.1：開局各一張牌；走錯之後玩到最後——電腦先湊成＝結算；牌拿完是和局＝不算失敗，同一關重新出題
-    ok(await api('Reaction.current.debug.info().A.toString(2).split("1").length - 1 === 1 && Reaction.current.debug.info().B.toString(2).split("1").length - 1 === 1'), id + '：開局你和電腦各一張牌');
-    const lv = (await state()).level;
-    let ended = false, drawn = 0;
-    for (let i = 0; i < 8 && !ended; i++) {
-      await api('(a.wrong(), 1)');
-      await waitFor(async () => (await resultShown()) || (await J('!!document.querySelector(".rx-passnext")')), 28000, id + ' 走錯後（玩到最後一步）結算或和局');
-      if (await resultShown()) { ended = true; break; }
-      drawn++;
-      const keep = await state();
-      ok(keep.cleared === 1 && !keep.finished, id + '：和局不算失敗、不算過關');
-      await clickEl('.rx-passnext .btn'); await sleep(500);
-      ok((await state()).level === lv && !(await J('!!document.querySelector(".rx-passnext")')), id + '：和局後同一關重新出題');
-    }
-    ok(ended, id + '：走錯會被電腦贏、結算（和局 ' + drawn + ' 次）');
     return true;
   },
   async tianji(id) {

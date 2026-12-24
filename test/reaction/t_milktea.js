@@ -57,12 +57,10 @@ for (let i = 0; i < 1500; i++) {
 console.log('奶精 ' + creamer + '／' + total + '；背景不同 ' + contrast + '／' + total);
 ok(creamer > 100 && contrast > 800, '奶精、背景對比都有出現');
 { const a = lv => { const w = wins.filter(x => x[0] === lv).map(x => x[1]); return w.reduce((x, y) => x + y, 0) / w.length; }; console.log('放手時機的窗口：第 1 關 ' + a(1).toFixed(0) + ' 毫秒、第 12 關 ' + a(12).toFixed(0) + '、第 24 關 ' + a(24).toFixed(0)); ok(a(1) > 600 && a(24) < a(1) / 4 && a(24) > 20, '第 1 關窗口寬（容易）、到頂窗口縮到四分之一以下但還按得到'); }
-// 白色漩渦粒子池：噴出來、會減少（壽命）、不超過上限
-{ const sw = T.makeSwirl(60, 80); ok(sw.alive() === 0, '一開始沒有粒子'); sw.spawn(60, 20, 50, [250, 246, 234]); ok(sw.alive() === 50, '噴 50 顆'); for (let t = 0; t < 4; t += 1 / 60) sw.step(1 / 60, t); ok(sw.alive() === 0, '4 秒後全部消失（壽命 0.8～2.2 秒）');
-  for (let k = 0; k < 20; k++) sw.spawn(60, 20, 100, [250, 246, 234]); ok(sw.alive() <= T.SWIRL_MAX, '粒子池有上限：' + sw.alive() + ' ≤ ' + T.SWIRL_MAX); }
 // 程式裡的接線
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_milktea.js'), css = rd('../../css/games/reaction_milktea.css').split(/\s+/).join(' '), boot = rd('../../js/boot.js');
-  ok(/api\.fail\(\{ delay: 2800/.test(src) && /de\.toFixed\(4\)/.test(src) && /lagStep/.test(src) && /touchInk/.test(src), '失敗：顏色差 4 位小數、停格 2 秒以上；有一階延遲；標明漩渦改寫自 touchInk.js');
+  ok(/api\.fail\(\{ delay: 2800/.test(src) && /de\.toFixed\(4\)/.test(src) && /lagStep/.test(src) && /fl\.frame\(d, pouring, done \? \{ speed: TAIL_SPEED, mix: TAIL_MIX \}/.test(src), '失敗：顏色差 4 位小數、停格 2 秒以上；有一階延遲；倒牛奶時跑流體');
+  { const fl = rd('../../js/milk_fluid.js'), P = T.FLUID; ok([P.visc, P.size, P.speed, P.mix, P.eddyS, P.eddy, P.conf, P.auto, P.autoF, P.autoS].join() === '0,1,1,0.56,80,0,0.72,1,0.16,3', '流體參數＝玩家指定的值（寫在 reaction_milktea.js 的 FLUID）'); ok(T.FLUID_TAIL_S === 3 && T.TAIL_SPEED > P.speed && T.TAIL_MIX > P.mix && /if \(fl && poured\) settleMs = Math\.max/.test(src), '放手後表演 3 秒攪勻（時間與混色加快）才揭曉'); ok(/o=vec4\(uMilk\*a,a\)/.test(fl), '只輸出牛奶色＋透明度（不會比茶深）'); ok(boot.indexOf("'js/glx.js'") >= 0 && boot.indexOf("'js/milk_fluid.js'") > 0, 'boot.js 載入流體'); }
   ok(/\.milktea-panel--wood \{[^}]*var\(--mlt-wood\)/.test(css) && /\.milktea-panel--tray \{[^}]*var\(--mlt-tray\)/.test(css) && /\.milktea-btn \{[^}]*var\(--c-blue\)/.test(css), '木桌、托盤用 CSS 變數');
   ok(boot.indexOf("'js/reaction_milktea.js'") > 0 && /攪勻/.test(G.rule), 'boot.js 有載入、玩法說明提到攪勻');
   // 玩家意見（V1.57.2.0）：結算時兩杯緊靠、中間垂直切齊、中間沒有任何線條

@@ -980,6 +980,8 @@
 
 .lvpick__btn {
     aspect-ratio: 1 / 1;                                /* 正方形 */
+    min-width: 0;                                       /* 大字也不能把欄位撐寬（不然第 5 欄會被擠出畫面） */
+    padding: 0;
     display: flex;                                      /* 彈性盒子：讓數字上下左右置中 */
     align-items: center;                                /* 子元素在交叉方向置中 */
     justify-content: center;                            /* 子元素沿排列方向置中 */
@@ -987,7 +989,7 @@
     border-radius: var(--r-md);                         /* 圓角：主題變數 --r-md */
     background: var(--c-card);                          /* 背景：主題變數 --c-card */
     color: var(--c-blue);                               /* 文字顏色：主題變數 --c-blue */
-    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
+    font-size: calc(var(--fs-lg) * 1.5);                /* 字級：主題變數 --fs-lg 的 150%（V1.69 玩家指定） */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     font-variant-numeric: tabular-nums;                 /* 數字等寬顯示 */
     cursor: pointer;                                    /* 滑鼠移上去變成手指 */
@@ -996,4 +998,14 @@
 .lvpick__btn:active {
     background: var(--c-blue);                          /* 按下去：藍底 */
     color: var(--c-on-accent);                          /* 按下去：白字 */
+}
+
+/* 開發者測試帳號：超過平常能選範圍的關卡（進去之後不記錄成績） */
+.lvpick__btn--dev {
+    color: var(--c-red);
+}
+
+.lvpick__btn--dev:active {
+    background: var(--c-red);
+    color: var(--c-on-accent);
 }

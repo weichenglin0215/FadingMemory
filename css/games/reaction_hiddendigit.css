@@ -77,3 +77,35 @@
     font-size: var(--fs-xxl);                           /* 字級：主題變數 --fs-xxl */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
 }
+
+/* 算式裡有一位一格的數字時比較寬：字縮小一級、不換行（換行會壓到下面的答案那一排） */
+.hiddendigit-eq.hiddendigit-eq--boxed {
+    font-size: var(--fs-xxxl);
+    white-space: nowrap;
+}
+
+/* 被遮住的數字在算式裡：一位一格 */
+.hiddendigit-inline {
+    display: inline-block;
+    min-width: 0.8em;
+    margin: 0 1px;
+    border: 3px solid var(--c-ink-soft);
+    border-radius: var(--r-sm);
+    background: var(--c-card);
+}
+
+.hiddendigit-inline.hiddendigit-box--hide {
+    border-style: dashed;
+    border-color: var(--c-orange);
+    color: var(--c-orange);
+}
+
+.hiddendigit-inline.hiddendigit-box--ok {
+    border-color: var(--c-ok);
+    background: var(--c-ok-light);
+}
+
+.hiddendigit-inline.hiddendigit-box--bad {
+    border-color: var(--c-bad);
+    background: var(--c-bad-soft);
+}

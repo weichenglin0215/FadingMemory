@@ -19,7 +19,7 @@ ok(T.norm180(190) === -170 && T.norm180(-190) === 170 && T.norm180(0) === 0 && T
 // 砲彈幾何：飛行時間 0.6 秒到環內緣
 const g = T.ballGeom();
 ok(near((g.y0 - g.yc) / g.v, 0.6, 1e-9) && g.yc < g.y0, '飛行 0.6 秒');
-ok(near(T.ballHalfDeg(), Math.asin(12 / 178) * 180 / Math.PI), '砲彈半徑對應角度');
+ok(near(T.ballHalfDeg(), Math.asin(T.BALL_R / (T.RING_R - T.RING_W / 2)) * 180 / Math.PI), '砲彈半徑對應角度（內緣）');
 // 判定邊界：差距剛好等於容許誤差算過，超過一點點就撞
 for (const lv of [1, 10, 30]) {
   const tol = T.tolDeg(lv);
@@ -87,7 +87,12 @@ ok(near(T.SPEED_STEP[0], 0.05) && near(T.SPEED_STEP[1], 0.20) && T.SPEED_BAND > 
   ok(Math.min(...xs) >= b * (1 - T.SPEED_BAND) - 1e-9 && Math.max(...xs) <= b * (1 + T.SPEED_BAND) + 1e-9 && Math.max(...xs) - Math.min(...xs) > b * 0.25, '第一圈在基準附近隨機（範圍 ' + Math.min(...xs).toFixed(1) + '～' + Math.max(...xs).toFixed(1) + '，基準 ' + b.toFixed(1) + '）'); }
 // 程式裡的接線：setup 用 nextOmega（接著上一圈 carry.om）、carry 記著上一圈的轉速與關卡
 { const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_spingap.js'), 'utf8');
-  ok(/var om = nextOmega\(carry && carry\.level === level - 1 \? carry\.om : null, level, api\.rand\)/.test(src) && /carry = \{ phi: phiNow\(t\), om: om, t: t, level: level \}/.test(src), 'setup：這一圈的轉速由 nextOmega 決定，carry 記著上一圈的轉速與關卡');
+  ok(/var om = nextOmega\(carry && carry\.level === level - 1 \? carry\.om : null, level, api\.rand\)/.test(src) && /carry = \{ phi: phiNow\(t\), om: om, k: k, spin: spin, t: t, level: level \}/.test(src), 'setup：這一圈的轉速由 nextOmega 決定，carry 記著上一圈的轉速與關卡');
   ok(/每一圈的轉速都不一樣/.test(G.rule), '玩法說明有寫每一圈轉速都不一樣'); }
+// V1.68：第 VAR_FROM 發起缺口和轉速一起縮放，通過時間不變
+{ ok(T.VAR_FROM === 15 && T.nextScale(null, 14, rnd) === 1, '第 15 發之前不縮放');
+  let prev = null, lo = 9, hi = 0;
+  for (let i = 0; i < 4000; i++) { const lv = T.VAR_FROM + (i % 60), k = T.nextScale(prev, lv, rnd); ok(k >= T.VAR_SCALE[0] && k <= T.VAR_SCALE[1], '倍率範圍'); if (prev != null) ok(Math.abs(k - prev) >= T.VAR_MIN_DIFF - 1e-9, '每一發的倍率都有明顯差別'); prev = k; lo = Math.min(lo, k); hi = Math.max(hi, k); ok(near((T.gapFor(lv) * k) / (T.omegaDeg(lv) * k), T.gapFor(lv) / T.omegaDeg(lv)), '缺口通過正上方的時間不變'); ok(T.tolMs(lv, k) >= 36, '最窄最慢也做得到 ' + T.tolMs(lv, k).toFixed(1)); }
+  ok(lo < T.VAR_SCALE[0] + 0.05 && hi > T.VAR_SCALE[1] - 0.05, '整個範圍都會出現 ' + lo.toFixed(2) + '～' + hi.toFixed(2)); }
 ok(T.rating(2) !== T.rating(6) && T.rating(6) !== T.rating(12) && T.rating(12) !== T.rating(20) && T.rating(20) !== T.rating(35), '評語分級');
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

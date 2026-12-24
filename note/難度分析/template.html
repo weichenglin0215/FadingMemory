@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>闖關遊戲前 30 關難度分析</title>
+<style>
+:root { --bg:#faf7ef; --card:#fff; --ink:#3b2f1c; --soft:#7a6a4f; --line:#e6ddc8; --blue:#3b82c4; --warn:#c4571f; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.65 "Noto Sans TC","Microsoft JhengHei",sans-serif; }
+main { max-width:1100px; margin:0 auto; padding:20px 16px 80px; }
+h1 { font-size:24px; margin:0 0 4px; }
+h2 { font-size:18px; margin:28px 0 8px; }
+.soft { color:var(--soft); }
+.box { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:10px 0; }
+table { border-collapse:collapse; font-size:14px; }
+th,td { border:1px solid var(--line); padding:3px 10px; text-align:center; }
+.r { display:inline-block; min-width:26px; border-radius:5px; font-weight:700; text-align:center; padding:0 6px; }
+.r1 { background:#d9efd9; } .r2 { background:#e9f2c8; } .r3 { background:#fdeeb0; } .r4 { background:#fbd2a0; } .r5 { background:#f3a99a; }
+.names a { display:inline-block; margin:2px 10px 2px 0; color:var(--blue); text-decoration:none; }
+.bar { position:sticky; top:0; z-index:2; background:var(--bg); border-bottom:1px solid var(--line); padding:8px 0; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+select, button, input { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:3px 8px; }
+button { cursor:pointer; }
+.game { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:12px 0; scroll-margin-top:110px; }
+.head { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline; }
+.head b { font-size:17px; }
+.flag { color:var(--warn); border:1px solid var(--warn); border-radius:20px; padding:0 9px; font-size:12.5px; }
+.rate { margin:8px 0; }
+.rate td, .rate th { min-width:92px; }
+.rate th:first-child, .rate td:first-child { min-width:60px; }
+td.far { outline:3px solid var(--warn); outline-offset:-3px; }
+img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:6px; background:#f1ead8; aspect-ratio:2000/1020; }
+.shots { position:relative; }
+/* 本機開啟時：總表上蓋一層 10×3 的連結，點哪一格就試玩那一關 */
+.shots .lv { position:absolute; width:10%; height:33.3333%; border:2px solid transparent; }
+.shots .lv:hover, .shots .lv:focus-visible { border-color:var(--blue); background:rgba(59,130,196,.14); }
+.shots .lv:hover::after, .shots .lv:focus-visible::after { content:"試玩第 " attr(data-lv) " 關"; position:absolute; left:50%; bottom:4px; transform:translateX(-50%); white-space:nowrap; background:var(--blue); color:#fff; border-radius:5px; padding:0 6px; font-size:12px; }
+.big { font-size:13px; color:var(--blue); text-decoration:none; }
+</style>
+</head>
+<body>
+<main>
+<h1>闖關遊戲前 30 關難度分析</h1>
+<div class="soft">V/*VERSION*/，/*COUNT*/ 款。每款一張總表（由左到右、由上到下是第 1–30 關），下面是 AI 的難度評分，旁邊讓你填自己的評分來比對。</div>
+
+<div class="box">
+<b>AI 是怎麼評的（請先看）</b>
+<ul>
+<li>依據是<b>截圖</b>（每款拍第 1–30 關，評分時主要看第 1、5、10、15、20、25、30 關的縮圖）加上<b>遊戲程式開頭的難度說明</b>（多半只看開頭一段，沒有逐行讀程式；說明過時，評分就會跟著偏）。<b>AI 沒有實際玩過</b>，反應、手感、物理類的評分尤其是推估。</li>
+<li id="playHint" hidden><b>點總表裡任一格，會在新分頁開啟那款遊戲的那一關</b>（本機的開發版本；成績不會記錄、不會送到資料庫）。</li>
+<li id="playOff" hidden>這是從網路上開啟的版本，不能點圖試玩（只有在自己電腦上開啟這個檔案，或用 localhost 開啟時才行）。</li>
+<li>你的評分存在「這個瀏覽器」裡。換瀏覽器、或換一種開啟方式（直接開檔案和用 localhost 是分開存的），請用「匯出評分表」「匯入評分表」搬過去。</li>
+<li>評分和短評是人工判定後寫在 <b>ratings.txt</b> 的，重建網頁不會重新評分；遊戲改過之後，舊評分可能已經不準。</li>
+<li>「把握」標「低」的遊戲，截圖只拍得到倒數或準備畫面，幾乎全靠程式說明判斷。</li>
+<li>截圖下方常有「你最高玩到第 99 關…」的提示框與手指教學圖示，那是拍攝用的測試帳號造成的。</li>
+<li>評分對象是「用手機的一般成年人」：<span class="r r1">1</span> 幾乎不會錯　<span class="r r2">2</span> 簡單，偶爾失手　<span class="r r3">3</span> 要專心，常失敗幾次　<span class="r r4">4</span> 難，要重試很多次　<span class="r r5">5</span> 極難，多數人過不去或接近靠運氣</li>
+</ul>
+</div>
+
+<h2>各階段的分布（AI 評分，款數）</h2>
+<div id="dist"></div>
+
+<h2>建議優先看這些</h2>
+<div id="hot" class="box"></div>
+
+<h2>逐款內容</h2>
+<div class="bar">
+  <select id="fFlag"><option value="">全部標記</option></select>
+  <select id="fCat"><option value="">全部分類</option></select>
+  <select id="fShow"><option value="">全部遊戲</option><option value="todo">我還沒評的</option><option value="done">我評過的</option><option value="far">和 AI 差 2 級以上</option></select>
+  <select id="fSort"><option value="n">原本順序</option><option value="hard">AI 後段最難在前</option><option value="jump">爬升幅度最大在前</option><option value="gap">我和 AI 差最多在前</option></select>
+  <input id="fText" placeholder="找遊戲名稱">
+  <button id="bCopy">複製我的評分</button>
+  <button id="bCsv">匯出評分表</button>
+  <button id="bImport">匯入評分表</button>
+  <input id="fFile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+  <span id="stat" class="soft"></span>
+</div>
+<div id="list"></div>
+</main>
+<script>
+var DATA = /*DATA*/;
+var FLAGS = /*FLAGS*/;
+var BANDS = ['第 1–5 關', '第 6–10 關', '第 11–20 關', '第 21–30 關'];
+var KEY = 'fm.diffreport.v1';
+/* 只有在自己電腦上開（直接開檔案，或 localhost）才能點圖試玩：連到的是旁邊這份開發版的遊戲，不是雲端版本 */
+var LOCAL = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+var COLS = 10, ROWS = 3;            /* 總表一排幾格、幾排（test/reaction/shot_levels.mjs 的排法） */
+var mine = {};
+try { mine = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { }
+function $(id) { return document.getElementById(id); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch (e) { } }
+function diffs(d) { var m = mine[d.id] || [], out = []; if (d.ai) m.forEach(function (v, i) { if (v) out.push(v - d.ai[i]); }); return out; }
+function gap(d) { var x = diffs(d); return x.length ? x.reduce(function (a, v) { return a + Math.abs(v); }, 0) / x.length : -1; }
+function chip(v) { return '<span class="r r' + v + '">' + v + '</span>'; }
+function link(d) { return '<a href="#' + d.id + '">' + d.name + '</a>'; }
+
+var RATED = DATA.filter(function (d) { return d.ai; });
+$('dist').innerHTML = '<table><tr><th>評分</th>' + BANDS.map(function (b) { return '<th>' + b + '</th>'; }).join('') + '</tr>' +
+  [1, 2, 3, 4, 5].map(function (v) { return '<tr><td>' + chip(v) + '</td>' + [0, 1, 2, 3].map(function (b) { return '<td>' + DATA.filter(function (d) { return d.ai && d.ai[b] === v; }).length + '</td>'; }).join('') + '</tr>'; }).join('') +
+  '<tr><td>平均</td>' + [0, 1, 2, 3].map(function (b) { return '<td>' + (RATED.reduce(function (a, d) { return a + d.ai[b]; }, 0) / RATED.length).toFixed(4) + '</td>'; }).join('') + '</tr></table>';
+
+$('hot').innerHTML = ['B', 'G', 'S', 'H', 'T', 'E', 'F'].map(function (f) {
+  var list = DATA.filter(function (d) { return d.flags.indexOf(f) >= 0; });
+  return '<div class="names"><b>' + FLAGS[f] + '（' + list.length + ' 款）：</b>' + list.map(link).join('') + '</div>';
+}).join('');
+$('hot').addEventListener('click', function (e) {
+  if (e.target.tagName !== 'A') return;
+  ['fFlag', 'fCat', 'fShow', 'fText'].forEach(function (i) { $(i).value = ''; });
+  render();
+});
+
+Object.keys(FLAGS).forEach(function (f) { $('fFlag').add(new Option(FLAGS[f], f)); });
+DATA.map(function (d) { return d.cat; }).filter(function (c, i, a) { return a.indexOf(c) === i; }).forEach(function (c) { $('fCat').add(new Option(c, c)); });
+
+function shots(d) {
+  var src = 'img/' + d.id + '.jpg';
+  var img = '<img loading="lazy" src="' + src + '" alt="' + d.name + ' 第 1–30 關截圖">';
+  if (!LOCAL) return '<a href="' + src + '" target="_blank">' + img + '</a>';
+  var cells = '';
+  for (var n = 1; n <= COLS * ROWS; n++) {
+    var c = (n - 1) % COLS, r = Math.floor((n - 1) / COLS);
+    cells += '<a class="lv" data-lv="' + n + '" target="_blank" rel="noopener" style="left:' + (c * 100 / COLS) + '%;top:' + (r * 100 / ROWS) + '%"' +
+      ' href="../../reaction.html?game=' + d.id + '&level=' + n + '&test=1" aria-label="試玩' + d.name + '第 ' + n + ' 關"></a>';
+  }
+  return '<div class="shots">' + img + cells + '</div><a class="big" href="' + src + '" target="_blank">看大圖</a>';
+}
+function card(d) {
+  var m = mine[d.id] || [];
+  var el = document.createElement('section');
+  el.className = 'game'; el.id = d.id;
+  el.innerHTML = '<div class="head"><b>' + d.n + '. ' + d.name + '</b><span class="soft">' + d.id + '・' + d.cat + (d.conf ? '・把握' + d.conf : '') + '</span>' +
+    d.flags.map(function (f) { return '<span class="flag">' + FLAGS[f] + '</span>'; }).join('') + '</div>' +
+    '<div>' + d.note + '</div>' +
+    '<table class="rate"><tr><th></th>' + BANDS.map(function (b) { return '<th>' + b + '</th>'; }).join('') + '</tr>' +
+    '<tr><td>AI</td>' + BANDS.map(function (b, i) { return '<td>' + (d.ai ? chip(d.ai[i]) : '—') + '</td>'; }).join('') + '</tr>' +
+    '<tr><td>你</td>' + BANDS.map(function (b, i) {
+      return '<td class="' + (d.ai && m[i] && Math.abs(m[i] - d.ai[i]) >= 2 ? 'far' : '') + '"><select data-id="' + d.id + '" data-b="' + i + '"><option value="">—</option>' +
+        [1, 2, 3, 4, 5].map(function (n) { return '<option' + (m[i] === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></td>';
+    }).join('') + '</tr></table>' +
+    shots(d);
+  return el;
+}
+function render() {
+  var flag = $('fFlag').value, cat = $('fCat').value, show = $('fShow').value, sort = $('fSort').value, text = $('fText').value.trim();
+  var list = DATA.filter(function (d) {
+    if (flag && d.flags.indexOf(flag) < 0) return false;
+    if (cat && d.cat !== cat) return false;
+    if (text && d.name.indexOf(text) < 0 && d.id.indexOf(text.toLowerCase()) < 0) return false;
+    var x = diffs(d);
+    if (show === 'todo' && (x.length || (mine[d.id] || []).some(Boolean))) return false;
+    if (show === 'done' && !x.length) return false;
+    if (show === 'far' && !x.some(function (v) { return Math.abs(v) >= 2; })) return false;
+    return true;
+  });
+  var by = { n: function (d) { return d.n; }, hard: function (d) { return d.ai ? -(d.ai[3] * 10 + d.ai[2]) : 0; }, jump: function (d) { return d.ai ? -(d.ai[3] - d.ai[0]) : 9; }, gap: function (d) { return -gap(d); } }[sort];
+  list.sort(function (a, b) { return by(a) - by(b) || a.n - b.n; });
+  var box = $('list'); box.innerHTML = '';
+  list.forEach(function (d) { box.appendChild(card(d)); });
+  if (!list.length) box.innerHTML = '<p class="soft">沒有符合的遊戲。</p>';
+  stat();
+}
+function stat() {
+  var all = [], games = 0;
+  DATA.forEach(function (d) { var x = diffs(d); if (x.length) { games++; all = all.concat(x); } });
+  if (!all.length) { $('stat').textContent = '還沒有可以和 AI 比對的評分。'; return; }
+  var n = all.length, near = all.filter(function (v) { return Math.abs(v) <= 1; }).length, same = all.filter(function (v) { return v === 0; }).length;
+  var avg = all.reduce(function (a, v) { return a + v; }, 0) / n;
+  $('stat').textContent = '已評 ' + games + ' 款 ' + n + ' 格：完全相同 ' + (same / n * 100).toFixed(4) + '%、差 1 級以內 ' + (near / n * 100).toFixed(4) + '%、你平均比 AI ' + (avg >= 0 ? '覺得難 ' : '覺得簡單 ') + Math.abs(avg).toFixed(4) + ' 級';
+}
+function table() {
+  var rows = [['id', '名稱'].concat(BANDS.map(function (b) { return 'AI ' + b; }), BANDS.map(function (b) { return '我 ' + b; }))];
+  DATA.forEach(function (d) { if ((mine[d.id] || []).some(Boolean)) rows.push([d.id, d.name].concat(d.ai || ['', '', '', ''], [0, 1, 2, 3].map(function (i) { return (mine[d.id] || [])[i] || ''; }))); });
+  return rows.map(function (r) { return r.join(','); }).join('\n');
+}
+$('list').addEventListener('change', function (e) {
+  var s = e.target; if (s.dataset.id === undefined) return;
+  var d = DATA.filter(function (x) { return x.id === s.dataset.id; })[0], i = +s.dataset.b;
+  var m = mine[d.id] || [null, null, null, null];
+  m[i] = s.value ? +s.value : null; mine[d.id] = m;
+  s.parentNode.className = d.ai && m[i] && Math.abs(m[i] - d.ai[i]) >= 2 ? 'far' : '';
+  save(); stat();
+});
+['fFlag', 'fCat', 'fShow', 'fSort'].forEach(function (i) { $(i).addEventListener('change', render); });
+$('fText').addEventListener('input', render);
+$('bCopy').addEventListener('click', function () {
+  var t = table(), b = this;
+  function done(ok) { b.textContent = ok ? '已複製' : '複製失敗，請用匯出'; setTimeout(function () { b.textContent = '複製我的評分'; }, 2000); }
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { done(true); }, function () { done(false); });
+  else done(false);
+});
+$('bCsv').addEventListener('click', function () {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + table()], { type: 'text/csv' }));
+  a.download = '難度評分.csv'; a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+});
+
+/* ─── 匯入評分表：讀「匯出評分表」產生的 CSV（用 Excel 改過再存也可以；分隔符號是逗號或 Tab 都認得）───
+   檔案裡有的遊戲，以檔案的評分蓋掉目前的；檔案裡沒有的遊戲維持原樣。 */
+function parseTable(text) {
+  var lines = text.replace(/^\ufeff/, '').split(/\r?\n/).filter(function (l) { return l.trim(); });
+  var known = {};
+  DATA.forEach(function (d) { known[d.id] = true; });
+  var out = {}, skipped = 0;
+  lines.forEach(function (line, i) {
+    var f = line.split(line.indexOf('\t') >= 0 ? '\t' : ',').map(function (x) { return x.trim().replace(/^"(.*)"$/, '$1'); });
+    if (!known[f[0]]) { if (i > 0) skipped++; return; }     /* 第一行是標題列 */
+    var v = [6, 7, 8, 9].map(function (k) { var n = Number(f[k]); return n >= 1 && n <= 5 && n === Math.floor(n) ? n : null; });
+    if (v.some(Boolean)) out[f[0]] = v;
+  });
+  return { games: out, skipped: skipped };
+}
+function decode(buf) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (e) { return new TextDecoder('big5').decode(buf); }   /* 中文版 Excel 另存的 CSV 常是 Big5 */
+}
+$('bImport').addEventListener('click', function () { $('fFile').value = ''; $('fFile').click(); });
+$('fFile').addEventListener('change', function () {
+  var file = this.files && this.files[0];
+  if (!file) return;
+  file.arrayBuffer().then(function (buf) {
+    var r = parseTable(decode(buf)), ids = Object.keys(r.games);
+    if (!ids.length) { alert('這個檔案裡找不到可以匯入的評分。請選「匯出評分表」產生的 CSV。'); return; }
+    var changed = ids.filter(function (id) { return (mine[id] || []).some(Boolean) && String(mine[id]) !== String(r.games[id]); }).length;
+    if (changed && !confirm('檔案裡有 ' + ids.length + ' 款的評分，其中 ' + changed + ' 款和你目前的不一樣，要用檔案的蓋掉嗎？')) return;
+    ids.forEach(function (id) { mine[id] = r.games[id]; });
+    save(); render();
+    alert('已匯入 ' + ids.length + ' 款的評分' + (r.skipped ? '（有 ' + r.skipped + ' 行認不得遊戲代號，略過）' : '') + '。');
+  });
+});
+
+$(LOCAL ? 'playHint' : 'playOff').hidden = false;
+render();
+</script>
+</body>
+</html>

@@ -30,7 +30,11 @@
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var FRAMES = [15, 1];                       /* 兩盞燈相差的影格數：第 1 關 → 到頂 */
     var WAIT_MS = [1200, 3000];                 /* 開始後隔多久第一盞燈亮 */
-    var ANS_MS = 3000;                          /* 兩盞燈都亮之後的作答限時 */
+    var ANS_MS = [3000, 9000];                  /* 作答時間（毫秒）：第 1 關 → 到頂（V1.68：封頂關卡放寬成 3 倍） */
+    var MOVE_FROM = 16;                         /* 第幾關起兩盞燈上下來回移動 */
+    var MOVE_PERIOD = [3.6, 1.3];               /* 上下來回一趟幾秒：第 MOVE_FROM 關（慢）→ 到頂（快） */
+    var MOVE_RATIO = [1.3, 1.7];                /* 兩盞燈的速度比（另一盞快這麼多倍） */
+    var MOVE_TOP = 56, MOVE_BOTTOM = 424;       /* 燈移動的上下範圍（px） */                          /* 兩盞燈都亮之後的作答限時 */
     var LAMP = [220, 10];                       /* 燈的直徑（px）：第 1 關 → 到頂（最小 10px） */
     var EDGE = 20;                              /* 燈離畫面左右邊緣的距離（px） */
     var SIZE_JIT = 0.1;                        /* 兩盞燈大小的差：一盞是基準的 (1 − JIT×u)、另一盞是 (1 + JIT×u)，u 在 0.5～1 */
@@ -42,6 +46,9 @@
     /* 第 level 關的燈基準直徑（px） */
     function lampAt(level) { return kit.ramp(level, LAMP[0], LAMP[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
     function framesAt(level) { return Math.round(kit.ramp(level, FRAMES[0], FRAMES[1], RAMP_LEVELS)); }  /* Math.round：四捨五入成整數 */
+    function ansAt(level) { return Math.round(kit.ramp(level, ANS_MS[0], ANS_MS[1], RAMP_LEVELS)); }
+    /* 這一關燈移動一趟的秒數（0＝不動） */
+    function periodAt(level) { return level < MOVE_FROM ? 0 : kit.ramp(level - MOVE_FROM + 1, MOVE_PERIOD[0], MOVE_PERIOD[1], RAMP_LEVELS - MOVE_FROM + 1); }
     function median(arr) { var a = arr.slice().sort(function (x, y) { return x - y; }); return a.length ? a[Math.floor(a.length / 2)] : 0; }  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
     /* 由量到的影格間隔（毫秒）算出「1 影格」：離譜的值（< 4 或 > 34）退回 60Hz */
     function frameFrom(samples) { var m = median(samples); return m >= 4 && m <= 34 ? m : 1000 / 60; }
@@ -131,7 +138,7 @@
             if (ready) return; ready = true;
             if (tB && tA) delta = tB - tA;
             bL.disabled = bR.disabled = false; info.textContent = '哪一盞先亮？';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-            api.timer(ANS_MS, function () { judge(null); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
+            api.timer(ansAt(level), function () { judge(null); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
         }
         function begin() {
             var k = 0, loop = api.my.loop(function (now) {  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
@@ -144,6 +151,27 @@
             api.after(Math.round(q.frames * frameMs) + 400, function () { if (!ready) { loop.stop(); if (lit < 1) light(q.first); if (lit < 2) light(second); arm(); } });  /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
         }
         api.after(q.wait, begin);
+        /* 第 MOVE_FROM 關起：兩盞燈各自以不同速度上下來回（還沒亮之前就在動） */
+        var period = periodAt(level);
+        if (period) {
+            row.classList.add('whofirst-row--move');
+            row.style.top = MOVE_TOP + 'px'; row.style.height = (MOVE_BOTTOM - MOVE_TOP) + 'px';
+            var ratio = kit.randFloat(MOVE_RATIO[0], MOVE_RATIO[1], api.rand), fastL = api.rand() < 0.5;
+            var movers = [[lampL, q.sizeL, period / (fastL ? ratio : 1), api.rand()], [lampR, q.sizeR, period / (fastL ? 1 : ratio), api.rand()]];
+            var t0 = null;
+            var place = function (sec) {
+                movers.forEach(function (m) {
+                    var amp = Math.max(0, (MOVE_BOTTOM - MOVE_TOP - m[1]) / 2);
+                    m[0].style.transform = 'translateY(' + (amp * Math.sin((sec / m[2] + m[3]) * Math.PI * 2)).toFixed(1) + 'px)';
+                });
+            };
+            place(0);
+            api.my.loop(function (now) {
+                if (api.over) return false;
+                if (t0 === null) t0 = now;
+                place((now - t0) / 1000);
+            });
+        }
 
         /* 判定玩家的答案：答對就過關（api.pass），答錯或超時就失敗（api.fail） */
         function judge(side) {
@@ -172,10 +200,10 @@
     var G = {
         id: ID,
         name: '誰先亮',
-        rule: '左右兩盞燈會先後亮起，兩盞都亮了之後，**點「先亮的那一盞」**。兩盞燈的時間差一關比一關短，最後只差幾個畫面影格。答錯或來不及就結束，看你能過幾關。請讓畫面保持在前景。',
+        rule: '左右兩盞燈會先後亮起，兩盞都亮了之後，**點「先亮的那一盞」**。兩盞燈的時間差一關比一關短，最後只差幾個畫面影格；**第 16 關起兩盞燈還會用不同速度上下移動**。答錯或來不及就結束，看你能過幾關。請讓畫面保持在前景。',
         mount: mount,
         score: SCORE,
-        test: { lampAt: lampAt, LAMP: LAMP, EDGE: EDGE, GAP_MIN: GAP_MIN, framesAt: framesAt, median: median, frameFrom: frameFrom, nextSide: nextSide, makeLevel: makeLevel, rating: rating, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, FRAMES: FRAMES, WAIT_MS: WAIT_MS, SAME_MAX: SAME_MAX, SIZE_JIT: SIZE_JIT, MAX_LEVEL: MAX_LEVEL }
+        test: { lampAt: lampAt, LAMP: LAMP, EDGE: EDGE, GAP_MIN: GAP_MIN, framesAt: framesAt, median: median, frameFrom: frameFrom, nextSide: nextSide, makeLevel: makeLevel, rating: rating, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, FRAMES: FRAMES, WAIT_MS: WAIT_MS, SAME_MAX: SAME_MAX, SIZE_JIT: SIZE_JIT, ansAt: ansAt, ANS_MS: ANS_MS, periodAt: periodAt, MOVE_FROM: MOVE_FROM, MOVE_PERIOD: MOVE_PERIOD }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

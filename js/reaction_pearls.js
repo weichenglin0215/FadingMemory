@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    reaction_pearls.js — 秒反應・吸珍珠（企劃 370）
    樣式：css/games/reaction_pearls.css（這款專屬的 class 一律以「pearls-」開頭；共用元件在 css/reaction_common.css）
-   一杯珍珠奶茶。上方寫「吸 N 顆珍珠」。**按住吸管開始吸，珍珠一顆一顆（有時一串好幾顆擠在一起）沿著吸管往上衝，放手就停**。
+   一杯珍珠奶茶。上方寫「吸 N 顆珍珠」。**按住吸管開始吸，珍珠一顆一顆（常常兩三顆擠成一串，有時卡在半路抖一抖，有的快、有的很慢）沿著吸管往上衝，放手就停**。
    **剛好吸到 N 顆（珍珠衝到最上面、進到嘴裡的才算）就過關**；放手時多了或少了都失敗。每關只有「一次按住」，放手就是最後的答案。
    ───────────────────────────────────────────────────────────────────
    · 珍珠的時間表（makeLevel）：用「按住的時間 T（秒）」當時鐘——放手時 T 就停住。第 i 顆珍珠在 T ＝ arrive[i] 的時候衝到吸管最上面。
@@ -28,14 +28,20 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var TARGET = [5, 25];                       /* 要吸幾顆：第 1 關 → 到頂（四捨五入） */
-    var P_CLUSTER = [0.2, 0.8];                 /* 一串有多顆（≥ 2）的機率：第 1 關 → 到頂 */
-    var CLUSTER_MAX = [2, 4];                   /* 一串最多幾顆：第 1 關 → 到頂（四捨五入） */
+    var P_CLUSTER = [0.45, 0.85];               /* 一串是「兩顆以上」的機率：第 1 關 → 到頂（V1.68 提高同時兩三顆的比例） */
+    var CLUSTER_MAX = [3, 4];                   /* 一串最多幾顆 */
     var GAP_SINGLE = [0.42, 0.20];              /* 串與串（單顆）之間的間隔（秒）：第 1 關 → 到頂 */
     var GAP_IN = [0.10, 0.06];                  /* 同一串裡面兩顆之間的間隔（秒）：第 1 關 → 到頂 */
     var MIN_WIN = [0.45, 0.14];                 /* 第 N 顆和第 N+1 顆之間至少隔多久（放手的窗口，秒）：第 1 關 → 到頂 */
     var EXTRA = [4, 8];                         /* 第 N 顆之後再排幾顆（隨機） */
     var FIRST_AT = [0.5, 0.8];                  /* 第一顆衝到最上面的時間（按住後幾秒） */
-    var GAP_JITTER = [0.85, 1.2];               /* 間隔的隨機倍率 */
+    var GAP_JITTER = [0.6, 2.0];                /* 串與串之間的間隔抖動（倍率）：距離忽遠忽近 */
+    var GAP_IN_JITTER = [0.85, 1.2];            /* 串內間隔抖動（倍率） */
+    var P_SLOW = 0.25, SLOW_MULT = [2.2, 3.2];  /* 一串「故意很慢」的機率、花的時間是一般的幾倍 */
+    var P_FAST = 0.2, FAST_MULT = 0.7;          /* 一串特別快的機率、花的時間是一般的幾倍 */
+    var P_STUCK = [0.25, 0.45];                 /* 兩顆以上的串「上升到一半擠住」的機率：第 1 關 → 到頂 */
+    var STUCK_S = [0.45, 0.9];                  /* 卡住幾秒 */
+    var STUCK_AT = 0.5;                         /* 卡在吸管的哪個高度（0＝底、1＝嘴） */
     var TRAVEL_S = 0.28;                        /* 一顆珍珠從吸管底衝到最上面要多久（秒，看得到的移動） */
     var PRESS_LIMIT_S = 14;                     /* 限時：多久沒按住就失敗 */
     var END_GRACE = 0.25;                       /* 珍珠全部衝完之後再等多久（還沒放手就自動判定） */
@@ -66,23 +72,47 @@
         var n = targetFor(level), pc = pClusterFor(level), cm = clusterMaxFor(level), gs = gapSingleFor(level), gi = gapInFor(level), mw = minWinFor(level);
         var extra = kit.randInt(EXTRA[0], EXTRA[1], rand);
         var c1 = splitClusters(n, pc, cm, rand), c2 = splitClusters(extra, pc, cm, rand), clusters = c1.concat(c2), arrive = [], t = kit.randFloat(FIRST_AT[0], FIRST_AT[1], rand), idx = 0, total = n + extra;  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
+        var dur = [], stuck = [], prevStart = 0, travel = TRAVEL_S, pStuck = ramp(level, P_STUCK);
         for (var ci = 0; ci < clusters.length; ci++) {
+            /* 這一串的速度與會不會卡住；第一串、第 N 顆之後那一串維持前面的速度，放手的空檔才不會忽然變很長 */
+            var keep = idx === 0 || idx === n, stop = 0;
+            if (!keep) {
+                var u = rand();
+                travel = u < P_SLOW ? TRAVEL_S * kit.randFloat(SLOW_MULT[0], SLOW_MULT[1], rand) : (u < P_SLOW + P_FAST ? TRAVEL_S * FAST_MULT : TRAVEL_S);
+                if (clusters[ci] >= 2 && rand() < pStuck) stop = kit.randFloat(STUCK_S[0], STUCK_S[1], rand);
+            }
             for (var k = 0; k < clusters[ci]; k++) {
                 if (idx > 0) {
                     var within = k > 0;
-                    if (within) t += gi * kit.randFloat(GAP_JITTER[0], GAP_JITTER[1], rand);
-                    else if (idx === n) t += mw * kit.randFloat(1, 1.5, rand);                             /* 第 N 顆和第 N+1 顆之間：一定 ≥ minWin（放手的窗口） */
-                    else t += gs * kit.randFloat(GAP_JITTER[0], GAP_JITTER[1], rand);
+                    if (within) t += gi * kit.randFloat(GAP_IN_JITTER[0], GAP_IN_JITTER[1], rand);
+                    else if (idx === n) t += mw * kit.randFloat(1, 1.5, rand);
+                    else {
+                        t += gs * kit.randFloat(GAP_JITTER[0], GAP_JITTER[1], rand);
+                        t = Math.max(t, prevStart + gi + travel + stop);     /* 慢的、卡住的：要比前一顆晚出發，才不會互相穿過 */
+                    }
                 }
-                arrive.push(Math.round(t * 10000) / 10000); idx++;
+                arrive.push(Math.round(t * 10000) / 10000); dur.push(travel + stop); stuck.push(stop);
+                prevStart = t - travel - stop; idx++;
             }
         }
-        return { level: level, n: n, total: total, clusters: clusters, arrive: arrive, winStart: arrive[n - 1], winEnd: arrive[n], minWin: mw };
+        return { level: level, n: n, total: total, clusters: clusters, arrive: arrive, dur: dur, stuck: stuck, winStart: arrive[n - 1], winEnd: arrive[n], minWin: mw };
     }
     /* 按住 T 秒時，已經衝到最上面（進到嘴裡）的珍珠數 */
     function countAt(q, T) { var c = 0; for (var i = 0; i < q.arrive.length; i++) if (q.arrive[i] <= T + 1e-9) c++; return c; }
     /* 第 i 顆珍珠在按住 T 秒時的位置：0＝還在杯子裡（沒進吸管）、0～1＝在吸管裡往上衝、1＝已經到最上面 */
-    function pearlPos(q, i, T) { return Math.max(0, Math.min(1, (T - (q.arrive[i] - TRAVEL_S)) / TRAVEL_S)); }
+    /* 第 i 顆在時間 T 的高度（0＝杯底、1＝嘴）；卡住的珍珠走到一半會停住一段時間 */
+    function pearlPos(q, i, T) {
+        var dur = q.dur ? q.dur[i] : TRAVEL_S, st = q.stuck ? q.stuck[i] : 0, travel = dur - st;
+        var u = T - (q.arrive[i] - dur), half = travel * STUCK_AT;
+        if (st && u > half) u = u < half + st ? half : u - st;
+        return Math.max(0, Math.min(1, u / travel));
+    }
+    /* 這一刻第 i 顆是不是正卡著 */
+    function isStuck(q, i, T) {
+        if (!q.stuck || !q.stuck[i]) return false;
+        var u = T - (q.arrive[i] - q.dur[i]), half = (q.dur[i] - q.stuck[i]) * STUCK_AT;
+        return u > half && u < half + q.stuck[i];
+    }
     /* 放手判定：回傳 { count, result: 'ok'｜'few'｜'many', diff（count − n） } */
     function judgeRelease(q, T) {
         var c = countAt(q, T);
@@ -145,9 +175,14 @@
         var phase = 'wait', tDown = 0, T = 0, ticked = 0, ctl = null, held = false;
         /* 畫：每顆珍珠的位置（吸管裡的才顯示；已經到嘴裡的和還在杯子裡的不顯示） */
         function paint(t) {
+            var prev = 1, gapF = PD * 0.95 / (L - PD);
             for (var i = 0; i < pearls.length; i++) {
                 var f = pearlPos(q, i, t), el = pearls[i];
-                if (f > 0 && f < 1) { el.style.display = 'block'; el.style.top = Math.round(strawBot - PD - (L - PD) * f) + 'px'; } else el.style.display = 'none';
+                if (prev < 1) f = Math.max(0, Math.min(f, prev - gapF));      /* 前面的卡住了，後面的要排在它下面 */
+                prev = f;
+                var dx = 0, dy = 0;
+                if (isStuck(q, i, t)) { dx = (i % 2 ? 1 : -1) * 8; dy = Math.round(Math.sin(t * 85 + i * 2) * 6); }   /* 擠在一起：左右錯開、上下抖動 */
+                if (f > 0 && f < 1) { el.style.display = 'block'; el.style.left = (cx - PD / 2 + dx) + 'px'; el.style.top = Math.round(strawBot - PD - (L - PD) * f + dy) + 'px'; } else el.style.display = 'none';
             }
         }
         paint(0);
@@ -203,12 +238,12 @@
     var G = {
         id: ID,
         name: '吸珍珠',
-        rule: '一杯珍珠奶茶，上面寫著要吸 N 顆珍珠。**按住吸管開始吸**，珍珠一顆一顆（有時一串好幾顆擠在一起）沿著吸管往上衝，**放手就停**。**剛好吸到 N 顆（衝到最上面、進到嘴裡的才算）就過關**，多了少了都失敗；每關只有一次按住，放手就是答案。越後面，要吸的顆數越多（5 → 25）、珍珠成串的越多、衝得越快、放手的空檔越短！',
+        rule: '一杯珍珠奶茶，上面寫著要吸 N 顆珍珠。**按住吸管開始吸**，珍珠一顆一顆（常常兩三顆擠成一串，有時卡在半路抖一抖，有的快、有的很慢）沿著吸管往上衝，**放手就停**。**剛好吸到 N 顆（衝到最上面、進到嘴裡的才算）就過關**，多了少了都失敗；每關只有一次按住，放手就是答案。越後面，要吸的顆數越多（5 → 25）、珍珠成串的越多、衝得越快、放手的空檔越短！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            targetFor: targetFor, pClusterFor: pClusterFor, clusterMaxFor: clusterMaxFor, gapSingleFor: gapSingleFor, gapInFor: gapInFor, minWinFor: minWinFor, splitClusters: splitClusters, makeLevel: makeLevel, countAt: countAt, pearlPos: pearlPos, judgeRelease: judgeRelease, whyText: whyText, rating: rating,
+            targetFor: targetFor, pClusterFor: pClusterFor, clusterMaxFor: clusterMaxFor, gapSingleFor: gapSingleFor, gapInFor: gapInFor, minWinFor: minWinFor, splitClusters: splitClusters, makeLevel: makeLevel, isStuck: isStuck, GAP_IN_JITTER: GAP_IN_JITTER, P_STUCK: P_STUCK, STUCK_S: STUCK_S, countAt: countAt, pearlPos: pearlPos, judgeRelease: judgeRelease, whyText: whyText, rating: rating,
             RAMP_LEVELS: RAMP_LEVELS, TARGET: TARGET, P_CLUSTER: P_CLUSTER, CLUSTER_MAX: CLUSTER_MAX, GAP_SINGLE: GAP_SINGLE, GAP_IN: GAP_IN, MIN_WIN: MIN_WIN, EXTRA: EXTRA, FIRST_AT: FIRST_AT, GAP_JITTER: GAP_JITTER, TRAVEL_S: TRAVEL_S, PRESS_LIMIT_S: PRESS_LIMIT_S, END_GRACE: END_GRACE, MAX_LEVEL: MAX_LEVEL
         }
     };

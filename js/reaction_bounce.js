@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   reaction_bounce.js — 秒反應・球會跑去哪（彈珠檯）
+   reaction_bounce.js — 秒反應・看不到彈珠（彈珠檯）
    樣式：css/games/reaction_bounce.css（這款專屬的 class 一律以「bounce-」開頭；共用元件在 css/reaction_common.css）
    彈珠從檯子上方掉下來，在交錯排列的釘子間彈來彈去；最下面的收集口（共 7 個）和它上面一段被簾子蓋住。
    猜猜珠子最後會掉進哪一個收集口，點下去：猜中就進下一關，簾子越來越高；猜錯就結束，看你能過第幾關。
@@ -351,7 +351,7 @@
                 showHits([]);
                 state = 'fall';
                 /* 主控台印出這一關的實際資料（簾子、起點、初速、全程秒數、落在哪個收集口），方便驗證 */
-                try { console.info('[球會跑去哪] 第 ' + level + ' 關：簾子基數 ' + cur.base.toFixed(3) + '（高 ' + cur.hiddenH.toFixed(1) + 'px，上緣 y=' + cur.curtainY.toFixed(1) + '）；起點 x=' + cur.x0.toFixed(1) + '、初速 ' + cur.vx0.toFixed(0) + ' px/秒；全程 ' + cur.sim.tCross.toFixed(2) + ' 秒、最後看到在 ' + cur.sim.tSee.toFixed(2) + ' 秒、整顆被簾子蓋住時 ' + cur.sim.tHide.toFixed(2) + ' 秒；會掉進第 ' + (cur.sim.slot + 1) + ' 個收集口'); } catch (e) { }
+                try { console.info('[看不到彈珠] 第 ' + level + ' 關：簾子基數 ' + cur.base.toFixed(3) + '（高 ' + cur.hiddenH.toFixed(1) + 'px，上緣 y=' + cur.curtainY.toFixed(1) + '）；起點 x=' + cur.x0.toFixed(1) + '、初速 ' + cur.vx0.toFixed(0) + ' px/秒；全程 ' + cur.sim.tCross.toFixed(2) + ' 秒、最後看到在 ' + cur.sim.tSee.toFixed(2) + ' 秒、整顆被簾子蓋住時 ' + cur.sim.tHide.toFixed(2) + ' 秒；會掉進第 ' + (cur.sim.slot + 1) + ' 個收集口'); } catch (e) { }
                 var t0 = performance.now();             /* performance.now()：高精度的時間（毫秒），計時用 */
                 /* my.loop：每個畫面更新一次，用「現在時間」查表算出珠子位置；珠子掉完（或玩家已經選了）就停 */
                 my.loop(function (now) {                /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
@@ -438,7 +438,7 @@
             /* 結算：通過幾關，越多越好 */
             function finish(all) {
                 state = 'done';
-                console.log('球會跑去哪：通過 ' + cleared + ' 關' + (all ? '（全部通關）' : '，第 ' + level + ' 關猜錯（簾子基數 ' + cur.base.toFixed(3) + '）'));
+                console.log('看不到彈珠：通過 ' + cleared + ' 關' + (all ? '（全部通關）' : '，第 ' + level + ' 關猜錯（簾子基數 ' + cur.base.toFixed(3) + '）'));
                 var back = kit.resumeFrom(level);       /* 失敗後可以從「失敗關卡 − 5」繼續 */
                 kit.result(root, {                      /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                     score: cleared, level: level,        /* 世界排行榜成績（跟 setBest 存的同一個數字；0 關不在有效範圍，不會送）；level：記下到過第幾關 */
@@ -473,7 +473,7 @@
     /* 遊戲身分證 */
     var G = {
         id: ID,
-        name: '球會跑去哪',
+        name: '看不到彈珠',
         rule: '彈珠從上面掉下來，在釘子之間彈來彈去，最下面一段被簾子蓋住。**猜猜它最後會掉進哪一個收集口**（共 7 個），等珠子掉完，點下面的號碼。猜中就過關，珠子掉完後有 45 秒可以想。前 5 關**珠子碰到的釘子會閃綠點**（簾子蓋住的也看得到），之後每 5 關，最下面多一排不再閃。簾子也會一關比一關高，**猜錯或時間到就結束**，看你能過第幾關！',
         mount: mount,
         /* 世界排行榜的成績規格 */

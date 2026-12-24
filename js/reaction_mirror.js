@@ -46,7 +46,14 @@
     var MARGIN_Y = 46, MARGIN_X = 6;                /* MARGIN_Y：通道離上下邊緣的留白（px）；MARGIN_X：離左右邊緣的留白（px） */
     var GOAL_R = 26;                                /* 終點圓圈的半徑（px），球進到圓圈裡就過關 */
     var TIME_S = 60;                                /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒走到終點就結束 */
-    var NEXT_MS = 1000;                             /* 答完一題後停多久才出下一題（毫秒，1000 毫秒＝1 秒） */
+    var NEXT_MS = 1000;
+    /* ═══ 路上的干擾（V1.68）：種類 [第幾關起, 起始個數, 到頂個數] ═══ */
+    var PEBBLE = [6, 1, 4];                     /* 小石頭：固定貼在通道一邊，要從另一邊繞過去 */
+    var RUNNER = [11, 1, 2];                    /* 滾球：沿著通道邊緣來回移動 */
+    var MILL = [15, 1, 3];                      /* 十字風車：立在通道外面，木條轉進通道裡 */
+    var CROSSER = [19, 1, 2];                   /* 橫越球：每隔一陣子從通道外面穿過通道 */
+    var PASS_W = 12;                            /* 石頭旁邊至少留這麼多 px 讓球的中心通過 */
+    var ARM_HALF = 4;                           /* 風車木條的半寬（px） */
 
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 關'; }
 
@@ -219,6 +226,90 @@
     function inCorridor(p, pts, hw) { return distToPolyline(p, pts) <= hw - BALL_R + 1e-9; }
 
     /* mount：遊戲進場點 */
+    /* ─── 干擾物 ─── */
+    function countFor(cfg, level) { return level < cfg[0] ? 0 : Math.round(kit.ramp(level - cfg[0] + 1, cfg[1], cfg[2], Math.max(2, RAMP_LEVELS - cfg[0] + 1))); }
+    /* 通道上第 i 個點的法線（垂直於前進方向的單位向量） */
+    function normalAt(pts, i) {
+        var a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+        return { x: -dy / d, y: dx / d };
+    }
+    /* 出這一關的干擾物：沿著通道挑位置（避開起點、終點附近，彼此隔開），回傳清單 */
+    function makeHazards(level, P, rand) {
+        rand = rand || Math.random;
+        var pts = P.pts, hw = P.hw, n = pts.length, out = [], used = [];
+        var rock = Math.min(10, (2 * hw - 2 * BALL_R - PASS_W) / 1.9);
+        var start = pts[0], goal = pts[n - 1];
+        function far(i) { return used.every(function (u) { return Math.abs(u - i) * SAMPLE_PX >= 70; }); }
+        function pickIndex(ok) {
+            for (var t = 0; t < 60; t++) {
+                var i = kit.randInt(Math.floor(n * 0.14), Math.floor(n * 0.86), rand);
+                if (Math.hypot(pts[i].x - start.x, pts[i].y - start.y) < 70 || Math.hypot(pts[i].x - goal.x, pts[i].y - goal.y) < 60) continue;
+                if (far(i) && (!ok || ok(i))) { used.push(i); return i; }
+            }
+            return -1;
+        }
+        function add(type, cfg, make) {
+            for (var k = 0; k < countFor(cfg, level); k++) { var h1 = make(); if (h1) { h1.type = type; out.push(h1); } }
+        }
+        add('mill', MILL, function () {
+            var side = rand() < 0.5 ? 1 : -1, off = 14, len = off + 2 * hw * 0.62, cx = 0, cy = 0;
+            var i = pickIndex(function (j) {                        /* 風車掃到的範圍不能碰到起點和終點 */
+                var nm = normalAt(pts, j); cx = pts[j].x + nm.x * side * (hw + off); cy = pts[j].y + nm.y * side * (hw + off);
+                return Math.hypot(cx - start.x, cy - start.y) > len + BALL_R + 14 && Math.hypot(cx - goal.x, cy - goal.y) > len + BALL_R + 14;
+            });
+            return i < 0 ? null : { x: cx, y: cy, len: len, ang: rand() * Math.PI, w: (rand() < 0.5 ? -1 : 1) * kit.randFloat(0.8, 1.2, rand) };
+        });
+        add('runner', RUNNER, function () {
+            if (rock < 4) return null;
+            var i = pickIndex(); return i < 0 ? null : { i: i, side: rand() < 0.5 ? 1 : -1, r: rock, hw: hw, amp: kit.randFloat(6, 11, rand), period: kit.randFloat(2.6, 4.2, rand), ph: rand() * Math.PI * 2, pts: pts };
+        });
+        add('crosser', CROSSER, function () {
+            var i = pickIndex(function (j) {                        /* 橫越的路線不能掃到起點和終點 */
+                var m = normalAt(pts, j), R = hw + 56, c = pts[j], ax = c.x - m.x * R, ay = c.y - m.y * R, bx = c.x + m.x * R, by = c.y + m.y * R;
+                return distSeg(start.x, start.y, ax, ay, bx, by) > BALL_R + 14 && distSeg(goal.x, goal.y, ax, ay, bx, by) > BALL_R + 14;
+            });
+            if (i < 0) return null;
+            var nm = normalAt(pts, i);
+            return { x: pts[i].x, y: pts[i].y, nx: nm.x, ny: nm.y, reach: hw + 56, r: 9, period: kit.randFloat(2.8, 3.8, rand), move: 1.1, ph: rand() * 3 };
+        });
+        add('rock', PEBBLE, function () {
+            if (rock < 4) return null;
+            var i = pickIndex(); if (i < 0) return null;
+            var nm = normalAt(pts, i), side = rand() < 0.5 ? 1 : -1, d = hw - rock * 0.9;
+            return { x: pts[i].x + nm.x * side * d, y: pts[i].y + nm.y * side * d, r: rock };
+        });
+        return out;
+    }
+    /* 干擾物在時間 t（秒）的形狀：圓 { x, y, r } 或線段 { ax, ay, bx, by, w }；現在不在場上回傳空陣列 */
+    function shapesAt(hz, t) {
+        if (hz.type === 'rock') return [{ x: hz.x, y: hz.y, r: hz.r }];
+        if (hz.type === 'runner') {
+            var s = hz.i + hz.amp * Math.sin(t * Math.PI * 2 / hz.period + hz.ph);
+            var i = Math.max(0, Math.min(hz.pts.length - 2, Math.floor(s))), f = kit.clamp(s - i, 0, 1), a = hz.pts[i], b = hz.pts[i + 1], nm = normalAt(hz.pts, i), d = hz.side * (hz.hw - hz.r * 0.9);
+            return [{ x: a.x + (b.x - a.x) * f + nm.x * d, y: a.y + (b.y - a.y) * f + nm.y * d, r: hz.r }];
+        }
+        if (hz.type === 'crosser') {
+            var u = (t + hz.ph) % hz.period;
+            if (u > hz.move) return [];
+            var k = -hz.reach + 2 * hz.reach * u / hz.move;
+            return [{ x: hz.x + hz.nx * k, y: hz.y + hz.ny * k, r: hz.r }];
+        }
+        var arms = [];
+        for (var q = 0; q < 4; q++) {
+            var g = hz.ang + hz.w * t + q * Math.PI / 2;
+            arms.push({ ax: hz.x, ay: hz.y, bx: hz.x + Math.cos(g) * hz.len, by: hz.y + Math.sin(g) * hz.len, w: ARM_HALF });
+        }
+        return arms;
+    }
+    function hitHazard(p, list, t) {
+        return list.some(function (hz) {
+            return shapesAt(hz, t).some(function (s) {
+                if (s.r != null) return Math.hypot(p.x - s.x, p.y - s.y) <= s.r + BALL_R - 1;
+                return distSeg(p.x, p.y, s.ax, s.ay, s.bx, s.by) <= s.w + BALL_R - 1;
+            });
+        });
+    }
+
     function mount(root, ctx) {
         var R = null;
 
@@ -233,7 +324,7 @@
             /* level 關卡；cleared 已過幾關；state 目前狀態；lvId 關卡流水號 */
             var level = startAt || 1, cleared = level - 1, newRec = false, state = 'idle', lvId = 0, cd = null;     /* cd：這一關的倒數（kit.countdown 的回傳物件） */
             /* pts 通道中心線的點；ball 球的位置；hw 通道半寬；shape 這一關的形狀代號；FW／FH 場地大小 */
-            var pts = null, ball = { x: 0, y: 0 }, hw = 60, shape = null, FW = 0, FH = 0;
+            var pts = null, ball = { x: 0, y: 0 }, hw = 60, shape = null, FW = 0, FH = 0, hazards = [], hzEls = [], hzT0 = 0;
             /* 建立畫面元素 */
             var T = kit.top(root, { tip: true });       /* 最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top） */
             var field = h('div', { 'class': 'mirror-field' });
@@ -254,6 +345,7 @@
                 kit.svg('path', { 'class': 'mirror-wall', d: d, 'stroke-width': hw * 2 + 8 }, svg);
                 kit.svg('path', { 'class': 'mirror-lane', d: d, 'stroke-width': hw * 2 - 4 }, svg);
                 var s = pts[0], g = pts[pts.length - 1];
+                drawHazards();
                 kit.svg('circle', { 'class': 'mirror-start', cx: s.x, cy: s.y, r: BALL_R + 8 }, svg);
                 goalEl = kit.svg('circle', { 'class': 'mirror-goal', cx: g.x, cy: g.y, r: GOAL_R }, svg);
                 var flag = kit.svg('text', { 'class': 'mirror-goal-t', x: g.x, y: g.y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg);
@@ -264,6 +356,33 @@
                 setBall(s.x, s.y);
             }
             /* 設定球的位置 */
+            /* 干擾物的圖形：每個干擾物一組，位置每個畫面更新 */
+            function drawHazards() {
+                hzEls = hazards.map(function (hz) {
+                    var grp = kit.svg('g', { 'class': 'mirror-hz mirror-hz--' + hz.type }, svg);
+                    if (hz.type === 'crosser') kit.svg('line', { 'class': 'mirror-hz-warn', x1: hz.x - hz.nx * hz.reach, y1: hz.y - hz.ny * hz.reach, x2: hz.x + hz.nx * hz.reach, y2: hz.y + hz.ny * hz.reach }, grp);
+                    var parts = [], k;
+                    if (hz.type === 'mill') {
+                        for (k = 0; k < 4; k++) parts.push(kit.svg('line', { 'class': 'mirror-hz-arm', 'stroke-width': ARM_HALF * 2 }, grp));
+                        kit.svg('circle', { 'class': 'mirror-hz-hub', cx: hz.x, cy: hz.y, r: 7 }, grp);
+                    } else parts.push(kit.svg('circle', { 'class': 'mirror-hz-ball', r: hz.r }, grp));
+                    return parts;
+                });
+                moveHazards(0);
+            }
+            function moveHazards(t) {
+                hazards.forEach(function (hz, n) {
+                    var sh = shapesAt(hz, t);
+                    hzEls[n].forEach(function (el, k) {
+                        var s = sh[k];
+                        if (!s) { el.setAttribute('display', 'none'); return; }
+                        el.setAttribute('display', 'inline');
+                        if (s.r != null) { el.setAttribute('cx', s.x.toFixed(1)); el.setAttribute('cy', s.y.toFixed(1)); }
+                        else { el.setAttribute('x1', s.ax.toFixed(1)); el.setAttribute('y1', s.ay.toFixed(1)); el.setAttribute('x2', s.bx.toFixed(1)); el.setAttribute('y2', s.by.toFixed(1)); }
+                    });
+                });
+            }
+            function hzNow() { return (performance.now() - hzT0) / 1000; }
             function setBall(x, y) { ball.x = x; ball.y = y; ballEl.setAttribute('cx', x.toFixed(1)); ballEl.setAttribute('cy', y.toFixed(1)); }  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
 
             /* 開始一關 */
@@ -274,6 +393,7 @@
                 /* 產生這關的通道（形狀、中心線、半寬） */
                 var P = makePath(level, FW, FH, Math.random, shape);
                 shape = P.type; pts = P.pts; hw = P.hw;
+                hazards = makeHazards(level, P, Math.random); hzT0 = performance.now();
                 build();
                 state = 'play';
                 T.setHead('第 ' + level + ' 關');
@@ -281,13 +401,18 @@
                 meta();
                 /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到還沒走到終點就結束 */
                 var id = lvId;
+                if (hazards.length) my.loop(function () {                  /* 干擾物會動；停著不動的球也會被撞到 */
+                    if (id !== lvId || state !== 'play') return false;
+                    var t = hzNow(); moveHazards(t);
+                    if (hitHazard(ball, hazards, t)) { bump(false, true); return false; }
+                });
                 cd = kit.countdown(my, T.time, TIME_S * 1000, function () { if (id === lvId && state === 'play') bump(true); });
                 /* 主控台印出這關的實際數值（半寬、彎數、增益、手指容許誤差），方便驗證難度 */
                 try { console.info('[左右顛倒] 第 ' + level + ' 關：' + P.name + '、通道半寬 ' + hw.toFixed(1) + 'px、增益 ' + gainFor(level).toFixed(2) + '、上下' + (flipBoth(level) ? '也反' : '正常') + '、手指容許誤差約 ±' + ((hw - BALL_R) / gainFor(level)).toFixed(1) + 'px'); } catch (e) { }
             }
 
             /* 碰牆：一次就結束（球出了通道的那一下通道會閃紅，稍後顯示結算） */
-            function bump(timeout) {
+            function bump(timeout, hazard) {
                 state = 'bump'; if (cd) cd.stop();       /* 時間橫條停在原地（時間到的話就是整條紅色） */
                 if (timeout === true) T.setTip('時間到了');
                 Sfx.play('bad');                        /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
@@ -298,7 +423,7 @@
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: cleared + ' 關', label: cleared >= 8 ? '腦袋轉得真快！' : (cleared >= 4 ? '適應得不錯！' : '再試一次，會更順！'),
-                        lines: ['第 ' + level + (timeout === true ? ' 關時間到了，還沒走到終點' : ' 關碰到牆了')], isNew: newRec, sfx: cleared >= 5 ? 'win' : 'fail', onAgain: function () { round(1); },
+                        lines: ['第 ' + level + (timeout === true ? ' 關時間到了，還沒走到終點' : (hazard === true ? ' 關撞到障礙物了' : ' 關碰到牆了'))], isNew: newRec, sfx: cleared >= 5 ? 'win' : 'fail', onAgain: function () { round(1); },
                         resume: { level: back, run: function () { round(back); } }
                     });
                 });
@@ -325,6 +450,7 @@
                     var p = { x: x, y: y };
                     /* 任何一步離開通道就是碰牆 */
                     if (!inCorridor(p, pts, hw)) { setBall(x, y); bump(); return; }
+                    if (hazards.length && hitHazard(p, hazards, hzNow())) { setBall(x, y); bump(false, true); return; }
                     var g = pts[pts.length - 1];
                     /* 任何一步進入終點圈就是過關 */
                     if (Math.sqrt((x - g.x) * (x - g.x) + (y - g.y) * (y - g.y)) <= GOAL_R) { setBall(x, y); win(); return; }
@@ -363,11 +489,12 @@
 
             /* G.debug：測試用後門，solve 可以用真的 PointerEvent 反推手指軌跡讓球走到終點 */
             G.debug = {
-                state: function () { return { level: level, state: state, cleared: cleared, ball: { x: ball.x, y: ball.y }, pts: pts, hw: hw, shape: shape }; },
+                state: function () { return { level: level, state: state, cleared: cleared, ball: { x: ball.x, y: ball.y }, pts: pts, hw: hw, shape: shape, hazards: hazards.length }; },
                 /* 用真的 PointerEvent 讓球沿著中心線走到終點（反推手指要怎麼動）*/
                 solve: function () {
                     var rect = field.getBoundingClientRect(), sc = rect.width / FW;  /* getBoundingClientRect：取得元素在螢幕上的位置與大小（算點擊位置、版面用） */
                     var fx = rect.left + 60 * sc, fy = rect.top + 60 * sc, pid = 31;
+                    hazards = [];                                              /* 測試用：一鍵解開時不算干擾物 */
                     field.dispatchEvent(new PointerEvent('pointerdown', { clientX: fx, clientY: fy, bubbles: true, cancelable: true, pointerId: pid }));
                     var cx = 0, cy = 0, flip = flipBoth(level), g = gainFor(level);
                     var path = pts;                     /* 過關後 pts 會換成下一關的，所以先記住這一關的 */
@@ -404,12 +531,12 @@
     var G = {
         id: ID,
         name: '左右顛倒',
-        rule: '**手指往右，球卻往左**（左右是反的）。拖動手指，帶小球沿著**彎彎曲曲的通道**走到終點。**碰到牆就結束**！通道有 S 型、螺旋、迴紋針…越後面越窄，**第 8 關起上下也反**。每一關限時 1 分鐘。',
+        rule: '**手指往右，球卻往左**（左右是反的）。拖動手指，帶小球沿著彎彎曲曲的通道走到終點。**碰到牆就結束**！通道有 S 型、螺旋、迴紋針…越後面越窄，**第 8 關起上下也反**。路上還會出現**小石頭、沿邊滾動的球、十字風車、橫越通道的球**，撞到一樣結束。每一關限時 1 分鐘。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { hwFor: hwFor, bendsFor: bendsFor, gainFor: gainFor, flipBoth: flipBoth, mapDelta: mapDelta, distSeg: distSeg, distToPolyline: distToPolyline, turnDeg: turnDeg, typeFor: typeFor, shapeHw: shapeHw, serpentRows: serpentRows, resample: resample, makePath: makePath, inCorridor: inCorridor, SHAPES: SHAPES, HW_START: HW_START, HW_END: HW_END, GAIN_START: GAIN_START, GAIN_END: GAIN_END, LANE_GAP: LANE_GAP, SAMPLE_PX: SAMPLE_PX, MARGIN_Y: MARGIN_Y, GOAL_R: GOAL_R, FLIP_BOTH_FROM: FLIP_BOTH_FROM, BALL_R: BALL_R, RAMP_LEVELS: RAMP_LEVELS }
+        test: { hwFor: hwFor, bendsFor: bendsFor, gainFor: gainFor, flipBoth: flipBoth, mapDelta: mapDelta, distSeg: distSeg, distToPolyline: distToPolyline, turnDeg: turnDeg, typeFor: typeFor, shapeHw: shapeHw, serpentRows: serpentRows, resample: resample, makePath: makePath, inCorridor: inCorridor, makeHazards: makeHazards, shapesAt: shapesAt, hitHazard: hitHazard, countFor: countFor, PEBBLE: PEBBLE, RUNNER: RUNNER, MILL: MILL, CROSSER: CROSSER, PASS_W: PASS_W, SHAPES: SHAPES, HW_START: HW_START, HW_END: HW_END, GAIN_START: GAIN_START, GAIN_END: GAIN_END, LANE_GAP: LANE_GAP, SAMPLE_PX: SAMPLE_PX, MARGIN_Y: MARGIN_Y, GOAL_R: GOAL_R, FLIP_BOTH_FROM: FLIP_BOTH_FROM, BALL_R: BALL_R, RAMP_LEVELS: RAMP_LEVELS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

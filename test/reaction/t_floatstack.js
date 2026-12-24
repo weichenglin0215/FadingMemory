@@ -132,8 +132,13 @@ for (const w of [30, 60, 90, 120]) for (const dx of [0, 0.5, -0.5]) {
 ok(T.rating(1) !== T.rating(4) && T.rating(4) !== T.rating(8) && T.rating(8) !== T.rating(13) && T.rating(13) !== T.rating(21), '評語分級');
 { const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_floatstack.js'), 'utf8');
   ok(G.rule.indexOf(T.START_BLOCKS + ' 塊') > 0 && G.rule.indexOf(T.TIME_S + ' 秒') > 0 && G.rule.indexOf('圓形') > 0 && G.rule.indexOf('虛線') > 0, '玩法說明');
-  ok(G.rule.indexOf('「終」') > 0 && G.rule.indexOf('牆面') > 0 && G.rule.indexOf('開啟牆面') > 0 && G.rule.indexOf('天花板') > 0, '玩法說明有講終點、牆面、開啟牆面勾選框');
+  ok(G.rule.indexOf('「終」') > 0 && G.rule.indexOf('牆面') > 0 && G.rule.indexOf('開啟牆面') > 0 && G.rule.indexOf('天花板') < 0 && G.rule.indexOf('撐不住') > 0, '玩法說明有講終點、牆面、開啟牆面勾選框（沒有天花板）');
   ok(src.indexOf("guide: 'edges'") > 0 && src.indexOf('steps: true') > 0 && src.indexOf('api.timer(TIME_S * 1000') > 0, '兩側虛線、步數橫條、每塊限時');
   ok(src.indexOf('stackfield-wallopt') > 0 && src.indexOf("'開啟牆面'") > 0 && src.indexOf('var wallOn = true') > 0, '標題列有「開啟牆面」勾選框，預設開啟');
-  ok(src.indexOf('goal: goal') > 0 && src.indexOf("'stackfield-circle--goal'") > 0, '終點接上物理與畫面'); }
+  ok(src.indexOf('noCeiling: true') > 0 && src.indexOf('sim.addCircle({ x: goal.x') < 0 && src.indexOf("'stackfield-circle--goal'") > 0, '終點只是感應區、沒有天花板'); }
+// V1.68：沒有天花板就不拿掉高處的方塊；摩擦係數可調、重做結果一樣；「終」附近沒有踏腳圓形
+{ const sim = SP.create({ W, ZH: 110, friction: T.FRICTION }); [20, 60, 100].forEach(y => sim.place({ kind: 'rect', w: 100, h: 40, x: 110, y, a: 0 }));
+  const r = SP.drop(sim, { kind: 'rect', w: 30, h: 40 }, 0, { removeFallen: true, noCeiling: true }); ok(r.ceiling.length === 0 && sim.blocks.length === 4, '沒有天花板');
+  ok(sim.friction === T.FRICTION && sim.snapshot().friction === T.FRICTION && SP.replay(sim).friction === T.FRICTION && T.FRICTION < 0.6, '摩擦係數'); }
+for (let k = 0; k < 300; k++) { const q = T.makeLevel(1 + (k % 40), W, 470, rnd); ok(q.circles.every(c => Math.hypot(c.x - q.goal.x, c.y - q.goal.y) >= T.GOAL_KEEP - 1), '終點附近不放圓形'); }
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

@@ -89,3 +89,42 @@
     stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
     stroke-width: 3;                                    /* SVG 線條粗細：3 */
 }
+
+/* 路上的干擾物 */
+.mirror-hz {
+    pointer-events: none;
+}
+
+.mirror-hz--rock .mirror-hz-ball {
+    fill: var(--c-ink-soft);
+    stroke: var(--c-ink);
+    stroke-width: 2;
+}
+
+.mirror-hz--runner .mirror-hz-ball {
+    fill: var(--c-bad);
+    stroke: var(--c-ink);
+    stroke-width: 2;
+}
+
+.mirror-hz--crosser .mirror-hz-ball {
+    fill: var(--c-blue);
+    stroke: var(--c-ink);
+    stroke-width: 2;
+}
+
+.mirror-hz-warn {
+    stroke: var(--c-blue);
+    stroke-width: 3;
+    stroke-dasharray: 4 7;
+    opacity: 0.55;
+}
+
+.mirror-hz-arm {
+    stroke: var(--c-orange);
+    stroke-linecap: round;
+}
+
+.mirror-hz-hub {
+    fill: var(--c-ink);
+}

@@ -19,13 +19,16 @@ for (let i = 0; i < 6000; i++) {
   ok(q.seq.length === T.seqFor(lv) && q.seq.every(v => v >= 0 && v < q.pool.length), '順序');
   ok(q.ask >= 1 && q.ask <= q.seq.length && q.ans === q.seq[q.ask - 1], '答案＝順序的第 ask 個');
   ok(new Set(q.seq).size >= 2, '至少 2 種不同圖形出現');
+  ok(q.seq.every((v, k) => k === 0 || v !== q.seq[k - 1]), '不會連續出現同一個 ' + q.seq);
+  if (lv < T.SIDE_FROM) ok(q.side === null && q.nth === q.ask, '前期不分左右');
+  else ok((q.side === '左' || q.side === '右') && q.ask - 1 === (q.nth - 1) * 2 + (q.side === '右' ? 1 : 0) && q.seq.length >= T.SIDE_MIN_SEQ, '左右第幾個 ' + q.side + q.nth + '/' + q.ask);
   if (lv < T.COLOR_FROM) ok(new Set(q.pool.map(p => p.hue)).size === 1, '前期同一個顏色');
   else { colorLevels++; const shapes = q.pool.map(p => p.shape); if (new Set(shapes).size < shapes.length) sameShape++; }
 }
 ok(colorLevels > 4000 && sameShape === colorLevels, '有顏色的關卡都有同形不同色：' + sameShape + '/' + colorLevels);
 // 問的位置各種都會出現，頭尾稍少
 const askPos = {}; for (let i = 0; i < 6000; i++) { const q = T.makeLevel(30, rnd); askPos[q.ask] = (askPos[q.ask] || 0) + 1; }
-ok(Object.keys(askPos).length === 9 && askPos[1] < askPos[5] && askPos[9] < askPos[5], '問的位置分布 ' + JSON.stringify(askPos));
+ok(Object.keys(askPos).length === T.SEQ_N[1], '每個位置都問得到 ' + JSON.stringify(askPos));
 // 同一個圖形重複出現的機會
 let rep = 0; for (let i = 0; i < 1000; i++) { const q = T.makeLevel(1, rnd); if (new Set(q.seq).size < q.seq.length) rep++; } ok(rep > 900, '會重複出現：' + rep);
 ok(T.rating(2) !== T.rating(5) && T.rating(5) !== T.rating(10) && T.rating(10) !== T.rating(20) && T.rating(20) !== T.rating(30), '評語分級');

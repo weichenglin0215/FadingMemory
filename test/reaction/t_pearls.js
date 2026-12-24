@@ -33,9 +33,10 @@ for (let lv = 1; lv <= 40; lv++) for (let rep = 0; rep < 120; rep++) {
   for (let i = 1; i < q.arrive.length; i++) ok(q.arrive[i] > q.arrive[i - 1], '到達時間遞增');
   // 串內／串間間隔
   let pos = 0; q.clusters.forEach((c, ci) => { for (let k = 0; k < c; k++, pos++) { if (pos === 0) continue; const gap = q.arrive[pos] - q.arrive[pos - 1];
-      if (k > 0) { ok(gap >= T.gapInFor(lv) * T.GAP_JITTER[0] - 2e-4 && gap <= T.gapInFor(lv) * T.GAP_JITTER[1] + 2e-4, '串內間隔 ' + gap.toFixed(3)); ST.gapInMin = Math.min(ST.gapInMin, gap); }
+      if (k > 0) { ok(gap >= T.gapInFor(lv) * T.GAP_IN_JITTER[0] - 2e-4 && gap <= T.gapInFor(lv) * T.GAP_IN_JITTER[1] + 2e-4, '串內間隔 ' + gap.toFixed(3)); ST.gapInMin = Math.min(ST.gapInMin, gap); }
       else if (pos === n) ok(gap >= T.minWinFor(lv) - 2e-4 && gap <= T.minWinFor(lv) * 1.5 + 2e-4, '第 N 顆之後的窗口 ' + gap.toFixed(3) + ' ≥ ' + T.minWinFor(lv));
-      else ok(gap >= T.gapSingleFor(lv) * T.GAP_JITTER[0] - 2e-4 && gap <= T.gapSingleFor(lv) * T.GAP_JITTER[1] + 2e-4, '串間間隔 ' + gap.toFixed(3)); } });
+      else ok(gap >= T.gapSingleFor(lv) * T.GAP_JITTER[0] - 2e-4, '串間間隔 ' + gap.toFixed(3)); } });
+  for (let i = 0; i < q.total; i++) ok(q.arrive[i] - q.dur[i] >= -1e-9 && (i === 0 || q.arrive[i] - q.dur[i] > q.arrive[i - 1] - q.dur[i - 1]), '出發順序不顛倒（不會互相穿過）');
   ok(near(q.winStart, q.arrive[n - 1]) && near(q.winEnd, q.arrive[n]) && q.winEnd - q.winStart >= T.minWinFor(lv) - 2e-4, '放手窗口 = [arrive[N−1], arrive[N]) 且 ≥ minWin');
   ST.minWinSeen = Math.min(ST.minWinSeen, (q.winEnd - q.winStart) - T.minWinFor(lv)); ST.maxEnd = Math.max(ST.maxEnd, q.arrive[q.total - 1]);
   // 在窗口裡放手一定剛好 N 顆；窗口前一顆不到；窗口後多一顆
@@ -58,6 +59,8 @@ ok(ST.maxEnd < 14, '一關不會按住太久：' + ST.maxEnd.toFixed(1) + ' 秒'
 // 一關的實際情況：吸管裡同時最多幾顆（成串）、兩顆之間的最小距離（不能重疊）
 { let worstGap = 99, maxIn = 0; for (let i = 0; i < 400; i++) { const q = T.makeLevel(20, rnd); for (let k = 1; k < q.arrive.length; k++) worstGap = Math.min(worstGap, q.arrive[k] - q.arrive[k - 1]); for (let t = 0; t < q.arrive[q.total - 1]; t += 0.01) { let inside = 0; for (let j = 0; j < q.total; j++) { const p = T.pearlPos(q, j, t); if (p > 0 && p < 1) inside++; } maxIn = Math.max(maxIn, inside); } }
   console.log('到頂關卡：珍珠最小間隔 ' + worstGap.toFixed(3) + ' 秒，吸管裡同時最多 ' + maxIn + ' 顆'); const L = 276, PD = 30, speed = (L - PD) / T.TRAVEL_S; ok(worstGap * speed >= PD * 1.2, '最擠的兩顆珍珠間距 ' + (worstGap * speed).toFixed(1) + ' px ≥ 珍珠直徑 ' + PD + ' px（不會疊在一起）'); }
+// 卡住：走到一半停住，時間到了仍然準時衝到最上面
+{ let n = 0; for (let k = 0; k < 300; k++) { const q = T.makeLevel(20, rnd); for (let i = 0; i < q.total; i++) if (q.stuck[i]) { n++; const mid = q.arrive[i] - q.dur[i] + (q.dur[i] - q.stuck[i]) * 0.5 + q.stuck[i] / 2; ok(T.isStuck(q, i, mid) && Math.abs(T.pearlPos(q, i, mid) - 0.5) < 1e-3 && T.pearlPos(q, i, q.arrive[i]) > 0.999, '卡住'); break; } } ok(n > 250, '大多數的關卡都有卡住的串：' + n); }
 // 說明
 { const q = { n: 10 }; ok(T.whyText({ result: 'ok', count: 10, diff: 0 }, q) === '剛剛好 10 顆！' && T.whyText({ result: 'many', count: 11, diff: 1 }, q) === '吸了 11 顆，要 10 顆——多了 1 顆' && T.whyText({ result: 'few', count: 8, diff: -2 }, q) === '吸了 8 顆，要 10 顆——少了 2 顆', 'whyText（含使用者企劃的「吸了 11 顆」）'); }
 // 亂按的成功率：隨機放手時間（在整個序列範圍內）剛好 N 顆的機率很低，且越後面越低

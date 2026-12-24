@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    reaction_calendar.js — 秒反應・記行事曆（企劃 318）
    樣式：css/games/reaction_calendar.css（這款專屬的 class 一律以「calendar-」開頭；共用元件在 css/reaction_common.css）
-   一個月的月曆，上面貼了幾個小圖示（牙醫、生日蛋糕、回診、繳費單…），3 秒後圖示消失。**問：「牙醫是哪一天？」點月曆上的日期**。
+   一個月的月曆，上面貼了幾個小圖示（醫療、生日蛋糕、回診、繳費單…），3 秒後圖示消失。**問：「醫療是哪一天？」點月曆上的日期**。
    ───────────────────────────────────────────────────────────────────
    · 月曆是真的：用真正的曆法排（monthLayout：這個月第一天是星期幾、有幾天、要幾列），每一關換不同的年月，所以「第一天是星期幾」每次不一樣。
    · 圖示（ICONS）有長得像的：牙醫的「牙齒」vs 回診的「醫院」、生日蛋糕 vs 喜餅……出題時，越後面越常把「長得像的一對」同時貼在月曆上（PAIR_P）。
@@ -33,15 +33,19 @@
     var DISTRACT_S = 2;                         /* 圖示消失之後、問題出現之前，下方問題列上的干擾圖示閃爍幾秒 */
     var NOISE_COPIES = 2;                       /* 每個圖示在干擾裡出現幾個 */
     var NOISE_SIZE = 46;                        /* 干擾圖示的大小（px） */
-    var NOISE_H = 96;                           /* 干擾區（問題列）的高度（px） */
+    var NOISE_H = 90;                           /* 干擾區（問題列）的高度（px） */
+    var CELL_H_RATIO = 1.25;                    /* 日期格的高度 ÷ 寬度（V1.68 玩家意見：月曆加高成 125%） */
+    var CAL_TOP = 48;                           /* 月曆離舞台上緣幾 px（上面是一行說明） */
+    var CAL_HEAD_H = 58;                        /* 月曆標題列（紅色）＋星期列的高度（px） */
+    var CAL_BOTTOM = 108;                       /* 月曆下面留給問題與說明的高度（px） */
     var MOVE_MS = 380;                          /* 干擾圖示每隔多久重新亂排一次位置（毫秒） */
     var BLINK_MS = [150, 420];                  /* 每個干擾圖示一明一暗的週期（毫秒，各自隨機） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
-    var ICONS = [                               /* 圖示：id、名字、長得像的夥伴 */
-        { id: 'tooth', name: '牙醫', pair: 'hospital' }, { id: 'hospital', name: '回診', pair: 'tooth' },
-        { id: 'cake', name: '生日蛋糕', pair: 'box' }, { id: 'box', name: '喜餅', pair: 'cake' },
-        { id: 'bill', name: '繳費單', pair: null }, { id: 'scissors', name: '剪頭髮', pair: null }, { id: 'briefcase', name: '開會', pair: null },
-        { id: 'bowl', name: '聚餐', pair: null }, { id: 'ball', name: '打球', pair: null }, { id: 'plane', name: '旅行', pair: null }
+    var ICONS = [                               /* 圖示：id、名字、長得像的夥伴、ch＝img/emoji/emoji.png 圖集裡的哪一個（全部是彩色的，V1.68） */
+        { id: 'medical', name: '醫療', pair: 'hospital', ch: '✚' }, { id: 'hospital', name: '回診', pair: 'medical', ch: '💊' },
+        { id: 'cake', name: '生日蛋糕', pair: 'box', ch: '🎂' }, { id: 'box', name: '喜餅', pair: 'cake', ch: '🎁' },
+        { id: 'bill', name: '繳費單', pair: null, ch: '💳' }, { id: 'scissors', name: '剪頭髮', pair: null, ch: '✂' }, { id: 'briefcase', name: '開會', pair: null, ch: '💼' },
+        { id: 'bowl', name: '聚餐', pair: null, ch: '🍲' }, { id: 'ball', name: '打球', pair: null, ch: '🏀' }, { id: 'plane', name: '旅行', pair: null, ch: '✈' }
     ];
     var WEEK = ['日', '一', '二', '三', '四', '五', '六'];  /* 星期的中文字，從星期日開始排 */
 
@@ -76,7 +80,7 @@
         var year = kit.randInt(YEARS[0], YEARS[1], rand), month = kit.randInt(1, 12, rand), lay = monthLayout(year, month), n = iconsFor(level);  /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
         var pool = kit.shuffle(ICONS.map(function (ic) { return ic.id; }), rand), chosen = [];  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
         if (rand() < pairPFor(level)) {                                           /* 先放一對長得像的 */
-            var pr = kit.pick([['tooth', 'hospital'], ['cake', 'box']], rand); pr.forEach(function (id) { if (chosen.length < n) chosen.push(id); });  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
+            var pr = kit.pick([['medical', 'hospital'], ['cake', 'box']], rand); pr.forEach(function (id) { if (chosen.length < n) chosen.push(id); });  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
         }
         pool.forEach(function (id) { if (chosen.length < n && chosen.indexOf(id) < 0) chosen.push(id); });  /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */
         var days = kit.shuffle(Array.apply(null, { length: lay.days }).map(function (x, i) { return i + 1; }), rand).slice(0, chosen.length);  /* Array.apply(null, Array(n)).map(...)：建立「0 到 n−1 的編號陣列」的常見寫法 */
@@ -108,34 +112,21 @@
 
     /* 遊戲進場：交給共用骨架 kit.run 處理闖關流程（第幾關、過關、失敗、結算、最佳紀錄） */
     function mount(root, ctx) {
-        kit.run(root, ctx, {
+        Reaction.emojiPng.whenReady(root, function () { kit.run(root, ctx, {          /* 圖集載好才開始 */
             id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 5, stageClass: 'calendar-stage',
             numText: function (v) { return v + ' 關'; },
             rating: rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
             setup: setup
-        });
+        }); });
     }
 
-    /* 圖示（手繪貼紙風格，SVG 圖形；viewBox 0 0 48 48） */
-    /* 每個圖示的畫法：一個圖示由幾個圖形組成，格式是 [圖形種類, 屬性, 填色種類]（填色種類 fill／fill2／line／red 對應 CSS 的顏色）。座標在 48×48 的畫布裡，像手繪貼紙 */
-    var SHAPES = {
-        tooth: [['path', { d: 'M24 12 C16 6 8 10 9 20 C10 28 14 30 14 40 C14 44 18 44 19 38 C20 34 22 32 24 32 C26 32 28 34 29 38 C30 44 34 44 34 40 C34 30 38 28 39 20 C40 10 32 6 24 12 Z' }, 'fill'], ['path', { d: 'M16 16 Q19 13 22 15' }, 'line']],
-        hospital: [['rect', { x: 8, y: 8, width: 32, height: 34, rx: 4 }, 'fill'], ['path', { d: 'M21 16 L27 16 L27 21 L32 21 L32 27 L27 27 L27 32 L21 32 L21 27 L16 27 L16 21 L21 21 Z' }, 'red']],
-        cake: [['rect', { x: 8, y: 26, width: 32, height: 14, rx: 3 }, 'fill'], ['rect', { x: 12, y: 16, width: 24, height: 12, rx: 3 }, 'fill2'], ['rect', { x: 22.5, y: 6, width: 3, height: 10, rx: 1 }, 'line'], ['path', { d: 'M24 2 Q27 6 24 7 Q21 6 24 2 Z' }, 'red']],
-        box: [['rect', { x: 8, y: 20, width: 32, height: 20, rx: 3 }, 'fill'], ['rect', { x: 6, y: 14, width: 36, height: 8, rx: 3 }, 'fill2'], ['path', { d: 'M24 14 L24 40 M8 30 L40 30' }, 'line'], ['path', { d: 'M24 14 Q16 4 14 10 Q14 15 24 14 Q34 15 34 10 Q32 4 24 14 Z' }, 'red']],
-        bill: [['path', { d: 'M10 6 L34 6 L40 12 L40 42 L10 42 Z' }, 'fill'], ['path', { d: 'M34 6 L34 12 L40 12' }, 'line'], ['path', { d: 'M16 20 L34 20 M16 27 L34 27 M16 34 L28 34' }, 'line']],
-        scissors: [['circle', { cx: 14, cy: 36, r: 6 }, 'fill'], ['circle', { cx: 34, cy: 36, r: 6 }, 'fill'], ['path', { d: 'M18 31 L38 8 M30 31 L10 8' }, 'line']],
-        briefcase: [['rect', { x: 6, y: 16, width: 36, height: 24, rx: 4 }, 'fill'], ['path', { d: 'M17 16 L17 11 Q17 8 20 8 L28 8 Q31 8 31 11 L31 16 M6 27 L42 27' }, 'line']],
-        bowl: [['path', { d: 'M6 22 L42 22 Q40 40 24 40 Q8 40 6 22 Z' }, 'fill'], ['path', { d: 'M14 16 L30 6 M20 17 L36 7' }, 'line']],
-        ball: [['circle', { cx: 24, cy: 24, r: 17 }, 'fill'], ['path', { d: 'M24 7 Q14 24 24 41 M24 7 Q34 24 24 41 M7 24 L41 24' }, 'line']],
-        plane: [['path', { d: 'M6 28 L42 18 L40 24 L26 28 L22 40 L18 38 L20 28 L10 31 Z' }, 'fill']]
-    };
-    /* 依 SHAPES 畫出一個圖示（SVG 向量圖，放大縮小不會糊）；size 是顯示大小（px） */
-    function iconSvg(id, size) {
-        var s = kit.svg('svg', { 'class': 'calendar-icon calendar-icon--' + id, viewBox: '0 0 48 48', width: size, height: size });  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-        (SHAPES[id] || []).forEach(function (sp) { var a = Object.assign({}, sp[1]); a['class'] = 'calendar-s calendar-s--' + sp[2]; kit.svg(sp[0], a, s); });  /* forEach：對陣列的每個元素各做一次 */
-        return s;
+    /* 圖示：貼 img/emoji/emoji.png 圖集裡的彩色圖案（每種裝置看到的都一樣）；size 是顯示大小（px）。
+       圖集每一格的圖案大約佔格子的 90%，所以字級傳 size × 0.86，整格剛好約 size 大。 */
+    function iconEl(id, size) {
+        var el = Reaction.emojiPng.el(iconOf(id).ch, size * 0.86);
+        el.className = (el.className ? el.className + ' ' : '') + 'calendar-icon';
+        return el;
     }
 
     /* 每一關開始時呼叫：出題、畫月曆、貼貼紙，開始倒數看的時間。api 是共用骨架給的工具（api.stage 畫面容器、api.timer 倒數、api.after 延遲執行、api.pass／api.fail 過關／失敗…） */
@@ -151,9 +142,9 @@
         var tip = h('div', { 'class': 'qz-note calendar-tip', text: '記住貼紙貼在哪一天' });
         field.appendChild(tip);
         /* 月曆：標題（年月）、星期列、日期格 */
-        var cw = Math.floor((W - 24) / 7), rh = Math.min(cw + 2, Math.floor((H - 330) / q.rows)), CW = cw * 7;  /* 算月曆尺寸：每格寬 cw（畫面寬扣邊再除以 7）、每格高 rh（列數多時要矮一點）、整個月曆寬 CW */
+        var cw = Math.floor((W - 16) / 7), rh = Math.min(Math.round(cw * CELL_H_RATIO), Math.floor((H - CAL_TOP - CAL_HEAD_H - CAL_BOTTOM) / q.rows)), CW = cw * 7;  /* 算月曆尺寸：每格寬 cw（畫面寬扣邊再除以 7）、每格高 rh（寬的 1.25 倍；6 列的月份放不下就矮一點）、整個月曆寬 CW */
         var cal = h('div', { 'class': 'calendar-cal' });
-        cal.style.cssText = 'left:' + Math.round((W - CW) / 2) + 'px;top:60px;width:' + CW + 'px;';
+        cal.style.cssText = 'left:' + Math.round((W - CW - 6) / 2) + 'px;top:' + CAL_TOP + 'px;width:' + CW + 'px;';
         cal.appendChild(h('div', { 'class': 'calendar-title', text: q.year + ' 年 ' + q.month + ' 月' }));
         var head = h('div', { 'class': 'calendar-week' }); WEEK.forEach(function (w, i) { head.appendChild(h('div', { 'class': 'calendar-wd' + (i === 0 || i === 6 ? ' calendar-wd--we' : ''), text: w })); }); cal.appendChild(head);
         var grid = h('div', { 'class': 'calendar-grid' }); grid.style.gridTemplateColumns = 'repeat(7, ' + cw + 'px)'; grid.style.gridAutoRows = rh + 'px';
@@ -165,15 +156,16 @@
             (function (day) { kit.onTap(cell, function () { tapDay(day); }); })(d);  /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
         }
         cal.appendChild(grid); field.appendChild(cal);
-        var calH = 60 + 48 + 40 + q.rows * rh;
-        var ask = h('div', { 'class': 'calendar-ask', text: '' }); ask.style.top = (calH + 24) + 'px'; field.appendChild(ask);
-        var info = h('div', { 'class': 'qz-note calendar-info', text: '' }); info.style.top = (calH + 84) + 'px'; field.appendChild(info);
+        var calH = CAL_TOP + CAL_HEAD_H + q.rows * rh + 6;
+        var ask = h('div', { 'class': 'calendar-ask', text: '' }); ask.style.top = (calH + 6) + 'px'; field.appendChild(ask);
+        var info = h('div', { 'class': 'qz-note calendar-info', text: '' }); info.style.top = (calH + 68) + 'px'; field.appendChild(info);
 
         /* 貼紙：貼在日期格裡（看的時候顯示，之後收起來；答錯時全部回來） */
         /* 貼紙：每個圖示畫成一張貼在對應日期格裡（先顯示，看完時間到再收起來） */
         var stickers = q.placements.map(function (p) {
-            var s = h('div', { 'class': 'calendar-sticker' }); s.style.width = s.style.height = Math.min(cw - 6, rh - 14) + 'px';
-            s.appendChild(iconSvg(p.icon, Math.min(cw - 6, rh - 14))); cells[p.day].appendChild(s); return s;
+            var size = Math.min(cw - 4, rh - 12);       /* 圖案盡量大；上面留一點給日期數字（數字在最上層，壓在圖案上） */
+            var s = h('div', { 'class': 'calendar-sticker' }); s.style.width = s.style.height = size + 'px';
+            s.appendChild(iconEl(p.icon, size)); cells[p.day].appendChild(s); return s;
         });
         var phase = 'view', k = 0, done = false;        /* phase：目前階段（view／distract／ask／end）；k：正在問第幾題；done：這一關已經有結果 */
         info.textContent = '看 ' + Math.round(q.viewMs / 1000) + ' 秒';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
@@ -193,11 +185,11 @@
         var noise = null, noiseEls = [];                /* 干擾區：問題列上，這一關的圖示（每個複製 NOISE_COPIES 個）一直閃爍，並每隔 MOVE_MS 毫秒換一批隨機位置，故意讓玩家分心 */
         /* 建立干擾區：每個干擾圖示隨機一個閃爍週期（CSS 動畫）與起始時間，然後排一次位置 */
         function startNoise() {
-            noise = h('div', { 'class': 'calendar-noise' }); noise.style.top = (calH + 24) + 'px'; noise.style.height = NOISE_H + 'px';
+            noise = h('div', { 'class': 'calendar-noise' }); noise.style.top = (calH + 6) + 'px'; noise.style.height = NOISE_H + 'px';
             field.appendChild(noise);
             q.placements.forEach(function (p) {
                 for (var c = 0; c < NOISE_COPIES; c++) {
-                    var el = h('div', { 'class': 'calendar-noise__i' }); el.appendChild(iconSvg(p.icon, NOISE_SIZE));
+                    var el = h('div', { 'class': 'calendar-noise__i' }); el.appendChild(iconEl(p.icon, NOISE_SIZE));
                     el.style.animationDuration = Math.round(kit.randFloat(BLINK_MS[0], BLINK_MS[1], api.rand)) + 'ms';  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
                     el.style.animationDelay = '-' + Math.round(kit.randFloat(0, BLINK_MS[1], api.rand)) + 'ms';
                     noise.appendChild(el); noiseEls.push(el);
@@ -217,15 +209,21 @@
         /* 出現問題：畫出要找的圖示與「某某是哪一天？」，開始作答倒數（時間到＝timeout）；第一關第一次會有手指提示 */
         function nextAsk() {
             var ic = iconOf(q.asks[k]);
-            ask.innerHTML = ''; ask.appendChild(iconSvg(ic.id, 56)); ask.appendChild(h('span', { 'class': 'calendar-ask__t', text: (q.asks.length > 1 ? (k === 0 ? '先點：' : '再點：') : '') + ic.name + '是哪一天？' }));  /* innerHTML = ''：把元素裡面的東西全部清掉 */
+            ask.innerHTML = ''; ask.appendChild(iconEl(ic.id, 56)); ask.appendChild(h('span', { 'class': 'calendar-ask__t', text: (q.asks.length > 1 ? (k === 0 ? '先點：' : '再點：') : '') + ic.name + '是哪一天？' }));  /* innerHTML = ''：把元素裡面的東西全部清掉 */
             api.timer(q.respMs, function () { timeout(); });
             if (level === 1 && k === 0 && kit.once('calendar.hint')) kit.hintOn(stage, cells[dayOf(q, q.asks[0])], { mode: 'tap', delay: 1500, text: '請點出那一天' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
         }
-        /* 答錯／時間到時揭曉：貼紙全部回來，正確的日期畫綠圈、玩家點錯的畫紅圈 */
+        /* 答對一題：馬上露出那一天的圖示、外圈畫綠色實線，一直留著（V1.68 玩家意見） */
+        function markHit(i) {
+            var day = dayOf(q, q.asks[i]);
+            stickers.forEach(function (s, j) { if (q.placements[j].day === day) s.classList.remove('calendar-sticker--hide'); });
+            cells[day].classList.add('calendar-cell--ok');
+        }
+        /* 答錯／時間到時揭曉：貼紙全部回來；沒答到的那個正確日期畫綠色虛線圈（已經答對的仍是實線圈）、玩家點錯的畫紅圈 */
         function revealAll(pickDay) {
             stickers.forEach(function (s) { s.classList.remove('calendar-sticker--hide'); });
             var want = dayOf(q, q.asks[k]);
-            cells[want].classList.add('calendar-cell--ok');
+            cells[want].classList.add('calendar-cell--miss');
             if (pickDay > 0 && pickDay !== want) cells[pickDay].classList.add('calendar-cell--bad');
         }
         /* 點日期：點對了就換下一題（全部答對就過關）；點錯就失敗並揭曉 */
@@ -233,14 +231,15 @@
             if (phase !== 'ask' || done || api.over) return;
             var want = dayOf(q, q.asks[k]);
             if (day === want) {
-                cells[day].classList.add('calendar-cell--ok'); Sfx.play('ok'); k++;  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+                markHit(k); Sfx.play('ok'); k++;  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 if (k >= q.asks.length) { done = true; phase = 'end'; stickers.forEach(function (s) { s.classList.remove('calendar-sticker--hide'); }); info.textContent = '答對了！'; kit.flash(stage, true, api.my); api.pass({ delay: 1600 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
-                api.stopTimer(); api.after(400, function () { cells[day].classList.remove('calendar-cell--ok'); }); nextAsk(); return;
+                api.stopTimer(); nextAsk(); return;
             }
+            if (cells[day].classList.contains('calendar-cell--ok')) return;        /* 點到剛剛答對的那一天：不算 */
             done = true; phase = 'end'; api.stopTimer();
             revealAll(day);
             var ic = iconOf(q.asks[k]);
-            info.textContent = ic.name + '是 ' + want + ' 號（綠圈），你點了 ' + day + ' 號（紅圈）';
+            info.textContent = ic.name + '是 ' + want + ' 號（綠虛線圈），你點了 ' + day + ' 號（紅圈）';
             kit.flash(stage, false, api.my);
             api.fail({ delay: 3400, lines: [ic.name + '是 ' + q.month + ' 月 ' + want + ' 號（星期' + WEEK[(q.first + want - 1) % 7] + '）', '你點了 ' + day + ' 號'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
@@ -262,12 +261,12 @@
     var G = {
         id: ID,
         name: '記行事曆',
-        rule: '一個月的月曆，上面貼了幾張小貼紙（牙醫、生日蛋糕、回診、繳費單…）。**3 秒後貼紙會消失**，但下方會有一堆**同樣的圖案亂跳、一直閃爍 2 秒**來干擾你，然後才問你：「**牙醫是哪一天？**」點月曆上的日期。小心：貼紙有長得像的（牙醫的牙齒和回診的醫院、生日蛋糕和喜餅），後面還會**連問兩題**（先點哪個、再點哪個），每個月的第一天是星期幾也不一樣。可以用「星期幾」「第幾週」幫助記憶。答錯或來不及就結束，看你能過幾關。越後面，貼紙越多、看的時間越短！',
+        rule: '一個月的月曆，上面貼了幾張小貼紙（醫療、生日蛋糕、回診、繳費單…）。**3 秒後貼紙會消失**，但下方會有一堆**同樣的圖案亂跳、一直閃爍 2 秒**來干擾你，然後才問你：「**醫療是哪一天？**」點月曆上的日期。小心：貼紙有容易混的（醫療和回診、生日蛋糕和喜餅），後面還會**連問兩題**（先點哪個、再點哪個），每個月的第一天是星期幾也不一樣。可以用「星期幾」「第幾週」幫助記憶。答錯或來不及就結束，看你能過幾關。越後面，貼紙越多、看的時間越短！',
         mount: mount,
         score: SCORE,
         test: {
-            iconsFor: iconsFor, viewMs: viewMs, respMs: respMs, asksFor: asksFor, pairPFor: pairPFor, iconOf: iconOf, monthLayout: monthLayout, noiseSpots: noiseSpots, makeLevel: makeLevel, dayOf: dayOf, iconSvg: iconSvg, rating: rating,
-            RAMP_LEVELS: RAMP_LEVELS, ICONS_N: ICONS_N, VIEW_S: VIEW_S, RESP_S: RESP_S, TWO_FROM: TWO_FROM, PAIR_P: PAIR_P, YEARS: YEARS, DISTRACT_S: DISTRACT_S, NOISE_COPIES: NOISE_COPIES, NOISE_SIZE: NOISE_SIZE, NOISE_H: NOISE_H, MOVE_MS: MOVE_MS, BLINK_MS: BLINK_MS, ICONS: ICONS, SHAPES: SHAPES, WEEK: WEEK, MAX_LEVEL: MAX_LEVEL
+            iconsFor: iconsFor, viewMs: viewMs, respMs: respMs, asksFor: asksFor, pairPFor: pairPFor, iconOf: iconOf, monthLayout: monthLayout, noiseSpots: noiseSpots, makeLevel: makeLevel, dayOf: dayOf, rating: rating,
+            RAMP_LEVELS: RAMP_LEVELS, ICONS_N: ICONS_N, VIEW_S: VIEW_S, RESP_S: RESP_S, TWO_FROM: TWO_FROM, PAIR_P: PAIR_P, YEARS: YEARS, DISTRACT_S: DISTRACT_S, NOISE_COPIES: NOISE_COPIES, NOISE_SIZE: NOISE_SIZE, NOISE_H: NOISE_H, MOVE_MS: MOVE_MS, BLINK_MS: BLINK_MS, ICONS: ICONS, WEEK: WEEK, MAX_LEVEL: MAX_LEVEL
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

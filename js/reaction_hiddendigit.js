@@ -24,17 +24,19 @@
     /* ═══ 可以自己調的參數 ═══ */
     var RAMP_LEVELS = 30;                       /* 幾題之後難度到頂 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
-    var TIME_MUL = [2.0, 3.0];                  /* 限時倍率：第 1 題 → 到頂 */
+    var TIME_MUL = [1.6, 3.0];                  /* 限時倍率：第 1 題 → 到頂 */
     /* 各題型：from＝第幾題起出現；sec＝基本限時（秒）；a／b＝兩個數字的範圍 */
     var TYPES = {
-        add2: { from: 1, sec: 6, op: '+', a: [11, 89], b: [11, 89] },
-        sub2: { from: 5, sec: 6, op: '−', a: [40, 99], b: [11, 60] },
-        add3: { from: 10, sec: 8, op: '+', a: [101, 899], b: [101, 899] },
-        mul1: { from: 6, sec: 9, op: '×', a: [12, 99], b: [3, 9] },
+        add2: { from: 1, sec: 6, op: '+', a: [25, 99], b: [25, 99] },
+        sub2: { from: 1, sec: 6, op: '−', a: [40, 99], b: [13, 60] },
+        add3: { from: 5, sec: 8, op: '+', a: [101, 899], b: [101, 899] },
+        mul1: { from: 3, sec: 9, op: '×', a: [12, 99], b: [3, 9] },
         mul2: { from: 14, sec: 14, op: '×', a: [12, 49], b: [12, 29] },
         mul31: { from: 22, sec: 12, op: '×', a: [101, 199], b: [3, 9] }
     };
-    var LAST_W = [3, 1];                        /* 「個位數被遮住」的權重：第 1 題 → 到頂（其他位數權重一律 1） */
+    var LAST_W = [0.6, 1];                      /* 「個位數被遮住」的權重：第 1 題 → 到頂（其他位數權重一律 1；個位數最好算，所以前面少遮它） */
+    var OPERAND_FROM = 4;                       /* 第幾題起，遮住的數字可能在「被運算的數」裡（要倒著推，V1.68 加難） */
+    var OPERAND_P = 0.5;                        /* 遮在被運算的數裡的機率 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function typesFor(level) {
@@ -71,11 +73,18 @@
             if (type === 'sub2' && b >= a - 5) continue;
             var result = calc(type, a, b);
             if (result < 10) continue;
+            /* 前面就要有進位／借位，才不會一位一位看就知道 */
+            if (type === 'add2' && (a % 10) + (b % 10) < 10) continue;
+            if (type === 'sub2' && (a % 10) >= (b % 10)) continue;
             var digits = String(result).split('').map(Number);
-            var hidden = pickHidden(digits.length, level, rand);
-            return { type: type, a: a, b: b, op: t.op, result: result, digits: digits, hidden: hidden, answer: digits[hidden], text: a + ' ' + t.op + ' ' + b, full: a + ' ' + t.op + ' ' + b + ' ＝ ' + result };
+            /* side：遮在哪裡——'result' 答案、'a'／'b' 被運算的數（已知答案倒推，解只有一個） */
+            var side = 'result';
+            if (level >= OPERAND_FROM && rand() < OPERAND_P) side = rand() < 0.5 ? 'a' : 'b';
+            var part = side === 'result' ? digits : String(side === 'a' ? a : b).split('').map(Number);
+            var hidden = pickHidden(part.length, level, rand);
+            return { type: type, a: a, b: b, op: t.op, result: result, digits: digits, side: side, hidden: hidden, answer: part[hidden], text: a + ' ' + t.op + ' ' + b, full: a + ' ' + t.op + ' ' + b + ' ＝ ' + result };
         }
-        return { type: 'add2', a: 37, b: 45, op: '+', result: 82, digits: [8, 2], hidden: 1, answer: 2, text: '37 + 45', full: '37 + 45 ＝ 82' };
+        return { type: 'add2', a: 37, b: 45, op: '+', result: 82, digits: [8, 2], side: 'result', hidden: 1, answer: 2, text: '37 + 45', full: '37 + 45 ＝ 82' };
     }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
@@ -104,15 +113,26 @@
         var stage = api.stage, level = api.level;       /* stage：這一關的畫面容器（要畫的東西都放進去）；level：現在是第幾關 */
         var q = makeQuestion(level, api.rand);
         api.info = q;                                   /* 把這一關的題目資料掛在 api.info，測試與 debug 用（玩家看不到） */
-        console.log('[遮住的數字] 第 ' + level + ' 題：' + q.full + '，遮住第 ' + (q.hidden + 1) + ' 位（答案 ' + q.answer + '），限時 ' + ansMs(level, q.type) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
+        console.log('[遮住的數字] 第 ' + level + ' 題：' + q.full + '，遮住' + (q.side === 'result' ? '答案' : (q.side === 'a' ? '左邊' : '右邊')) + '第 ' + (q.hidden + 1) + ' 位（答案 ' + q.answer + '），限時 ' + ansMs(level, q.type) + ' ms');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
-        var eq = h('div', { 'class': 'qz-big hiddendigit-eq', text: q.text });
-        var ansRow = h('div', { 'class': 'hiddendigit-ans' });
-        var boxes = q.digits.map(function (d, i) {      /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
-            var b = h('div', { 'class': 'hiddendigit-box' + (i === q.hidden ? ' hiddendigit-box--hide' : ''), text: i === q.hidden ? '？' : String(d) });
-            ansRow.appendChild(b);                      /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+        var boxes = [];                                 /* 答案那一排與算式裡，被遮住的那一格 */
+        var hideBox = null;
+        /* 一個數字拆成一位一格；被遮住的那一位顯示「？」 */
+        function digitBox(d, hide, cls) {
+            var b = h('div', { 'class': cls + (hide ? ' hiddendigit-box--hide' : ''), text: hide ? '？' : String(d) });
+            if (hide) hideBox = b;
             return b;
+        }
+        /* 算式：遮在答案時直接寫字；遮在被運算的數時，那個數字要一位一格寫 */
+        var eq = h('div', { 'class': 'qz-big hiddendigit-eq' + (q.side === 'result' ? '' : ' hiddendigit-eq--boxed') });
+        ['a', 'op', 'b'].forEach(function (part) {      /* forEach：對陣列的每個元素各做一次 */
+            if (part === 'op') { eq.appendChild(h('span', { 'class': 'hiddendigit-op', text: ' ' + q.op + ' ' })); return; }
+            var s = String(q[part]);
+            if (q.side !== part) { eq.appendChild(h('span', { text: s })); return; }
+            s.split('').forEach(function (d, i) { eq.appendChild(digitBox(d, i === q.hidden, 'hiddendigit-inline')); });
         });
+        var ansRow = h('div', { 'class': 'hiddendigit-ans' });
+        q.digits.forEach(function (d, i) { var b = digitBox(d, q.side === 'result' && i === q.hidden, 'hiddendigit-box'); boxes.push(b); ansRow.appendChild(b); });
         ansRow.insertBefore(h('div', { 'class': 'hiddendigit-eqsign', text: '＝' }), ansRow.firstChild);
         var ask = h('div', { 'class': 'qz-note hiddendigit-ask', text: '被遮住的是哪一個數字？' });
         stage.appendChild(eq); stage.appendChild(ansRow); stage.appendChild(ask);
@@ -126,9 +146,9 @@
         function judge(v) {
             if (api.over) return;
             var ok = v === q.answer;
-            boxes[q.hidden].textContent = String(q.answer);  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-            boxes[q.hidden].classList.remove('hiddendigit-box--hide');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-            boxes[q.hidden].classList.add(ok ? 'hiddendigit-box--ok' : 'hiddendigit-box--bad');
+            hideBox.textContent = String(q.answer);  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+            hideBox.classList.remove('hiddendigit-box--hide');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            hideBox.classList.add(ok ? 'hiddendigit-box--ok' : 'hiddendigit-box--bad');
             if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 900 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             kit.flash(stage, false, api.my);
             api.fail({                                  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
@@ -153,7 +173,7 @@
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
             typesFor: typesFor, ansMs: ansMs, calc: calc, pickHidden: pickHidden, makeQuestion: makeQuestion, rating: rating,
-            TYPES: TYPES, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, TIME_MUL: TIME_MUL, LAST_W: LAST_W
+            TYPES: TYPES, RAMP_LEVELS: RAMP_LEVELS, OPERAND_FROM: OPERAND_FROM, MAX_LEVEL: MAX_LEVEL, TIME_MUL: TIME_MUL, LAST_W: LAST_W
         }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */

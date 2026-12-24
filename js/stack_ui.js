@@ -33,7 +33,7 @@
         var f = { W: W, ZH: ZH }, nodes = {}, piece = null, px0 = 0, locked = false, prevNode = null, onDrop = null, hint = null;
         function sy(y) { return PH + ZH - y; }          /* 世界座標（地板往上）→ SVG 座標（上方往下） */
         var svg = kit.svg('svg', { 'class': 'stackfield-svg', viewBox: '0 0 ' + W + ' ' + svgH, width: W, height: svgH }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素 */
-        kit.svg('line', { x1: 0, x2: W, y1: sy(ZH), y2: sy(ZH), 'class': 'stackfield-ceil' }, svg);
+        if (!o.noCeil) kit.svg('line', { x1: 0, x2: W, y1: sy(ZH), y2: sy(ZH), 'class': 'stackfield-ceil' }, svg);
         kit.svg('rect', { x: -4, y: sy(0), width: W + 8, height: FLOOR_H + 20, 'class': 'stackfield-floor' }, svg);
         var gWall = kit.svg('g', {}, svg);               /* 左右牆面（浮空疊疊樂）：畫在最底層，方塊與圓形都蓋在它上面 */
         var gGuide = kit.svg('g', {}, svg), gCircle = kit.svg('g', {}, svg), gBlocks = kit.svg('g', {}, svg), gFront = kit.svg('g', {}, svg);

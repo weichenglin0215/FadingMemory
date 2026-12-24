@@ -31,6 +31,25 @@
     var TIME_S = { 3: 120, 4: 420 };            /* 每一題的時間限制（秒，V1.58.0；依盤面邊長，給得很寬裕）：時間到還沒解開就失敗 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var PASS_DELAY_MS = 1300;                       /* 答對（過關）後停多久才換下一關（毫秒，1300 毫秒＝1.3 秒） */
+    /* 3×3 用的數字（V1.68：中間不再一定是 5）：一般的 3×3 魔方陣＝中心 c 加上偏移量（由 a、b 決定） */
+    var PLAIN_UNTIL = 2;                        /* 第 1～2 關：九個連續整數（不是 1～9） */
+    var STEP_UNTIL = 4;                         /* 第 3～4 關：等差（每次加 2 或 3） */
+    var CENTER_BAN = 5;                         /* 中間不會是這個數字 */
+    /* 4×4 的底盤（a=1 … p=16）；出題時再做旋轉、翻面、換排、用 17 減，瞬間就能出一盤（不必現場搜尋，手機才不會過關後卡住） */
+    var BASE4 = [
+        'fpkacinhjdgmoebl', 'kdmfhipajgboencl', 'okbfjdmghnciaepl', 'pekbdignalfomhjc',
+        'beolpkafchnimjdg', 'nlagecjpkmhbdfoi', 'fnckogbjaiphldme', 'hnicakpfoebljdgm',
+        'jkfgphiacmdnebol', 'ebpkmhjcligfdoan', 'picfgblmjoedahnk', 'clfmohjanigdbekp',
+        'ebpkolfajmchdgin', 'loebfakpinhcgdjm', 'dgmjnichkpfaeblo', 'gmbldjeonhkaicpf',
+        'bngkcofjpdiemalh', 'jlgeafkphcniombd', 'iepdlhmafjcogkbn', 'pgbijahoclmfenkd',
+        'ocfjahmlpidebnkg', 'efkloibhjpgadcnm', 'idpecfjonkgbhmal', 'fnckgojbldemiaph',
+        'clenjmdgfapkohib', 'canplobemjgdfhki', 'amdplhieocnbfjgk', 'pleagfkjbmdoicnh',
+        'ngidbkepcjhmofla', 'mpadfbkocgnjlihe', 'kgjfbihoedmlpnca', 'lbeogmjdichnfpka',
+        'jhkeoandflgicmbp', 'lafognidmhcjbkpe', 'fodicjepmhkblang', 'ofjchamlipdebkgn',
+        'dhimkofbnjcgeapl', 'admphobinelckjgf', 'hkmbcjpengalifdo', 'epbkmhjcligfdaon',
+        'bapokmdfnhicglej', 'pleacfknbihomgjd', 'apjgmdfkhioblecn', 'mcbpkhejfilgdnoa',
+        'ehlijkgfcbnopmad', 'ncmdkjheboapgfli', 'cfojekbplhmanidg', 'bngkipedhcjmoalf'
+    ];
     var CELL_MAX = 84;                              /* 每個格子的最大邊長（px） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
@@ -60,8 +79,10 @@
     /* 用回溯法找魔方陣：givens 是已固定的格子（0＝空），一格一格由左上往右下填，不合規定就退回上一格；最多找 limit 個答案。
        rand 有給就用亂數順序試數字（用來「隨機造一個魔方陣」）。回傳 { count 找到幾個, first 第一個 }。
        剪枝（提早放棄走不通的路）：每排／列／對角線的加總不能超過魔術數、填滿那條線時要剛好等於魔術數。 */
-    function search(n, givens, limit, rand) {
-        var M = magicSum(n), total = n * n, g = new Array(total).fill(0), used = new Array(total + 1).fill(false), i;  /* new Array(n).fill(v)：建立長度 n、每一格都是 v 的陣列 */
+    function search(n, givens, limit, rand, nums) {
+        var total = n * n, g = new Array(total).fill(0), used = {}, i;
+        if (!nums) { nums = []; for (i = 1; i <= total; i++) nums.push(i); }     /* nums：這一盤要用的 n² 個數字（預設 1～n²） */
+        var M = nums.reduce(function (t, v) { return t + v; }, 0) / n;
         for (i = 0; i < total; i++) if (givens[i]) { if (used[givens[i]]) return { count: 0, first: null }; used[givens[i]] = true; }
         var colSum = new Array(n).fill(0), d1 = 0, d2 = 0, count = 0, first = null;
         /* rec(pos)：填第 pos 格（遞迴）。rowSum、colSum、d1、d2 是目前「排／列／兩條對角線」已經累計的和，每填一格就更新，退回時再減掉（回溯） */
@@ -71,7 +92,7 @@
             for (k = 0; k < c; k++) rowSum += g[r * n + k];
             var vals = [];
             if (givens[pos]) vals.push(givens[pos]);
-            else { for (var v0 = 1; v0 <= total; v0++) if (!used[v0]) vals.push(v0); if (rand) vals = kit.shuffle(vals, rand); }  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
+            else { for (var v0 = 0; v0 < total; v0++) if (!used[nums[v0]]) vals.push(nums[v0]); if (rand) vals = kit.shuffle(vals, rand); }  /* kit.shuffle(陣列, rand)：把陣列隨機洗牌，回傳新陣列（不會動到原本的） */
             for (var vi = 0; vi < vals.length; vi++) {
                 var v = vals[vi], fixed = !!givens[pos];
                 var rs = rowSum + v;
@@ -109,32 +130,67 @@
     }
     /* 符合提示（givens：0＝空格）的魔方陣有幾個（最多數到 limit） */
     /* 符合這些提示的魔方陣有幾個（最多數到 limit）：出題時用它確認「答案只有一個」 */
-    function countMatching(n, givens, limit) { return search(n, givens, limit || 2, null).count; }
+    function countMatching(n, givens, limit, nums) { return search(n, givens, limit || 2, null, nums).count; }
+
+    /* 第幾關用哪一種 3×3：回傳一盤完整的答案（中間是 c，不會是 5） */
+    function make3(level, rand) {
+        var a, b, c;
+        if (level <= STEP_UNTIL) {
+            b = level <= PLAIN_UNTIL ? 1 : kit.randInt(2, 3, rand);
+            a = 3 * b;                                                  /* a＝3b：九個數字剛好等差 */
+        } else {
+            do { a = kit.randInt(3, 8, rand); b = kit.randInt(1, a - 1, rand); } while (a === 2 * b || a === 3 * b);
+        }
+        do { c = a + b + kit.randInt(1, 9, rand); } while (c === CENTER_BAN);
+        var base = [c - a, c + a + b, c - b, c + a - b, c, c - a + b, c + b, c - a - b, c + a];
+        return transform(3, base, rand);
+    }
+    /* 把一盤魔方陣旋轉／翻面（仍然是魔方陣） */
+    function transform(n, sq, rand) {
+        var turn = kit.randInt(0, 3, rand), flip = rand() < 0.5, out = [], r, c, k;
+        for (r = 0; r < n; r++) for (c = 0; c < n; c++) {
+            var rr = r, cc = flip ? n - 1 - c : c;
+            for (k = 0; k < turn; k++) { var t = rr; rr = cc; cc = n - 1 - t; }
+            out.push(sq[rr * n + cc]);
+        }
+        return out;
+    }
+    /* 從底盤變出一盤 4×4：列和行用同一種「前後對稱」的換法（對角線才不會壞掉），再旋轉翻面、一半的機會全部用 17 減 */
+    var PERM4 = [[0, 1, 2, 3], [3, 1, 2, 0], [0, 2, 1, 3], [3, 2, 1, 0], [1, 0, 3, 2], [2, 3, 0, 1], [1, 3, 0, 2], [2, 0, 3, 1]];
+    function make4(rand) {
+        var s = kit.pick(BASE4, rand), p = kit.pick(PERM4, rand), flip17 = rand() < 0.5, out = [], r, c;
+        for (r = 0; r < 4; r++) for (c = 0; c < 4; c++) {
+            var v = s.charCodeAt(p[r] * 4 + p[c]) - 96;                /* 'a' → 1 */
+            out.push(flip17 ? 17 - v : v);
+        }
+        return transform(4, out, rand);
+    }
     /* 出一題：{ n, solution, givens, count, M }。usedSolutions（選填）：3×3 前幾關不要重複用同一個答案 */
     /* 出一題：先挑一個答案（3×3 從 8 個裡挑、4×4 用 search 隨機造），再隨機挑幾格當提示，
        用 countMatching 確認「只有這個答案」才收；300 次都不唯一就多給一個提示。usedSolutions：3×3 的前幾關不重複用同一個答案。 */
     function makePuzzle(level, rand, usedSolutions) {
         rand = rand || Math.random;
-        var n = sizeFor(level), k = givensFor(level), sol = null, tries = 0;
+        var n = sizeFor(level), k = givensFor(level), sol = null, tries = 0, i;
         if (n === 3) {
-            var all = enumerate3(), fresh = usedSolutions ? all.filter(function (s) { return usedSolutions.indexOf(s.join(',')) < 0; }) : all;  /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */
-            sol = kit.pick(fresh.length ? fresh : all, rand);  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
-        } else sol = search(4, new Array(16).fill(0), 1, rand).first;
-        var cells = Array.apply(null, Array(n * n)).map(function (_, i) { return i; }), want = k;  /* Array.apply(null, Array(n)).map(...)：建立「0 到 n−1 的編號陣列」的常見寫法 */
+            for (i = 0; i < 20; i++) { sol = make3(level, rand); if (!usedSolutions || usedSolutions.indexOf(sol.join(',')) < 0) break; }
+        } else sol = make4(rand);
+        var nums = sol.slice().sort(function (x, y) { return x - y; });
+        var M = nums.reduce(function (t, v) { return t + v; }, 0) / n;
+        /* 3×3 的提示永遠不給中間那一格（中間是多少要自己想） */
+        var cells = Array.apply(null, Array(n * n)).map(function (_, j) { return j; }).filter(function (j) { return !(n === 3 && j === 4); }), want = k;
         while (true) {
             for (var t = 0; t < 300; t++) {
                 var pick = kit.shuffle(cells, rand).slice(0, want), givens = new Array(n * n).fill(0);
                 pick.forEach(function (c) { givens[c] = sol[c]; });  /* forEach：對陣列的每個元素各做一次 */
-                if (countMatching(n, givens, 2) === 1) return { n: n, solution: sol, givens: givens, count: want, M: magicSum(n) };
+                if (countMatching(n, givens, 2, nums) === 1) return { n: n, solution: sol, givens: givens, count: want, M: M, nums: nums };
             }
             want++;          /* 這個提示數怎麼挑都不唯一：多給一個 */
-            if (++tries > n * n) return { n: n, solution: sol, givens: sol.slice(), count: n * n, M: magicSum(n) };
+            if (++tries > n * n) return { n: n, solution: sol, givens: sol.slice(), count: n * n, M: M, nums: nums };
         }
     }
-    /* 每條線現在的狀況：{ sum, empty（空格數）, diff（目標 − 目前加總）, full, ok } */
-    /* 每條線現在的狀況：加總 sum、空格數 empty、離目標還差多少 diff（目標 − 目前）、填滿了嗎 full、填滿而且剛好嗎 ok（畫面上「差 N／多 N／✓／✗」就來自這裡） */
-    function lineStatus(n, grid) {
-        var M = magicSum(n);
+
+    function lineStatus(n, grid, M) {
+        M = M || magicSum(n);
         return linesOf(n).map(function (ln) {           /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
             var sum = 0, empty = 0;
             ln.forEach(function (i) { if (grid[i]) sum += grid[i]; else empty++; });
@@ -142,14 +198,14 @@
         });
     }
     /* 解開了嗎：每格都有數字、而且每條線都剛好是魔術數 */
-    function isSolved(n, grid) {
+    function isSolved(n, grid, M) {
         for (var i = 0; i < grid.length; i++) if (!grid[i]) return false;
-        return lineStatus(n, grid).every(function (s) { return s.ok; });
+        return lineStatus(n, grid, M).every(function (s) { return s.ok; });
     }
     /* 提示：挑一格「沒填對」的，優先選它所在的線剩下的空格最少的那一格（最好推理） */
     /* 提示：在「沒填對」的格子裡，挑它所在的線「剩下空格最少」的那格（最容易推理的一格） */
     function hintCell(pz, grid) {
-        var n = pz.n, ls = linesOf(n), st = lineStatus(n, grid), best = -1, bs = 99;
+        var n = pz.n, ls = linesOf(n), st = lineStatus(n, grid, pz.M), best = -1, bs = 99;
         for (var i = 0; i < n * n; i++) {
             if (grid[i] === pz.solution[i]) continue;
             var sc = 99;
@@ -219,11 +275,11 @@
         pad.style.gridTemplateColumns = 'repeat(' + (total === 9 ? 5 : 9) + ', minmax(0, 1fr))';
         var keys = [];
         /* 一個數字一顆鍵（用立即執行函式存住 dg，原因同上）；用過的數字會變灰 */
-        for (var d = 1; d <= total; d++) (function (dg) {
+        pz.nums.forEach(function (dg) {
             var b = h('button', { 'class': 'btn btn--sky magicsq-key', type: 'button', text: String(dg) });
             kit.onTap(b, function () { enter(dg); });   /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
             pad.appendChild(b); keys.push(b);
-        })(d);
+        });
         var eraser = h('button', { 'class': 'btn btn--line magicsq-key', type: 'button', text: '⌫' });
         kit.onTap(eraser, function () { enter(0); });
         pad.appendChild(eraser);
@@ -245,7 +301,7 @@
         }
         /* 重畫整個盤面：格子數字與狀態、每排每列旁邊的「差多少」、對角線、數字鍵是否已用過 */
         function paint() {
-            var st = lineStatus(n, grid), used = {};
+            var st = lineStatus(n, grid, pz.M), used = {};
             for (var i = 0; i < total; i++) {
                 cells[i].textContent = grid[i] ? String(grid[i]) : '';
                 cells[i].className = 'magicsq-cell' + (pz.givens[i] ? ' magicsq-cell--given' : grid[i] ? ' magicsq-cell--mine' : '') + (i === sel ? ' magicsq-cell--sel' : '') + (i === hint ? ' magicsq-cell--hint' : '') + (solved ? ' magicsq-cell--ok' : '');
@@ -258,7 +314,7 @@
                 var s = p[1];
                 diagTip.appendChild(h('span', { 'class': 'magicsq-diag__item' + (s.full ? (s.ok ? ' magicsq-diag__item--ok' : ' magicsq-diag__item--bad') : (s.diff < 0 ? ' magicsq-diag__item--bad' : '')), text: p[0] + ' ' + (s.full ? (s.ok ? '✓' : '✗') : (s.diff >= 0 ? '差 ' + s.diff : '多 ' + (-s.diff))) }));
             });
-            keys.forEach(function (b, k2) { b.disabled = !!used[k2 + 1]; b.classList.toggle('magicsq-key--used', !!used[k2 + 1]); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            keys.forEach(function (b, k2) { var u = !!used[pz.nums[k2]]; b.disabled = u; b.classList.toggle('magicsq-key--used', u); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
         }
         /* 點選一格 */
         function select(i) { if (solved) return; sel = i; paint(); }
@@ -267,9 +323,11 @@
             if (solved) return;
             if (sel < 0) { tip.textContent = '先點一格，再點數字'; return; }
             if (pz.givens[sel]) { tip.textContent = '這格是題目給的'; return; }
+            if (v && grid.indexOf(v) >= 0 && grid[sel] !== v) return;   /* 用過的數字（灰色鍵）按了不算 */
             hint = -1; grid[sel] = v; tip.textContent = tipText;
             paint();
-            if (isSolved(n, grid)) win();
+            if (isSolved(n, grid, pz.M)) win();
+            else if (grid.every(function (x) { return !!x; })) tip.textContent = '填滿了，但還有線不是 ' + pz.M + '（看打 ✗ 的地方）';
         }
         /* 解開：全部變綠、閃綠光並過關 */
         function win() {
@@ -288,8 +346,8 @@
         /* 重來：盤面回到題目的樣子 */
         function reset() { if (solved) return; grid = pz.givens.slice(); sel = -1; hint = -1; paint(); }
         /* 給測試／debug 用：api.solve 一鍵填成答案、api.wrong 故意填錯一格、api.state 回報目前狀態 */
-        api.solve = function () { grid = pz.solution.slice(); paint(); if (isSolved(n, grid)) win(); };
-        api.wrong = function () { for (var i = 0; i < total; i++) if (!pz.givens[i]) { grid[i] = pz.solution[i] % total + 1; break; } paint(); };
+        api.solve = function () { grid = pz.solution.slice(); paint(); if (isSolved(n, grid, pz.M)) win(); };
+        api.wrong = function () { for (var i = 0; i < total; i++) if (!pz.givens[i]) { grid[i] = pz.nums[(pz.nums.indexOf(pz.solution[i]) + 1) % total]; break; } paint(); };
         api.state = function () { return { grid: grid.slice(), solved: solved, hintsLeft: hintsLeft }; };
         /* 時間限制（V1.58.0）：時間橫條跑完還沒解開就失敗（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；解開時 api.pass 會自己停掉倒數） */
         api.timer(TIME_S[n] * 1000, function () {
@@ -305,11 +363,11 @@
     var G = {
         id: ID,
         name: '魔方陣',
-        rule: '把數字 1、2、3… 各填一次，讓**每一橫排、每一直行、兩條對角線，加起來的總和都一樣**（3×3 是 15，4×4 是 34）。盤面已經給了幾個數字。點空格，再點下面的數字（用過的數字會變灰）；每一排、每一列旁邊會寫「差多少」（還需要再加多少），對角線的在盤面下面，填到剛好就變成 ✓。每一題限時（3×3 是 2 分鐘、4×4 是 7 分鐘，很寬裕），**時間到還沒解開就結束**；全部填對就換下一題，想提早結束就按左上角「返回」，成績是解開幾題。',
+        rule: '把下面數字鍵上的數字**各填一次**，讓**每一橫排、每一直行、兩條對角線，加起來的總和都一樣**（總和寫在盤面下面）。3×3 用的數字每一題都不一樣，**中間不一定是 5**；4×4 固定是 1～16、總和 34。盤面已經給了幾個數字。點空格，再點下面的數字（用過的數字會變灰）；每一排、每一列旁邊會寫「差多少」（還需要再加多少），對角線的在盤面下面，填到剛好就變成 ✓。每一題限時（3×3 是 2 分鐘、4×4 是 7 分鐘，很寬裕），**時間到還沒解開就結束**；全部填對就換下一題，想提早結束就按左上角「返回」，成績是解開幾題。',
         mount: mount,
         score: SCORE,
         test: {
-            magicSum: magicSum, sizeFor: sizeFor, givensFor: givensFor, linesOf: linesOf, search: search, enumerate3: enumerate3, countMatching: countMatching,
+            magicSum: magicSum, sizeFor: sizeFor, givensFor: givensFor, linesOf: linesOf, search: search, enumerate3: enumerate3, countMatching: countMatching, make3: make3, make4: make4, BASE4: BASE4, CENTER_BAN: CENTER_BAN,
             makePuzzle: makePuzzle, lineStatus: lineStatus, isSolved: isSolved, hintCell: hintCell, rating: rating,
             LEVELS3: LEVELS3, GIVENS3: GIVENS3, GIVENS4: GIVENS4, RAMP_LEVELS: RAMP_LEVELS, HINTS: HINTS, MAX_LEVEL: MAX_LEVEL
         }

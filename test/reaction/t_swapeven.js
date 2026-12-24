@@ -70,7 +70,7 @@ for (const lv of [1, 6, 12, 24, 40, 90]) { const t0 = Date.now(); let worst = 0;
 // 程式裡的接線
 { const rd = p => require('fs').readFileSync(require('path').resolve(__dirname, p), 'utf8'), src = rd('../../js/reaction_swapeven.js'), css = rd('../../css/games/reaction_swapeven.css').split(/\s+/).join(' '), boot = rd('../../js/boot.js');
   ok(/api\.fail\(\{ delay: 3600/.test(src) && /swapeven-card--ans/.test(src), '失敗停格 3 秒以上、綠框標出正確的牌');
-  ok(/\.swapeven-card--ans \{[^}]*var\(--c-ok\)/.test(css) && /\.swapeven-bub--bad \{[^}]*var\(--c-bad/.test(css) && /\.swapeven-op \{[^}]*var\(--c-ink\)/.test(css), '綠框、紅字、符號用 CSS 變數');
+  ok(/\.swapeven-card--ans \{[^}]*var\(--c-ok\)/.test(css) && /\.swapeven-bub--bad \{[^}]*var\(--c-bad/.test(css) && /\.swapeven-op \{[^}]*var\(--c-blue\)/.test(css), '綠框、紅字、符號用 CSS 變數');
   ok(src.includes('swapeven-op') && /\[q\.oa, q\.ob\]\.forEach/.test(src) && /x0 \+ \(idx \+ 1\) \* cw \+ idx \* opW/.test(src), '牌與牌之間畫出運算符號（空隙 opW）');
   ok(src.includes('swapeven-bub--hide') && css.includes('.swapeven-bub--hide { visibility: hidden;') && src.includes('function showSums') && src.indexOf('showSums();') > 0, '隱藏答案：泡泡加 swapeven-bub--hide、交換後 showSums 再顯示');
   ok(src.includes('function fitFont') && src.includes('measureText') && src.includes('FILL_W') && src.includes('fontPx'), '數字字級：用真實字型量字寬、填滿答案卡');

@@ -42,12 +42,13 @@
 
 /* 「calendar-title」這個元素的樣式 */
 .calendar-title {
-    padding: var(--sp-1) 0;                             /* 內縮（padding，內容跟邊框的距離）：上 主題變數、左右 --sp-1、下 0 */
-    background: var(--cld-head);                        /* 背景：主題變數 --cld-head */
-    color: var(--c-card);                               /* 文字顏色：主題變數 --c-card */
-    font-size: var(--fs-lg);                            /* 字級：主題變數 --fs-lg */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    text-align: center;                                 /* 文字置中 */
+    height: 30px;                                       /* V1.68：紅色年月列變矮，空間留給日期格 */
+    background: var(--cld-head);
+    color: var(--c-card);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-bold);
+    line-height: 30px;
+    text-align: center;
 }
 
 /* 「calendar-week」這個元素的樣式 */
@@ -59,11 +60,11 @@
 
 /* 「calendar-wd」這個元素的樣式 */
 .calendar-wd {
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    line-height: 1.5;                                   /* 行高：1.5（文字每一行佔的高度） */
-    text-align: center;                                 /* 文字置中 */
+    color: var(--c-ink);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-bold);
+    line-height: 28px;
+    text-align: center;
 }
 
 /* 「calendar-wd」的「we」變化版的樣式 */
@@ -97,13 +98,16 @@
 
 /* 「calendar-no」這個元素的樣式 */
 .calendar-no {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 3px;                                          /* 離左邊 3px */
-    top: 0;                                             /* 離上邊 0 */
-    color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
-    font-size: var(--fs-xs);                            /* 字級：主題變數 --fs-xs */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    line-height: 1.2;                                   /* 行高：1.2（文字每一行佔的高度） */
+    position: absolute;
+    left: 3px;
+    top: 0;
+    z-index: 2;                                         /* 日期數字在最上層，壓在圖案上面 */
+    color: var(--c-ink);
+    font-size: 24px;
+    font-weight: var(--fw-black);
+    line-height: 1.1;
+    text-shadow: 0 0 3px var(--c-card), 0 0 3px var(--c-card), 0 0 2px var(--c-card), 0 0 2px var(--c-card);
+    pointer-events: none;
 }
 
 /* 「calendar-cell」在「正確（成功）時」的樣子的樣式 */
@@ -124,12 +128,12 @@
 
 /* 「calendar-sticker」這個元素的樣式 */
 .calendar-sticker {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 50%;                                          /* 離左邊 50% */
-    top: 55%;                                           /* 離上邊 55% */
-    transform: translate(-50%, -50%) rotate(-5deg);     /* 變形：移動 -50%, -50% 旋轉 -5deg */
-    transition: opacity 0.35s;                          /* 狀態改變時的過渡動畫（屬性、時間、緩動）：opacity 0.35s */
-    pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translate(-50%, 0) rotate(-4deg);
+    transition: opacity 0.35s;
+    pointer-events: none;
 }
 
 /* 「calendar-sticker」在「隱藏時」的樣子的樣式 */
@@ -162,86 +166,19 @@
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
 
-/* 圖示（手繪貼紙風格）：外框是深色線條、填色用主題色 */
+/* 圖案（圖集貼圖） */
 .calendar-icon {
-    display: block;                                     /* 獨佔一整行的區塊 */
-    overflow: visible;                                  /* 超出的內容照樣顯示 */
+    display: block;
 }
 
-/* 「calendar-s」這個元素的樣式 */
-.calendar-s {
-    stroke: var(--c-ink);                               /* SVG 線條顏色：主題變數 --c-ink */
-    stroke-width: 2.6;                                  /* SVG 線條粗細：2.6 */
-    stroke-linecap: round;                              /* SVG 線條端點形狀：round */
-    stroke-linejoin: round;                             /* SVG 線條轉角形狀：round */
+/* 沒答到的正確日期：綠色虛線圈 */
+.calendar-cell--miss {
+    outline: 5px dashed var(--c-ok);
+    outline-offset: -5px;
+    border-radius: 50%;
+    background: var(--c-ok-soft);
 }
 
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-s--fill {
-    fill: var(--c-card);                                /* SVG 圖形的填色：主題變數 --c-card */
-}
-
-/* 「calendar-s」的「fill2」變化版的樣式 */
-.calendar-s--fill2 {
-    fill: var(--cld-pink);                              /* SVG 圖形的填色：主題變數 --cld-pink */
-}
-
-/* 「calendar-s」在「只有外框時」的樣子的樣式 */
-.calendar-s--line {
-    fill: none;                                         /* SVG 圖形的填色：none */
-}
-
-/* 「calendar-s」的「red」變化版的樣式 */
-.calendar-s--red {
-    fill: var(--c-bad-light);                           /* SVG 圖形的填色：主題變數 --c-bad-light */
-}
-
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-icon--hospital .calendar-s--fill {
-    fill: var(--c-blue-light);                          /* SVG 圖形的填色：主題變數 --c-blue-light */
-}
-
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-icon--cake .calendar-s--fill {
-    fill: var(--cld-cream);                             /* SVG 圖形的填色：主題變數 --cld-cream */
-}
-
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-icon--box .calendar-s--fill {
-    fill: var(--cld-cream);                             /* SVG 圖形的填色：主題變數 --cld-cream */
-}
-
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-icon--bill .calendar-s--fill {
-    fill: var(--c-green-light);                         /* SVG 圖形的填色：主題變數 --c-green-light */
-}
-
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-icon--scissors .calendar-s--fill {
-    fill: var(--c-yellow-soft);                         /* SVG 圖形的填色：主題變數 --c-yellow-soft */
-}
-
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-icon--briefcase .calendar-s--fill {
-    fill: var(--c-orange);                              /* SVG 圖形的填色：主題變數 --c-orange */
-}
-
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-icon--bowl .calendar-s--fill {
-    fill: var(--c-blue-light);                          /* SVG 圖形的填色：主題變數 --c-blue-light */
-}
-
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-icon--ball .calendar-s--fill {
-    fill: var(--c-orange);                              /* SVG 圖形的填色：主題變數 --c-orange */
-}
-
-/* 「calendar-s」的「fill」變化版的樣式 */
-.calendar-icon--plane .calendar-s--fill {
-    fill: var(--c-blue-light);                          /* SVG 圖形的填色：主題變數 --c-blue-light */
-}
-
-/* 圖示消失之後、問題出現之前：問題列上亂跳、閃爍的干擾圖示（V1.36.0） */
 .calendar-noise {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 0;                                            /* 離左邊 0 */

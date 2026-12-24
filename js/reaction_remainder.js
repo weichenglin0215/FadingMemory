@@ -118,7 +118,7 @@
 
         var eq = h('div', { 'class': 'qz-big remainder-eq', text: q.n + ' ÷ ' + q.d });
         var ask = h('div', { 'class': 'qz-note remainder-ask', text: '餘數是多少？' });
-        var reveal = h('div', { 'class': 'qz-note remainder-reveal' });
+        var reveal = h('div', { 'class': 'qz-note remainder-reveal' });   /* 答完：大大的綠色「餘數 X」＋算式 */
         stage.appendChild(eq); stage.appendChild(ask); stage.appendChild(reveal);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var grid = kit.btnGrid(stage, q.options.map(function (v) {  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
             return { text: String(v), kind: 'sky', cls: 'remainder-btn', onTap: function () { judge(v); } };
@@ -132,11 +132,15 @@
             if (api.over) return;
             var ok = v === q.r;
             eq.classList.add(ok ? 'qz-ok' : 'qz-bad');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-            reveal.textContent = q.explain + '，餘數是 ' + q.r;  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 1000 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
+            ask.style.display = 'none';
+            reveal.appendChild(h('div', { 'class': 'remainder-ans', text: '餘數 ' + q.r }));
+            reveal.appendChild(h('div', { 'class': 'remainder-explain', text: q.explain }));
+            bRight.classList.add('remainder-btn--ok');
+            if (v != null && !ok) grid.btns[q.options.indexOf(v)].classList.add('remainder-btn--bad');   /* 點錯的那一顆改成紅底 */
+            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 1600 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             kit.flash(stage, false, api.my);
             api.fail({                                  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
-                delay: 2300, lines: [
+                delay: 2800, lines: [
                     (v == null ? '時間到！' : '你選了 ' + v) + '，正確餘數是 ' + q.r,
                     q.explain
                 ]

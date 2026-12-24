@@ -32,25 +32,25 @@
 
 /* 看過的字：書法練習簿，大大的黑色楷書 */
 .seenchars-show {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 12px;                                         /* 離左邊 12px */
-    right: 12px;                                        /* 離右邊 12px */
-    top: 80px;                                          /* 離上邊 80px */
-    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
-    flex-wrap: wrap;                                    /* 放不下就換行 */
-    justify-content: center;                            /* 子元素沿排列方向置中 */
-    gap: var(--sp-3);                                   /* 子元素之間的空隙：主題變數 --sp-3 */
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: 80px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
 }
 
 /* 「seenchars-show」裡面的「ch」部分的樣式 */
 .seenchars-show__ch {
-    background: var(--skc-paper);                       /* 背景：主題變數 --skc-paper */
-    border: 3px solid var(--c-ink-soft);                /* 邊框（粗細、線型、顏色）：3px solid 主題變數 --c-ink-soft */
-    border-radius: var(--r-sm);                         /* 圓角：主題變數 --r-sm */
-    color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
-    font-family: var(--font-note);                      /* 字型：主題變數 --font-note */
-    font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
-    text-align: center;                                 /* 文字置中 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    background: var(--skc-paper);
+    border: 3px solid var(--c-ink-soft);
+    border-radius: var(--r-sm);
 }
 
 /* 「seenchars-info」這個元素的樣式 */
@@ -126,12 +126,13 @@
 
 /* 「seenchars-done」這個元素的樣式 */
 .seenchars-done {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 24px;                                         /* 離左邊 24px */
-    right: 24px;                                        /* 離右邊 24px */
-    bottom: 10px;                                       /* 離下邊 10px */
-    height: 96px;                                       /* 高度：96px */
-    font-size: var(--fs-xl);                            /* 字級：主題變數 --fs-xl */
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    bottom: 10px;
+    width: auto;
+    height: 80px;
+    font-size: var(--fs-xl);
 }
 
 /* 答錯：看過的字和你點的字並排，差異的筆畫塗紅 */
@@ -172,4 +173,10 @@
 /* 「seenchars-cmp__t」的「miss」變化版的樣式 */
 .seenchars-cmp__t--miss {
     color: var(--c-bad);                                /* 文字顏色：主題變數 --c-bad */
+}
+
+/* 字是畫在畫布上的（照筆畫外框置中，不會偏低） */
+.seenchars-glyph {
+    display: block;
+    pointer-events: none;
 }

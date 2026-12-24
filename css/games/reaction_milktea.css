@@ -125,8 +125,10 @@
 
 /* 「milktea-swirl」這個元素的樣式 */
 .milktea-swirl {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
+    position: absolute;
+    display: block;
+    pointer-events: none;
+    transition: opacity 0.6s;
 }
 
 /* 牛奶壺：平常直立，按住時往杯子傾斜；倒出一條白色細線 */

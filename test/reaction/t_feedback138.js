@@ -38,13 +38,7 @@ const ok = (c, m) => { total++; if (!c) { bad++; console.log('FAIL', m); } };
   ok(q.solution.length === q.free && T.failDelayMs(q.solution.length) >= 3000 + 2400, '實際出的一題：' + q.solution.length + ' 格，結算前共 ' + T.failDelayMs(q.solution.length) + ' 毫秒');
 }
 
-// ── 擀水餃皮 ──
-{
-  const T = game('reaction_dough.js').test;
-  ok(T.SAMPLE_R >= 160, '麵皮（樣品圓）加大：半徑 ' + T.SAMPLE_R + ' px（原本 112）');
-  // V1.63.0.0 起擀水餃皮整個重寫（拉控制點、不再用擀麵棍），原本檢查「擀開比例 ROLL_K」的兩項不適用了；新玩法的檢查在 t_dough.js
-  ok(T.SAMPLE_R * 2 + 40 <= 472, '加大的麵皮還放得進遊戲區（472 寬）：直徑 ' + T.SAMPLE_R * 2);
-}
+// ── 擀水餃皮 ── V1.68 起改用流體式麵團模擬（沒有樣品圓半徑了），檢查都在 t_dough.js
 
 console.log((bad ? bad + ' FAIL / ' : '') + total + ' checks');
 console.log(bad ? 'SOME FAILED' : 'ALL PASS');

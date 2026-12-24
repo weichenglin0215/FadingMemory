@@ -774,3 +774,36 @@
     font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
     font-variant-numeric: tabular-nums;                 /* 數字等寬，各列對齊 */
 }
+
+/* ═══ 設定彈窗最下面：開發者測試模式的兩個勾選框（只能勾一個；只有開發者帳號看得到）═══ */
+.set-dev {
+    display: flex;
+    gap: var(--sp-2);
+    width: 100%;
+}
+
+.set-dev__opt {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-2);
+    padding: var(--sp-2) 0;
+    border: 3px solid;
+    border-radius: var(--r-md);
+    background: var(--c-card);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-black);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.set-dev__opt--test {
+    color: var(--c-red);
+    border-color: var(--c-red);
+}
+
+.set-dev__opt--ok {
+    color: var(--c-ok);
+    border-color: var(--c-ok);
+}

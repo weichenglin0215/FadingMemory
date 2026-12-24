@@ -1,0 +1,89 @@
+/* ═══════════════════════════════════════
+   reaction_pinball.css — 彈珠檯（js/reaction_pinball.js）的專屬樣式
+   · 這個檔案裡的 class 名稱一律以「pinball-」開頭；顏色一律用 css/theme.css 的 CSS 變數。
+   ═══════════════════════════════════════ */
+
+/* 遊戲場地 */
+.pinball-field {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    touch-action: none;                                 /* 點擊放珠子，關掉瀏覽器的捲動與縮放 */
+}
+
+.pinball-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* 檯面底板 */
+.pinball-board {
+    fill: var(--c-card-alt);
+    stroke: var(--c-ink-soft);
+    stroke-width: 3;
+}
+
+/* 上方可以放珠子的空白區 */
+.pinball-zone {
+    fill: var(--c-yellow-soft);
+    stroke: var(--c-orange);
+    stroke-width: 2;
+    stroke-dasharray: 8 8;
+}
+
+.pinball-zone__t {
+    fill: var(--c-ink-soft);
+    font-size: 24px;
+    font-weight: var(--fw-black);
+    pointer-events: none;
+}
+
+.pinball-peg {
+    fill: var(--c-ink-soft);
+}
+
+/* 剛被珠子撞到的釘子 */
+.pinball-peg--hit {
+    fill: var(--c-green);
+}
+
+.pinball-div {
+    stroke: var(--c-ink);
+    stroke-width: 6;
+    stroke-linecap: round;
+}
+
+/* 收集格：空的／有珠子／結算時還是空的 */
+.pinball-slot {
+    fill: var(--c-card);
+}
+
+.pinball-slot--full {
+    fill: var(--c-ok-soft);
+}
+
+.pinball-slot--bad {
+    fill: var(--c-bad-soft);
+    stroke: var(--c-bad);
+    stroke-width: 4;
+}
+
+.pinball-slot__n {
+    fill: var(--c-ink);
+    font-size: 20px;
+    font-weight: var(--fw-black);
+}
+
+.pinball-ball {
+    fill: var(--c-orange);
+    stroke: var(--c-ink);
+    stroke-width: 3;
+}
+
+.pinball-ball--rest {
+    opacity: 0.9;
+}

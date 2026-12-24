@@ -184,3 +184,25 @@ html:not(.stage-ready) #world {
     white-space: pre;                                   /* 空白與換行的處理：pre */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
+
+/* ═══ 開發者測試模式的提醒（js/devmode.js）：整個畫面一圈紅框＋下方紅色標籤；不擋任何點擊 ═══ */
+.devmode-badge {
+    position: fixed;
+    inset: 0;
+    border: 3px solid var(--c-red);
+    pointer-events: none;
+    z-index: 120;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.devmode-badge span {
+    padding: 0 var(--sp-3);
+    background: var(--c-red);
+    color: var(--c-card);
+    font-size: 12px;
+    font-weight: var(--fw-bold);
+    line-height: 16px;
+    border-radius: var(--r-md) var(--r-md) 0 0;
+}
