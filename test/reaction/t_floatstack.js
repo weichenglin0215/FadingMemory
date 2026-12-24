@@ -1,4 +1,4 @@
-// 浮空疊疊樂：出題（圓形最低位置、相鄰左右最小距離、「終」圓圈左右隨機）、牆面（第 1 關到天花板、到頂 0）、碰到終點不判天花板、方塊發法、整塊滑出畫面才拿掉、單一圓形取巧無效
+// 浮空疊疊樂：出題（圓圈最低位置、直欄排法讓兩個圓圈架不住方塊、三種圓圈、開局次數不夠直排到頂、「終」圓圈左右隨機）、牆面（第 1 關到天花板、到頂 0）、碰到終點不判天花板、方塊發法、整塊滑出畫面才拿掉、單一圓形取巧無效
 const { game, rng, seedOf } = require('./load.js');
 const G = game('reaction_floatstack.js'); const T = G.test;
 const SP = Reaction.stackPhys;
@@ -11,7 +11,7 @@ ok(T.CIRCLE_R * 2 < T.BLOCK_H, '圓形直徑比一層矮一點');
 { const p1 = T.paramsFor(1), pt = T.paramsFor(T.RAMP_LEVELS);
   ok(p1.circles === T.CIRCLES[0] && pt.circles === T.CIRCLES[1], '圓形數隨關卡變化');
   ok(p1.low === T.CIRCLE_LOW[0] * T.BLOCK_H && pt.low === T.CIRCLE_LOW[1] * T.BLOCK_H, '圓形最低位置：第 1 關 → 到頂');
-  ok(p1.dx === T.CIRCLE_DX[0] && pt.dx === T.CIRCLE_DX[1], '相鄰圓形左右最小距離：第 1 關 → 到頂');
+  ok(p1.reach === p1.wMax + 2 * T.CIRCLE_R + T.REACH_PAD && pt.reach === pt.wMax + 2 * T.CIRCLE_R + T.REACH_PAD, '兩欄的距離跟著最寬的方塊走');
   // 牆面（玩家意見 2026-12）：第 1 關一路到天花板虛線，極限關卡（第 RAMP_LEVELS 關）是 0，中間線性變矮
   ok(p1.wall === 1 && pt.wall === 0 && T.WALL[0] === 1 && T.WALL[1] === 0, '牆高比例：第 1 關 1、到頂 0');
   ok(T.RAMP_LEVELS === 30, '玩家指定第三十關牆高是 0');
@@ -21,7 +21,7 @@ ok(T.CIRCLE_R * 2 < T.BLOCK_H, '圓形直徑比一層矮一點');
 
 // 各關出題：高度照最低位置、由低到高、相鄰兩個左右距離夠、不重疊、在畫面裡
 const LEVELS = [1, 2, 3, 5, 8, 12, 18, 25, 30, 31, 60, 90];
-let n = 0, short = 0, forced = 0, pairs = 0, maxMs = 0; const sig = new Set(); const sides = { left: 0, right: 0 };
+let n = 0, short = 0, pairs = 0, maxMs = 0; const sig = new Set(); const sides = { left: 0, right: 0 };
 for (const lv of LEVELS) for (let k = 0; k < 60; k++) {
   const ZH = [400, 470, 520][k % 3];
   const t0 = Date.now(), q = T.makeLevel(lv, W, ZH, rnd); maxMs = Math.max(maxMs, Date.now() - t0);
@@ -33,7 +33,18 @@ for (const lv of LEVELS) for (let k = 0; k < 60; k++) {
   ok(cs.every((c, i) => i === 0 || c.y >= cs[i - 1].y - 1), '圓形由低到高排列 lv' + lv);
   ok(cs.every(c => c.x >= T.CIRCLE_R + T.CIRCLE_SIDE - 1 && c.x <= W - T.CIRCLE_R - T.CIRCLE_SIDE + 1), '圓形在畫面裡 lv' + lv);
   ok(cs.every((c, i) => cs.every((d, j) => i === j || Math.hypot(c.x - d.x, c.y - d.y) >= 2 * T.CIRCLE_R + T.CIRCLE_SPACE - 1)), '圓形彼此不重疊 lv' + lv);
-  ok(cs.every(c => c.bonus >= T.BONUS_MIN && c.bonus <= T.BONUS_MAX), '圓形上的數字 lv' + lv);
+  // 三種圓圈：最低的一定是加次數；×2／×3；負數第 NEG_FROM 關起才有
+  ok(cs[0].type === 'add', '最低的圓圈是加次數 lv' + lv);
+  ok(cs.every(c => c.type === 'add' ? c.n >= T.BONUS_MIN && c.n <= T.BONUS_MAX : c.type === 'mul' ? c.n === 2 || c.n === 3 : c.type === 'sub' && c.n >= T.PENALTY_MIN && c.n <= T.PENALTY_MAX), '圓圈上的數字 lv' + lv);
+  const muls = cs.filter(c => c.type === 'mul').length, subs = cs.filter(c => c.type === 'sub').length;
+  ok(muls >= 1 && muls <= p.mults, '有 ×2／×3 圓圈 lv' + lv + '：' + muls);
+  ok(lv < T.NEG_FROM ? subs === 0 : subs >= 1 && subs <= p.negs, '負數圓圈第 ' + T.NEG_FROM + ' 關起 lv' + lv + '：' + subs);
+  // 取巧防堵：任兩個圓圈不是「幾乎上下對齊又上下拉開」，就是「離得比一塊方塊搆得到的距離還遠」
+  ok(cs.every((c, i) => cs.every((d, j) => { if (i === j) return true; const dx = Math.abs(c.x - d.x), dy = Math.abs(c.y - d.y);
+    return (dx <= 2 * T.COLUMN_JITTER + 1 && dy >= T.COLUMN_DY) || Math.hypot(dx, dy) >= p.reach - 2 * T.COLUMN_JITTER - 1; })), '兩個圓圈架不住一塊方塊 lv' + lv);
+  // 開局次數不夠直排疊到「終」：需要的塊數 ＞ 開局次數
+  const need = Math.ceil((q.goal.y - q.goal.r - 3) / T.BLOCK_H);
+  ok(q.start === Math.max(T.MIN_START, need - p.short) && q.start < need, '開局次數比直排需要的少 lv' + lv + '：' + q.start + '／' + need);
   // 「終」圓圈：在天花板虛線下緣的最左邊或最右邊；踏腳圓形不壓到它；牆高跟關卡一致
   const g = q.goal; sides[g.side]++;
   ok(g.side === 'left' || g.side === 'right', '終點在左或右 lv' + lv);
@@ -42,24 +53,36 @@ for (const lv of LEVELS) for (let k = 0; k < 60; k++) {
   ok(cs.every(c => Math.hypot(c.x - g.x, c.y - g.y) >= g.r + c.r + T.CIRCLE_SPACE - 1), '踏腳圓形不壓到終點 lv' + lv);
   ok(q.wall === T.wallPx(p, ZH), '牆高 lv' + lv);
   if (cs.length === p.circles) {
-    ok(cs[0].y <= low + (top - low) / p.circles + 1 && cs[cs.length - 1].y >= top - (top - low) / p.circles - 1, '低處、高處都有圓形 lv' + lv);
-    for (let i = 1; i < cs.length; i++) {
-      const lo = T.CIRCLE_R + T.CIRCLE_SIDE, hi = W - lo, prev = cs[i - 1].x, gap = Math.abs(cs[i].x - prev);
-      pairs++;
-      if (gap >= p.dx - 1.5) continue;
-      forced++;                                     // 只有「兩邊都排不下」時才可以比較近，而且要放在最遠的那一邊
-      ok(prev - p.dx < lo && prev + p.dx > hi && gap >= Math.max(prev - lo, hi - prev) - 1.5, '相鄰圓形左右距離 lv' + lv + '：' + gap + ' < ' + p.dx);
-    }
+    pairs++;
+    ok(cs[0].y <= low + (top - low) / p.circles + 1 && cs[cs.length - 1].y >= top - (top - low) / p.circles - 1, '低處、高處都有圓圈 lv' + lv);
   }
 }
-console.log('出題 ' + n + ' 次，少放圓形 ' + short + ' 次，排不下改放最遠邊 ' + forced + '／' + pairs + '，最慢 ' + maxMs + 'ms');
+console.log('出題 ' + n + ' 次，少放圓圈 ' + short + ' 次，最慢 ' + maxMs + 'ms');
 ok(sig.size === n, '每次出題的位置都不一樣：' + sig.size + '／' + n);
 ok(sides.left > n * 0.35 && sides.right > n * 0.35, '終點左右隨機出現：' + JSON.stringify(sides));
 ok(short <= n * 0.05, '幾乎不會少放圓形');
 ok(maxMs < 100, '出題很快（不做物理模擬）');
-// 左右最小距離
-for (let i = 0; i < 500; i++) { const prev = 25 + rnd() * 422, x = T.pickX(prev, 150, 25, 447, rnd); ok(x >= 25 && x <= 447 && Math.abs(x - prev) >= 149.9, 'pickX 距離夠'); }
-ok(T.pickX(200, 400, 25, 447, rnd) === 447 && T.pickX(300, 400, 25, 447, rnd) === 25, '排不下就放到最遠的那一邊');
+// 碰到圓圈怎麼算次數：先加、再乘、最後扣，最少 0
+{ const A = n => ({ type: 'add', n }), M = n => ({ type: 'mul', n }), S = n => ({ type: 'sub', n });
+  ok(T.applyHits(3, [A(4)]).left === 7, '加次數');
+  ok(T.applyHits(3, [M(2)]).left === 6 && T.applyHits(3, [M(3)]).left === 9, '×2、×3');
+  ok(T.applyHits(0, [M(3)]).left === 0, '用最後一次碰到 ×3 還是 0');
+  ok(T.applyHits(5, [S(3)]).left === 2 && T.applyHits(2, [S(4)]).left === 0, '扣次數，最少 0');
+  ok(T.applyHits(2, [S(3), M(2), A(4)]).left === 9, '一次碰到好幾個：(2+4)×2−3');
+  ok(T.labelOf(A(5)) === '5' && T.labelOf(M(2)) === '×2' && T.labelOf(S(3)) === '-3', '圓圈上的字'); }
+// 取巧實測：只丟一塊（不從地板堆起）停不停得在半空（架在圓圈／牆上）
+{ const hr = rng(777); let held = 0, drops = 0;
+  for (const lv of [1, 5, 11, 20, 30]) for (let k = 0; k < 2; k++) {
+    const q = T.makeLevel(lv, W, 446, hr), p = q.params;
+    for (const [kind, w] of [['rect', p.wMin], ['rect', p.wMax], ['trap', p.wMax], ['tri', p.wMax]]) for (let x0 = 0; x0 <= W - w; x0 += 12) {
+      const sim = SP.create({ W, ZH: 446, trapTop: T.TRAP_TOP, wallH: q.wall, friction: T.FRICTION });
+      q.circles.forEach(c => sim.addCircle({ x: c.x, y: c.y, r: c.r }));
+      SP.drop(sim, { kind, w, h: T.BLOCK_H }, x0, { removeFallen: true, noCeiling: true }); drops++;
+      const b = sim.blocks[0]; if (b && Math.min(...SP.worldVerts(b, T.TRAP_TOP).map(v => v[1])) > 3) held++;
+    }
+  }
+  console.log('直接丟停在半空 ' + held + '／' + drops);
+  ok(held <= drops * 0.005, '幾乎沒辦法跳過「從地板往上堆」：' + held + '／' + drops); }
 // 發給玩家的方塊：形狀、寬度；前幾塊不是三角形
 { const c = { rect: 0, trap: 0, tri: 0 }; for (let i = 0; i < 3000; i++) { const b = T.makePiece(25, rnd), p = T.paramsFor(25); c[b.kind]++; ok(b.w >= p.wMin && b.w <= p.wMax && b.h === T.BLOCK_H, '方塊寬度'); }
   ok(c.tri > 300 && c.trap > 500 && c.rect > 900, '三種形狀都有：' + JSON.stringify(c));
@@ -73,6 +96,12 @@ for (const w of [30, 60, 90, 120]) for (const dx of [0, 0.5, -0.5]) {
 { const sim = SP.create({ W, ZH: 500 }); sim.addCircle({ x: 190, y: 100, r: 19 }); sim.addCircle({ x: 290, y: 100, r: 19 });
   const r = SP.drop(sim, { kind: 'rect', w: 160, h: 40 }, 160, { removeFallen: true });
   ok(r.fallen.length === 0 && sim.touching({ x: 190, y: 100, r: 19 }).length === 1 && sim.touching({ x: 290, y: 100, r: 19 }).length === 1, '架在兩個圓形上 → 站得住：' + JSON.stringify(r.fallen)); }
+// 寬三角形重心很低，放在單一圓形正上方照物理推得晃回來 → 要推到它滾下去
+for (const w of [60, 87, 113, 120]) for (const dx of [0, 1, -1, 3]) {
+  const sim = SP.create({ W, ZH: 500, trapTop: T.TRAP_TOP, friction: T.FRICTION }); const c = { x: 236, y: 200, r: T.CIRCLE_R }; sim.addCircle(c);
+  SP.drop(sim, { kind: 'tri', w, h: 40 }, 236 - w / 2 + dx, { removeFallen: true, noCeiling: true });
+  ok(sim.touching(c).length === 0, '三角形正放在單一圓形上 → 滾下來 w=' + w + ' dx=' + dx + ' y=' + (sim.blocks[0] && sim.blocks[0].y.toFixed(0)));
+}
 // 翻下去但還在畫面裡：留在盤面上（V1.63 玩家意見：不能只看傾斜角度）
 { const sim = SP.create({ W, ZH: 430, trapTop: T.TRAP_TOP });
   const put = (spec, x) => { const r = SP.drop(sim, spec, x, { removeFallen: true }); sim.commit(); return r; };
@@ -131,7 +160,7 @@ for (const w of [30, 60, 90, 120]) for (const dx of [0, 0.5, -0.5]) {
   ok(far.touching(farGoal).length === 0 && r3.ceiling.length > 0, '終點在另一頭、沒碰到：照樣判天花板：' + JSON.stringify(r3.ceiling)); }
 ok(T.rating(1) !== T.rating(4) && T.rating(4) !== T.rating(8) && T.rating(8) !== T.rating(13) && T.rating(13) !== T.rating(21), '評語分級');
 { const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_floatstack.js'), 'utf8');
-  ok(G.rule.indexOf(T.START_BLOCKS + ' 塊') > 0 && G.rule.indexOf(T.TIME_S + ' 秒') > 0 && G.rule.indexOf('圓形') > 0 && G.rule.indexOf('虛線') > 0, '玩法說明');
+  ok(G.rule.indexOf('比直排疊到「終」需要的少') > 0 && G.rule.indexOf('×2') > 0 && G.rule.indexOf('紅色') > 0 && G.rule.indexOf(T.TIME_S + ' 秒') > 0 && G.rule.indexOf('圓圈') > 0 && G.rule.indexOf('虛線') > 0, '玩法說明');
   ok(G.rule.indexOf('「終」') > 0 && G.rule.indexOf('牆面') > 0 && G.rule.indexOf('開啟牆面') > 0 && G.rule.indexOf('天花板') < 0 && G.rule.indexOf('撐不住') > 0, '玩法說明有講終點、牆面、開啟牆面勾選框（沒有天花板）');
   ok(src.indexOf("guide: 'edges'") > 0 && src.indexOf('steps: true') > 0 && src.indexOf('api.timer(TIME_S * 1000') > 0, '兩側虛線、步數橫條、每塊限時');
   ok(src.indexOf('stackfield-wallopt') > 0 && src.indexOf("'開啟牆面'") > 0 && src.indexOf('var wallOn = true') > 0, '標題列有「開啟牆面」勾選框，預設開啟');

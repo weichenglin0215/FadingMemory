@@ -11,7 +11,7 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    touch-action: none;                                 /* 點擊放珠子，關掉瀏覽器的捲動與縮放 */
+    touch-action: none;                                 /* 拖曳瞄準投珠，關掉瀏覽器的捲動與縮放 */
 }
 
 .pinball-svg {
@@ -98,10 +98,27 @@
     font-weight: var(--fw-black);
 }
 
-.pinball-ball {
+.pinball-ball,
+.pinball-aim__ball {
     fill: var(--c-orange);
     stroke: var(--c-ink);
     stroke-width: 3;
+}
+
+/* 瞄準中（手指按著、還沒放開）：檯面上緣的珠子＋往下的白色落點細線。平常藏著 */
+.pinball-aim {
+    display: none;
+    pointer-events: none;
+}
+
+.pinball-aim--on {
+    display: inline;
+}
+
+.pinball-aim__line {
+    stroke: var(--c-on-accent);                         /* 白色 */
+    stroke-width: 3;
+    stroke-linecap: round;
 }
 
 .pinball-ball--rest {

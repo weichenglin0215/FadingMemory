@@ -44,6 +44,12 @@ ok(unsettled === 0 && worst < 9, '都在時間內停穩');
 { const sim = T.simulate(100, 0, 3, T.makePegs(8), []), r = T.replayPlan(sim);
   ok(r.to - r.from <= T.REPLAY_S + 1e-9 && r.ms >= T.REPLAY_MIN_MS && r.ms <= T.REPLAY_MAX_MS, '重播最後三秒的慢動作');
   ok(sim.hits.length > 0 && T.activeHits(sim, sim.hits[0].t0 + 0.01).indexOf(sim.hits[0].i) >= 0, '撞到釘子時亮起來'); }
+// 點擊位置換算：舞台縮放、位移之後，畫面上檯面的左右兩端要對到檯面座標的 0 與 BW（手機上舞台縮小時右邊也要投得到）
+for (const s of [0.6, 0.78, 1, 1.5]) {
+  const box = { left: 30, top: 120, width: T.BW * s, height: T.BH * s };
+  const a = T.boardPoint(30, 120, box), b = T.boardPoint(30 + T.BW * s, 120 + T.BH * s, box), m = T.boardPoint(30 + T.BW * s * 0.9, 120, box);
+  ok(Math.abs(a.x) < 1e-9 && Math.abs(a.y) < 1e-9 && Math.abs(b.x - T.BW) < 1e-9 && Math.abs(b.y - T.BH) < 1e-9 && Math.abs(m.x - T.BW * 0.9) < 1e-9, '點擊位置換算 ×' + s);
+}
 ok(T.emptySlots([1, 0, 2, 0]).join() === '1,3' && T.emptySlots([1, 1]).length === 0, 'emptySlots');
 // 每一格都有辦法投進去；手有誤差（±10px）的機器人有機會過關（珠子停住會擋路，也算進去）
 const rates = [];

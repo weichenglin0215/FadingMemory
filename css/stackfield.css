@@ -119,8 +119,22 @@
     fill: var(--c-orange);                              /* SVG 填色：主題變數 --c-orange */
 }
 
-/* 已經碰到的圓形：變成綠色打勾 */
+/* 浮空疊疊樂的另外兩種圓圈：×2／×3 是綠色、負數是紅色（加次數的用上面預設的藍色） */
+.stackfield-circle--mul circle {
+    fill: var(--c-green);                               /* SVG 填色：主題變數 --c-green */
+}
+
+.stackfield-circle--sub circle {
+    fill: var(--c-red);                                 /* SVG 填色：主題變數 --c-red */
+}
+
+/* 已經碰到的圓圈：變成灰褐色打勾（綠色、紅色另有意思，不能拿來表示「碰過了」） */
 .stackfield-circle--got circle {
+    fill: var(--c-ink-soft);                            /* SVG 填色：主題變數 --c-ink-soft */
+}
+
+/* 「終」碰到了：變綠色 */
+.stackfield-circle--goal.stackfield-circle--got circle {
     fill: var(--c-green);                               /* SVG 填色：主題變數 --c-green */
 }
 
@@ -219,4 +233,9 @@
 
 .stackfield-msg--bad {
     color: var(--c-recall);                             /* 文字顏色：磚紅 */
+}
+
+/* 扣次數時飄的「-n」：紅色 */
+.stackfield-gain.stackfield-gain--sub {
+    fill: var(--c-red);                                 /* 文字顏色：紅 */
 }

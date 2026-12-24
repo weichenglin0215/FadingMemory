@@ -42,8 +42,9 @@
     var SETTLE_STEPS = 90;              /* 全部靜止連續多少步才算停下來（90 步＝1.5 秒；太短會把「還在慢慢滑」的當成停住了） */
     var MAX_STEPS = 1500;               /* 一次放下最多模擬幾步（25 秒） */
     var MIN_PEEK = 16;                  /* 滑出畫面被判出局的方塊，至少讓它露出多寬（px），玩家才看得到 */
-    var NUDGE_W = 1.6, NUDGE_V = 0.4;   /* 推停在單一圓形頂端的方塊一下：給它的轉速（弧度／秒）與橫向速度（公尺／秒） */
+    var NUDGE_W = 1.6, NUDGE_V = 0.4;   /* 推停在單一圓形頂端的方塊一下：給它的轉速（弧度／秒）與橫向速度（公尺／秒）；第 2、3 次橫向推得更用力 */
     var PERCH_TRIES = 3;                /* 最多推幾次 */
+    var PERCH_STEPS = 120;              /* 在單一圓形上搖了連續這麼多步（2 秒）還沒停，不用等它停就推（寬三角形會一直前後晃） */
     var TOUCH_TOL = 3;                  /* 方塊離浮空圓形幾 px 以內算「碰到」 */
 var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才不會穿過去（畫面上畫多厚是 stack_ui 的事，跟這個無關） */
 
@@ -234,9 +235,10 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
             if (box.x1 < need) bl.x += need - box.x1;
             else if (box.x0 > sim.W - need) bl.x -= box.x0 - (sim.W - need);
         }
-        /* 一直模擬到全部靜止（stopOnOut 時，一有方塊滑出畫面也停）；每一步的位置加進 frames。回傳 { steps, settled } */
-        sim.run = function (frames) {
-            var calm = 0;
+        /* 一直模擬到全部靜止（stopOnOut 時，一有方塊滑出畫面也停）；每一步的位置加進 frames。回傳 { steps, settled }。
+           watchPerch＝true：有方塊停在單一圓形上連續 PERCH_STEPS 步就先停下來（讓呼叫的人推它） */
+        sim.run = function (frames, watchPerch) {
+            var calm = 0, onOne = 0;
             for (var s = 1; s <= MAX_STEPS; s++) {
                 world.step(DT, VEL_IT, POS_IT);
                 readPoses();
@@ -249,6 +251,10 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
                 if (frames) frames.push(frame());
                 calm = quiet() ? calm + 1 : 0;
                 if (calm >= SETTLE_STEPS) return { steps: s, settled: true };
+                if (watchPerch && circleBodies.length) {
+                    onOne = sim.blocks.some(sim.perched) ? onOne + 1 : 0;
+                    if (onOne >= PERCH_STEPS) return { steps: s, settled: false };
+                }
             }
             return { steps: MAX_STEPS, settled: false };
         };
@@ -274,8 +280,9 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
             }
             return only;
         };
-        /* 把停在單一圓形頂端的方塊推一下（往它重心偏的那一邊），讓物理繼續算；回傳推了幾塊 */
-        sim.nudge = function () {
+        /* 把停在單一圓形頂端的方塊推一下（往它重心偏的那一邊），讓物理繼續算；回傳推了幾塊。power＝橫向力道的倍數。
+           寬的三角形重心比圓的半徑還低，照物理是「推一下會自己晃回來」的穩定平衡，要推得夠用力才滾得下去 */
+        sim.nudge = function (power) {
             var n = 0;
             sim.blocks.forEach(function (bl) {
                 var c = sim.perched(bl);
@@ -283,7 +290,7 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
                 var dir = bl.x >= c.getPosition().x * PPM ? 1 : -1, body = bodies[bl.id];
                 body.setAwake(true);
                 body.setAngularVelocity(-dir * NUDGE_W);    /* 引擎裡逆時針是正：往右倒＝順時針 */
-                body.setLinearVelocity(planck.Vec2(dir * NUDGE_V, 0));
+                body.setLinearVelocity(planck.Vec2(dir * NUDGE_V * (power || 1), 0));
                 n++;
             });
             return n;
@@ -339,8 +346,8 @@ var WALL_T = 40;                    /* 牆的厚度（px）：很厚，方塊才
         var frames = [], removedAt = [], fallen = [], ceiling = [];
         /* 算到靜止；停在單一圓形頂端的推一下再算 */
         function settle() {
-            var res = sim.run(frames);
-            for (var k = 0; k < PERCH_TRIES && res.settled && sim.nudge(); k++) res = sim.run(frames);
+            var res = sim.run(frames, true);
+            for (var k = 0; k < PERCH_TRIES && sim.nudge(1 + 4 * k); k++) res = sim.run(frames, k + 1 < PERCH_TRIES);
             return res;
         }
         var r = settle();

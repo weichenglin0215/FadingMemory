@@ -1,7 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
    reaction_pinball.js — 秒反應・彈珠檯
    樣式：css/games/reaction_pinball.css（這款專屬的 class 一律以「pinball-」開頭）
-   點檯子上方的空白區，就在那個左右位置放下一顆彈珠；彈珠撞著釘子掉進底下的收集格。
+   按住檯子左右拖曳瞄準，手指放開才在那個左右位置投下一顆彈珠；彈珠撞著釘子掉進底下的收集格。
+   按著的時候，檯面上緣顯示那顆珠子，珠子下緣往最上面那排釘子畫一條白色細線（落點提示，長度見 AIM_LINE）。
    **每一格都至少要有一顆彈珠**才過關：一填滿就過關（不用把珠子用完）；珠子投完還有空格就失敗。
    ───────────────────────────────────────────────────────────────────
    【版面】檯面大小、釘子的高度與左右間隔、收集格高度，都跟「看不到彈珠」（js/reaction_bounce.js）一樣，
@@ -36,6 +37,7 @@
     var VX_JITTER = 14;                         /* 放下時左右抖動的最大速度（px/秒） */
 
     var BALL_R = 17;                            /* 珠子半徑 */
+    var AIM_LINE = 0.75;                        /* 瞄準白線的長度：珠子下緣到最上面那排釘子距離的幾成（上端固定在珠子下緣） */
 
     /* 過關的慢動作重播 */
     var REPLAY_S = 3;                           /* 重播最後一顆珠子的最後幾秒 */
@@ -151,6 +153,11 @@
         var to = sim.tStop, from = Math.max(0, to - REPLAY_S);
         return { from: from, to: to, ms: Math.round(Math.max(REPLAY_MIN_MS, Math.min(REPLAY_MAX_MS, (to - from) / REPLAY_SPEED * 1000))) };
     }
+    /* 點擊位置（螢幕座標）換成檯面座標。box＝檯面底板「現在畫在螢幕上」的矩形（getBoundingClientRect，含整個舞台的縮放）。
+       V1.72（玩家回報：只能投在左邊 2/3）：以前用 svg.getScreenCTM()，iPhone／iPad 的 Safari 不會把舞台的 CSS 縮放算進去 */
+    function boardPoint(clientX, clientY, box) {
+        return { x: (clientX - box.left) / box.width * BW, y: (clientY - box.top) / box.height * BH };
+    }
     function emptySlots(counts) { var out = []; counts.forEach(function (n, i) { if (!n) out.push(i); }); return out; }
 
     function rating(n) {
@@ -177,12 +184,12 @@
         var field = h('div', { 'class': 'pinball-field' });
         stage.appendChild(field);
         var svg = kit.svg('svg', { 'class': 'pinball-svg', viewBox: '0 0 ' + BW + ' ' + BH, preserveAspectRatio: 'xMidYMid meet' }, field);
-        kit.svg('rect', { 'class': 'pinball-board', x: 0, y: 0, width: BW, height: BH, rx: 12 }, svg);
+        var board = kit.svg('rect', { 'class': 'pinball-board', x: 0, y: 0, width: BW, height: BH, rx: 12 }, svg);
         /* 上方可以放珠子的空白區：到最上面那排釘子為止 */
         var zoneH = TOP_Y + (ALL_ROWS - q.rows) * ROW_GAP - BALL_R - PEG_R - 6;
         kit.svg('rect', { 'class': 'pinball-zone', x: 6, y: 6, width: BW - 12, height: Math.max(56, zoneH - 6), rx: 10 }, svg);
         var zoneT = kit.svg('text', { 'class': 'pinball-zone__t', x: BW / 2, y: zoneH < 90 ? 42 : 64, 'text-anchor': 'middle' }, svg);
-        zoneT.textContent = '點這裡放珠子';
+        zoneT.textContent = '左右拖曳，放開投珠';
         var slotBg = [], slotTxt = [];
         for (i = 0; i < q.slots; i++) {
             slotBg.push(kit.svg('rect', { 'class': 'pinball-slot', x: i * W + 3, y: DIV_Y + 4, width: W - 6, height: SLOT_H - 8, rx: 8 }, svg));
@@ -191,6 +198,12 @@
             slotTxt.push(tx);
         }
         for (i = 1; i < q.slots; i++) kit.svg('line', { 'class': 'pinball-div', x1: i * W, y1: DIV_Y, x2: i * W, y2: BH }, svg);
+        /* 瞄準中的珠子與落點細線（手指按著才顯示）：線從珠子下緣往下，長度是到最上面那排釘子的 AIM_LINE 成。畫在釘子之前，不會蓋住釘子 */
+        var aimLayer = kit.svg('g', { 'class': 'pinball-aim' }, svg);
+        var lineTop = DROP_Y + BALL_R, lineEnd = lineTop + (TOP_Y + (ALL_ROWS - q.rows) * ROW_GAP - lineTop) * AIM_LINE;
+        var aimLine = kit.svg('line', { 'class': 'pinball-aim__line', x1: 0, x2: 0, y1: lineTop, y2: lineEnd }, aimLayer);
+        var aimBall = kit.svg('circle', { 'class': 'pinball-aim__ball', cx: 0, cy: DROP_Y, r: BALL_R }, aimLayer);
+        var aimId = null, aimX = BW / 2;            /* aimId：正在瞄準的那根手指（null＝沒有按著）；aimX：瞄準的左右位置 */
         pegs.forEach(function (p) { kit.svg('circle', { 'class': 'pinball-peg', cx: p.x, cy: p.y, r: PEG_R }, svg); });
         var trailLayer = kit.svg('g', {}, svg), ballLayer = kit.svg('g', {}, svg), hitLayer = kit.svg('g', {}, svg);
         /* 撞到釘子的綠色光點（跟看不到彈珠一樣），畫在最上層 */
@@ -205,6 +218,16 @@
         function tip() { api.setTip(left > 0 ? '還有 ' + left + ' 顆珠子，每一格至少要一顆' : '珠子投完了'); }
         function info() { api.setInfo('珠子 ' + left + '／' + q.balls); }
         tip(); info();
+
+        function canDrop() { return !done && !flying && left > 0 && !api.over; }
+        /* 重畫瞄準提示：手指按著、而且現在可以投才顯示（上一顆還在掉的時候按住不放，等它停了就會出現） */
+        function paintAim() {
+            var on = aimId !== null && canDrop();
+            aimLayer.classList.toggle('pinball-aim--on', on);
+            if (!on) return;
+            aimLine.setAttribute('x1', aimX.toFixed(1)); aimLine.setAttribute('x2', aimX.toFixed(1));
+            setBall(aimBall, aimX, DROP_Y);
+        }
 
         /* 過關：慢動作重播最後一顆珠子的最後三秒。回傳整段要多久（毫秒） */
         function replay(b) {
@@ -224,7 +247,7 @@
         }
         function settle() {
             if (done) return;
-            done = true; api.stopTimer();
+            done = true; api.stopTimer(); paintAim();
             var empty = emptySlots(counts);
             zoneT.textContent = '';
             if (!empty.length) {
@@ -252,10 +275,11 @@
             showHits([]);
             if (window.Sfx) Sfx.play('tap');
             if (!emptySlots(counts).length || left === 0) settle();
+            paintAim();
         }
         function newBall(sim) { return { sim: sim, el: kit.svg('circle', { 'class': 'pinball-ball', cx: sim.xs[0], cy: sim.ys[0], r: BALL_R }, ballLayer), t0: null }; }
         function drop(x) {
-            if (done || flying || left <= 0 || api.over) return false;
+            if (!canDrop()) return false;
             left--; tip(); info();
             var sim = simulate(x, kit.randFloat(-VX_JITTER, VX_JITTER, api.rand), q.slots, pegs, rest);
             var b = flying = newBall(sim);
@@ -270,20 +294,31 @@
             });
             return sim;
         }
-        svg.addEventListener('pointerdown', function (e) {
+        /* 手指按下、拖曳只是瞄準（整個場地都可以按），放開才投。指標事件（pointer）：手指與滑鼠通用 */
+        function aimAt(e) {
+            var box = board.getBoundingClientRect();
+            if (box.width) aimX = kit.clamp(boardPoint(e.clientX, e.clientY, box).x, BALL_R, BW - BALL_R);
+        }
+        field.addEventListener('pointerdown', function (e) {
             e.preventDefault();
-            var pt = svg.createSVGPoint(), m = svg.getScreenCTM();
-            if (!m) return;
-            pt.x = e.clientX; pt.y = e.clientY;
-            var p = pt.matrixTransform(m.inverse());
-            if (p.y > Math.max(66, zoneH)) return;                  /* 只有上方空白區能放珠子 */
-            drop(p.x);
+            aimId = e.pointerId;                                    /* 兩根手指時以最後按下的那根為準 */
+            try { field.setPointerCapture(e.pointerId); } catch (err) { }  /* 手指拖到場地外面，仍然收得到移動與放開 */
+            aimAt(e); paintAim();
+        });
+        field.addEventListener('pointermove', function (e) { if (e.pointerId === aimId) { aimAt(e); paintAim(); } });
+        field.addEventListener('pointerup', function (e) {
+            if (e.pointerId !== aimId) return;
+            aimAt(e); aimId = null; paintAim();
+            drop(aimX);
+        });
+        field.addEventListener('pointercancel', function (e) {      /* 系統中斷了這次觸控（例如跳出通知）：不投 */
+            if (e.pointerId === aimId) { aimId = null; paintAim(); }
         });
         api.timer(TIME_S * 1000, function () {
-            timeUp = true; left = 0; info();
+            timeUp = true; left = 0; info(); paintAim();
             if (flying) api.setTip('時間到！等最後這顆停下來'); else settle();        /* 正在掉的那顆照算 */
         });
-        if (api.level === 1 && kit.once('pinball.hint')) kit.hintOn(stage, field, { fx: 0.5, fy: 0.16, text: '點上方空白處放珠子' });
+        if (api.level === 1 && kit.once('pinball.hint')) kit.hintOn(stage, field, { fx: 0.5, fy: 0.16, text: '左右拖曳瞄準，放開投珠' });
 
         /* 驗證用 */
         function instant(x) {                                   /* 不播動畫，直接放到停下的位置 */
@@ -308,11 +343,11 @@
     var G = {
         id: ID,
         name: '彈珠檯',
-        rule: '**點檯子上方的空白處**，就在那個左右位置放下一顆彈珠。彈珠撞著釘子掉進下面的收集格，**每一格都有珠子就過關**；珠子用完還有空格就失敗。停在格子裡的珠子會擋住後面的珠子，可以把它彈到別格。每三關收集格 3、5、7 格輪一次（珠子 4、7、10 顆），每輪完一次，**釘子往上多一排**。',
+        rule: '**按住檯子左右拖曳瞄準**，手指放開就在那個左右位置投下一顆彈珠。彈珠撞著釘子掉進下面的收集格，**每一格都有珠子就過關**；珠子用完還有空格就失敗。停在格子裡的珠子會擋住後面的珠子，可以把它彈到別格。每三關收集格 3、5、7 格輪一次（珠子 4、7、10 顆），每輪完一次，**釘子往上多一排**。',
         mount: mount,
         score: SCORE,
         test: {
-            plan: plan, makePegs: makePegs, simulate: simulate, pathAt: pathAt, activeHits: activeHits, replayPlan: replayPlan, emptySlots: emptySlots,
+            plan: plan, boardPoint: boardPoint, makePegs: makePegs, simulate: simulate, pathAt: pathAt, activeHits: activeHits, replayPlan: replayPlan, emptySlots: emptySlots,
             SLOT_CYCLE: SLOT_CYCLE, BALL_CYCLE: BALL_CYCLE, MAX_ROWS: ALL_ROWS, MAX_LEVEL: MAX_LEVEL, TIME_S: TIME_S,
             BW: BW, BH: BH, BALL_R: BALL_R, PEG_R: PEG_R, DIV_Y: DIV_Y, SLOT_H: SLOT_H, ROW0_Y: ROW0_Y, ROW_GAP: ROW_GAP, DROP_Y: DROP_Y, VX_JITTER: VX_JITTER,
             E_PEG: E_PEG, REPLAY_S: REPLAY_S, REPLAY_MIN_MS: REPLAY_MIN_MS, REPLAY_MAX_MS: REPLAY_MAX_MS

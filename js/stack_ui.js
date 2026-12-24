@@ -77,12 +77,12 @@
             circles.push({ c: c, g: g, t: t });
             return circles.length - 1;
         };
-        /* 碰到了：圓形變色打勾，上面飄出「+n」 */
-        f.collect = function (index, text) {
+        /* 碰到了：圓形變色打勾，上面飄出「+n」（cls：選填，飄字額外的 class） */
+        f.collect = function (index, text, cls) {
             var it = circles[index];
             it.g.classList.add('stackfield-circle--got');
             it.t.textContent = '✓';
-            var up = kit.svg('text', { x: it.c.x, y: sy(it.c.y) - it.c.r - 6, 'class': 'stackfield-gain' }, gFront);
+            var up = kit.svg('text', { x: it.c.x, y: sy(it.c.y) - it.c.r - 6, 'class': 'stackfield-gain' + (cls ? ' ' + cls : '') }, gFront);
             up.textContent = text;
             api.my.tween(900, function (p) { up.setAttribute('transform', 'translate(0 ' + (-34 * p).toFixed(1) + ')'); up.setAttribute('opacity', (p < 0.7 ? 1 : (1 - p) / 0.3).toFixed(2)); }, kit.easeInOutCubic).then(function () { up.remove(); });
         };

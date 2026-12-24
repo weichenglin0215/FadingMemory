@@ -47,9 +47,9 @@
     var RAMP_LEVELS = 30;                       /* 幾關之後難度到頂 */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
     var TIME_S = 60;                            /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就在目前的位置放下橫板（頂不住就失敗） */
-    var BW = [96, 4];                           /* 下方基座寬度（px）：第 1 關 → 到頂（V1.68：第 1 關放寬成 150%） */
+    var BW = [96, 48];                           /* 下方基座寬度（px）：第 1 關 → 到頂（V1.68：第 1 關放寬成 150%） */
     var BH = 64;                                /* 下方方塊的高（px） */
-    var OVERLAP = [32, 4];                      /* 方塊往中間移動時，進入橫板左右寬度的多少 px：第 1 關 → 到頂（數字越大越容易，越小越難） */
+    var OVERLAP = [64, 24];                      /* 方塊往中間移動時，進入橫板左右寬度的多少 px：第 1 關 → 到頂（數字越大越容易，越小越難） */
     var INDEXLINE = [0.85, 0];                     /* 橫板兩端往下的虛線長度比例：第 1 關 100% → 到頂 0%（上緣貼著橫板，下緣縮短） */
     var AMIN_EXTRA = 40;                        /* 方塊往外移動時，至少要完全離開橫板端點多少 px（振幅的下限 ＝ 進入深度 ÷ 2 ＋ 這個數字） */
     var FREQ_RATIO = [[2, 3], [3, 4], [4, 5], [5, 6]];  /* 慢的方塊頻率 ÷ 快的方塊頻率（p／q，約到最簡分數）：第 1 關只用第一個，越後面越多種（到頂時全部都可能）；
@@ -57,8 +57,8 @@
     var FIRST_MIN_S = 1.5;
     var PHASE_FRAC = 0.9;                       /* 兩塊方塊「最靠近中間」的時刻，最多差到「還能保證 t* 成功」的幾成（越大左右越不同步） */
     var PLANK_H = 18;                           /* 橫板厚度（px） */
-    var PLANK_W = [240, 320];                   /* 橫板寬度範圍（px） */
-    var OMEGA = [4.0, 10.0];                     /* 方塊來回運動的角速度（rad／秒）：第 1 關 → 到頂；週期＝2π／ω（ω＝4 時約 1.6 秒 → ω＝10 時約 0.6 秒） */
+    var PLANK_W = [240, 240];                   /* 橫板寬度範圍（px） */
+    var OMEGA = [4.0, 8.0];                     /* 方塊來回運動的角速度（rad／秒）：第 1 關 → 到頂；週期＝2π／ω（ω＝4 時約 1.6 秒 → ω＝10 時約 0.6 秒） */
     var AMP = [32, 64];                         /* 方塊來回的振幅（px）：第 1 關 → 到頂；方塊就照這個距離來回，超出畫面也沒關係（V1.30：不再被畫面邊緣限制） */
     var ASYM = [0.22, 0.88];                    /* 左右振幅差的比例（不對稱程度） */
     var OFFSET = [0.02, 0.33];                  /* 橫板中心偏離畫面中央的比例（×畫面寬） */
@@ -223,6 +223,7 @@
         var BTN_H = 84, SVG_H = H - BTN_H - 16;
         var GROUND = SVG_H - 18, BTOP = GROUND - BH;              /* 地面與方塊頂面的 y（SVG 座標，往下為正） */
         var PLANK_Y0 = 92;                                        /* 橫板一開始的上緣 y（上方留給兩行提示文字） */
+        var LAND = BTOP - PLANK_H;                                /* 橫板落在方塊上時的上緣 y（drop 與 settle 都要用，所以放在這一層） */
         var svg = kit.svg('svg', { 'class': 'bridge-svg', viewBox: '0 0 ' + W + ' ' + SVG_H, width: W, height: SVG_H }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
         kit.svg('rect', { x: 0, y: GROUND, width: W, height: 40, 'class': 'bridge-ground' }, svg);
         var bl = kit.svg('rect', { x: 0, y: BTOP, width: BW_L, height: BH, rx: Math.min(6, BW_L / 2), 'class': 'bridge-block bridge-block--l' }, svg);
@@ -259,39 +260,38 @@
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             var t = tOverride != null ? tOverride : (performance.now() - t0) / 1000;
             tip.style.visibility = 'hidden'; guideL.setAttribute('opacity', 0); guideR.setAttribute('opacity', 0);
-            var land = BTOP - PLANK_H;
             /* 橫板往下掉的這段時間，基座照原本的規律繼續動；落到基座高度的那一刻才判定 */
-            my.tween(FALL_MS, function (e) { plank.setAttribute('y', (PLANK_Y0 + (land - PLANK_Y0) * e).toFixed(2)); }, kit.easeInQuad).then(function () {
+            my.tween(FALL_MS, function (e) { plank.setAttribute('y', (PLANK_Y0 + (LAND - PLANK_Y0) * e).toFixed(2)); }, kit.easeInQuad).then(function () {
                 landed = true;
                 if (loop) loop.stop();
                 var p = paint(t + fallS), res = judge(cfg.plank, p.L, p.R, END_MARGIN, BW_L);
-                var done = res.reason === 'none' ? my.tween(220, function (e) { plank.setAttribute('y', (land + (GROUND - PLANK_H - land) * e).toFixed(2)); }) : null;
+                var done = res.reason === 'none' ? my.tween(220, function (e) { plank.setAttribute('y', (LAND + (GROUND - PLANK_H - LAND) * e).toFixed(2)); }) : null;
                 if (done) done.then(function () { settle(res); }); else settle(res);
             });
         }
         /* 橫板落定後：成功或翻倒／掉地的演出 */
         function settle(res) {
-                if (res.ok) {
-                    Sfx.play('ok');
-                    msg.textContent = '穩穩的！橋搭好了'; msg.classList.add('bridge-msg--ok');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-                    plank.classList.add('bridge-plank--ok');
-                    api.pass({ gain: 1, delay: 700 });  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
-                    return;
-                }
-                Sfx.play('bad');
-                msg.textContent = FAIL_TEXT[res.reason]; msg.classList.add('bridge-msg--bad');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                var sign, px, py;
-                if (res.reason === 'none') {
-                    my.tween(500, function (e) { plank.setAttribute('transform', 'rotate(' + (e * 12).toFixed(1) + ' ' + (cfg.plank.x0 + cfg.plank.w / 2) + ' ' + (GROUND) + ')'); }, kit.easeInQuad).then(function () { api.fail({ delay: 500, lines: [FAIL_TEXT.none] }); });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
-                    return;
-                }
-                /* 只有一塊頂住（或重心沒被撐住）：繞著接觸範圍最外側的那個點轉開（沒撐住的那一邊往下掉），再滑掉 */
-                var toLeft = res.side === 'L';
-                sign = toLeft ? -1 : 1;
-                px = res.pivot; py = land;
-                my.tween(700, function (e) {
-                    plank.setAttribute('transform', 'rotate(' + (sign * 34 * e).toFixed(1) + ' ' + px.toFixed(1) + ' ' + py.toFixed(1) + ') translate(0 ' + (e * 50).toFixed(1) + ')');
-                }, kit.easeInQuad).then(function () { api.fail({ delay: 500, lines: [FAIL_TEXT[res.reason]] }); });
+            if (res.ok) {
+                Sfx.play('ok');
+                msg.textContent = '穩穩的！橋搭好了'; msg.classList.add('bridge-msg--ok');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+                plank.classList.add('bridge-plank--ok');
+                api.pass({ gain: 1, delay: 700 });  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+                return;
+            }
+            Sfx.play('bad');
+            msg.textContent = FAIL_TEXT[res.reason]; msg.classList.add('bridge-msg--bad');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+            var sign, px, py;
+            if (res.reason === 'none') {
+                my.tween(500, function (e) { plank.setAttribute('transform', 'rotate(' + (e * 12).toFixed(1) + ' ' + (cfg.plank.x0 + cfg.plank.w / 2) + ' ' + (GROUND) + ')'); }, kit.easeInQuad).then(function () { api.fail({ delay: 500, lines: [FAIL_TEXT.none] }); });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+                return;
+            }
+            /* 只有一塊頂住（或重心沒被撐住）：繞著接觸範圍最外側的那個點轉開（沒撐住的那一邊往下掉），再滑掉 */
+            var toLeft = res.side === 'L';
+            sign = toLeft ? -1 : 1;
+            px = res.pivot; py = LAND;
+            my.tween(700, function (e) {
+                plank.setAttribute('transform', 'rotate(' + (sign * 34 * e).toFixed(1) + ' ' + px.toFixed(1) + ' ' + py.toFixed(1) + ') translate(0 ' + (e * 50).toFixed(1) + ')');
+            }, kit.easeInQuad).then(function () { api.fail({ delay: 500, lines: [FAIL_TEXT[res.reason]] }); });
         }
         /* 時間限制（V1.58.0）：時間橫條跑完就在目前的位置放下橫板（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；按「放下」時 drop 會先停掉倒數） */
         api.timer(TIME_S * 1000, function () { drop(); });

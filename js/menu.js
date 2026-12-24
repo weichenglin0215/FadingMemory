@@ -262,6 +262,7 @@
     var UPD_DAYS = 14;           /* 改版幾天內算「改版了」 */
     var NEW_MAX = 3;             /* 一次最多放幾款「新上架」（其餘名額給改版；改版的不夠，才用更多新上架補滿） */
     var NEWEST = [
+        { id: 'floatstack', kind: 'upd', date: '2026-12-24', ver: 'V1.72.0.0' },
         { id: 'lightsout', kind: 'upd', date: '2026-12-24', ver: 'V1.71.0.0' },
         { id: 'euler', kind: 'upd', date: '2026-12-24', ver: 'V1.71.0.0' },
         { id: 'seq', kind: 'upd', date: '2026-12-24', ver: 'V1.71.0.0' },
@@ -298,7 +299,6 @@
         { id: 'nthshape', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
         { id: 'mirror', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
         { id: 'pearls', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
-        { id: 'floatstack', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
         { id: 'danmaku', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
         { id: 'whofirst', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
         { id: 'bridge', kind: 'upd', date: '2026-12-23', ver: 'V1.68.0.0' },
