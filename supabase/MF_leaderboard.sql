@@ -1616,8 +1616,8 @@ security definer
 set search_path = ''
 as $$
 begin
-    if p_secret is null or char_length(p_secret) < 12 then
-        raise exception '回覆密碼至少要 12 個字元';
+    if p_secret is null or char_length(p_secret) < 8 then
+        raise exception '回覆密碼至少要 8 個字元';
     end if;
     insert into public."MF_dev_secret" (id, secret_hash) values (1, public."MF__hash_pin"(p_secret))
     on conflict (id) do update set secret_hash = excluded.secret_hash, updated_at = now();
