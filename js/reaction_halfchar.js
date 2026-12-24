@@ -428,7 +428,7 @@
                     Sfx.play('ok');                     /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                     if (Reaction.setBest(ID, right, function (v, b) { return v > b; })) newRec = true;  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
                     meta();
-                    my.after(NEXT_MS, next);
+                    kit.passCard(my, { level: q, unit: '題', host: root, hold: NEXT_MS }, next);
                     return;
                 }
                 /* 答錯：扣機會 */

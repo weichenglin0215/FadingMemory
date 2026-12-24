@@ -51,6 +51,30 @@
 }
 
 /* 「triple100-card」在「消失（被拿走）時」的樣子的樣式 */
+/* 過關時列出湊成的每一組 */
+.triple100-done {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 18px;
+}
+
+.triple100-done__t {
+    color: var(--c-ok);
+    font-size: var(--fs-lg);
+    font-weight: 900;
+}
+
+.triple100-done__row {
+    padding: 4px 18px;
+    border: 2px solid var(--c-green);
+    border-radius: 12px;
+    color: var(--c-ink);
+    font-size: var(--fs-lg);
+    font-weight: 700;
+}
+
 .triple100-card--gone {
     opacity: 0;                                         /* 透明度 0（1＝完全不透明、0＝全透明） */
     transform: scale(0.6);                              /* 變形：縮放 0.6 倍 */

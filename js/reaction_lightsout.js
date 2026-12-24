@@ -212,7 +212,7 @@
                     T.setInfo('過關');
                     Sfx.play(isPerfect ? 'win' : 'pop');
                     meta();
-                    my.after(NEXT_MS, function () { startPuzzle(false); });
+                    kit.passCard(my, { level: passed, host: root, hold: NEXT_MS }, function () { startPuzzle(false); });
                 }
             }
 

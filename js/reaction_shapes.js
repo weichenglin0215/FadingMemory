@@ -311,8 +311,8 @@
             if (ok) {
                 if (window.Sfx) Sfx.play('ok');         /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 cellEl.classList.add('shapes-cell--ok');
-                level++;
-                UI.wait(450).then(round);
+                var done = level++;
+                Reaction.kit.passCard(R, { level: done, host: root, hold: 450 }, round);
                 return;
             }
             if (window.Sfx) Sfx.play('bad');

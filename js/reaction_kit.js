@@ -146,6 +146,41 @@
         return !!(global.Dlg && Dlg.ruleOpen && Dlg.ruleOpen());
     };
 
+    /* ═══ 過關畫面（V1.70.0.0，玩家意見：辛苦過關，卻只是匆匆換到下一關，沒看到自己過關的樣子）═══
+       所有闖關遊戲過關時都走這裡：
+         ① 先停住，讓玩家看清楚過關當下的畫面（至少 PASS_HOLD_MS；遊戲自己有揭曉、特寫、慢動作重播的，把它的長度放在 o.hold）
+         ② 跳出「通過第 N 關！」彈窗，按「繼續下一關」可以馬上換關
+         ③ 沒按的話，PASS_CARD_MS 之後彈窗自己消失、換下一關
+       my：這一局（kit.round()；局作廢就什麼都不做）；go：換下一關的函式（最多呼叫一次）。
+       o.level：剛通過第幾關；o.unit：'關'（預設）或 '題'；o.host：彈窗放哪（遊戲畫面）；o.hold：畫面先停幾毫秒。
+       回傳 { close() }：不換關、直接收掉（例如玩到一半按「返回」，改看結算卡片）。 */
+    kit.PASS_HOLD_MS = 1200;                            /* 過關畫面至少停這麼久（毫秒） */
+    kit.PASS_CARD_MS = 1500;                            /* 「通過」彈窗多久自己消失（毫秒） */
+    kit.passCard = function (my, o, go) {
+        var ctl = null, done = false, unit = o.unit || '關';
+        function close() { done = true; if (ctl) { ctl.close(); ctl = null; } }
+        function leaving() { return !!(global.Reaction && Reaction.resultShowing && Reaction.resultShowing()); }    /* 結算卡片出來了（按了返回）：不要在它背後換關 */
+        function next() {
+            if (done) return;
+            if (kit.ruleOpen()) { my.after(300, next); return; }        /* 玩家正在看玩法說明：等他關掉再換關 */
+            var stop = my.dead || leaving();
+            close();
+            if (!stop) go();
+        }
+        if (my.onDispose) my.onDispose(close);
+        my.after(Math.max(o.hold || 0, kit.PASS_HOLD_MS), function () {
+            if (done) return;
+            if (leaving()) { close(); return; }
+            if (!global.Dlg || !Dlg.open) { next(); return; }
+            ctl = Dlg.open({
+                host: o.host, cls: 'rx-passcard', title: '通過第 ' + o.level + ' ' + unit + '！',
+                buttons: [{ text: '繼續下一' + unit, kind: 'primary', keep: true, onClick: next }]
+            });
+            my.after(kit.PASS_CARD_MS, next);
+        });
+        return { close: close };
+    };
+
     /* 【一局的生命週期】每款遊戲的 round() 開頭都 new 一個 kit.round()，所有計時器、動畫迴圈都從它身上排；重玩時呼叫舊的 dispose()，這一局排過的東西全部作廢（計時器清掉、迴圈停掉）。 */
     /* ═══ 一局的生命週期 ═══
        每一款遊戲的 round() 開頭 new 一個 kit.round()，所有計時器、迴圈都從它身上排；

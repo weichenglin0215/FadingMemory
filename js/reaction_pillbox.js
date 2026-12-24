@@ -523,7 +523,7 @@
                     setHead(timeout ? '時間到，剛好放對了！' : '全部正確！');
                     level++;
                     meta();
-                    my.after(1400, startLevel);
+                    kit.passCard(my, { level: cleared, host: root, hold: 1400 }, startLevel);
                     return;
                 }
                 /* 答錯：一次就結束，並列出哪些時段不一樣 */

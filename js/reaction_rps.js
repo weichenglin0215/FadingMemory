@@ -217,7 +217,7 @@
                     if (Reaction.setBest(ID, wins, function (v, b) { return v > b; })) newRec = true;
                     meta();
                     Sfx.play('win');
-                    my.after(G.dev.reveal || REVEAL_MS, play);
+                    kit.passCard(my, { level: wins, host: root, hold: G.dev.reveal || REVEAL_MS }, play);
                 /* 平手：同一關重來 */
                 } else if (res === 0) {
                     ties++;

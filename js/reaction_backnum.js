@@ -174,7 +174,7 @@
                         setBanner('過關！', 'ok');
                         Sfx.play('win');
                         level++;
-                        my.after(CLEAR_MS, startLevel);
+                        kit.passCard(my, { level: cleared, host: root, hold: CLEAR_MS }, startLevel);
                     }
                     return;
                 }

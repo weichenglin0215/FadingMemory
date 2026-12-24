@@ -498,7 +498,7 @@
                     hint.textContent = perfect ? '第 ' + level + ' 關過關！正中紫色核心，PERFECT！' : '第 ' + level + ' 關過關！下一關目標區更窄';
                     if (window.Sfx) Sfx.play(perfect ? 'perfect' : 'win');
                     phase = 'next';
-                    my.after(NEXT_MS, function () { level++; round(null, true); });
+                    Reaction.kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, function () { level++; round(null, true); });
                     return;
                 }
                 /* 差幾像素：接觸點離目標區最近的那一邊有多遠 */

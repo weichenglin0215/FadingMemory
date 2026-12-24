@@ -358,7 +358,7 @@
                     T.setTip('通水了！'); T.setInfo('過關');
                     Sfx.play('win');
                     ctx.setMeta(kit.meta(['已過 ' + passed + ' 關', '最佳 ' + Reaction.getBest(ID)]));
-                    my.after(NEXT_MS, startLevel);
+                    kit.passCard(my, { level: passed, host: root, hold: NEXT_MS }, startLevel);
                 } else if (left <= 0) timeUp('步數用完了');
                 return f;
             }

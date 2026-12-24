@@ -273,7 +273,7 @@
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
                     T.setInfo('過關！'); T.time.clear();
                     Sfx.play('win'); level++; meta();
-                    my.after(NEXT_MS, startLevel);
+                    kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
                     return;
                 }
                 /* 沒過關：沒有第二次機會，停一下讓玩家看清楚切出來的結果，然後結算（kit.resumeFrom：可以從前 5 關繼續） */

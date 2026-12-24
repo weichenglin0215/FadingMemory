@@ -338,7 +338,7 @@
                     var passed = level;
                     Reaction.setBest(ID, passed, function (v, b) { return v > b; });
                     ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))]));
-                    my.after(1100, function () { round(level + 1); });
+                    kit.passCard(my, { level: passed, host: root, hold: 1100 }, function () { round(level + 1); });
                 } else {
                     Sfx.play('bad');
                     T.setTip(slot < 0 ? '時間到了…球在這裡' : '猜錯了…球在這裡');

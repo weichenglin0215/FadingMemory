@@ -426,10 +426,12 @@
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                     ctx.setMeta(fmtBest(Reaction.getBest(ID)));
                     T.setHead('第 ' + level + ' 關'); T.setInfo('過關！已過 ' + cleared + ' 關');
-                    my.after(NEXT_OK_MS, function () {
+                    var go = function () {
                         if (tag.parentNode) tag.parentNode.removeChild(tag);
                         if (level >= LAST_LEVEL) finish(true); else startLevel();
-                    });
+                    };
+                    if (level >= LAST_LEVEL) my.after(NEXT_OK_MS, go);
+                    else kit.passCard(my, { level: level, host: root, hold: NEXT_OK_MS }, go);
                 } else {
                     my.after(NEXT_FAIL_MS, function () { finish(false); });
                 }

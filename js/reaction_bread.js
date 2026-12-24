@@ -442,7 +442,7 @@
                     T.setTip('差距 ' + wc.diff.toFixed(4) + '%（標準 ' + thr.toFixed(4) + '%）過關！');
                     T.tip.classList.add('bread-info--ok'); T.time.clear();
                     Sfx.play('win');
-                    my.after(G.dev.next || NEXT_MS, function () { T.tip.classList.remove('bread-info--ok'); level++; drawBread(); });
+                    kit.passCard(my, { level: cleared, host: root, hold: G.dev.next || NEXT_MS }, function () { T.tip.classList.remove('bread-info--ok'); level++; drawBread(); });
                 } else {
                     T.setTip('差距 ' + wc.diff.toFixed(4) + '%，超過標準 ' + thr.toFixed(4) + '%');
                     T.tip.classList.add('bread-info--bad');

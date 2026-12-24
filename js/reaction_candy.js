@@ -403,7 +403,7 @@
                     });
                     setAsk([(v == null ? '時間到！' : (ok ? '答對了！' : '答錯了…')), inlineIcon(picked), '是 ' + Q.answer + ' 個' + (ok || v == null ? '' : '（你選 ' + v + '）')]);
                     meta();
-                    if (ok) { Sfx.play('ok'); my.after(OK_HOLD_MS, nextQ); return; }
+                    if (ok) { Sfx.play('ok'); kit.passCard(my, { level: failLevel, unit: '題', host: root, hold: OK_HOLD_MS }, nextQ); return; }
                     /* 答錯或超時：圈圈變紅、停一下讓玩家看清楚，再顯示結算（一次就結束，可從失敗題數前 5 題繼續） */
                     Sfx.play('bad');
                     rings.forEach(function (r) { r.classList.add('candy-ring--bad'); });

@@ -1090,6 +1090,17 @@ html.rx-frozen #screen *:not(.dlg):not(.dlg *) {
     /* 動畫暫停在目前的樣子（!important：蓋過各遊戲自己寫的 animation 設定） */
 }
 
+/* ═══ 過關彈窗「通過第 N 關！」（js/reaction_kit.js 的 kit.passCard，V1.70.0.0）═══
+   外框是彈窗公版；這裡只讓標題大一點、用過關的綠色，暗底淡一些（後面剛完成的畫面還看得到） */
+.rx-passcard {
+    background: color-mix(in srgb, var(--dlg-overlay) 55%, transparent);     /* 舊瀏覽器不認得就用彈窗原本的暗底 */
+}
+
+.rx-passcard .dlg__title {
+    color: var(--c-ok);
+    font-size: calc(var(--fs-lg) * 1.4);
+}
+
 /* ═══ END（新款 CSS 加在這一行之前）═══ */
 
 /* ═══ END（新款 CSS 加在這一行之前）═══ */

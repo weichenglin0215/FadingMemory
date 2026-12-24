@@ -619,7 +619,7 @@
                     meta();
                     Sfx.play('win');
                     level++;
-                    my.after(1900 + extra, nextLevel);
+                    kit.passCard(my, { level: cleared, host: root, hold: 1900 + extra }, nextLevel);
                 } else {
                     banner.textContent = (first === 'L' ? '左' : '右') + '邊先到…答錯了';
                     banner.className = 'curves-banner curves-banner--bad';

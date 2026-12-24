@@ -287,8 +287,9 @@
          api.setInfo(text)：改標題列右邊文字（也可以傳一個元素）；api.top：資訊區（kit.top 的回傳物件）
          api.solve／api.wrong：遊戲設定，給驗證用（debug.solve() 會呼叫它們）
        ═══════════════════════════════════════════════════════════════ */
-    /* kit.passNext(api, o)：過關後先跳出「答對說明」彈窗，玩家按「下一關」才進下一關（V1.43.0：題目長得很像，玩家沒發現已經換了新題目）。
-       o.title（預設「答對了！」）／o.text／o.children（說明內容）／o.btn（預設「下一關」；最後一關改叫「看結果」）／o.gain／o.log */
+    /* kit.passNext(api, o)：過關後先跳出「答對說明」彈窗，玩家按「繼續下一關」才進下一關（V1.43.0：題目長得很像，玩家沒發現已經換了新題目）。
+       這種彈窗有說明要讀，不會自己消失；一樣先停住讓玩家看清楚過關畫面（kit.PASS_HOLD_MS）才跳出來。
+       o.title（預設「通過第 N 關！」）／o.text／o.children（說明內容）／o.btn（預設「繼續下一關」；最後一關改叫「看結果」）／o.gain／o.log */
     kit.passNext = function (api, o) {
         o = o || {};
         api.pass({                                      /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
@@ -296,8 +297,8 @@
             manual: function (go) {
                 var last = api.S.level >= (api.maxLevel || 1e9);
                 Dlg.open({
-                    host: api.stage, cls: 'rx-passnext', title: o.title || '答對了！', text: o.text, children: o.children,
-                    buttons: [{ text: o.btn || (last ? '看結果' : '下一關'), kind: 'primary', onClick: go }]
+                    host: api.stage, cls: 'rx-passnext', title: o.title || '通過第 ' + api.level + ' 關！', text: o.text, children: o.children,
+                    buttons: [{ text: o.btn || (last ? '看結果' : '繼續下一關'), kind: 'primary', onClick: go }]
                 });
             }
         });
@@ -308,6 +309,8 @@
 
     kit.run = function (root, ctx, o) {
         var R = null, S = null, api = null, tok = 0;
+        var card = null;                                /* 正在等著跳出（或已經跳出）的「通過」彈窗（kit.passCard） */
+        function dropCard() { if (card) { card.close(); card = null; } }
         var startAt = 1;                                /* 這一局從第幾關開始（V1.47.0：從「最佳關卡 − 4」進場時會大於 1；「返回」要用它判斷『這一局到底有沒有解開任何一題』） */
         var elLv, elInfo, bar, stage, top;              /* top：畫面最上方的資訊區（kit.top 的回傳物件）；bar：它的時間倒數橫條 */
         var G = o.G;
@@ -353,6 +356,7 @@
         function nextLevel(n) {
             if (R.dead || S.finished) return;
             tok++;
+            dropCard();
             S.level = n;
             var my = R, myTok = tok;
             var cd = null;                              /* cd：這一關正在跑的倒數（kit.countdown 的回傳物件），同一時間只有一個 */
@@ -403,11 +407,19 @@
                     Sfx.play('ok'); paintHead();
                     var wait = x.delay != null ? x.delay : (o.passDelay != null ? o.passDelay : 700);
                     var last = o.maxLevel && n >= o.maxLevel;
-                    if (x.manual) {          /* 等玩家按「下一關」才換關（只會換一次） */
+                    var hold = Math.max(wait, kit.PASS_HOLD_MS);         /* 過關畫面至少停這麼久，見 kit.passCard */
+                    if (x.manual) {          /* 等玩家按「繼續下一關」才換關（只會換一次） */
                         var went = false;
-                        x.manual(function () { if (went || my.dead) return; went = true; if (last) finish(x, true); else nextLevel(n + 1); });
-                    } else if (last) my.after(wait, function () { finish(x, true); });
-                    else my.after(wait, function () { nextLevel(n + 1); });
+                        my.after(hold, function () {
+                            if (myTok !== tok || S.finished) return;
+                            x.manual(function () { if (went || my.dead) return; went = true; if (last) finish(x, true); else nextLevel(n + 1); });
+                        });
+                    } else if (last) my.after(hold, function () { if (myTok === tok) finish(x, true); });      /* 最後一關：直接進結算，不另外跳「通過」 */
+                    else {
+                        var head = /第\s*(\d+)\s*(關|題)/.exec((elLv && elLv.textContent) || '');       /* 彈窗的關號、「關／題」跟畫面上的標題一致 */
+                        card = kit.passCard(my, { level: head ? +head[1] : n, unit: head ? head[2] : '關', host: root, hold: hold },
+                            function () { if (myTok === tok && !S.finished) nextLevel(n + 1); });
+                    }
                 },
                 fail: function (x) {
                     if (api.over) return; api.over = true; api.stopTimer();    /* 失敗：時間條停在原地（時間到的失敗，就停在整條紅色），不清掉 */
@@ -431,6 +443,7 @@
         function finish(x, allClear) {
             if (S.finished) return;
             S.finished = true;
+            dropCard();
             var score = o.scoreOf ? o.scoreOf(S) : (o.scoreBase ? Math.min(S.cleared + o.scoreBase, o.maxLevel || 1e9) : S.cleared);   /* o.scoreBase：成績＝通過關數＋幾（撐到第幾關＝＋1） */
             var isNew = score > 0 ? Reaction.setBest(o.id, score, gt) : false;
             ctx.setMeta(fmtBest(Reaction.getBest(o.id)));

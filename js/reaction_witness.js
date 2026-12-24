@@ -242,7 +242,7 @@
                     Sfx.play('win');
                     T.setTip('抓對了！');
                     level++; meta();
-                    my.after(NEXT_MS - 400, startLevel);
+                    kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS - 400 }, startLevel);
                     return;
                 }
                 /* 答錯或超時：一次就結束，顯示你選的那張哪裡和目標不同 */

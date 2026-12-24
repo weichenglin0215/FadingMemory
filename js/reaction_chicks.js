@@ -315,7 +315,7 @@
                 T.setTip('全部找回來了！');
                 Sfx.play('win');
                 level++; meta();
-                my.after(NEXT_MS, startLevel);
+                kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
             }
 
             /* 點錯 → 失敗（一次就結束）：把沒找到的星星小雞亮出來，稍後顯示結算 */

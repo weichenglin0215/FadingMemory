@@ -372,7 +372,7 @@
                     if (Reaction.setBest(ID, right, function (a, b) { return a > b; })) newRec = true;
                     meta();
                     level++;
-                    my.after(REVEAL_MS, next);
+                    kit.passCard(my, { level: level - 1, unit: '題', host: root, hold: REVEAL_MS }, next);
                 } else {
                     Sfx.play('bad');
                     state = 'over';

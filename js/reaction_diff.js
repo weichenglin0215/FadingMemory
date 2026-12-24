@@ -253,7 +253,7 @@
                 if (cd) cd.stop(); T.time.clear();
                 Sfx.play('win');
                 levelNo++;
-                my.after(NEXT_MS, startLevel);
+                kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
             }
 
             /* 結束：把沒找到的差異圈出來 */

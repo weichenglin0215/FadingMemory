@@ -46,9 +46,29 @@
     fill: var(--c-ink-soft);
 }
 
-/* 剛被珠子撞到的釘子 */
-.pinball-peg--hit {
-    fill: var(--c-green);
+/* 珠子撞到釘子時的綠色光點（跟看不到彈珠的一樣）：平常藏著，畫在最上層 */
+.pinball-hit {
+    display: none;
+    fill: var(--c-green-light);
+    stroke: var(--c-green);
+    stroke-width: 3;
+    pointer-events: none;
+}
+
+.pinball-hit--on {
+    display: inline;
+}
+
+/* 過關重播的軌跡線 */
+.pinball-trail {
+    fill: none;
+    stroke: var(--c-orange);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-dasharray: 8 6;
+    opacity: 0.95;
+    pointer-events: none;
 }
 
 .pinball-div {
@@ -73,7 +93,7 @@
 }
 
 .pinball-slot__n {
-    fill: var(--c-ink);
+    fill: var(--c-ink-soft);
     font-size: 20px;
     font-weight: var(--fw-black);
 }

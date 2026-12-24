@@ -11,36 +11,54 @@ ok(T.plan(99).rows === T.MAX_ROWS, '排數有上限');
 for (let r = 1; r <= T.MAX_ROWS; r++) {
   const pegs = T.makePegs(r);
   ok(new Set(pegs.map(p => p.y)).size === r && Math.max(...pegs.map(p => p.y)) === T.ROW0_Y, r + ' 排釘子，從最下面往上加');
-  ok(Math.min(...pegs.map(p => p.y)) - T.DROP_Y > 2 * T.BALL_R + 40, '最上面那排和放珠子的位置之間有空白');
+  ok(Math.min(...pegs.map(p => p.y)) - T.PEG_R > T.DROP_Y + T.BALL_R, '放下的珠子不會一出現就卡在最上面那排');
 }
-// 模擬：一定會掉到底、落在合法的格子、不穿出檯面
-for (let k = 0; k < 600; k++) {
-  const lv = 1 + (k % T.MAX_LEVEL), p = T.plan(lv), sim = T.simulate(rnd() * T.BW, (rnd() * 2 - 1) * T.VX_JITTER, p.slots, T.makePegs(p.rows));
-  ok(sim.ys[sim.ys.length - 1] >= T.DIV_Y && sim.t < 8 && sim.slot >= 0 && sim.slot < p.slots, '掉到底 lv=' + lv + ' t=' + sim.t.toFixed(2));
-  ok(sim.xs.every(x => x >= T.BALL_R - 1e-6 && x <= T.BW - T.BALL_R + 1e-6), '沒有穿出左右牆');
-}
-ok(T.emptySlots([1, 0, 2, 0]).join() === '1,3' && T.emptySlots([1, 1]).length === 0, 'emptySlots');
-// 每一格都有辦法投進去；手有誤差（±10px）的機器人有機會過關
-function aimTable(p) {
-  const pegs = T.makePegs(p.rows), table = [];
-  for (let x = T.BALL_R; x <= T.BW - T.BALL_R; x += 6) {
-    const c = new Array(p.slots).fill(0);
-    for (let n = 0; n < 12; n++) c[T.simulate(x + (rnd() * 2 - 1) * 10, (rnd() * 2 - 1) * T.VX_JITTER, p.slots, pegs).slot]++;
-    table.push({ x, pr: c.map(v => v / 12) });
+// 版面跟「看不到彈珠」一樣（檯面、釘子高度與左右間隔、收集格高度）
+const B = game('reaction_bounce.js').test;
+const key = a => a.map(p => p.x + ',' + p.y).sort().join(' ');
+ok(key(T.makePegs(T.MAX_ROWS)) === key(B.PEGS) && T.BH === B.BH && T.BW === B.BW && T.PEG_R === B.PEG_R && T.SLOT_H === B.SLOT_H && T.DIV_Y === B.DIV_Y, '版面跟看不到彈珠一樣');
+ok(Math.abs(T.E_PEG - 0.5 * 0.66) < 0.001, '釘子彈力是原本 0.5 的 66%');
+// 一顆接一顆放（停住的珠子是障礙物）：都停得下來、不重疊、不出界
+function overlap(rest) { for (let a = 0; a < rest.length; a++) for (let b = a + 1; b < rest.length; b++) { const d = Math.hypot(rest[a].x - rest[b].x, rest[a].y - rest[b].y); if (d < 2 * T.BALL_R - 1.5) return d; } return 0; }
+let balls = 0, worst = 0, unsettled = 0, moved = 0;
+for (let g = 0; g < 500; g++) {
+  const p = T.plan(1 + (g % T.MAX_LEVEL)), pegs = T.makePegs(p.rows), rest = [];
+  const x0 = rnd() * T.BW, narrow = g % 3 === 0;          // 三分之一的局故意都丟同一個地方，讓珠子疊高
+  for (let k = 0; k < p.balls; k++) {
+    const sim = T.simulate(narrow ? x0 + rnd() * 6 : rnd() * T.BW, (rnd() * 2 - 1) * T.VX_JITTER, p.slots, pegs, rest);
+    balls++; worst = Math.max(worst, sim.tStop);
+    if (!sim.settled) unsettled++;
+    ok(sim.x >= T.BALL_R - 1e-6 && sim.x <= T.BW - T.BALL_R + 1e-6 && sim.y <= T.BH - T.BALL_R + 1e-6 && sim.slot >= 0 && sim.slot < p.slots, '停在檯面裡 g=' + g);
+    ok(sim.y >= T.DIV_Y - 1 || rest.length > 0, '第一顆一定掉進格子');
+    if (sim.slot !== Math.floor((narrow ? x0 : sim.x) / (T.BW / p.slots))) moved++;
+    rest.push({ x: sim.x, y: sim.y });
   }
-  return { pegs, table };
+  const o = overlap(rest); ok(!o, '珠子重疊 g=' + g + ' 距離 ' + (o && o.toFixed(1)));
 }
+console.log('模擬', balls, '顆；最久', worst.toFixed(2), '秒才停；沒停穩', unsettled);
+ok(unsettled === 0 && worst < 9, '都在時間內停穩');
+// 同一個地方一直丟：疊滿之後會滾到別格
+{ const rest = [], pegs = T.makePegs(1), got = new Set();
+  for (let k = 0; k < 10; k++) { const s = T.simulate(T.BW / 2 + (rnd() * 4 - 2), 0, 7, pegs, rest); got.add(s.slot); rest.push({ x: s.x, y: s.y }); }
+  ok(got.size >= 2, '格子堆高之後，新珠子會被彈到別格：' + [...got]); }
+{ const sim = T.simulate(100, 0, 3, T.makePegs(8), []), r = T.replayPlan(sim);
+  ok(r.to - r.from <= T.REPLAY_S + 1e-9 && r.ms >= T.REPLAY_MIN_MS && r.ms <= T.REPLAY_MAX_MS, '重播最後三秒的慢動作');
+  ok(sim.hits.length > 0 && T.activeHits(sim, sim.hits[0].t0 + 0.01).indexOf(sim.hits[0].i) >= 0, '撞到釘子時亮起來'); }
+ok(T.emptySlots([1, 0, 2, 0]).join() === '1,3' && T.emptySlots([1, 1]).length === 0, 'emptySlots');
+// 每一格都有辦法投進去；手有誤差（±10px）的機器人有機會過關（珠子停住會擋路，也算進去）
 const rates = [];
 for (const lv of [1, 2, 3, 6, 9, 12, 18, 24]) {
-  const p = T.plan(lv), { pegs, table } = aimTable(p);
-  for (let s = 0; s < p.slots; s++) ok(Math.max(...table.map(r => r.pr[s])) >= 0.15, '第 ' + lv + ' 關第 ' + (s + 1) + ' 格瞄得到');
-  let win = 0; const N = 60;
+  const p = T.plan(lv), pegs = T.makePegs(p.rows);
+  let win = 0; const N = 40;
   for (let g = 0; g < N; g++) {
-    const got = new Array(p.slots).fill(0);
-    for (let b = 0; b < p.balls; b++) {
-      let best = null;
-      for (const r of table) { const score = r.pr.reduce((a, v, s) => a + (got[s] ? 0 : v), 0); if (!best || score > best.score) best = { r, score }; }
-      got[T.simulate(best.r.x + (rnd() * 2 - 1) * 10, (rnd() * 2 - 1) * T.VX_JITTER, p.slots, pegs).slot]++;
+    const got = new Array(p.slots).fill(0), rest = [];
+    for (let b = 0; b < p.balls && !got.every(v => v); b++) {
+      let best = null, run = 0, longest = 0;                  // 瞄「可以進空格」的範圍裡最寬那一段的中央
+      for (let x = T.BALL_R; x <= T.BW - T.BALL_R; x += 6) {
+        if (!got[T.simulate(x, 0, p.slots, pegs, rest).slot]) { run++; if (run > longest) { longest = run; best = x - (run - 1) * 3; } } else run = 0;
+      }
+      const s = T.simulate((best == null ? rnd() * T.BW : best) + (rnd() * 2 - 1) * 10, (rnd() * 2 - 1) * T.VX_JITTER, p.slots, pegs, rest);
+      got[s.slot]++; rest.push({ x: s.x, y: s.y });
     }
     if (got.every(v => v)) win++;
   }

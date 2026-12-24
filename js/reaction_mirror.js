@@ -437,7 +437,7 @@
                 Sfx.play('win');
                 level++;
                 meta();
-                my.after(NEXT_MS, startLevel);
+                kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
             }
             /* 移動球：分成很多小步檢查，避免手指移動很快時「穿牆」而沒偵測到 */
             /* 球移到新位置：沿途取樣檢查，避免快速滑動「穿牆」 */

@@ -410,7 +410,7 @@
                 Sfx.play('win');
                 hint.textContent = (timeout ? '時間到，剛好撕對了！' : '對了！') + '撕了 ' + torn + ' 張';
                 level++;
-                my.after(NEXT_MS, startLevel);
+                kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
             }
 
             /* fail：失敗，why 是原因文字 */

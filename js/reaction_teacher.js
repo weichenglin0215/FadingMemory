@@ -219,7 +219,7 @@
                 Sfx.play(silent ? 'pop' : 'click');     /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 var best = Reaction.getBest(ID);
                 ctx.setMeta(kit.meta(['連對 ' + streak, best != null ? '最佳 ' + best : '']));
-                my.after(GAP_S * 1000, nextCommand);
+                kit.passCard(my, { level: i, unit: '題', host: root, hold: GAP_S * 1000 }, nextCommand);
             }
 
             /* 失敗：顯示原因並結算 */

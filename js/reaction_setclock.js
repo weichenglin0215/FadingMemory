@@ -202,7 +202,7 @@
                     Sfx.play('win');                    /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                     top.setTip((timeout ? '時間到，剛好撥對了！' : '準確！') + '差 ' + dispDiff.toFixed(4) + ' 分鐘以內');
                     level++;
-                    my.after(NEXT_MS, startLevel);
+                    kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
                     return;
                 }
                 /* 撥錯：一次就結束 */

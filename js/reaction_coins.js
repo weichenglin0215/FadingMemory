@@ -405,7 +405,7 @@
                 sumLine.textContent = '剛好 ' + q.K + ' 枚、' + q.N + ' 元！';
                 Sfx.play('win');
                 level++;
-                my.after(NEXT_MS, ask);
+                kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, ask);
             }
 
             /* 時間到：把一組答案的硬幣用黃框標出來，結算 */

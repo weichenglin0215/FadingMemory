@@ -194,7 +194,7 @@
         var deck;
         if (level === EXAMPLE_LEVEL && !exampleUsed) { exampleUsed = true; deck = exampleDeck(api.rand); }
         else deck = deckForLevel(level, api.rand) || exampleDeck(api.rand);
-        var cards = deck.cards, state = [], sel = [], remaining = cards.length, errors = 0, hint = null, tm = null;
+        var cards = deck.cards, state = [], sel = [], made = [], remaining = cards.length, errors = 0, hint = null, tm = null;
         console.log('[三張成百] 第 ' + level + ' 關：' + cards.length + ' 張，牌面 ' + cards.join(',') + '；唯一正解 ' + deck.solution.map(function (t) { return t.join('+'); }).join('、') + '；陷阱 ' + deck.traps.length + ' 組；限時 ' + spec.limitS + ' 秒');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var wrap = h('div', { 'class': 'triple100-wrap' });  /* wrap：整個遊戲畫面的外框容器；下面建好的各個區塊（盤面、按鈕…）都放進它，最後再整個放進舞台 */
@@ -246,8 +246,9 @@
             var sum = picked.reduce(function (s, k) { return s + cards[k]; }, 0);  /* reduce：把陣列的元素一個一個累積成一個值（例如加總） */
             if (sum === TARGET) {
                 picked.forEach(function (k) { state[k] = 'gone'; els[k].classList.remove('triple100-card--sel'); els[k].classList.add('triple100-card--gone'); });
+                made.push(picked.map(function (k) { return cards[k]; }));
                 remaining -= 3; Sfx.play('ok');
-                if (remaining === 0) { api.pass({ delay: 800 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+                if (remaining === 0) { showDone(); api.pass({ delay: 1800 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
                 /* 剩下的牌湊不出任何一組 100 → 卡住（遊戲不會提早提醒玩家「已經走錯」，要等到真的沒路可走） */
                 if (!hasMove(remainingValues())) api.after(500, function () { fail('stuck'); });  /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
             } else {
@@ -257,6 +258,13 @@
                 Sfx.play('bad'); infoText();
                 tm.cut(PENALTY_MS);
             }
+        }
+        /* 過關：牌全部消掉、只剩空盤面，改成列出剛才湊成的每一組，讓玩家看到自己的成果（V1.70.0.0） */
+        function showDone() {
+            grid.style.display = 'none';
+            info.textContent = '';
+            var rows = made.map(function (g) { return h('div', { 'class': 'triple100-done__row', text: g.join('＋') + '＝' + TARGET }); });
+            wrap.appendChild(h('div', { 'class': 'triple100-done' }, [h('div', { 'class': 'triple100-done__t', text: '全部湊成 ' + TARGET + ' 了！' })].concat(rows)));
         }
         /* 失敗（卡住或超時）：結算說明原因，並把這一關唯一的正解寫出來 */
         function fail(why) {

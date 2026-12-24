@@ -254,7 +254,7 @@
                             resume: { level: back, run: function () { round(back); } }
                         });
                     });
-                } else my.after(REVEAL_MS, next);
+                } else kit.passCard(my, { level: q, unit: '題', host: root, hold: REVEAL_MS }, next);
             }
             /* 兩顆按鈕：pointerdown 一碰到就作答 */
             bNo.addEventListener('pointerdown', function (e) { e.preventDefault(); answer(false); });  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */

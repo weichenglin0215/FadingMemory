@@ -261,7 +261,7 @@
                     head.textContent = '第 ' + level + ' 關過關！';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                     level++;
                     /* 等一下（NEXT_MS 毫秒）再開始下一關 */
-                    my.after(NEXT_MS, startLevel);
+                    kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
                 } else {
                     /* 還沒掉完的棍子讓它繼續掉，玩家看得到是哪幾根沒接到 */
                     my.after(1200, function () {

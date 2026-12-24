@@ -630,7 +630,7 @@
                     Sfx.play('win');
                     level++;
                     meta();
-                    my.after(NEXT_MS, startLevel);
+                    kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
                     return;
                 }
                 Sfx.play('bad');

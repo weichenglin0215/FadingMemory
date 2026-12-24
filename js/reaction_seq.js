@@ -409,7 +409,7 @@
                     if (Reaction.setBest(ID, correctN, function (v, b) { return v > b; })) newRec = true;  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
                     note.textContent = '答對了！';
                     Sfx.play('win'); meta();            /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
-                    my.after(NEXT_MS, nextQ);
+                    kit.passCard(my, { level: q, unit: '題', host: root, hold: NEXT_MS }, nextQ);
                     return;
                 }
                 /* 答錯（或超時）：結束，顯示規律的說明，再結算 */
