@@ -171,7 +171,7 @@
                 el.classList.remove('timestable-cell--found'); el.classList.add('timestable-cell--right');
             });
             Sfx.play('ok');
-            my.after(HOLD_MS, function () {
+            my.after(kit.endWait(HOLD_MS), function () {
                 /* 被改的格子很多（9～10 格），結算只列前 3 格當例子（全部都已經用綠底標在表上了） */
                 var ex = tb.tampered.slice(0, 3).map(function (c) { return c.a + '×' + c.b + ' 被改成 ' + c.shown + '，應該是 ' + c.truth + '（' + TYPE_NAME[c.type] + '）'; });
                 if (tb.tampered.length > 3) ex.push('…一共 ' + tb.tampered.length + ' 格被改過，都標成綠底了');

@@ -229,7 +229,7 @@
                     state = 'over';
                     lastWhy = foul === 'early' ? '在數字 0 出現之前就按了' : (foul === 'late' ? (WINDOW_MS / 1000).toFixed(4) + ' 秒內沒有出拳' : '輸給電腦的' + NAMES[comp]);
                     var failLevel = wins + 1, back = kit.resumeFrom(failLevel);
-                    my.after(REVEAL_MS + 300, function () {
+                    kit.timedOut(foul === 'late'); my.after(kit.endWait(REVEAL_MS + 300), function () {
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: wins,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                             num: wins + ' 關', label: foul === 'early' ? '太急了' : (foul === 'late' ? '慢了一步' : (wins >= 8 ? '手氣與眼力都好！' : '再試一次')),

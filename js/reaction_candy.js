@@ -66,18 +66,47 @@
     var TILT = 25;                                 /* 圖案最多往左右歪幾度（歪太多會認不出來） */
     /* 圖案清單：ch 圖案、name 名稱、g 相似組（同一組的長得像，同一題最多出一種）。想加圖案：圖案要在 js/emoji_png.js 的圖集裡 */
     var ITEMS = [
-        { ch: '🍬', name: '糖果', g: '糖果' }, { ch: '🍭', name: '棒棒糖', g: '棒棒糖' }, { ch: '🍩', name: '甜甜圈', g: '甜甜圈' },
-        { ch: '🍰', name: '蛋糕', g: '蛋糕' }, { ch: '🍡', name: '糰子', g: '糰子' }, { ch: '🍮', name: '布丁', g: '布丁' },
-        { ch: '🍦', name: '霜淇淋', g: '冰品' }, { ch: '🍧', name: '刨冰', g: '冰品' }, { ch: '🍓', name: '草莓', g: '草莓' },
-        { ch: '🍒', name: '櫻桃', g: '櫻桃' }, { ch: '🍇', name: '葡萄', g: '葡萄' }, { ch: '🍋', name: '檸檬', g: '檸檬' },
-        { ch: '🍊', name: '橘子', g: '圓水果' }, { ch: '🍎', name: '蘋果', g: '圓水果' }, { ch: '🍏', name: '青蘋果', g: '圓水果' },
-        { ch: '🍑', name: '桃子', g: '圓水果' }, { ch: '🍉', name: '西瓜', g: '西瓜' }, { ch: '🍌', name: '香蕉', g: '香蕉' },
-        { ch: '🍍', name: '鳳梨', g: '鳳梨' }, { ch: '🥝', name: '奇異果', g: '奇異果' }, { ch: '🥐', name: '可頌', g: '麵包' },
-        { ch: '🥨', name: '蝴蝶餅', g: '麵包' }
+        /* id 圖片代號、name 名稱、g 同一組（長得像，同一題不會一起出現）、look 顏色與花紋（畫法在 js/skin_cast.js 的 goldfish） */
+        { id: 'red', name: '紅金魚', g: '紅', look: { c: '#ee4028' } }, { id: 'orange', name: '橘金魚', g: '紅', look: { c: '#f78a24' } },
+        { id: 'yellow', name: '黃金魚', g: '黃', look: { c: '#f9d02f' } }, { id: 'black', name: '黑金魚', g: '黑', look: { c: '#35333d', kind: 1 } },
+        { id: 'white', name: '白金魚', g: '白', look: { c: '#fdf4ea' } }, { id: 'pied', name: '紅白金魚', g: '花', look: { c: '#fff7ee', kind: 2 } },
+        { id: 'tri', name: '三色金魚', g: '花', look: { c: '#fff7ee', spots: [[-9, -7, 9, 7, '#ee4028'], [6, 8, 9, 6, '#35333d'], [9, -11, 7, 6, '#ee4028'], [-8, 8, 5, 4, '#35333d']] } },
+        { id: 'panda', name: '熊貓金魚', g: '黑', look: { c: '#fbf8f2', spots: [[-14, 0, 9, 16, '#2f2d36'], [18, 0, 9, 16, '#2f2d36']] } },
+        { id: 'blue', name: '藍金魚', g: '藍', look: { c: '#4b86c9' } }, { id: 'purple', name: '紫金魚', g: '藍', look: { c: '#8d63b8' } }
     ];
 
     /* 最佳紀錄文字 */
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 題'; }
+
+    /* ── 金魚游動（V1.73，使用者要求的新難度）──
+       整個水池有一股緩緩繞圈的水流：每條魚順著水流游，靠近池邊的游得快、中間的游得慢，永遠不會游出水池；
+       因為大家順著同一股水流，彼此的距離變化很小，不會突然疊成一團。
+       SWIM_SPEED：池邊的魚每秒游幾 px（第 1 題 → 到頂）。改大＝游得更快、更難數；改成 [0, 0]＝不游動。
+       SWIM_MIN_VIS：游動途中，每條魚至少要露出多少（低於這個比例就自動放慢那一題的速度） */
+    var SWIM_SPEED = [26, 40];
+    var SWIM_MIN_VIS = 0.4;
+    var SWIM_STEP = 0.1;                            /* 每隔幾秒算一次位置（中間用直線補，畫面一樣順） */
+    function swimSpeed(level) { return kit.ramp(level, SWIM_SPEED[0], SWIM_SPEED[1], RAMP_LEVELS); }
+    /* 水流的速度與方向：在離池邊 R*0.9 的範圍內繞圈（dir 1 順時針、-1 逆時針），最快的地方是 1 */
+    function flowAt(x, y, W, Hh, dir) {
+        var m = R * 0.9, w = W - 2 * m, hh = Hh - 2 * m, u = Math.min(1, Math.max(0, (x - m) / w)) * Math.PI, v = Math.min(1, Math.max(0, (y - m) / hh)) * Math.PI;
+        var k = Math.min(w, hh);
+        return { x: -dir * Math.sin(u) * Math.cos(v) * k / hh, y: dir * Math.cos(u) * Math.sin(v) * k / w };
+    }
+    /* 算好整段路線：回傳每隔 SWIM_STEP 秒的位置（frames[第幾格][第幾條] = {x,y}）。擠得太密就換方向、再不行就放慢一點重算（每次放慢成 3/4，最慢約原本的一成三）；都不行就不游 */
+    function swimPlan(layout, W, Hh, speed, seconds, dir) {
+        var n = Math.max(1, Math.ceil(seconds / SWIM_STEP));
+        for (var tryNo = 0; tryNo < 16; tryNo++) {
+            if (tryNo) dir = -dir;
+            var sp = speed * Math.pow(0.75, tryNo >> 1), frames = [layout.map(function (c) { return { x: c.x, y: c.y }; })], ok = true;
+            for (var f = 1; f <= n && ok; f++) {
+                frames.push(frames[f - 1].map(function (p) { var a = flowAt(p.x, p.y, W, Hh, dir), h1 = SWIM_STEP * sp, b = flowAt(p.x + a.x * h1 / 2, p.y + a.y * h1 / 2, W, Hh, dir); return { x: p.x + b.x * h1, y: p.y + b.y * h1 }; }));
+                if (f % 5 === 0 || f === n) ok = Math.min.apply(null, visibleFractions(frames[f])) >= SWIM_MIN_VIS - (tryNo >= 10 ? 0.12 : 0);     // 已經放得很慢了還是擠：稍微放寬，至少讓牠動
+            }
+            if (ok) return { frames: frames, speed: sp, step: SWIM_STEP };
+        }
+        return { frames: [frames[0]], speed: 0, step: SWIM_STEP };
+    }
 
     /* 純函式（也給 Node 測試用） */
     /* ═══ 純函式（也給 Node 測試用）═══ */
@@ -246,11 +275,11 @@
     /* 畫一個圖案（SVG）：一個群組負責搬到定位與歪角度，裡面貼圖集的 EMOJI（圖集裡沒有就退回文字） */
     function drawItem(parent, x, y, rot, item, cls) {
         var g = kit.svg('g', { 'class': 'candy-item' + (cls ? ' ' + cls : ''), transform: 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + rot.toFixed(0) + ')' }, parent);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-        Reaction.emojiPng.svg(g, item.ch, 0, 0, EMOJI_PX);
+        if (window.Skin) kit.svg('image', { href: fishUrl(item), x: -FISH_W / 2, y: -FISH_H / 2, width: FISH_W, height: FISH_H }, g);
         return g;
     }
     /* 題目列、揭曉列上跟文字排在同一行的小圖案 */
-    function inlineIcon(item) { var s = Reaction.emojiPng.el(item.ch, 46, true); s.classList.add('candy-icon'); return s; }
+    function inlineIcon(item) { var im = h('img', { 'class': 'candy-icon' }); im.alt = item.name; im.draggable = false; if (window.Skin) im.src = fishUrl(item); return im; }
 
     /* mount：遊戲進場點 */
     function mount(root, ctx) {
@@ -293,9 +322,10 @@
                 /* 產生這題 */
                 Q = makeQuestion(level);
                 state = 'prep';
+                if (window.Skin) { Skin.fx().clear(); tray.style.backgroundImage = 'url(' + Skin.sprite('candy-pond', 468, 442, pondArt, 1.5) + ')'; }
                 setHead(); meta();
                 var item = ITEMS[Q.target];
-                setAsk(['請數：', inlineIcon(item), item.name + '有幾個？']);
+                setAsk(['請數：', inlineIcon(item), item.name + '有幾條？']);
                 opts.innerHTML = '';
                 tray.querySelectorAll('svg').forEach(function (s) { s.remove(); });  /* querySelector：用 CSS 選擇器在網頁裡找元素 */
                 cover.classList.remove('candy-cover--off');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
@@ -304,8 +334,8 @@
                 top.time.clear();                       /* 準備階段：時間橫條只有底色（還沒開始倒數） */
                 /* 主控台印出這題各種圖案的個數與答案，方便驗證 */
                 try {
-                    var cs = Q.kinds.map(function (c) { return ITEMS[c].ch + ITEMS[c].name + ' ' + Q.counts[c]; }).join('、');
-                    console.info('[幾顆糖] 第 ' + level + ' 題 共 ' + Q.n + ' 個（' + cs + '），要數「' + item.name + '」＝' + Q.answer + '，閃現 ' + Q.showMs + ' 毫秒，選項 ' + Q.options.join('/') + '（間隔 ' + Q.gap + '）');
+                    var cs = Q.kinds.map(function (c) { return ITEMS[c].name + ' ' + Q.counts[c]; }).join('、');
+                    console.info('[撈金魚] 第 ' + level + ' 題 共 ' + Q.n + ' 個（' + cs + '），要數「' + item.name + '」＝' + Q.answer + '，閃現 ' + Q.showMs + ' 毫秒，選項 ' + Q.options.join('/') + '（間隔 ' + Q.gap + '）');
                 } catch (e) { }
                 /* 等 PREP_MS 後糖果閃現 */
                 my.after(PREP_MS, flash);
@@ -324,7 +354,7 @@
                     if (!pos) throw new Error('candy: cannot place ' + list.length + ' items in ' + W + 'x' + Hh);
                     Q.layout = list.map(function (c, i) { return { x: pos[i].x, y: pos[i].y, rot: pos[i].rot, kind: c }; });
                 }
-                var items = Q.layout.map(function (c) { return drawItem(svg, c.x, c.y, c.rot, ITEMS[c.kind], reveal && c.kind !== Q.target ? 'candy-item--dim' : ''); });
+                var items = Q.layout.map(function (c) { var g = drawItem(svg, c.x, c.y, c.flip ? -c.rot : c.rot, ITEMS[c.kind], reveal && c.kind !== Q.target ? 'candy-item--dim' : ''); if (c.flip) g.firstChild.setAttribute('transform', 'scale(-1 1)'); return g; });
                 return { svg: svg, items: items };
             }
 
@@ -338,7 +368,7 @@
                     rings.push(kit.svg('circle', { r: R * 1.12, 'class': 'candy-ring' }, shown.items[k]));
                     var t = kit.svg('text', { x: spot.x.toFixed(1), y: spot.y.toFixed(1), 'class': 'candy-num', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, nums);
                     t.textContent = String(++i);
-                    setAsk(['數一數：', inlineIcon(ITEMS[Q.target]), i + ' 個…']);
+                    setAsk(['數一數：', inlineIcon(ITEMS[Q.target]), i + ' 條…']);
                     Sfx.play('tick');
                     my.after(step, next);
                 }
@@ -346,22 +376,52 @@
             }
 
             /* 閃現：顯示圖案 showMs 毫秒（倒數時間條），時間到蓋起來，進入選答案 */
+            /* swim：閃現的這段時間讓金魚順著水流慢慢游。金魚畫在一張蓋在上面的畫布上（每種花色先畫好 8 格擺尾的圖，每一格只要貼圖，手機也跑得動）；
+               時間到時的位置存回 Q.layout，之後揭曉、一條一條數的時候，金魚就停在玩家最後看到的位置 */
+            function swim(shown, dur) {
+                if (!window.Skin || kit.REDUCED) return;
+                var W = tray.clientWidth, Hh = tray.clientHeight, plan = swimPlan(Q.layout, W, Hh, swimSpeed(level), dur / 1000, Math.random() < 0.5 ? 1 : -1);
+                var k = kit.canvasDpr(), cv = h('canvas', { 'class': 'candy-pool' }), t0 = performance.now(), q = Q;
+                cv.width = Math.round(W * k); cv.height = Math.round(Hh * k); tray.insertBefore(cv, cover);
+                shown.svg.style.visibility = 'hidden';
+                var ctx = cv.getContext('2d'), fish = Q.layout.map(function (c) { return { d: 0, turn: 1, ph: Math.random() * 8, tilt: c.rot * 0.35 }; });
+                try { console.info('[撈金魚] 游動速度 ' + plan.speed.toFixed(1) + ' px/秒'); } catch (e) { }
+                function paint(sec) {
+                    var fr = plan.frames, u = Math.min(fr.length - 1.0001, Math.max(0, sec / plan.step)), a = Math.max(0, Math.floor(u)), f = u - a, b = Math.min(fr.length - 1, a + 1);
+                    ctx.setTransform(k, 0, 0, k, 0, 0); ctx.clearRect(0, 0, W, Hh);
+                    q.layout.forEach(function (c, i) {
+                        var p = fr[a][i], p2 = fr[b][i], x = p.x + (p2.x - p.x) * f, y = p.y + (p2.y - p.y) * f, v = flowAt(x, y, W, Hh, 1), o = fish[i];
+                        var dx = p2.x - p.x, dy = p2.y - p.y, want = Math.abs(dx) < 0.12 * plan.step * plan.speed ? (o.d || (i % 2 ? 1 : -1)) : (dx > 0 ? 1 : -1);
+                        if (!o.d) { o.d = want; o.turn = want; } o.d = want; o.turn += (o.d - o.turn) * 0.14;                                  // 轉身：左右翻面時慢慢壓扁再張開
+                        var rot = Math.max(-0.6, Math.min(0.6, Math.atan2(dy, Math.max(Math.abs(dx), 0.02)))) * 0.8 + o.tilt * Math.PI / 180;
+                        ctx.save(); ctx.translate(x, y + Math.sin(sec * 2.2 + o.ph) * 1.6); ctx.scale(Math.abs(o.turn) < 0.12 ? 0.12 * o.d : o.turn, 1); ctx.rotate(rot);
+                        ctx.drawImage(fishFrame(ITEMS[c.kind], Math.floor(sec * 9 + o.ph)), -FISH_W / 2, -FISH_H / 2, FISH_W, FISH_H); ctx.restore();
+                        o.x = x; o.y = y; o.rot = rot;
+                    });
+                }
+                paint(0);
+                my.loop(function (now) { if (Q !== q || state !== 'show') return false; paint((now - t0) / 1000); });
+                q.settle = function () { cv.remove(); q.layout.forEach(function (c, i) { var o = fish[i]; if (o.x != null) { c.x = o.x; c.y = o.y; c.rot = o.rot * 180 / Math.PI; c.flip = o.d < 0; } }); };
+            }
+
             function flash() {
                 if (state !== 'prep') return;
                 state = 'show';
                 tray.querySelectorAll('svg').forEach(function (s) { s.remove(); });
-                buildSvg(false);
+                var shown0 = buildSvg(false);
                 cover.classList.add('candy-cover--off');
                 Sfx.play('go');                         /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 var dur = Q.showMs;
+                swim(shown0, dur);
                 var lp = kit.barRun(my, top.time, dur, function () { return state === 'show'; });  /* 時間橫條：由左向右增長 */
                 my.after(dur, function () {
                     lp.stop();
                     state = 'ans';
+                    if (Q.settle) Q.settle();
                     tray.querySelectorAll('svg').forEach(function (s) { s.remove(); });
                     cover.classList.remove('candy-cover--off');
                     cover.innerHTML = '';
-                    cover.appendChild(inlineIcon(ITEMS[Q.target])); cover.appendChild(h('span', { text: '幾個？' }));
+                    cover.appendChild(inlineIcon(ITEMS[Q.target])); cover.appendChild(h('span', { text: '幾條？' }));
                     showOptions();
                 });
             }
@@ -381,6 +441,17 @@
             }
 
             /* 作答：判定對錯，揭曉答案；答對繼續下一題，答錯或超時就結算 */
+            /* 結尾表演：答對＝金魚跳出水面、水花四濺；答錯＝撈魚的紙網破了一個洞 */
+            function finale(ok, item) {
+                var fx = Skin.fx(), a = Skin.at(tray, 0, 0), b = Skin.at(tray, 1, 1), im = new Image(); im.src = fishUrl(item); lion(ok, b.y - 6);
+                if (ok) [0.22, 0.5, 0.78].forEach(function (f, i) {
+                    var x0 = a.x + (b.x - a.x) * f, y0 = b.y - 30;
+                    fx.play(1100, function (x, p) { var y = y0 - Math.sin(p * Math.PI) * 230, r = Skin.lerp(-1.1, 1.1, p); if (p > 0) Skin.at0(x, x0 + (p - 0.5) * 90, y, r, 1.35, function () { x.drawImage(im, -FISH_W / 2, -FISH_H / 2, FISH_W, FISH_H); }); }, { delay: i * 220 });
+                    my.after(i * 220, function () { fx.burst('drop', x0 - 45, y0, { n: 14, cs: ['#ffffff', '#bfeefa', '#7fd0e8'], s: [5, 11], v: [160, 380], ang: -Math.PI / 2, spread: 1.5, life: [0.6, 1] }); });
+                });
+                else fx.play(1900, function (x, p, t) { var cx = (a.x + b.x) / 2, cy = Skin.lerp(b.y + 120, (a.y + b.y) / 2 + 20, Skin.out(Skin.seg(p, 0, 0.25))); x.globalAlpha = p > 0.85 ? (1 - p) / 0.15 : 1; poi(x, cx, cy, Skin.out(Skin.seg(p, 0.3, 0.5)), t); });
+            }
+
             function answer(v, btn) {
                 if (state !== 'ans') return;
                 state = 'rev';
@@ -401,17 +472,18 @@
                         if (+b.textContent === Q.answer) b.classList.add('candy-opt--ok');
                         else if (b === btn) b.classList.add('candy-opt--bad');
                     });
-                    setAsk([(v == null ? '時間到！' : (ok ? '答對了！' : '答錯了…')), inlineIcon(picked), '是 ' + Q.answer + ' 個' + (ok || v == null ? '' : '（你選 ' + v + '）')]);
+                    if (window.Skin) finale(ok, picked);
+                setAsk([(v == null ? '時間到！' : (ok ? '答對了！' : '答錯了…')), inlineIcon(picked), '是 ' + Q.answer + ' 條' + (ok || v == null ? '' : '（你選 ' + v + '）')]);
                     meta();
                     if (ok) { Sfx.play('ok'); kit.passCard(my, { level: failLevel, unit: '題', host: root, hold: OK_HOLD_MS }, nextQ); return; }
                     /* 答錯或超時：圈圈變紅、停一下讓玩家看清楚，再顯示結算（一次就結束，可從失敗題數前 5 題繼續） */
                     Sfx.play('bad');
                     rings.forEach(function (r) { r.classList.add('candy-ring--bad'); });
                     var back = kit.resumeFrom(failLevel);
-                    my.after(FAIL_HOLD_MS, function () {
+                    kit.timedOut(v == null); my.after(kit.endWait(FAIL_HOLD_MS), function () {
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: right,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
-                            num: right + ' 題', label: v == null ? '來不及了' : '數錯了', lines: ['第 ' + failLevel + ' 題沒數對：' + picked.ch + picked.name + '（全堆最多的那一種）有 ' + Q.answer + ' 個'],
+                            num: right + ' 題', label: v == null ? '來不及了' : '數錯了', lines: ['第 ' + failLevel + ' 題沒數對：' + picked.name + '（池子裡最多的那一種）有 ' + Q.answer + ' 條'],
                             isNew: newRec, sfx: right >= 8 ? 'win' : 'fail',
                             onAgain: function () { round(1); },
                             resume: { level: back, run: function () { round(back); } }
@@ -436,16 +508,54 @@
         Reaction.emojiPng.whenReady(root, function () { kit.enter(ID, round); });
     }
 
+    /* ═══ 主題外觀（V1.73）：夜市撈金魚 ═══
+       糖果換成各種花色的金魚，而且會慢慢游動（使用者要求的新難度）。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin, i; x.fillStyle = '#fdf6e2'; x.fillRect(0, 0, W, H); x.fillStyle = '#fcf0d3'; for (i = 0; i < W; i += 100) x.fillRect(i, 0, 50, H);
+            S.side(function () {          // 攤子的木桌與紅白帆布邊：配角
+                S.wood(x, 0, H - 160, W, 160, { c: '#f7e3bd', line: '#e3cda8', n: 3, seed: 5 });
+                for (i = 0; i < 14; i++) { S.rr(x, i * W / 14, H - 178, W / 14, 26, 6); S.box(x, i % 2 ? '#fff6e6' : '#e4564a', 3); }
+            });
+        }
+    };
+    /* 水池（貼在盤子底下）：藍綠色的水＋池底的小石子＋水紋 */
+    function pondArt(x, w, h) {
+        var S = Skin, r = S.rnd(8); x.fillStyle = '#aee3ec'; x.fillRect(0, 0, w, h);
+        x.strokeStyle = '#cbeff4'; x.lineWidth = 4; x.lineCap = 'round'; for (var i = 0; i < 14; i++) { var a = r() * w, b = r() * h, q = 18 + r() * 20; x.beginPath(); x.moveTo(a - q, b); x.quadraticCurveTo(a - q / 2, b - 7, a, b); x.quadraticCurveTo(a + q / 2, b + 7, a + q, b); x.stroke(); }          // 幾道淺淺的水波
+    }
+    /* 一條金魚：身體長約 74px、置中；f＝尾巴擺到第幾格（0～7） */
+    var FISH_W = 84, FISH_H = 62, FRAMES = 8;
+    function paintFish(x, item, f) {
+        var S = Skin, L = item.look; x.save(); x.translate(FISH_W / 2 + 13, FISH_H / 2); x.beginPath();
+        S.cast.goldfish(x, 0, 0, 1.06, { c: L.c, kind: L.kind || 0, t: f / FRAMES * S.TAU / 7 * 1000 });
+        if (L.spots) { x.save(); S.ell(x, 1, 0, 21, 13.5); x.clip(); L.spots.forEach(function (q) { S.ell(x, q[0], q[1], q[2], q[3], 0.3); x.fillStyle = q[4]; x.fill(); }); x.restore(); S.circ(x, 13.8, -3.7, 4.2); x.fillStyle = '#fff'; x.fill(); S.circ(x, 14.8, -3.7, 2.7); x.fillStyle = '#1d1a1a'; x.fill(); }
+        x.restore();
+    }
+    function fishUrl(item) { return Skin.sprite('candy-' + item.id, FISH_W, FISH_H, function (x) { paintFish(x, item, 1); }, 2); }
+    /* 撈魚的紙網：hole 0～1＝紙破掉的程度（破了就露出後面、邊緣翹起來） */
+    function poi(x, cx, cy, hole, t) { var S = Skin; S.at0(x, cx, cy, -0.3 + Math.sin(t / 220) * 0.04, 1, function () { S.rr(x, -9, 72, 18, 120, 8); S.box(x, '#f06a52', 5); S.circ(x, 0, 0, 74); x.lineWidth = 18; x.strokeStyle = S.INK; x.stroke(); x.lineWidth = 9; x.strokeStyle = '#f06a52'; x.stroke(); x.beginPath(); x.arc(0, 0, 66, 0, S.TAU); if (hole > 0) { for (var i = 0; i <= 14; i++) { var a = -i / 14 * S.TAU, r = hole * (i % 2 ? 46 : 30); if (i) x.lineTo(Math.cos(a) * r, Math.sin(a) * r); else x.moveTo(r, 0); } x.closePath(); } x.fillStyle = '#fffdf6'; x.fill('evenodd'); S.edge(x, 3); }); }
+    var fishFrames = {};
+    function fishFrame(item, f) { var k = item.id; if (!fishFrames[k]) { fishFrames[k] = []; for (var i = 0; i < FRAMES; i++) { var q = Skin.canvas(FISH_W, FISH_H, 2); paintFish(q.x, item, i); fishFrames[k].push(q.c); } } return fishFrames[k][(f % FRAMES + FRAMES) % FRAMES];          /* 先加 FRAMES 再取餘數：第一個畫面的時間偶爾會是負的一點點，直接取餘數會變成 −1、拿不到圖 */ }
+    /* 吉祥物舞獅：站在水池下緣，左、中、右挑一個最不會蓋到圈圈的位置。foot＝腳底的 y */
+    function lion(pass, foot) {
+        if (!window.Skin || !window.Mascot) return;
+        var h0 = 160; Reaction.kit.ownLion(Skin.fx(), { x: Mascot.spot(document.querySelectorAll('.candy-ring'), [420, 80, 250], foot, h0), y: foot, h: h0, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '幾顆糖',
-        rule: '先告訴你要數哪一種圖案（那是整堆裡數量最多的一種），接著一堆點心和水果會閃一下就蓋起來，**憑感覺從六個答案裡選出那個圖案有幾個**。圖案會互相疊在一起，但每一個都看得到。越後面圖案越多、種類越雜，六個答案的數字也越來越接近，第 ' + (1 + (GAP_START - GAP_MIN) * GAP_EVERY) + ' 題起只差 ' + GAP_MIN + '。答完會**一個一個圈起來數給你看**，**答錯就結束**！',
+        rule: '先告訴你要數哪一種金魚（那是池子裡數量最多的一種），接著水池打開一下子就蓋起來，**憑感覺從六個答案裡選出那種金魚有幾條**。金魚會**慢慢游動**、互相疊在一起，但每一條都看得到。越後面金魚越多、花色越雜、游得越快，六個答案的數字也越來越接近，第 ' + (1 + (GAP_START - GAP_MIN) * GAP_EVERY) + ' 題起只差 ' + GAP_MIN + '。答完會**一個一個圈起來數給你看**，**答錯就結束**！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { countStep: countStep, countOrder: countOrder, labelSpot: labelSpot, visibleSample: samplePoints, COUNT_STEP_MIN: COUNT_STEP_MIN, COUNT_STEP_MAX: COUNT_STEP_MAX, FAIL_HOLD_MS: FAIL_HOLD_MS, RING_BAND: RING_BAND, paramsFor: paramsFor, countFor: countFor, gapFor: gapFor, makeOptions: makeOptions, makeQuestion: makeQuestion, pickKinds: pickKinds, scatter: scatter, visibleFractions: visibleFractions, inItem: inItem, ITEMS: ITEMS, R: R, EMOJI_PX: EMOJI_PX, TILT: TILT, K_START: K_START, K_END: K_END, LEAD_START: LEAD_START, LEAD_END: LEAD_END, SHOW_START: SHOW_START, SHOW_END: SHOW_END, RAMP_LEVELS: RAMP_LEVELS, MIN_VIS: MIN_VIS, N_START: N_START, N_STEP: N_STEP, N_END: N_END, OPTION_COUNT: OPTION_COUNT, GAP_START: GAP_START, GAP_EVERY: GAP_EVERY, GAP_MIN: GAP_MIN }
+        test: { swimPlan: swimPlan, swimSpeed: swimSpeed, flowAt: flowAt, SWIM_SPEED: SWIM_SPEED, SWIM_MIN_VIS: SWIM_MIN_VIS, countStep: countStep, countOrder: countOrder, labelSpot: labelSpot, visibleSample: samplePoints, COUNT_STEP_MIN: COUNT_STEP_MIN, COUNT_STEP_MAX: COUNT_STEP_MAX, FAIL_HOLD_MS: FAIL_HOLD_MS, RING_BAND: RING_BAND, paramsFor: paramsFor, countFor: countFor, gapFor: gapFor, makeOptions: makeOptions, makeQuestion: makeQuestion, pickKinds: pickKinds, scatter: scatter, visibleFractions: visibleFractions, inItem: inItem, ITEMS: ITEMS, R: R, EMOJI_PX: EMOJI_PX, TILT: TILT, K_START: K_START, K_END: K_END, LEAD_START: LEAD_START, LEAD_END: LEAD_END, SHOW_START: SHOW_START, SHOW_END: SHOW_END, RAMP_LEVELS: RAMP_LEVELS, MIN_VIS: MIN_VIS, N_START: N_START, N_STEP: N_STEP, N_END: N_END, OPTION_COUNT: OPTION_COUNT, GAP_START: GAP_START, GAP_EVERY: GAP_EVERY, GAP_MIN: GAP_MIN }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

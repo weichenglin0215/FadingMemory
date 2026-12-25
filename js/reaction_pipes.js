@@ -373,7 +373,8 @@
                 paint();
                 T.setTip('答案是這樣接');
                 Sfx.play('bad');
-                my.after(ANSWER_MS, function () {
+                kit.timedOut();          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                my.after(kit.endWait(ANSWER_MS), function () {
                     var avg = times.length ? times.reduce(function (a, b) { return a + b; }, 0) / times.length : null;  /* reduce：把陣列的元素一個一個累積成一個值（例如加總） */
                     /* kit.resumeFrom：失敗後可從前 5 關繼續 */
                     var back = kit.resumeFrom(level);

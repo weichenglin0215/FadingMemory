@@ -264,7 +264,7 @@
                     kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
                 } else {
                     /* 還沒掉完的棍子讓它繼續掉，玩家看得到是哪幾根沒接到 */
-                    my.after(1200, function () {
+                    my.after(kit.endWait(1200), function () {
                         /* kit.resumeFrom：失敗後「從失敗關卡往前 5 關」可繼續玩的起點 */
                         var back = kit.resumeFrom(level);
                         /* kit.result：顯示結算畫面（成績、評語、再玩一次、從某關繼續…） */

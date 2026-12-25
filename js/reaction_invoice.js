@@ -361,7 +361,8 @@
                 /* 答錯或超時：一次就結束，停一下讓玩家看到正確答案，再結算 */
                 Sfx.play('bad');
                 T.setTip((i < 0 ? '時間到！' : '答錯了…') + '這張是「' + BTNS[it.btn].name + '」');
-                my.after(NEXT_BAD_MS, function () { finish(it, i); });
+                kit.timedOut(i < 0);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                my.after(kit.endWait(NEXT_BAD_MS), function () { finish(it, i); });
             }
 
             /* 結算：主要看答對幾張，另外算中獎總金額、有獎與沒中獎各對幾張、平均反應；failIt 是答錯（或超時）的那一張，picked 是玩家點的按鈕（−1＝超時） */

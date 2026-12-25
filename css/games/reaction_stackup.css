@@ -1,0 +1,43 @@
+/* ═══════════════════════════════════════
+   reaction_stackup.css — 重心疊疊樂（js/reaction_stackup.js）的專屬樣式
+   · 這個檔案裡的 class 名稱一律以「stackup-」開頭；兩款疊疊樂共用的樣式在 css/stackfield.css。
+   ═══════════════════════════════════════ */
+
+/* ═══ 主題外觀（V1.73）：餐桌上的果凍塔 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 果凍：半透明的身體＋反光（形狀與原本的方塊完全相同） */
+.stackup-gloss,
+.stackup-eye,
+.stackup-smile {
+    pointer-events: none;
+}
+
+.stackup-gloss {
+    fill: hsl(0, 0%, 100%);
+}
+
+.stackup-smile {
+    fill: none;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+}
+
+.stackup-stage .stackfield-floor {
+    stroke: var(--sk-ink);
+    stroke-width: 5;
+}
+
+.stackup-stage .stackfield-track {
+    background: hsl(0, 0%, 100%);
+    border-color: var(--sk-ink);
+}
+
+.stackup-stage .stackfield-knob {
+    background: transparent center / 100% 100% no-repeat;
+    background-origin: border-box;
+    border-color: transparent;
+}
+
+.stackup-stage .stackfield-msg {
+    text-shadow: var(--sk-textline);
+}

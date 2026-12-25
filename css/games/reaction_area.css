@@ -115,3 +115,46 @@
 .area-verdict--ok {
     color: var(--c-green);                              /* 文字顏色：主題變數 --c-green */
 }
+
+/* ═══ 主題外觀（V1.73）：拼布師傅裁布 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 兩塊布是主角：粗的咖啡色邊線＋鮮豔的顏色（桌上的小道具是配角，用細線＋淡彩） */
+.area-target,
+.area-mine {
+    stroke: hsl(28, 60%, 22%);
+    stroke-width: 6.5;
+}
+
+.area-mine {
+    fill-opacity: 0.8;
+    stroke-dasharray: 15 11;                            /* 線變粗，虛線也要跟著拉長，才看得出是虛線 */
+}
+
+.area-mine--rev {
+    stroke-dasharray: none;                             /* 揭曉時改成實線 */
+}
+
+/* 布裡面的一圈縫線 */
+.area-stitch {
+    fill: none;
+    stroke: hsla(48, 100%, 96%, 0.92);
+    stroke-width: 2.4;
+    stroke-dasharray: 9 7;
+    stroke-linecap: round;
+}
+
+.area-stitch--m {
+    stroke: hsla(120, 60%, 97%, 0.95);
+}
+
+/* 十字箭頭：純橘色＋咖啡色邊線 */
+.area-handle {
+    fill: hsl(24, 96%, 54%);
+    stroke: hsl(28, 60%, 22%);
+    stroke-width: 7;
+    paint-order: stroke;                                /* 先畫邊線、再填顏色：粗邊線只往外長，不會吃掉中間的橘色 */
+}
+
+.area-top {
+    color: var(--c-ink);
+}

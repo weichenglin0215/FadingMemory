@@ -305,7 +305,7 @@
                     verdict.classList.add('hangpic-verdict--on');
                     Sfx.play(e < 0.2 ? 'win' : 'click');
                     /* 讓玩家看一下放大後的畫面，再蓋上結算卡片（有「再挑戰一次」） */
-                    my.after(NEXT_MS, function () { finish(e, side); });
+                    my.after(kit.endWait(NEXT_MS), function () { finish(e, side); });
                 });
             }
 

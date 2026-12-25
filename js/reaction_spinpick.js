@@ -112,6 +112,12 @@
         var svg = kit.svg('svg', { 'class': 'spinpick-svg', viewBox: '0 0 ' + W + ' 640', width: W, height: 640 }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
         /* 圓盤：N 個扇形 */
         function pt(theta, r) { var a = (theta - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
+        var fxOn = !!window.Skin;
+        if (fxOn) {                                                       // 外框與一圈燈泡（奇數、偶數兩組輪流亮）
+            Skin.img(svg, 'spinpick-rim', cx - 216, cy - 216, 432, 600, rimArt, 2);
+            for (var b = 0; b < 24; b++) { var bp = pt(b * 15 + 7.5, 201); kit.svg('circle', { 'class': 'spinpick-bulb spinpick-bulb--' + (b % 2), cx: bp[0].toFixed(1), cy: bp[1].toFixed(1), r: 5.6 }, svg); }
+            svg.classList.add('spinpick-svg--run');
+        }
         var secs = [];
         for (var k = 0; k < N; k++) {
             var a0 = k * w, a1 = (k + 1) * w, p0 = pt(a0, DISC_R), p1 = pt(a1, DISC_R);
@@ -119,6 +125,7 @@
             var hue = (212 + k * (360 / N)) % 360;
             secs.push(kit.svg('path', { d: d, fill: kit.hsl(hue, 70, 72), 'class': 'spinpick-sec' }, svg));
         }
+        if (fxOn) for (k = 0; k < N; k++) { var mp = pt(k * w + w / 2, N > 8 ? 160 : 150), pi = k % PRIZES.length; Skin.img(svg, 'spinpick-prize' + pi, mp[0] - 24, mp[1] - 24, 48, 48, (function (f) { return function (x) { x.translate(24, 24); f(x); }; })(PRIZES[pi]), 3).setAttribute('class', 'spinpick-prize'); }
         var needle = kit.svg('g', { 'class': 'spinpick-needle' }, svg);
         kit.svg('polygon', { points: (cx - 11) + ',' + cy + ' ' + (cx + 11) + ',' + cy + ' ' + cx + ',' + (cy - NEEDLE_R), 'class': 'spinpick-tip' }, needle);
         kit.svg('circle', { cx: cx, cy: cy, r: 17, 'class': 'spinpick-hub' }, svg);
@@ -128,6 +135,8 @@
         var tip = h('div', { 'class': 'qz-note spinpick-tip-text', text: '看指針怎麼轉、怎麼慢下來' });
         stage.appendChild(tip);
         var phase = 'spin', t0 = performance.now();     /* performance.now()：高精度的時間（毫秒），計時用 */
+        /* 開場示範：指針尖端拖著星光，提醒玩家「盯著它」；指針變透明時星光也一起消失 */
+        if (fxOn) Skin.intro(api.my, 'spinpick', 0, function (fx) { fx.play(sp.T * 1000, function (x, p) { var t = (performance.now() - t0) / 1000, a = alphaAt(t, sp), o = Skin.sv(svg); if (phase !== 'spin' || a <= 0.02) return false; for (var i = 0; i < 12; i++) { var q = pt(thetaAt(sp, Math.max(0, t - i * 0.018)), NEEDLE_R); x.globalAlpha = a * (1 - i / 12) * 0.85; Skin.circ(x, o.x + q[0] * o.k, o.y + q[1] * o.k, 9 * (1 - i / 14)); x.fillStyle = i % 2 ? '#ffffff' : '#ffd34d'; x.fill(); } void p; }); });
         /* 重畫畫面：依目前的狀態（選中了什麼、填了什麼、對或錯…）更新每個元素的外觀 */
         function paint(t) {
             needle.setAttribute('transform', 'rotate(' + thetaAt(sp, t).toFixed(3) + ' ' + cx + ' ' + cy + ')');  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
@@ -142,6 +151,9 @@
         api.after(sp.T * 1000 + 30, function () {       /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
             loop.stop(); paint(sp.T);
             phase = 'ask'; center.style.visibility = ''; needle.setAttribute('opacity', 0);
+            svg.classList.remove('spinpick-svg--run');
+            /* 第一次輪到玩家作答：每一格依序亮一下 ＝ 整格都可以點（從第一格開始輪流，不透露答案） */
+            if (fxOn) Skin.intro(api.my, 'spinpick-ask', 0, function () { secs.forEach(function (el, i) { api.after(i * 150, function () { if (phase === 'ask') el.classList.add('spinpick-sec--wink'); }); }); });
             tip.textContent = '指針停了：它指向哪一格？';           /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             api.timer(ansMs(level), function () { judge(-1); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
             if (level === 1 && kit.once('spinpick.hint')) {  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
@@ -161,13 +173,27 @@
             if (api.over || phase === 'done') return;
             phase = 'done'; loop.stop();
             var ok = k === sp.s;
+            if (fxOn) {                                                   // 結尾：猜對＝禮物盒打開、彩帶；猜錯＝舞獅哭
+                svg.classList.toggle('spinpick-svg--run', ok);
+                var o = Skin.sv(svg), fx = Skin.fx(), X = o.x + cx * o.k, Y = o.y + 636 * o.k, np = pt(sp.thetaF, 150), NX = o.x + np[0] * o.k, NY = o.y + np[1] * o.k;
+                lion(ok, X - 128, Y);
+                if (ok) fx.play(1900, function (x, p, t) {                /* 禮物盒：蓋子翻開、星星跳出來 */
+                    var u = Skin.back(Skin.seg(p, 0, 0.16)), op = Skin.back(Skin.seg(p, 0.16, 0.36)); x.globalAlpha = Math.min(1, (1 - p) * 8);
+                    Skin.at0(x, X + 128, Y + (1 - u) * 160, 0, 1.3, function () {
+                        Skin.rr(x, -34, -46, 68, 46, 5); Skin.box(x, '#5b9bd8', 5); x.beginPath(); x.rect(-7, -46, 14, 46); Skin.box(x, '#ffd34d', 3);
+                        if (op > 0) { Skin.star(x, 0, -58 - op * 30, 20 * op, 5, 0.5, t / 500); Skin.box(x, '#ffd34d', 4); }
+                        Skin.at0(x, -38, -46, -op * 0.9, 1, function () { Skin.rr(x, 0, -15, 76, 16, 4); Skin.box(x, '#5b9bd8', 5); });
+                    });
+                });
+                if (ok) { fx.burst('confetti', NX, NY, { n: 34, cs: Skin.PARTY, s: [6, 12], v: [170, 480], life: [0.9, 1.6] }); fx.rain('confetti', { n: 40, cs: Skin.PARTY }); }
+            }
             paint(sp.T); needle.setAttribute('opacity', 1);
             center.style.visibility = 'hidden';
             secs[sp.s].classList.add('spinpick-sec--right');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             if (k >= 0 && !ok) secs[k].classList.add('spinpick-sec--wrong');
             var pos = (sp.offset * 100).toFixed(4);
             tip.textContent = '指針停在第 ' + (sp.s + 1) + ' 格（格內 ' + pos + '％的位置）' + (ok ? '' : '，你選了第 ' + (k + 1) + ' 格');
-            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 1600 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
+            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 1600, reveal: fxOn ? 700 : 0 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             kit.flash(stage, false, api.my);
             api.fail({ delay: 2600, lines: [            /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
                 (k < 0 ? '時間到！' : '你選了第 ' + (k + 1) + ' 格') + '，指針停在第 ' + (sp.s + 1) + ' 格（共 ' + N + ' 格）',
@@ -179,8 +205,43 @@
         api.wrong = function () { if (phase === 'ask') judge((sp.s + 1) % N); };
     }
 
+    /* ═══ 主題外觀（V1.73）：園遊會抽獎輪 ═══ 外圈燈泡跑馬燈、每格一種獎品；猜對了禮物盒打開。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            /* 背景全部是配角：淡天空、兩朵雲、遠處兩頂帳篷、草地 */
+            var S = Skin, i; x.fillStyle = '#dff1fa'; x.fillRect(0, 0, W, H);
+            S.side(function () {
+                S.cloud(x, 58, 176, 0.6, 1); S.cloud(x, 444, 190, 0.6, 1);
+                [[54, '#ef6a5a'], [W - 52, '#5b9bd8']].forEach(function (p) {
+                    var a = p[0], y = H - 190; x.beginPath(); x.rect(a - 64, y, 128, 74); S.box(x, '#fff3da', 4);
+                    S.poly(x, [[a, y - 76], [a - 74, y], [a + 74, y]]); x.fillStyle = '#fffaf0'; x.fill(); x.save(); x.clip(); x.fillStyle = S.tone(p[1]); for (i = -3; i < 4; i += 2) { S.poly(x, [[a, y - 76], [a + i * 21, y], [a + (i + 1) * 21, y]]); x.fill(); } x.restore(); S.poly(x, [[a, y - 76], [a - 74, y], [a + 74, y]]); S.edge(x, 4);
+                });
+                S.hill(x, W, H, H - 134, 7, 1.6, 1, ['#a6d97f', '#a6d97f']);
+            });
+        }
+    };
+    /* 轉盤外框與底座（432×600；圓心在 216,216） */
+    function rimArt(x) { var S = Skin, c = 216; S.poly(x, [[c - 28, 380], [c + 28, 380], [c + 92, 566], [c + 52, 566], [c, 440], [c - 52, 566], [c - 92, 566]]); S.box(x, '#e2b275', 5); S.circ(x, c, c, 208); S.box(x, '#ef5745', 7); S.circ(x, c, c, 193); x.fillStyle = '#ffe2a0'; x.fill(); }
+    /* 獎品：畫在每一格靠外側的地方（淡淡的，不搶指針） */
+    var PRIZES = [
+        function (x) { var S = Skin; S.star(x, 0, 0, 16, 5, 0.5, 0); S.box(x, '#ffd34d', 3); },
+        function (x) { var S = Skin; S.heart(x, 0, 1, 14); S.box(x, '#ef6a7a', 3); },
+        function (x) { var S = Skin; S.rr(x, -13, -9, 26, 22, 3); S.box(x, '#5bae62', 3); S.rr(x, -15, -13, 30, 9, 3); S.box(x, '#ffd34d', 3); },
+        function (x) { var S = Skin; S.line(x, [[0, 12], [0, 21]], S.INK, 2.5); S.ell(x, 0, -2, 12, 14); S.box(x, '#5b9bd8', 3); S.shine(x, -4, -7, 2.6, 4, 0.3); },
+        function (x) { var S = Skin; S.line(x, [[0, 6], [0, 21]], S.INK, 4); S.circ(x, 0, -4, 12.5); S.box(x, '#f58fb8', 3); S.shine(x, -4, -8, 2.6, 4, 0.4); },
+        function (x) { var S = Skin; S.flower(x, 0, 0, 14, '#b48be0', 6, '#ffd34d'); }
+    ];
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass, px, py) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: px, y: py, h: 176, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '轉盤停哪格',
         rule: '圓盤中央的指針會轉動並慢慢減速到停住。但指針會在**不固定的時間點**漸漸變透明、**完全看不見**（每一關消失的時間都不一樣，有時候提早很多）。請憑它減速的節奏，**推測它最後停在哪一格，點那一格**。越後面，指針轉得越快、圓盤切得越多格！點錯或來不及就結束，看你能過幾關。',

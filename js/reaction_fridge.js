@@ -207,7 +207,8 @@
                 Sfx.play('bad');
                 top.setTip((zone == null ? '時間到！' : '放錯了…') + cur.name + '要放' + ZONES[cur.zone] + (cur.tip ? '（' + cur.tip + '）' : ''));
                 meta();
-                my.after(1800, function () {
+                kit.timedOut(zone == null);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                my.after(kit.endWait(1800), function () {
                     /* kit.resumeFrom：失敗後可從前 5 張繼續 */
                     var back = kit.resumeFrom(n);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */

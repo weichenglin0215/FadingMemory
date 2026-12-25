@@ -128,3 +128,77 @@
 .mirror-hz-hub {
     fill: var(--c-ink);
 }
+
+/* ═══ 主題外觀（V1.73）：划著小船倒著走 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 池塘（睡蓮葉圖由 js 貼上）與水道 */
+.mirror-field {
+    background: hsl(154, 38%, 88%) center / 100% 100% no-repeat;
+    border-color: hsl(30, 26%, 54%);
+}
+
+.mirror-wall {
+    stroke: var(--sk-ink);
+}
+
+.mirror-lane {
+    stroke: hsl(198, 74%, 62%);
+}
+
+.mirror-shore {
+    fill: none;
+    stroke: hsl(196, 80%, 76%);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.mirror-svg--bump .mirror-wall {
+    stroke: hsl(6, 86%, 58%);
+}
+
+/* 船本身是貼圖，原本的圓形保留位置但看不見（判定仍然用它的半徑） */
+.mirror-ball {
+    fill: transparent;
+    stroke: transparent;
+}
+
+.mirror-boat--sink {
+    opacity: 0.35;
+    transition: opacity 0.4s;
+}
+
+.mirror-start {
+    fill: hsl(120, 56%, 84%);
+    stroke: hsl(120, 46%, 40%);
+}
+
+.mirror-goal {
+    fill: transparent;
+    stroke: hsl(30, 90%, 52%);
+}
+
+.mirror-goal--ok {
+    fill: transparent;
+    stroke: hsl(45, 100%, 58%);
+}
+
+.mirror-goal-t {
+    fill: hsl(0, 0%, 100%);
+    paint-order: stroke;
+    stroke: var(--sk-ink);
+    stroke-width: 5;
+    stroke-linejoin: round;
+}
+
+.mirror-ghost {
+    stroke: hsl(28, 96%, 52%);
+    stroke-width: 4;
+    opacity: 0.75;
+}
+
+.mirror-hz--rock .mirror-hz-ball,
+.mirror-hz--runner .mirror-hz-ball,
+.mirror-hz--crosser .mirror-hz-ball {
+    fill: transparent;
+    stroke: transparent;
+}

@@ -150,3 +150,61 @@
     background: #F8D3C2;                                /* 背景：#F8D3C2 */
     border-color: var(--c-bad);                         /* 邊框顏色：主題變數 --c-bad */
 }
+
+/* ═══ 主題外觀（V1.73）：夜市撈金魚 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 水池：底圖由 js 貼上（藍綠色的水），盤子的框換成攤子的藍色塑膠盆 */
+.candy-tray {
+    background-color: hsl(189, 62%, 80%);
+    background-size: 100% 100%;
+    border-color: var(--sk-ink);
+    box-shadow: 0 0 0 3px var(--sk-ink);
+}
+
+/* 游動時蓋在上面的畫布 */
+.candy-pool {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
+/* 蓋子：半透明的水面，看不到底下的魚 */
+.candy-cover {
+    background: hsl(189, 62%, 80%);
+    color: var(--sk-ink);
+}
+
+/* 題目那一行：深色夜市背景上用白字 */
+.candy-ask {
+    color: var(--c-ink);
+    text-shadow: none;
+}
+
+.candy-icon {
+    display: inline-block;
+    width: 72px;
+    height: 53px;
+    vertical-align: middle;
+}
+
+.candy-item--dim {
+    opacity: 0.2;
+}
+
+.candy-ring {
+    stroke: hsl(140, 72%, 30%);
+}
+
+.candy-num {
+    fill: hsl(226, 50%, 16%);
+    stroke: hsl(0, 0%, 100%);
+}
+
+.candy-opt {
+    background: hsl(43, 90%, 94%);
+    border-color: var(--sk-side);
+}

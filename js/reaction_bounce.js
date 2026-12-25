@@ -274,7 +274,8 @@
             /* 畫檯面（SVG）：底板、釘子、分隔線、軌跡、珠子、簾子、7 個可點的收集口 */
             /* 檯面（SVG）*/
             var svg = kit.svg('svg', { 'class': 'bounce-svg', viewBox: '0 0 ' + BW + ' ' + BH, preserveAspectRatio: 'xMidYMid meet' }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-            kit.svg('rect', { 'class': 'bounce-board', x: 0, y: 0, width: BW, height: BH }, svg);
+            var boardEl = kit.svg('rect', { 'class': 'bounce-board', x: 0, y: 0, width: BW, height: BH }, svg);
+            if (window.Skin) { boardEl.style.fill = Skin.pat('bounce-board', BW, BH, boardArt); }
             PEGS.forEach(function (p) { kit.svg('circle', { 'class': 'bounce-peg', cx: p.x, cy: p.y, r: PEG_R }, svg); });
             /* 分隔線 */
             for (var k = 1; k < SLOTS; k++) kit.svg('line', { 'class': 'bounce-div', x1: k * W, y1: DIV_Y, x2: k * W, y2: BH }, svg);
@@ -284,10 +285,15 @@
             /* 玩家看到的最後位置：虛線圈（第一段閃爍，之後一直留著）與「最後看到」標籤 */
             var seen = kit.svg('circle', { 'class': 'bounce-seen', cx: -100, cy: -100, r: BALL_R + 6 }, svg);
             var ball = kit.svg('circle', { 'class': 'bounce-ball', cx: -100, cy: -100, r: BALL_R }, svg);
+            /* 主題：玻璃珠的圖蓋在原本的圓上，跟著一起移動，還會依照走過的距離滾動 */
+            var marbleEl = window.Skin ? Skin.img(svg, 'bounce-marble', -BALL_R, -BALL_R, BALL_R * 2, BALL_R * 2, function (x, w) { x.translate(w / 2, w / 2); marble(x, w / 2 - 0.5); }) : null;
+            function placeMarble(x, y) { if (marbleEl) marbleEl.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (x / BALL_R * 57.3).toFixed(1) + ')'); }
+            placeMarble(-100, -100);
             var seenTxt = kit.svg('text', { 'class': 'bounce-seen__t', x: -100, y: -100, 'text-anchor': 'middle' }, svg);
             seenTxt.textContent = '最後看到';               /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             /* 簾子（遮住最下面的收集口）：高度每一關不一樣，位置在 layoutCurtain 裡設定 */
             var curtain = kit.svg('rect', { 'class': 'bounce-curtain', x: 0, y: curtainY(level + 1), width: BW, height: hiddenH(level + 1) }, svg);
+            if (window.Skin) curtain.style.fill = Skin.pat('bounce-curtain', W * 2, 40, curtainArt);
             var slotEls = [], slotBgs = [], slotTxts = [];
             /* 7 個收集口：用立即執行函式 (function (s) {...})(s) 讓每個按鈕記住自己的編號 s（var 沒有區塊範圍，不這樣寫所有按鈕都會共用最後一個 s） */
             for (var s = 0; s < SLOTS; s++) {
@@ -297,6 +303,7 @@
                     var t = kit.svg('text', { 'class': 'bounce-slot__t', x: s * W + W / 2, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, g);
                     t.textContent = String(s + 1);
                     slotTxts.push(t);
+                    if (s % 2 === 0) g.classList.add('bounce-slot--red');                /* 第 1、3、5、7 個收集口在紅色布條上：號碼改成白字 */
                     g.addEventListener('pointerdown', function (e) { e.preventDefault(); choose(s); });  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
                     slotEls.push(g);
                 })(s);
@@ -316,8 +323,15 @@
                 armed = on;
                 slotEls.forEach(function (g) { g.classList.toggle('bounce-slot--wait', !on); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 T.setTip(on ? '猜珠子會掉進幾號' : '珠子還在掉，等它掉完再猜…');
+                /* 可以猜的那一刻，號碼牌由左到右亮一次；第一次還會有箭頭跳動，讓玩家知道「點號碼」 */
+                if (on && window.Skin && !Skin.REDUCED) {
+                    var hh = hiddenH(level), cy = BH - hh, first = Skin.intro(my, 'bounce', 0, function (fx) {
+                        fx.play(2600, function (x, p, t) { if (state !== 'fall') return false; Skin.onSv(x, svg, function () { x.globalAlpha = Math.min(1, Math.sin(p * Math.PI) * 4); for (var i = 0; i < SLOTS; i++) { var y = cy + 4 + Math.sin(t / 130 + i * 0.7) * 6; x.beginPath(); x.moveTo(i * W + W / 2, y); x.lineTo(i * W + W / 2 - 13, y - 17); x.lineTo(i * W + W / 2 + 13, y - 17); x.closePath(); x.lineJoin = 'round'; x.strokeStyle = '#7a2a18'; x.lineWidth = 6; x.stroke(); x.fillStyle = '#ffd84d'; x.fill(); } }); });
+                    });
+                    Skin.fx().play(700, function (x, p) { if (state !== 'fall') return false; Skin.onSv(x, svg, function () { var i = p * (SLOTS + 1) - 1; Skin.rr(x, i * W + 6, cy + 14, W - 12, hh - 20, 10); x.fillStyle = 'rgba(255,240,170,0.6)'; x.fill(); }); }, { id: 'sweep' });
+                }
             }
-            function setBall(x, y) { ball.setAttribute('cx', x.toFixed(1)); ball.setAttribute('cy', y.toFixed(1)); }  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
+            function setBall(x, y) { ball.setAttribute('cx', x.toFixed(1)); ball.setAttribute('cy', y.toFixed(1)); placeMarble(x, y); }
             /* 依這一關的簾子高度，擺好簾子與 7 個收集口按鈕（按鈕蓋滿簾子的範圍，數字在簾子正中間） */
             function layoutCurtain(hh) {
                 var cy = BH - hh;
@@ -347,7 +361,8 @@
                 slotEls.forEach(function (g) { g.classList.remove('bounce-slot--pick', 'bounce-slot--ok', 'bounce-slot--bad'); g.style.display = ''; });
                 trail.setAttribute('points', ''); trailHid.setAttribute('points', '');
                 seen.setAttribute('class', 'bounce-seen'); seen.setAttribute('cx', -100); seenTxt.setAttribute('x', -100);
-                ball.setAttribute('cx', -100);
+                ball.setAttribute('cx', -100); placeMarble(-100, -100); if (marbleEl) marbleEl.style.display = '';
+                if (window.Skin) Skin.fx().clear();
                 showHits([]);
                 state = 'fall';
                 /* 主控台印出這一關的實際資料（簾子、起點、初速、全程秒數、落在哪個收集口），方便驗證 */
@@ -420,6 +435,19 @@
                 kit.svg('rect', { 'class': 'bounce-result__bg ' + (right ? 'bounce-result__bg--ok' : 'bounce-result__bg--bad'), x: actual * W + 2, y: DIV_Y, width: W - 4, height: SLOT_H - 4, rx: 8 }, tag);
                 if (!right && s >= 0) kit.svg('rect', { 'class': 'bounce-result__bg bounce-result__bg--you', x: s * W + 2, y: DIV_Y, width: W - 4, height: SLOT_H - 4, rx: 8 }, tag);
                 Sfx.play(right ? 'win' : 'bad');
+                if (window.Skin) {                 // 主題：珠子長出表情；猜中金幣噴出來、檯邊燈泡輪流亮，猜錯珠子掉眼淚
+                    if (marbleEl) marbleEl.style.display = 'none';
+                    var fx = Skin.fx(), bx = actual * W + W / 2, live = rid;
+                    fx.play(right ? 2600 : 2400, function (x, p, t) {
+                        if (live !== rid) return false;
+                        Skin.onSv(x, svg, function () {
+                            var y = REST_Y - (right ? Math.abs(Math.sin(t / 170)) * 10 : 0); Skin.at0(x, bx, y, right ? Math.sin(t / 170) * 0.14 : 0, 1, function () { marble(x, BALL_R, right ? 'happy' : 'cry', t); });
+                            if (right) for (var i = 0; i < 40; i++) { var q = i / 40 * 4, s = Math.floor(q), u = q - s, px = s === 0 ? u * BW : s === 1 ? BW : s === 2 ? BW - u * BW : 0, py = s === 0 ? 0 : s === 1 ? u * BH : s === 2 ? BH : BH - u * BH, on = (i + Math.floor(t / 120)) % 3 === 0; if (on) Skin.glow(x, px, py, 20, '#ffd84d', 0.9); Skin.circ(x, px, py, 5); x.fillStyle = on ? '#fff6c8' : '#c98a2c'; x.fill(); }
+                        });
+                    });
+                    var qL = Skin.sv(svg); lion(right, bx < BW / 2, qL.y + (DIV_Y - 4) * qL.k);
+                    if (right) { var q0 = Skin.sv(svg); fx.burst('coin', q0.x + bx * q0.k, q0.y + DIV_Y * q0.k, { n: 22, s: [10, 17], v: [320, 640], ang: -Math.PI / 2, spread: 1.3, g: 900, life: [1, 1.7] }); }
+                }
                 T.setTip((right ? '猜中了！' : (s < 0 ? '時間到了！' : '猜錯了！')) + '　珠子掉進第 ' + (actual + 1) + ' 號');
                 if (right) {
                     cleared = level;
@@ -433,7 +461,7 @@
                     if (level >= LAST_LEVEL) my.after(NEXT_OK_MS, go);
                     else kit.passCard(my, { level: level, host: root, hold: NEXT_OK_MS }, go);
                 } else {
-                    my.after(NEXT_FAIL_MS, function () { finish(false); });
+                    kit.timedOut(s < 0); my.after(kit.endWait(NEXT_FAIL_MS), function () { finish(false); });
                 }
             }
 
@@ -472,8 +500,35 @@
         kit.enter(ID, round);
     }
 
+    /* ═══ 主題外觀（V1.73）：夜市彈珠檯 ═══
+       木頭檯面＋黃銅釘子＋紅白布簾，彈珠是一顆玻璃珠；猜中了燈泡會亮、金幣會噴出來。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin; x.fillStyle = '#fdf6e2'; x.fillRect(0, 0, W, H); x.fillStyle = '#fcf0d3'; for (var i = 0; i < W; i += 100) x.fillRect(i, 0, 50, H);
+            S.side(function () { S.lantern(x, 34, 130, 17, null, 0); S.lantern(x, W - 34, 130, 17, '#f2a02c', 0); });
+        }
+    };
+    function boardArt(x, w, h) {
+        var S = Skin; S.wood(x, 0, 0, w, h, { v: 1, c: '#f8e4bd', line: '#e6cd9d', n: 5, seed: 12 });
+    }
+    /* 紅白布簾：一塊花紋＝左紅右白兩條，每條剛好跟一個收集口一樣寬，所以 7 個收集口由左到右是 紅白紅白紅白紅；條與條之間一條邊線 */
+    function curtainArt(x, w, h) { for (var i = 0; i < 2; i++) { x.fillStyle = i ? '#fff6e6' : '#e4564a'; x.fillRect(i * w / 2, 0, w / 2, h); } x.fillStyle = Skin.INK; x.fillRect(0, 0, 1.5, h); x.fillRect(w / 2 - 1.5, 0, 3, h); x.fillRect(w - 1.5, 0, 1.5, h); }
+    function marble(x, r, mood, t) {     // 玻璃彈珠：純色＋一條白色彩帶＋一顆亮光點；mood 有給就畫表情
+        var S = Skin; S.circ(x, 0, 0, r - 2); x.fillStyle = '#ff9a2e'; x.fill(); x.save(); x.clip(); x.lineWidth = r * 0.36; x.strokeStyle = '#fff0c4'; x.beginPath(); x.moveTo(-r, r * 0.55); x.bezierCurveTo(-r * 0.3, -r * 0.4, r * 0.2, r * 1, r, -r * 0.25); x.stroke(); x.restore(); S.circ(x, 0, 0, r - 2); S.edge(x, 4);
+        if (mood) S.cast.face(x, 0, -r * 0.05, r * 0.34, r * 0.17, { mood: mood, t: t }, { my: r * 0.3, mw: r * 0.2 });
+        S.shine(x, -r * 0.36, -r * 0.5, r * 0.24, r * 0.14, -0.6);
+    }
+    /* 吉祥物舞獅：站在收集口上緣，挑離珠子比較遠的那一邊（才不會蓋到珠子掉落的軌跡）。left＝珠子在左半邊、foot＝腳底的 y */
+    function lion(pass, left, foot) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: left ? 405 : 95, y: foot, h: 170, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '看不到彈珠',
         rule: '彈珠從上面掉下來，在釘子之間彈來彈去，最下面一段被簾子蓋住。**猜猜它最後會掉進哪一個收集口**（共 7 個），等珠子掉完，點下面的號碼。猜中就過關，珠子掉完後有 45 秒可以想。前 5 關**珠子碰到的釘子會閃綠點**（簾子蓋住的也看得到），之後每 5 關，最下面多一排不再閃。簾子也會一關比一關高，**猜錯或時間到就結束**，看你能過第幾關！',

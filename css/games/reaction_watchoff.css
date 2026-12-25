@@ -83,3 +83,64 @@
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     color: var(--c-ink);                                /* 文字顏色：主題變數 --c-ink */
 }
+
+/* ═══ 主題外觀（V1.73）：廚房滴水水龍頭 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 錶面：搪瓷外框（A 紅、B 黃、C 綠，跟底下的杯子同色），粗細與大小不變 */
+.watchoff-rim {
+    stroke: var(--watchoff-rim, hsl(38, 42%, 20%));
+}
+
+.watchoff-dial svg {
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px var(--sk-ink);
+}
+
+/* 玻璃的反光（不跟著錶面轉） */
+.watchoff-face::after {
+    content: '';
+    position: absolute;
+    display: none;
+    pointer-events: none;
+}
+
+.watchoff-tap {
+    position: absolute;
+    left: 0;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.watchoff-drop {
+    fill: hsl(200, 78%, 58%);
+    stroke: var(--sk-side);
+    stroke-width: 2;
+}
+
+.watchoff-rip {
+    fill: none;
+    stroke: hsl(0, 0%, 100%);
+    stroke-width: 2.4;
+}
+
+/* 揭曉：正確答案用綠色粗框、玩家選錯的那一支用紅色粗框（多出來的粗細用 box-shadow 往外畫，位置不會動） */
+.watchoff-face--odd {
+    border-color: hsl(128, 62%, 38%);
+    background: hsl(120, 60%, 88%);
+    box-shadow: 0 0 0 5px hsl(128, 62%, 38%);
+}
+
+.watchoff-face--bad {
+    border-color: hsl(4, 80%, 50%);
+    background: hsl(6, 90%, 91%);
+    box-shadow: 0 0 0 5px hsl(4, 80%, 50%);
+}
+
+.watchoff-tip,
+.watchoff-obs,
+.watchoff-info,
+.watchoff-name,
+.watchoff-sec {
+    color: var(--sk-ink);
+    text-shadow: var(--sk-textline);
+}

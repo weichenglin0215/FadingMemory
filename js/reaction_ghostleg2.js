@@ -95,7 +95,7 @@
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 共用工具（js/ghostleg_core.js）：座標、走路線、找「＝」、畫棋盤。SOL_GAP＝1：答案旁邊不特別留白 */
-    var C = GhostlegCore({ COLS: COLS, ROWS: ROWS, X0: X0, DX: DX, Y_TOP: Y_TOP, Y_BOT: Y_BOT, SOL_GAP: 1, DECOY_NEAR: DECOY_NEAR, BREAK_EXTRA: BREAK_EXTRA, AVOID_ENDS: AVOID_ENDS });
+    var C = GhostlegCore({ COLS: COLS, ROWS: ROWS, X0: X0, DX: DX, Y_TOP: Y_TOP, Y_BOT: Y_BOT, SOL_GAP: 1, DECOY_NEAR: DECOY_NEAR, BREAK_EXTRA: BREAK_EXTRA, AVOID_ENDS: AVOID_ENDS, art: { col: function () { return ART.col.apply(null, arguments); }, rung: function () { return ART.rung.apply(null, arguments); } } });
     var colX = C.colX, rowY = C.rowY, follow = C.follow, cancelPairs = C.cancelPairs, gapCounts = C.gapCounts, routeShape = C.routeShape;
     var RIGHT = COLS - 1;                       /* 最右邊那一條直線的編號 */
     function at(level, pair) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
@@ -643,7 +643,7 @@
     function mount(root, ctx) {
         kit.run(root, ctx, {
             id: ID, G: G, maxLevel: RAMP_LEVELS, goodAt: 5,
-            steps: true,                                /* 這一關只能拿掉 NEED 條橫線（拿滿才評審）：時間橫條下面多一條步數倒數橫條，剩幾條就剩幾格（V1.58.0，見 kit.stepbar） */
+            steps: true, stageClass: 'ghostleg2-stage',
             numText: function (v) { return v + ' 關'; },
             rating: rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
@@ -671,6 +671,24 @@
 
         /* 點一下橫線＝拿掉它：原位留下淡淡的紅色虛線；在已經拿掉的橫線上再點一下＝放回去（V1.43.0）。拿滿 NEED 條（只有一次機會）才跑評審動畫 */
         var locked = false, removed = [];
+        /* 企鵝：敲完之後從起點沿著路線滑下去；魚在綠色終點 */
+        var peng = null;
+        if (window.Skin) {
+            Skin.fx().clear();
+            Skin.img(board.svg, 'ghostleg2-fish', colX(q.target) - 19, C.rowY(15) + 63, 38, 24, fishArt, 3);
+            peng = { el: kit.svg('g', { 'class': 'ghostleg2-peng' }, board.svg), face: {} };
+            ['idle', 'happy', 'cry'].forEach(function (m) { peng.face[m] = Skin.img(peng.el, 'ghostleg2-peng-' + m, -30, -44, 60, 60, function (x) { Skin.cast.penguin(x, 30, 56, 0.62, { mood: m, t: 330 }); }, 3); });
+            peng.mood = function (m) { for (var k in peng.face) peng.face[k].style.display = k === m ? '' : 'none'; };
+            peng.to = function (x, y, a) { peng.el.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (a || 0).toFixed(1) + ')'); };
+            peng.mood('idle'); peng.el.style.display = 'none';
+            /* 開場示範：小槌子在冰條上敲兩下（第 1 關敲提示的那一條；其他關輪流點三條，不透露答案） */
+            Skin.intro(my, 'ghostleg2', 450, function (fx) {
+                var list = level === 1 ? [q.answer, q.answer] : q.rungs.filter(function (_, i) { return i % Math.max(1, Math.floor(q.rungs.length / 3)) === 0; }).slice(0, 3);
+                fx.play(700 * list.length, function (x, p) { if (removed.length || locked) return false; var u = p * list.length, i = Math.min(list.length - 1, Math.floor(u)), e = u - i, g = list[i], o = Skin.sv(board.svg), X = o.x + (colX(g.col) + colX(g.col + 1)) / 2 * o.k, Y = o.y + rowY(g.row) * o.k, hit = e < 0.5 ? Skin.io(e / 0.5) : 1 - Skin.io((e - 0.5) / 0.5) * 0.8; x.globalAlpha = Math.min(1, e * 6, (1 - e) * 8); hammer(x, X + 10 + (1 - hit) * 26, Y - 12 - (1 - hit) * 34, 0.35 + (1 - hit) * 0.7 - 1.1, 0.8); if (e > 0.48 && e < 0.66) { x.strokeStyle = '#ffffff'; x.lineWidth = 3; x.lineCap = 'round'; for (var k = 0; k < 6; k++) { var a = k * Math.PI / 3; x.beginPath(); x.moveTo(X + Math.cos(a) * 12, Y + Math.sin(a) * 9); x.lineTo(X + Math.cos(a) * 23, Y + Math.sin(a) * 17); x.stroke(); } } });
+            });
+        }
+        /* 敲碎冰條：槌子敲一下、碎冰飛散 */
+        function smash(g) { if (!window.Skin) return; var o = Skin.sv(board.svg), X = o.x + (colX(g.col) + colX(g.col + 1)) / 2 * o.k, Y = o.y + rowY(g.row) * o.k, fx = Skin.fx(); fx.play(260, function (x, p) { var hit = Math.sin(Math.min(1, p * 1.6) * Math.PI / 2); x.globalAlpha = p > 0.7 ? (1 - p) / 0.3 : 1; hammer(x, X + 10 + (1 - hit) * 30, Y - 12 - (1 - hit) * 40, -0.75 + (1 - hit) * 0.8, 0.9); }); my.after(110, function () { fx.burst('crumb', X, Y, { n: 22, w: 60, cs: ['#ffffff', '#cdeefa', '#8fd0ea'], s: [5, 12], v: [80, 320], g: 760, life: [0.5, 1] }); fx.burst('spark', X, Y, { n: 6, cs: ['#ffffff'], s: [8, 14], v: [40, 160], g: 0, life: [0.3, 0.6] }); }); }
         function syncSteps() { api.steps(NEED, Math.max(0, NEED - removed.length)); }      /* 步數倒數橫條：還要拿掉幾條橫線（拿一條少一格，放回去加回一格） */
         syncSteps();
         function progressText() { return NEED > 1 ? '已拿掉 ' + removed.length + '／' + NEED + ' 條（再點一下拿掉的橫線＝放回去）' : ''; }
@@ -683,7 +701,7 @@
             removed.forEach(function (x, i) { if (x.row === g.row && x.col === g.col) at0 = i; });
             Sfx.play('click');                          /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             if (at0 >= 0) { removed.splice(at0, 1); el.classList.remove('ghostleg2-gone'); syncSteps(); msg.textContent = progressText(); return; }      /* 放回去 */
-            removed.push(g); syncSteps(); el.classList.add('ghostleg2-gone');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            removed.push(g); syncSteps(); el.classList.add('ghostleg2-gone'); smash(g);
             if (removed.length < NEED) { msg.textContent = progressText(); return; }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             locked = true; api.stopTimer();
             msg.textContent = '';
@@ -694,11 +712,18 @@
             var f = follow(withoutAll(q.rungs, gone), q.start), ms = routeMs(f.route), total = C.routeLength(f.route);
             var line = kit.svg('polyline', { points: '', 'class': 'ghostleg2-route' }, gRoute);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
             my.tween(ms, function (e) {                 /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
-                line.setAttribute('points', C.partialRoute(f.route, total * e).map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' '));  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
+            var pr = C.partialRoute(f.route, total * e);
+            line.setAttribute('points', pr.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' '));
+            if (peng) { var hd = pr[pr.length - 1], pv = pr[pr.length - 2] || hd, dx = hd.x - pv.x; peng.el.style.display = ''; peng.to(hd.x, hd.y, Math.abs(dx) > 1 && Math.abs(hd.y - pv.y) < 1 ? (dx > 0 ? 24 : -24) : 0); }          // 企鵝滑在路線最前面，橫著滑時身體往前傾
             }, kit.linear).then(function () {
                 var win = f.end === q.target;
                 C.markEnds(board, f.end, q.target);
                 Sfx.play(win ? 'ok' : 'bad');
+            if (peng) {                                                   // 到底：找到魚＝開心跳；沒找到＝哭
+                var ex = colX(f.end), o = Skin.sv(board.svg), X = o.x + ex * o.k, Y = o.y + (Y_BOT + 14) * o.k, fx = Skin.fx(); peng.mood(win ? 'happy' : 'cry'); lion(win, X);
+                if (win) { my.tween(HOLD_MS - 200, function (e) { peng.to(ex, Y_BOT + 26 - Math.abs(Math.sin(e * Math.PI * 4)) * 34 * (1 - e * 0.5), 0); }, kit.linear); fx.burst('heart', X, Y - 20, { n: 12, cs: ['#ff8fa3', '#ffffff'], s: [10, 17], v: [120, 340], life: [0.9, 1.5] }); fx.rain('snow', { n: 48, cs: ['#ffffff'], s: [8, 17] }); }
+                else { my.tween(500, function (e) { peng.to(ex, Y_BOT + 26 * e, 0); }, kit.easeInQuad); fx.burst('drop', X, Y - 20, { n: 16, cs: ['#bfe6fa', '#ffffff'], s: [6, 10], v: [90, 230], ang: -Math.PI / 2, spread: 2.2, life: [0.7, 1.2] }); }
+            }
                 if (!win) showAnswer();
                 api.after(HOLD_MS, function () {        /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
                     if (win) api.pass({ delay: 0 });    /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
@@ -737,8 +762,36 @@
         api.tap = tapAt;
     }
 
+    /* ═══ 主題外觀（V1.73）：冰柱溶洞 ═══ 直線是冰柱、橫線是冰條；點一下用小槌子敲碎冰條，企鵝就沿著路線滑下去找魚。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin; x.fillStyle = '#e2f2f9'; x.fillRect(0, 0, W, H);
+            S.side(function () {          // 洞頂垂下來的冰柱、地上的積雪：配角
+                [[10, 96, 16], [44, 60, 11], [W - 12, 100, 16], [W - 46, 64, 11]].forEach(function (q) { S.poly(x, [[q[0] - q[2], 96], [q[0] + q[2], 96], [q[0], 96 + q[1] * 0.75]]); S.box(x, '#8fd3ea', 4); });
+                S.hill(x, W, H, H - 104, 5, 1.4, 1, '#ffffff'); S.edge(x, 5);
+            });
+        }
+    };
+    function pillarArt(x, w, hh) { var S = Skin; S.rr(x, 1.5, 1.5, w - 3, hh - 3, 4); S.box(x, '#8fd8f2', 2.8); }
+    function barArt(x, w, hh) { var S = Skin, i; x.beginPath(); x.moveTo(2, hh * 0.22); x.lineTo(w - 2, hh * 0.22); x.lineTo(w - 2, hh * 0.68); for (i = 4; i >= 0; i--) { x.lineTo((w - 4) * (i + 0.5) / 5 + 2, hh * 0.9); x.lineTo((w - 4) * i / 5 + 2, hh * 0.68); } x.closePath(); S.box(x, '#ffffff', 2.8); }          // 冰條：下緣有幾個小冰尖
+    /* 小槌子（握把往右下；槌頭在原點） */
+    function hammer(x, px, py, rot, s) { var S = Skin; S.at0(x, px, py, rot, s, function () { S.rr(x, -5, 4, 10, 62, 4); S.box(x, '#e6a05a', 4); S.rr(x, -23, -13, 46, 26, 6); S.box(x, '#c9d3dc', 5); S.shine(x, -11, -6, 6, 2.6); }); }
+    function fishArt(x) { var S = Skin; x.beginPath(); x.moveTo(26, 12); x.lineTo(35, 5); x.lineTo(35, 19); x.closePath(); S.box(x, '#ff9440', 3); S.ell(x, 17, 12, 13, 8); S.box(x, '#ff9440', 3); S.circ(x, 11, 10.5, 2); x.fillStyle = S.INK; x.fill(); }
+    var ART = {
+        col: function (svg, cx, y0, y1) { Skin.img(svg, 'ghostleg2-pillar', cx - 5.5, y0 - 8, 11, y1 - y0 + 18, pillarArt, 3); },
+        rung: function (svg, x1, x2, y) { Skin.img(svg, 'ghostleg2-bar', x1 + 2, y - 8, x2 - x1 - 4, 17, barArt, 3).setAttribute('class', 'ghostleg2-ice'); }
+    };
+    /* 吉祥物舞獅：站在下面的地上，跟走到終點的企鵝分開兩邊 */
+    function lion(pass, X) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: X < 250 ? 400 : 100, y: fx.H - 2, h: 128, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '鬼腳圖減一',
         rule: '這是「鬼腳圖」的反過來版本。上方有綠色的起點，下方有綠色的終點，照現有的橫線走，**從起點到不了終點**。請你**點一下其中一條橫線，把它拿掉**，讓起點接到終點。**第 10 關起要拿掉 2 條、第 20 關起要拿掉 3 條才走得到**；拿錯了，在拿掉的橫線上再點一下就放回去。**只有一次機會**，拿滿之後會從起點開始一路走下去，遇到橫線就轉彎，看能不能走到終點。',

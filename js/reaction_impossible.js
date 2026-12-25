@@ -414,7 +414,7 @@
                     addMeasure(box, success, cm, isNew);
                     return tweenViewBox(svg, { vx: 0, vy: 0, vw: FW, vh: FH }, box, ZOOM_MS);
                 }).then(function () {
-                    return UI.wait(HOLD_AFTER_MS);
+                    return UI.wait(Reaction.kit.endWait(HOLD_AFTER_MS));
                 }).then(function () {
                     /* 結算彈窗（公版 kit.result）：貼在畫面下緣、背後不壓暗——放大後的量尺還要看得到。
                        只有「成功」才給 score（才會送世界排行榜）！摔到警戒線（crashed）時距離是 0 公分，

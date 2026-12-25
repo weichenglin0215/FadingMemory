@@ -92,3 +92,60 @@
 .blindcircle-msg--on {
     opacity: 1;                                         /* 透明度 1（1＝完全不透明、0＝全透明） */
 }
+
+/* ═══ 主題外觀（V1.73）：太空人繞星球 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 干擾用的螺旋：換成深紫色的星雲，半透明讓後面的星星透出來 */
+.blindcircle-svg {
+    overflow: visible;
+}
+
+.sk-on .rx-stage > .rx-bgstripe {
+    opacity: 0.55;
+    -webkit-mask-image: linear-gradient(to right, transparent, black 9%, black 91%, transparent);
+    mask-image: linear-gradient(to right, transparent, black 9%, black 91%, transparent);
+    /* 左右兩邊慢慢變透明，不會看到一條直直的邊 */
+}
+
+/* 圓心：行星蓋在上面，十字只剩四個小尖角 */
+.sk-on .blindcircle-cross {
+    stroke: hsla(45, 100%, 88%, 0.85);
+    stroke-width: 3;
+}
+
+/* 起點的四向箭頭：噴射背包的藍光 */
+.blindcircle-start {
+    fill: hsl(192, 80%, 72%);
+    stroke: var(--sk-ink);
+    stroke-width: 6;
+    paint-order: stroke;
+}
+
+.blindcircle-startdot {
+    fill: hsl(45, 100%, 92%);
+    stroke: hsl(226, 50%, 16%);
+    stroke-width: 2;
+}
+
+.blindcircle-hero {
+    transition: opacity 0.25s;
+    pointer-events: none;
+}
+
+.blindcircle-hero--off {
+    opacity: 0.22;
+}
+
+/* 身後的一小段筆跡：一樣是細虛線，換成看得到的淺黃色 */
+.blindcircle-trail {
+    stroke: hsl(48, 100%, 84%);
+}
+
+.blindcircle-ref {
+    stroke: hsl(140, 70%, 72%);
+}
+
+.blindcircle-msg {
+    color: hsl(45, 90%, 95%);
+    text-shadow: none;
+}

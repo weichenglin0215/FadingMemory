@@ -351,8 +351,9 @@
         function drawBoard(stage, q, labels, msgText) {
             var W = stage.clientWidth || 472, H = stage.clientHeight || 640, c, rungEls = {};
             var svg = kit.svg('svg', { 'class': 'gl-svg', viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-            for (c = 0; c < COLS; c++) kit.svg('line', { x1: colX(c), x2: colX(c), y1: Y_TOP, y2: Y_BOT, 'class': 'gl-col' }, svg);
-            q.rungs.forEach(function (g) { rungEls[g.row + ',' + g.col] = kit.svg('line', { x1: colX(g.col), x2: colX(g.col + 1), y1: rowY(g.row), y2: rowY(g.row), 'class': 'gl-rung' }, svg); });
+            var art = window.Skin && cfg.art;                              // 主題外觀（V1.73）：art.col 直線、art.rung 橫線（都是貼圖，疊在原本的線上，位置不變）
+            for (c = 0; c < COLS; c++) { kit.svg('line', { x1: colX(c), x2: colX(c), y1: Y_TOP, y2: Y_BOT, 'class': 'gl-col' }, svg); if (art) art.col(svg, colX(c), Y_TOP, Y_BOT, c); }
+            q.rungs.forEach(function (g) { rungEls[g.row + ',' + g.col] = kit.svg('line', { x1: colX(g.col), x2: colX(g.col + 1), y1: rowY(g.row), y2: rowY(g.row), 'class': 'gl-rung' }, svg); if (art) art.rung(svg, colX(g.col), colX(g.col + 1), rowY(g.row), g); });
             var gUser = kit.svg('g', {}, svg), gRoute = kit.svg('g', {}, svg), gHint = kit.svg('g', {}, svg), endBoxes = [];
             for (c = 0; c < COLS; c++) {
                 kit.svg('circle', { cx: colX(c), cy: Y_TOP - 28, r: 22, 'class': 'gl-token' + (c === q.start ? ' gl-token--go' : '') }, svg);

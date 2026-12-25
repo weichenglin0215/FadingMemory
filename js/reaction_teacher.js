@@ -234,7 +234,7 @@
                 T.setTip(msg);
                 Sfx.play('bad');
                 var isNew = Reaction.setBest(ID, streak, function (v, b) { return v > b; });
-                my.after(FAIL_SHOW_MS, function () {
+                kit.timedOut(kind === 'late' || kind === 'half'); my.after(kit.endWait(FAIL_SHOW_MS), function () {
                     var back = kit.resumeFrom(i);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: streak,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */

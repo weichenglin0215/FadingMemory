@@ -84,3 +84,57 @@
     background: var(--c-bad-soft);                      /* 背景：主題變數 --c-bad-soft */
     border-width: 5px;                                  /* 邊框粗細：5px */
 }
+
+/* ═══ 主題外觀（V1.73）：怪獸幼兒園點名 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 大張的點名卡：藍色抬頭的點名板（大小、位置不變） */
+.witness-big {
+    background: hsl(44, 100%, 98%);
+    border: 5px solid var(--sk-side);
+    box-shadow: none;
+}
+
+.witness-big .witness-face {
+    animation: witness-breathe 1.6s ease-in-out infinite;
+    transform-origin: 50% 88%;
+}
+
+@keyframes witness-breathe {
+    50% { transform: scale(1.012, 0.985); }
+}
+
+/* 一格一格的小怪獸：圓點壁紙的座位卡 */
+.witness-cell {
+    background: hsl(44, 100%, 98%);
+    border-color: var(--sk-side);
+    box-shadow: none;
+}
+
+.witness-cell--ok {
+    border-color: var(--c-ok);
+    background: hsl(116, 62%, 88%);
+}
+
+.witness-cell--bad {
+    border-color: var(--c-bad);
+    background: hsl(12, 90%, 90%);
+}
+
+.witness-cell--ok .witness-face {
+    animation: witness-jump 0.5s ease-in-out 3;
+}
+
+.witness-cell--bad .witness-face {
+    animation: witness-shake 0.35s linear 3;
+}
+
+@keyframes witness-jump {
+    0%, 100% { transform: translateY(0); }
+    45% { transform: translateY(-9%); }
+}
+
+@keyframes witness-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3%); }
+    75% { transform: translateX(3%); }
+}

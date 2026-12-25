@@ -104,3 +104,102 @@
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
     color: var(--c-ink-soft);                           /* 文字顏色：主題變數 --c-ink-soft */
 }
+
+/* ═══ 主題外觀（V1.73）：巷口麵攤 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 段數：麵攤招牌的暖黃字 */
+.scallion-count {
+    color: hsl(104, 52%, 36%);
+    text-shadow: none;
+}
+
+.scallion-count--pop {
+    animation: scallion-pop 0.3s ease-out;
+}
+
+@keyframes scallion-pop {
+    0% { scale: 1; }
+    40% { scale: 1.16; }
+    100% { scale: 1; }
+}
+
+.scallion-unit {
+    color: var(--sk-ink);
+}
+
+/* 砧板（圖由 js 貼上） */
+.scallion-board {
+    background: hsl(33, 60%, 70%) center / 100% 100% no-repeat;
+    border-color: var(--sk-ink);
+    box-shadow: none;
+}
+
+/* 青蔥：左邊的切口是白綠色的圈，越往右越綠，上面有細細的葉脈 */
+.scallion-bar--leek {
+    background: hsl(102, 46%, 55%);
+    box-shadow: inset 0 0 0 5px var(--sk-ink);
+}
+
+/* 蔥的亮光點 */
+.scallion-bar--leek::after {
+    content: '';
+    position: absolute;
+    left: 34px;
+    top: 11px;
+    width: 26px;
+    height: 8px;
+    border-radius: 50%;
+    background: hsl(0, 0%, 100%);
+}
+
+.scallion-bar--leek::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 17px;
+    height: 100%;
+    border-radius: 50%;
+    box-sizing: border-box;
+    border: 5px solid var(--sk-ink);
+    background: hsl(76, 70%, 88%);
+}
+
+/* 菜刀：從刀背看下去，只有細細一條，兩側有亮邊 */
+.scallion-knife--steel .scallion-knife__blade {
+    background: hsl(205, 34%, 86%);
+    box-shadow: 0 0 0 4px var(--sk-ink);
+}
+
+.scallion-knife--steel .scallion-knife__grip {
+    background: hsl(14, 80%, 60%);
+    box-shadow: 0 0 0 4px var(--sk-ink);
+}
+
+/* 切下來的蔥段 */
+.scallion-slice--leek {
+    background: hsl(102, 46%, 60%);
+    border-color: var(--sk-ink);
+    border-width: 3px;
+    box-shadow: none;
+}
+
+.scallion-slice__cut {
+    position: absolute;
+    right: -9px;
+    top: -2px;
+    width: 18px;
+    height: 44px;
+    overflow: hidden;
+}
+
+.scallion-slice__cut img {
+    display: block;
+    width: 18px;
+    height: 44px;
+}
+
+.scallion-hint {
+    color: var(--sk-ink);
+    text-shadow: var(--sk-textline);
+}

@@ -60,7 +60,9 @@ async function build() {
   ]);
   for (const p of PAGES) (await bootFiles(p)).forEach(f => set.add(f));
   listDir('img/reaction', /\.png$/i).forEach(f => set.add(f));
-  listDir('img/emoji', /\.png$/i).forEach(f => set.add(f));          // emoji 圖集（V1.47）：沒有它，離線時這兩款遊戲的圖就出不來
+  // emoji_more.png 是「以後的遊戲才會用到」的第二張圖集（1 MB），先不叫每個玩家都下載；哪天有遊戲用到它，把下面的 filter 拿掉再重跑
+  listDir('img/emoji', /\.png$/i).filter(f => f !== 'img/emoji/emoji_more.png').forEach(f => set.add(f));          // emoji 圖集（V1.47）：沒有它，離線時這兩款遊戲的圖就出不來
+  set.add('img/mascot/lion.png');                             // 吉祥物「舞獅」的圖集（同資料夾的兩張原圖很大、遊戲用不到，不放）
   return Array.from(set).sort();
 }
 

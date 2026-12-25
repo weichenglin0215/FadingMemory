@@ -334,11 +334,15 @@
         var turn = kit.svg('g', { 'class': 'eyebrow-turn' }, svg);                     /* 揭曉時整組繞著臉心轉回正的：臉、你畫的線、淡紅色的線都放在裡面 */
         turn.style.transformOrigin = q.F.x + 'px ' + q.F.y + 'px'; turn.style.transitionDuration = TURN_MS + 'ms';
         var face = kit.svg('g', { transform: 'translate(' + q.F.x + ',' + q.F.y + ') rotate(' + q.thetaDeg + ')' }, turn);
-        kit.svg('ellipse', { 'class': 'eyebrow-head', cx: 0, cy: 8, rx: 150, ry: 188 }, face);
+        var skinOn = !!window.Skin; if (skinOn) { svg.classList.add('eyebrow-svg--snow'); Skin.fx().clear(); Skin.img(face, 'eyebrow-back', DRESS.l, DRESS.t, DRESS.w, DRESS.h, dressBack, 2); }
+        var head = kit.svg('ellipse', { 'class': 'eyebrow-head', cx: 0, cy: 8, rx: 150, ry: 188 }, face);
+        if (skinOn) head.style.fill = Skin.rgrad('eyebrow-snow', 0.42, 0.34, 0.75, [[0, '#ffffff'], [0.5, '#ffffff'], [1, '#ffffff']]);
         kit.svg('ellipse', { 'class': 'eyebrow-ear', cx: -152, cy: 10, rx: 14, ry: 34 }, face); kit.svg('ellipse', { 'class': 'eyebrow-ear', cx: 152, cy: 10, rx: 14, ry: 34 }, face);
         [-1, 1].forEach(function (sg) { kit.svg('ellipse', { 'class': 'eyebrow-eye', cx: sg * 62, cy: -22, rx: 28, ry: 13 }, face); kit.svg('circle', { 'class': 'eyebrow-pupil', cx: sg * 62, cy: -22, r: 9 }, face); });
         kit.svg('path', { 'class': 'eyebrow-nose', d: 'M0,-10 L-8,52 Q0,62 12,52' }, face);
-        kit.svg('path', { 'class': 'eyebrow-mouth', d: 'M-44,100 Q0,128 44,100' }, face);
+        var mouth = kit.svg('path', { 'class': 'eyebrow-mouth', d: 'M-44,100 Q0,128 44,100' }, face);
+        [-1, 1].forEach(function (sg) { kit.svg('circle', { 'class': 'eyebrow-cheek', cx: sg * 96, cy: 48, r: 20 }, face); });          // 開心時才出現的紅臉頰
+        if (skinOn) Skin.img(face, 'eyebrow-front', DRESS.l, DRESS.t, DRESS.w, DRESS.h, dressFront, 2);
         /* 左邊的眉毛（已經畫好；臉座標，畫在臉的 group 裡所以會跟著臉歪） */
         kit.svg('polyline', { 'class': 'eyebrow-ref' + sc, points: q.brow.map(function (p) { return p.u + ',' + p.v; }).join(' ') }, face);
         var axis = kit.svg('line', { 'class': 'eyebrow-axis', x1: 0, y1: -190, x2: 0, y2: 205 }, face);                    /* 臉的中軸（揭曉時淡淡地顯示） */
@@ -346,7 +350,20 @@
         var info = h('div', { 'class': 'qz-note eyebrow-info', text: '' }); info.style.top = Math.round(H * 0.46 + 215) + 'px'; field.appendChild(info);
         if (level === 1 && kit.once('eyebrow.hint')) { var s0 = q.target[0], s1 = q.target[q.target.length - 1]; kit.hintOn(stage, null, { mode: 'drag', x: s0.x, y: s0.y, dx: s1.x - s0.x, dy: s1.y - s0.y, delay: 800, text: '在右邊畫出對稱的眉毛' }); }  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
 
-        var phase = 'draw', pts = [], down = null;
+        var phase = 'draw', pts = [], down = null, snowT = 0;
+        if (skinOn) {
+            [turn.querySelector('.eyebrow-ref'), mine].forEach(function (e) { e.style.stroke = Skin.pat('eyebrow-bark', 40, 40, bark); });          // 眉毛（與你畫的）都是樹枝
+            /* 開場示範：左邊的樹枝閃一道光；第 1 關再多示範「翻過去」：樹枝以臉的中軸翻到右邊（其他關不示範，免得洩漏答案） */
+            Skin.intro(api.my, 'eyebrow', 450, function (fx) {
+                fx.play(2000, function (x, p) { if (phase !== 'draw' || down) return false; Skin.onSv(x, svg, function () {
+                    var n = q.ref.length, i, e; x.lineCap = 'round'; x.lineJoin = 'round';
+                    for (i = 0; i < 14; i++) { var k = Math.floor(Skin.seg(p, 0, 0.45) * (n + 14)) - i; if (k < 0 || k >= n) continue; Skin.circ(x, q.ref[k].x, q.ref[k].y, 7 * (1 - i / 14) + 1); x.fillStyle = 'rgba(255,236,140,' + (0.9 * (1 - i / 14)).toFixed(2) + ')'; x.fill(); }
+                    var a = Skin.seg(p, 0.4, 0.5) * (1 - Skin.seg(p, 0.9, 1)); x.save(); x.globalAlpha = a; x.translate(q.F.x, q.F.y); x.rotate(q.theta); x.setLineDash([9, 9]); x.strokeStyle = '#e2574c'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, -150); x.lineTo(0, 175); x.stroke(); x.setLineDash([]);
+                    if (level === 1) { var f = -Math.cos(Skin.io(Skin.seg(p, 0.5, 0.82)) * Math.PI); x.beginPath(); for (i = 0; i < n; i++) { e = q.brow[i]; if (i) x.lineTo(-e.u * f, e.v); else x.moveTo(-e.u * f, e.v); } x.strokeStyle = '#ffffff'; x.lineWidth = 15; x.stroke(); x.strokeStyle = '#8a5a30'; x.lineWidth = 9; x.stroke(); }
+                    x.restore();
+                }); });
+            });
+        }
         field.addEventListener('pointerdown', function (e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
             if (phase !== 'draw' || api.over || down) return;
             e.preventDefault(); try { field.setPointerCapture(e.pointerId); } catch (err) { }  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
@@ -356,6 +373,7 @@
             if (!down || e.pointerId !== down.id || phase !== 'draw') return;
             var p = kit.localPt(e, field), last = pts[pts.length - 1]; if (Math.hypot(p.x - last.x, p.y - last.y) < 2) return;
             pts.push({ x: p.x, y: p.y }); mine.setAttribute('points', pts2d(pts));
+            if (skinOn && e.timeStamp - snowT > 60) { snowT = e.timeStamp; var so = Skin.sv(svg); Skin.fx().burst('snow', so.x + p.x * so.k, so.y + p.y * so.k, { n: 2, cs: ['#ffffff', '#cfe6f5'], s: [4, 9], v: [20, 90], g: 160, life: [0.4, 0.8] }); }          // 畫過的地方掉雪花
         });
         function up(e) {
             if (!down || e.pointerId !== down.id) return;
@@ -366,6 +384,14 @@
         field.addEventListener('pointerup', up); field.addEventListener('pointercancel', function (e) { if (down && e.pointerId === down.id) { down = null; if (phase === 'draw') { mine.setAttribute('points', ''); pts = []; } } });
 
         /* 判定：手指放開才算；把鏡射後的左眉（淡紅色）疊在你畫的上面，寫出相似度 */
+        /* 結尾表演：對稱＝雪人笑開、臉頰變紅、灑雪花和愛心；不對稱＝嘴角往下、融化滴水 */
+        function mood(ok) {
+            var fx = Skin.fx(), o = Skin.sv(svg), X = o.x + q.F.x * o.k, Y = o.y + q.F.y * o.k; lion(ok);
+            svg.classList.add(ok ? 'eyebrow-svg--happy' : 'eyebrow-svg--sad'); mouth.setAttribute('d', ok ? 'M-52,94 Q0,152 52,94' : 'M-42,122 Q0,92 42,122');
+            if (ok) { fx.burst('heart', X, Y - 60, { n: 14, cs: ['#ff7b8a', '#ffb3bd', '#ffffff'], s: [11, 20], v: [160, 420], life: [0.9, 1.6] }); fx.rain('snow', { n: 46, cs: ['#ffffff'], s: [8, 17] }); }
+            else { [-62, 62].forEach(function (ex) { for (var i = 0; i < 5; i++) fx.play(900, function (x, p) { x.globalAlpha = 1 - p * p; x.save(); x.translate(X + ex, Y + 2 + p * p * 150); x.scale(1, 1.3); Skin.circ(x, 0, 0, 6.5); x.fillStyle = '#7cc3ea'; x.fill(); x.restore(); }, { delay: i * 420 + (ex > 0 ? 180 : 0) }); }); }
+        }
+
         function judge(stroke) {
             if (phase !== 'draw' || api.over) return;
             phase = 'end'; api.stopTimer(); mine.setAttribute('points', pts2d(stroke));
@@ -381,6 +407,7 @@
                 tip.textContent = ok ? '畫得好！' : '紅色是左邊的' + noun + '翻過去的樣子';
                 api.after(GHOST_MS, function () {
                     info.textContent = why; info.classList.add(ok ? 'eyebrow-info--ok' : 'eyebrow-info--bad');
+                    if (skinOn) mood(ok);
                     if (ok) { kit.flash(stage, true, api.my); Sfx.play('ok'); api.pass({ delay: 1800 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
                     kit.flash(stage, false, api.my);
                     api.fail({ delay: 3000, lines: [why, '把左邊的' + noun + '左右翻過去（鏡射）就是紅色那條', '臉歪了 ' + q.thetaDeg + '°，對稱軸是臉的中軸（看鼻子），不是畫面的正中間'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
@@ -403,11 +430,54 @@
         });
     }
 
+    /* ═══ 主題外觀（V1.73）：幫雪人貼樹枝眉 ═══ 臉換成雪人（帽子、耳罩、胡蘿蔔鼻子、煤炭眼睛嘴巴、圍巾），眉毛換成樹枝。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin, r = S.rnd(3), i; x.fillStyle = '#dff0f8'; x.fillRect(0, 0, W, H);
+            S.side(function () {          // 樹是配角：每邊兩棵，淡色＋細線
+                [[34, 560, 1.15], [78, 590, 0.8], [W - 36, 562, 1.15], [W - 82, 592, 0.8]].forEach(function (q) {
+                    S.at0(x, q[0], q[1], 0, q[2], function () { x.beginPath(); x.rect(-7, 0, 14, 24); S.box(x, '#c98f58', 4); [0, 1, 2].forEach(function (k) { S.poly(x, [[0, -92 + (2 - k) * -4 + k * 24], [22 + k * 9, -44 + k * 24], [-22 - k * 9, -44 + k * 24]]); S.box(x, '#5f9a86', 4); }); });
+                });
+            });
+            S.hill(x, W, H, H * 0.79, 10, 1, 2.4, '#ffffff'); S.edge(x, 2);
+            x.fillStyle = '#ffffff'; for (i = 0; i < 26; i++) { S.circ(x, r() * W, r() * H * 0.72, 3 + r() * 2); x.fill(); }
+        }
+    };
+    /* 雪人的裝扮（畫在臉的後面與上面；坐標以臉的中心為 0,0，左右完全對稱，歪頭時跟著轉） */
+    var DRESS = { l: -190, t: -262, w: 380, h: 510 };
+    function dressBack(x) {
+        var S = Skin, i; x.translate(-DRESS.l, -DRESS.t); x.lineJoin = 'round';
+        /* 圍巾 */
+        S.rr(x, -132, 170, 264, 50, 25); x.fillStyle = '#5fbf4e'; x.fill(); x.save(); x.clip(); x.fillStyle = '#ffd95a'; for (i = -7; i < 8; i += 2) x.fillRect(i * 19 - 9, 168, 18, 54); x.restore(); S.rr(x, -132, 170, 264, 50, 25); S.edge(x, 6.5);
+        /* 毛帽 */
+        x.beginPath(); x.moveTo(-122, -128); x.bezierCurveTo(-112, -222, -58, -236, 0, -236); x.bezierCurveTo(58, -236, 112, -222, 122, -128); x.closePath(); S.box(x, '#ee4f45', 6.5);
+        S.circ(x, 0, -238, 18); S.box(x, '#ffffff', 6);
+    }
+    function dressFront(x) {
+        var S = Skin, k; x.translate(-DRESS.l, -DRESS.t); x.lineJoin = 'round';
+        /* 帽緣（壓在額頭上） */
+        x.beginPath(); x.moveTo(-126, -124); x.quadraticCurveTo(0, -176, 126, -124); x.lineTo(118, -158); x.quadraticCurveTo(0, -212, -118, -158); x.closePath(); S.box(x, '#ffffff', 6);
+        for (k = -4; k <= 4; k++) S.line(x, [[k * 27, -141 - (16 - k * k) * 0.9], [k * 26, -160 - (16 - k * k) * 1.2]], S.INK, 2.4);
+        /* 煤炭眼睛：純黑＋一顆亮光點 */
+        [-62, 62].forEach(function (ex) { S.circ(x, ex, -22, 16); x.fillStyle = '#2f2620'; x.fill(); S.shine(x, ex - 5, -28, 5, 4); });
+        /* 胡蘿蔔鼻子（沿著原本鼻子的位置，讓人看得出臉的中軸） */
+        x.beginPath(); x.moveTo(-15, 14); x.quadraticCurveTo(0, -6, 15, 14); x.quadraticCurveTo(13, 40, 2, 62); x.quadraticCurveTo(-12, 40, -15, 14); x.closePath(); S.box(x, '#ff8c26', 5);
+    }
+    function bark(x, w) { x.fillStyle = '#7a4a24'; x.fillRect(0, 0, w, w); }          // 樹枝眉毛：一個顏色
+    /* 吉祥物舞獅：站在雪人左邊（臉和相似度文字的外面） */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: 62, y: 592, h: 146, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '畫眉毛',
-        rule: '一張臉，**左邊的眉毛（或鬍子）已經畫好了**。**在右邊畫出另一條，要和左邊的「鏡射對稱」**——眉峰、眉尾都要左右反過來。放手後，左邊的會翻過去疊在右邊，算出相似度，**要達到及格線才過關**。臉有時會歪、不在正中間，**對稱軸是臉的中軸**（看鼻子和嘴巴）。放手後臉先轉正，再出現紅色的正確線條。越後面形狀越奇怪，第 2 關起還有創意鬍子！每一關限時 1 分鐘。',
+        rule: '一個雪人，**左邊的樹枝眉毛（或鬍子）已經貼好了**。**在右邊畫出另一條，要和左邊的「鏡射對稱」**——眉峰、眉尾都要左右反過來。放手後，左邊的會翻過去疊在右邊，算出相似度，**要達到及格線才過關**。臉有時會歪、不在正中間，**對稱軸是臉的中軸**（看鼻子和嘴巴）。放手後臉先轉正，再出現紅色的正確線條。越後面形狀越奇怪，第 2 關起還有創意鬍子！每一關限時 1 分鐘。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

@@ -119,7 +119,7 @@
             var score = Math.min(SCORE.max, Leaderboard.fakeTail(real));
             setHands(sec);
             msg.textContent = '兩針夾角 ' + score.toFixed(4) + ' 度';
-            my.after(2200, function () {
+            my.after(kit.endWait(2200), function () {
                 api.finish(real, {
                     score: score,
                     lines: [

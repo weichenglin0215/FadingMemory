@@ -21,7 +21,7 @@ const FAMILY = {};
 ['sudoku4', 'sudoku6e', 'sudoku6m', 'sudoku9e', 'sudoku9m', 'sudoku9h', 'sandwich'].forEach(id => { FAMILY[id] = { css: 'sudoku_lib.css', prefix: 'sudokulib' }; });
 ['numchain', 'sumten'].forEach(id => { FAMILY[id] = { css: 'numgrid.css', prefix: 'numgrid' }; });      // 連號長龍、拖曳湊十（V1.57.4）：共用 css/numgrid.css
 ['blockfill', 'multifill'].forEach(id => { FAMILY[id] = { css: 'fillpath.css', prefix: 'fillpath' }; });      // 一筆填滿、多色填滿（V1.57.3.0）：共用 css/fillpath.css
-['stackup', 'floatstack'].forEach(id => { FAMILY[id] = { css: 'stackfield.css', prefix: 'stackfield' }; });   // 重心疊疊樂、浮空疊疊樂：共用 css/stackfield.css
+['stackup', 'floatstack'].forEach(id => { FAMILY[id] = { css: 'stackfield.css', prefix: 'stackfield', own: true }; });   // 重心疊疊樂、浮空疊疊樂：共用 css/stackfield.css；own＝V1.73 起另外各有一份自己的主題樣式 css/games/reaction_<id>.css
 // 共用元件：不是遊戲，但檔名也叫 reaction_*.js
 const NOT_GAME = /^reaction_(core|kit\d*|bgstripe)\.js$/;
 
@@ -86,21 +86,23 @@ games.forEach(id => {
   const prefix = fam ? fam.prefix : id;
   const jsSrc = fs.readFileSync(path.join(jsDir, 'reaction_' + id + '.js'), 'utf8');
   // ② 遊戲專屬 css 裡的名稱
-  if (!fam && fs.existsSync(cssFile)) {
+  const ownFile = path.join(cssDir, 'games', 'reaction_' + id + '.css'), ownPre = !fam || fam.own ? id : prefix;
+  if (fam && fam.own) ok(fs.existsSync(ownFile), id + '：找不到自己的主題樣式檔 ' + path.relative(ROOT, ownFile));
+  if ((!fam || fam.own) && fs.existsSync(ownFile)) {
     scannedCss++;
-    const r = cssTokens(fs.readFileSync(cssFile, 'utf8'));
+    const r = cssTokens(fs.readFileSync(ownFile, 'utf8'));
     r.tokens.forEach(t => {
-      if (t.includes('-') && !t.startsWith(prefix + '-')) {
+      if (t.includes('-') && !t.startsWith(ownPre + '-') && !t.startsWith(prefix + '-')) {
         // 只在共用 css（css/ 底下，不含 css/games/）有定義時才准用（共用元件）
-        ok(sharedTokens.has(t), id + '.css：class「' + t + '」不是以「' + prefix + '-」開頭，也不是共用元件');
+        ok(sharedTokens.has(t), id + '.css：class「' + t + '」不是以「' + ownPre + '-」開頭，也不是共用元件');
       }
     });
-    r.keyframes.forEach(k => ok(k.startsWith(prefix + '-'), id + '.css：動畫「' + k + '」要以「' + prefix + '-」開頭'));
+    r.keyframes.forEach(k => ok(k.startsWith(ownPre + '-'), id + '.css：動畫「' + k + '」要以「' + ownPre + '-」開頭'));
   }
   // ③ 遊戲 js 裡寫的 class
   scannedJs++;
   classesOf(jsSrc).forEach(c => {
-    if (c.startsWith(prefix + '-')) return;
+    if (c.startsWith(prefix + '-') || c.startsWith(ownPre + '-')) return;
     ok(sharedTokens.has(c) || /^(rx|qz|btn|hint|dlg|bar|ui|screen|flip|rt|ld)-/.test(c), id + '.js：class「' + c + '」不是以「' + prefix + '-」開頭，也不是共用元件（不能用別款遊戲的 class）');
   });
 });
@@ -114,7 +116,7 @@ ok(!fs.readdirSync(cssDir).some(f => /^reaction[0-9]\.css$/.test(f)) && !fs.exis
 // ⑤ boot.js 有載入
 const boot = fs.readFileSync(path.join(jsDir, 'boot.js'), 'utf8');
 ok(boot.includes("'css/reaction_common.css'"), 'boot.js 的 reaction 頁有載入 css/reaction_common.css');
-games.forEach(id => { const f = FAMILY[id] ? 'css/' + FAMILY[id].css : 'css/games/reaction_' + id + '.css'; ok(boot.includes("'" + f + "'"), 'boot.js 的 reaction 頁有載入 ' + f); });
+games.forEach(id => { const f = FAMILY[id] ? 'css/' + FAMILY[id].css : 'css/games/reaction_' + id + '.css'; ok(boot.includes("'" + f + "'"), 'boot.js 的 reaction 頁有載入 ' + f); if (FAMILY[id] && FAMILY[id].own) ok(boot.includes("'css/games/reaction_" + id + ".css'"), 'boot.js 的 reaction 頁有載入 css/games/reaction_' + id + '.css'); });
 // css/games/ 底下不能有找不到遊戲的孤兒檔
 fs.readdirSync(path.join(cssDir, 'games')).forEach(f => ok(games.includes(f.replace(/^reaction_|\.css$/g, '')), 'css/games/' + f + ' 找不到對應的 js/reaction_*.js'));
 

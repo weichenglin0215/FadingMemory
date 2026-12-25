@@ -198,7 +198,7 @@
             function gameOver(why) {
                 state = 'over';
                 my.cancel(timerId);
-                my.after(900, function () {
+                my.after(kit.endWait(900), function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: cleared + ' 下', label: cleared >= 30 ? '節奏感超強！' : (cleared >= 10 ? '跟上節奏了！' : '節奏亂掉了'),

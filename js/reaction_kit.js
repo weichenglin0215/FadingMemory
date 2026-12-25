@@ -188,10 +188,12 @@
             if (kit.ruleOpen()) { my.after(300, next); return; }        /* 玩家正在看玩法說明：等他關掉再換關 */
             var stop = my.dead || leaving();
             close();
-            if (!stop) go();
+            if (!stop) { kit.lionClear(o.host); go(); }
         }
         if (my.onDispose) my.onDispose(close);
-        my.after(Math.max(o.hold || 0, kit.PASS_HOLD_MS), function () {
+        var plan = kit.passPlan(o.hold, o.reveal);       /* 揭曉演完舞獅才出場慶祝，牠表演完才跳出彈窗 */
+        my.after(plan.lion, function () { if (!done && !leaving()) kit.lion(o.host); });
+        my.after(plan.hold, function () {
             if (done) return;
             if (leaving()) { close(); return; }
             if (!global.Dlg || !Dlg.open) { next(); return; }
@@ -343,6 +345,77 @@
         }, ease || kit.easeInOutCubic);
     };
 
+    /* ═══ 舞獅看結果出場（V1.74，玩家意見：讓遊戲告一段落，再繼續下一回合）═══
+       兩條規則（玩家規定）：
+         ① 揭曉還沒演完，舞獅不可以出來。慢動作重播、倒帶重播、鏡頭放大……都要等玩家親眼看到結果，舞獅才出場，不然就是洩漏結局。
+            演完之後畫面停的那 1～2 秒，就是舞獅表演的時間。
+         ② 一局結束時，舞獅的表情看「評價」，不是看最後一題對不對：闖關遊戲一定是失敗才結束，拿到碩士也可能是答錯才停，不可以哭。
+       兩種出場：
+         · 過了一關：kit.passCard 自動叫 kit.lion(root)（笑臉輪流換）。揭曉要演很久的遊戲，在 api.pass／kit.passCard 給 reveal（揭曉演多久，毫秒）。
+         · 一局結束：kit.result 自動請出來、表演 kit.LION_MS 之後才跳出結算彈窗。遊戲不用自己叫，只要「揭曉演完才呼叫 kit.result」；
+           要留時間給玩家看答案的，用 kit.endWait(總共停多久, 揭曉演多久) 算出「多久之後呼叫 kit.result」（api.fail 已經幫忙算好）。
+       站在哪裡：自動找最不會蓋到答案的地方（Mascot.autoSpot）；遊戲想自己指定，就用 kit.ownLion（有主題外觀的遊戲都用它）。 */
+    kit.LION_MS = 1600;                                 /* 一局結束：舞獅出場之後，過這麼久（毫秒）才跳出結算彈窗 */
+    kit.LION_PASS_MS = 1200;                            /* 過關：舞獅出場之後，過這麼久（毫秒）才跳出「通過第 N 關！」 */
+    var LION_WAIT = 160;                                /* 先等這麼久（毫秒）再出場：讓遊戲把「答案、對錯」畫好，才知道要避開哪裡 */
+    var ANSWER_MS = 500;                                /* 沒有揭曉動畫的遊戲：答案標出來之後，至少讓玩家看這麼久（毫秒），舞獅才出來 */
+    var PASS_MOODS = [['yeah'], ['hello'], ['wink']];   /* 過關的表情，輪流換 */
+    /* 一局結束的表情，依「學歷階段」（js/grade.js，跟結算彈窗上寫的是同一個）：小學、中學、高中、大學、碩士、博士。
+       寫法：'cry'＝一直哭；['wink', 650]＝650 毫秒後換成眨眼。 */
+    var GRADE_MOODS = [['shock', ['cry', 650]], ['wink'], ['hello'], ['yeah'], ['yeah'], ['star', ['yeah', 900]]];
+    var lionN = 0, spot = null, endTimeout = false;     /* lionN：第幾次過關（輪流換表情）；spot：遊戲自己指定的位置與過關表情（kit.ownLion）；endTimeout：這一局是時間到才結束的 */
+
+    /* 一局結束時的表情。r：kit.result 的設定（用到 score、isNew）；timeout：是不是時間到。
+       ① 沒有成績（一關都沒過、時間到沒交卷…）→ 哭；時間到 → 昏倒。
+       ② 有成績 → 看學歷階段；
+       ③ 打破自己以前的最佳紀錄 → 至少是比 YA；
+       ④ 看起來能進世界前 30 名（用手上的榜單判斷，不連網）→ 星星眼再大笑。 */
+    kit.lionMood = function (r, timeout) {
+        var g = Reaction.current, id = g && g.id, score = r && r.score, L = global.Leaderboard;
+        var sad = timeout ? ['shock', ['dizzy', 500]] : GRADE_MOODS[0];
+        if (typeof score !== 'number' || !isFinite(score) || (id && Reaction.creditOnly(id, score))) return sad;
+        if (L && L.wouldQualify && g && L.wouldQualify(g, score) === true) return GRADE_MOODS[5];
+        var st = global.Grade && g ? global.Grade.stage(g.score, score) : -1;
+        var pb = Reaction.pendingBest;
+        if (r.isNew && pb && pb.id === id && pb.beat) st = Math.max(st, 3);       /* beat：以前就有紀錄、這次打破了（第一次玩一定是新紀錄，不算） */
+        return st > 0 ? GRADE_MOODS[st] : sad;
+    };
+
+    /* 請舞獅出場。moods 沒給＝過關的笑臉（遊戲用 kit.ownLion 指定了表情就用它的）。
+       站的位置：遊戲用 kit.ownLion 指定過就照它的，沒有就自動找。回傳 true＝有請出來 */
+    kit.lion = function (root, moods) {
+        if (!global.Mascot || !global.Skin || !Skin.layer || !root || !root.querySelectorAll || !root.clientWidth) return false;
+        var own = spot, list = moods || (own && own.moods) || PASS_MOODS[lionN++ % PASS_MOODS.length];
+        spot = null;
+        Mascot.load();
+        global.setTimeout(function () {
+            if (!root.isConnected || (Reaction.resultShowing && Reaction.resultShowing())) return;
+            var p = own || Mascot.autoSpot(root);
+            Mascot.show(Skin.layer(root), { x: p.x, y: p.y, h: p.h || 170, moods: list, ms: 12000 });      /* 留到彈窗出現之後（換下一關、再玩一次時 kit.lionClear 會收掉） */
+        }, LION_WAIT);
+        return true;
+    };
+    /* 遊戲自己指定舞獅站哪裡（有主題外觀的遊戲都用這個）：kit.ownLion(Skin.fx(), { x, y, h, moods })。
+       只是「先記下來」，不會馬上出場：等揭曉演完、輪到舞獅的時候（kit.passPlan／kit.result）才照這個位置出來。
+       moods 是過關的表情；一局結束時的表情一律看評價（kit.lionMood）。
+       o.now：連續動作的遊戲（中途不跳過關彈窗，例如重心疊疊樂），每做對一步就馬上出來一下。 */
+    kit.ownLion = function (fx, o) {
+        if (o.now && global.Mascot) { Mascot.show(fx, o); return; }
+        spot = o;
+    };
+    /* 登記「這一局是時間到才結束的」：成績不好時，舞獅用昏倒的臉，不是哭臉 */
+    kit.timedOut = function (yes) { endTimeout = yes !== false; };
+    /* 一局結束時，從宣告結果到呼叫 kit.result 要等多久（毫秒）。
+       hold：玩家總共能看答案多久（後面 LION_MS 毫秒是舞獅的表演時間）；reveal：揭曉動畫演多久，沒演完不可以叫舞獅出來。 */
+    kit.endWait = function (hold, reveal) { return Math.max(reveal || 0, Math.min(hold, ANSWER_MS), hold - kit.LION_MS); };
+    /* 過關時的時間表：{ lion：多久之後舞獅出場, hold：多久之後跳出「通過」彈窗 } */
+    kit.passPlan = function (hold, reveal) {
+        hold = Math.max(hold || 0, kit.PASS_HOLD_MS, (reveal || 0) + kit.LION_PASS_MS);
+        return { lion: hold - kit.LION_PASS_MS, hold: hold };
+    };
+    /* 下一關、下一局開始了：舞獅先收掉 */
+    kit.lionClear = function (root) { spot = null; endTimeout = false; if (global.Skin && Skin.layer && root && root.querySelector && root.querySelector('.sk-fx') && !root.classList.contains('sk-on')) Skin.layer(root).clear(); };
+
     /* 結算卡片太高、遊戲畫面放不下時（說明行很多的遊戲＋闖關的兩顆按鈕＋最下面並排的「我有話要說」「五星評價」），
        把彈窗外框與卡片的留白、區塊間距縮小（.dlg--snug，跟貼邊版一樣的間距）；還是放不下，外框可以上下捲動
        （css/dialog.css 的 .dlg--result），卡片從頂端開始排，不會被切掉。放得下的卡片完全不動。 */
@@ -367,6 +440,21 @@
        色不異空）時，彈窗改成貼在畫面上緣／下緣、背後不壓暗，按鈕併成一排，揭曉的畫面才不會被蓋住。
        回傳彈窗外框的 DOM 元素。 */
     kit.result = function (root, o) {
+        /* V1.74 結算彈窗之前，先讓舞獅出場（表情看這一局的評價，見 kit.lionMood），過 kit.LION_MS（或遊戲給的 o.hold）毫秒才跳出彈窗。
+           ★ 呼叫 kit.result 的時候，揭曉必須已經演完；還有動畫沒演完的，給 o.reveal（還要演多久，毫秒），舞獅會等它演完。
+           按「返回」的結算（o.now、o.bgm === false）不等，馬上顯示。要等的時候回傳 null（彈窗還沒出現）；
+           想在彈窗出現的那一刻做事（例如數字從 0 數上來），給 o.onOpen(彈窗的元素)。 */
+        if (!o.now && o.bgm !== false && global.Mascot) {           /* 沒有載入舞獅（例如自動測試）就不用等 */
+            var late = endTimeout, reveal = o.reveal || 0;
+            endTimeout = false;
+            var go = function () { if (root.isConnected && !(Reaction.leaveCard && Reaction.leaveCard.isConnected)) kit.lion(root, kit.lionMood(o, late)); };
+            if (reveal) global.setTimeout(go, reveal); else go();
+            global.setTimeout(function () { if (!root.isConnected) return; var el = openResult(root, o); if (o.onOpen) o.onOpen(el); }, reveal + (o.hold || kit.LION_MS));
+            return null;
+        }
+        return openResult(root, o);
+    };
+    function openResult(root, o) {
         /* V1.57.0：因為按「返回」已經先結算過（卡片還在畫面上），遊戲晚一步才跳出的結算就不再疊第二張 */
         if (Reaction.leaveCard && Reaction.leaveCard.isConnected) return Reaction.leaveCard;
         if (o.bgm !== false) { Reaction.pendingBest = null; Reaction.leaveScore = null; }          /* 這一局正式結算了：沒有「待結算」的成績了 */
@@ -393,10 +481,10 @@
             var o3 = {};
             for (var k3 in o) if (Object.prototype.hasOwnProperty.call(o, k3)) o3[k3] = o[k3];
             var againFn = o.onAgain, resumeObj = o.resume;           /* 先存下原本的（下面 o 會換成新的物件，不先存的話包起來的函式會呼叫到自己） */
-            if (againFn) o3.onAgain = function () { Reaction.entryRun = null; return againFn.apply(this, arguments); };
+            if (againFn) o3.onAgain = function () { kit.lionClear(root); Reaction.entryRun = null; return againFn.apply(this, arguments); };
             if (resumeObj && resumeObj.run) {
                 var add0 = E0 && E0.id === cid ? E0.add : 1;
-                o3.resume = { level: resumeObj.level, run: function () { Reaction.beginRun(cid, resumeObj.level, add0); return resumeObj.run.apply(this, arguments); } };
+                o3.resume = { level: resumeObj.level, run: function () { kit.lionClear(root); Reaction.beginRun(cid, resumeObj.level, add0); return resumeObj.run.apply(this, arguments); } };
             }
             o = o3;
         }
@@ -453,7 +541,7 @@
            （Reaction.resultShowing）判斷玩家是不是還在看結果，太早送的話，進榜的恭喜就只剩小提示。 */
         if (o.score != null && global.Leaderboard && Reaction.current) global.Leaderboard.submit(Reaction.current, o.score);
         return ctl.el;
-    };
+    }
 
     /* ═══ 玩到一半按「返回」：把已經完成的關卡結算（V1.57.0，玩家意見）═══
        為什麼：有些遊戲不限時（或限時很長），玩家臨時有事、按「返回」離開，剛剛的最高紀錄就沒送上世界排行榜，玩家覺得不公平。
@@ -659,6 +747,8 @@
         T.setInfo = function (t) { var s = t || ''; if (T.info && (T.info.textContent !== s || T.info.firstElementChild)) T.info.textContent = s; };  /* 字沒變就不重寫：重寫一樣的字也會讓瀏覽器重新排版（耗電） */
         T.setTip = function (t) { if (T.tip) T.tip.textContent = t || ''; };
         if (parent) parent.appendChild(el);
+        /* 這款遊戲有主題外觀（G.skin）的話，在這裡把背景與特效層掛上去（js/skin.js；V1.73） */
+        if (parent && global.Skin) global.Skin.attach(parent);
         return T;
     };
 

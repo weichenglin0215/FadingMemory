@@ -51,3 +51,22 @@
     height: 140px;                                      /* 高度：140px */
     font-size: var(--fs-xl);                            /* 字級：主題變數 --fs-xl */
 }
+
+/* 按下去之後：停在當時的秒數，彈一下讓玩家注意到；早按＝藍色、晚按＝橘色 */
+.speed-num--stop {
+    animation: speed-pop 0.36s ease-out;
+}
+
+.speed-num--early {
+    color: var(--c-blue);
+}
+
+.speed-num--late {
+    color: var(--c-orange);
+}
+
+@keyframes speed-pop {
+    0% { transform: scale(0.6); }
+    60% { transform: scale(1.12); }
+    100% { transform: scale(1); }
+}

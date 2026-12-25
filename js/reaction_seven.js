@@ -131,7 +131,7 @@
                 Sfx.play('bad');
                 var isNew = Reaction.setBest(ID, passed, function (v, b) { return v > b; });
                 var failN = n, back = kit.resumeFrom(failN);
-                my.after(FAIL_SHOW_MS, function () {
+                kit.timedOut(kind === 'late'); my.after(kit.endWait(FAIL_SHOW_MS), function () {
                     var avg = rts.length ? rts.reduce(function (a, b) { return a + b; }, 0) / rts.length : null;  /* reduce：把陣列的元素一個一個累積成一個值（例如加總） */
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: passed,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */

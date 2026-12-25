@@ -479,7 +479,8 @@
                 note.textContent = (k < 0 ? '時間到。' : '') + '規律：' + exp.join('；');
                 Sfx.play('bad');
                 /* 結算，kit.resumeFrom 可以從前 5 題繼續 */
-                my.after(WRONG_MS, function () {
+                kit.timedOut(k < 0);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                my.after(kit.endWait(WRONG_MS), function () {
                     var back = kit.resumeFrom(q);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: correctN,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */

@@ -270,6 +270,8 @@
        o.resume：false 表示不提供從前 5 關繼續（也不會在下次進場時從「最佳關卡的前一關」開始）。
          ⚠ 只有「成績是累計分數／單局」（本來就沒有 scoreOf 以外的關卡數可記）或「後面的關卡要靠前面關卡的內容」（這個看過嗎、重心疊疊樂）才該設 false；
          一般的闖關遊戲（包含不限時的自由解題）都不要設，不然玩到高關卡後重玩永遠從第 1 關開始（V1.47 稽核：test/reaction/t_entrylevel.js）
+       o.passCard：false 表示過關時「不要」跳「通過第 N 關！」彈窗，等 api.pass 的 delay 到了直接接下一關（V1.73）。
+         給「一關只是連續動作裡的一步」的遊戲用（重心疊疊樂：一關＝疊一塊），每一步都跳彈窗會打斷節奏；真正有新題目的闖關遊戲不要關
        o.leaveSettle：true 表示這是「沒有失敗、玩到不想玩為止」的自由解題遊戲（數獨系列、黑白不連三…）——玩家按左上角「返回」時，
          不是直接離開，而是先把這一局結算（顯示結算卡片、記最佳、送世界排行榜）；結算卡片出來之後再按「返回」才真的離開。
          一題都還沒解開就按返回，直接離開（見 Reaction.onLeave，js/reaction.js 的返回鈕會先問它）
@@ -385,6 +387,7 @@
                     api.stopTimer();
                     cd = kit.countdown(my, bar, ms, function () {
                         if (myTok !== tok || api.over) return;
+                        api.timedOut = true;             /* 時間到：成績不好時，舞獅用「昏倒」的臉（見 api.fail） */
                         onTimeout();
                     });
                     return cd;
@@ -407,17 +410,22 @@
                     Sfx.play('ok'); paintHead();
                     var wait = x.delay != null ? x.delay : (o.passDelay != null ? o.passDelay : 700);
                     var last = o.maxLevel && n >= o.maxLevel;
-                    var hold = Math.max(wait, kit.PASS_HOLD_MS);         /* 過關畫面至少停這麼久，見 kit.passCard */
+                    if (o.passCard === false && !last && !x.manual) {     /* 連續動作的遊戲：不跳彈窗、不多停，直接接下一步 */
+                        my.after(wait, function () { if (myTok === tok) nextLevel(n + 1); });
+                        return;
+                    }
+                    var plan = kit.passPlan(wait, x.reveal), hold = plan.hold;       /* 過關畫面停多久、舞獅什麼時候出來（x.reveal：揭曉動畫演多久，毫秒，沒演完舞獅不出來），見 kit.passPlan */
+                    if (x.manual && !last) my.after(plan.lion, function () { if (myTok === tok && !S.finished) kit.lion(root); });      /* 一般過關由 kit.passCard 叫；最後一關由 kit.result 叫 */
                     if (x.manual) {          /* 等玩家按「繼續下一關」才換關（只會換一次） */
                         var went = false;
                         my.after(hold, function () {
                             if (myTok !== tok || S.finished) return;
                             x.manual(function () { if (went || my.dead) return; went = true; if (last) finish(x, true); else nextLevel(n + 1); });
                         });
-                    } else if (last) my.after(hold, function () { if (myTok === tok) finish(x, true); });      /* 最後一關：直接進結算，不另外跳「通過」 */
+                    } else if (last) my.after(kit.endWait(hold, x.reveal), function () { if (myTok === tok) finish(x, true); });      /* 最後一關：直接進結算，不另外跳「通過」 */
                     else {
                         var head = /第\s*(\d+)\s*(關|題)/.exec((elLv && elLv.textContent) || '');       /* 彈窗的關號、「關／題」跟畫面上的標題一致 */
-                        card = kit.passCard(my, { level: head ? +head[1] : n, unit: head ? head[2] : '關', host: root, hold: hold },
+                        card = kit.passCard(my, { level: head ? +head[1] : n, unit: head ? head[2] : '關', host: root, hold: wait, reveal: x.reveal },
                             function () { if (myTok === tok && !S.finished) nextLevel(n + 1); });
                     }
                 },
@@ -425,7 +433,9 @@
                     if (api.over) return; api.over = true; api.stopTimer();    /* 失敗：時間條停在原地（時間到的失敗，就停在整條紅色），不清掉 */
                     x = x || {};
                     Sfx.play('bad');
-                    my.after(x.delay != null ? x.delay : 1500, function () { finish(x, false); });
+                    if (api.timedOut) kit.timedOut();
+                    /* x.delay：玩家總共能看答案多久；x.reveal：其中揭曉動畫演多久（慢動作、倒帶重播…），沒演完舞獅不會出來（見 kit.endWait） */
+                    my.after(kit.endWait(x.delay != null ? x.delay : 1500, x.reveal), function () { finish(x, false); });
                 },
                 lose: function (x) {
                     if (api.over) return S.lives;
@@ -437,6 +447,8 @@
                 }
             };
             paintHead();
+            if (global.Skin && Skin.fx) Skin.fx().clear();              /* 主題外觀（V1.73）：上一關還在飄的花瓣、彩帶先收掉，不要蓋到新的題目 */
+            kit.lionClear(root);                        /* 上一關的舞獅也收掉 */
             o.setup(api);
         }
 
@@ -462,7 +474,7 @@
                 lines: lines, isNew: isNew, note: o.note,
                 sfx: allClear ? 'perfect' : (!credit && score >= (o.goodAt || 5) ? 'win' : 'fail'),
                 onAgain: function () { start(1); },
-                resume: resume,
+                resume: resume, now: !!(x && x.now),    /* now：玩家按「返回」的結算，不等舞獅、馬上顯示 */
                 level: leveled ? (allClear ? (o.maxLevel || S.level) : S.level) : null     /* V1.34.0：記住到過第幾關（見 kit.noteLevel） */
             });
         }
@@ -487,7 +499,7 @@
         Reaction.onLeave = o.leaveSettle ? function () {
             if (!S || S.finished || S.cleared < startAt) return false;   /* cleared 一開始就是 startAt − 1（跳過的關卡也算過了），所以「< startAt」＝這一局一題都還沒解開，直接離開 */
             if (api) api.over = true;
-            finish({}, false);
+            finish({ now: true }, false);
             return true;
         } : function () {
             /* V1.57.0（玩家意見）：一般的闖關遊戲玩到一半按「返回」，用「已經完成的關卡」先結算——
@@ -503,7 +515,7 @@
                 return false;
             }
             if (api) api.over = true;
-            finish({}, false);
+            finish({ now: true }, false);
             return true;
         };
     };
@@ -568,6 +580,7 @@
                 }
             };
             if (G) G.debug = o.debug ? o.debug(api) : {};
+            if (global.Skin && Skin.fx) Skin.fx().clear();              /* 主題外觀（V1.73）：上一關還在飄的花瓣、彩帶先收掉，不要蓋到新的題目 */
             o.setup(api);
             /* 時間限制（V1.58.0）：時間橫條跑完還沒交卷 → 結算「時間到了」（沒有成績）。
                startTimer＝開始倒數；預設一進回合就倒數，遊戲自己有「按開始」的遮罩時給 o.timeManual: true，等玩家按下開始再呼叫 api.startTimer()（V1.65） */
@@ -578,6 +591,7 @@
                 done = true; api.over = true; cd = null;
                 top.setTip('時間到了');
                 kit.flash(stage, false, my);
+                kit.timedOut();                         /* 時間到：舞獅用昏倒的臉 */
                 console.log('[' + (G && G.name || o.id) + '] 時間到了（' + o.timeSec + ' 秒），沒有成績');
                 function showResult() {
                     if (my.dead) return;                 /* 玩家已經離開或重來了，就不用再結算 */

@@ -78,3 +78,148 @@
     from { transform: translateY(-10px); }
     to { transform: translateY(0); }
 }
+
+/* ═══ 主題外觀（V1.73）：踩著腳印回家 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 雪地裡的石頭（圖由 js 用 --tapback-* 給；大小、位置跟原本的圓圈一樣） */
+.tapback-ring--stone,
+.tapback-ring--stone.tapback-ring--on,
+.tapback-ring--stone.tapback-ring--ok,
+.tapback-ring--stone.tapback-ring--wrong,
+.tapback-ring--stone.tapback-ring--num {
+    border-color: transparent;
+    background: var(--tapback-off) center / 100% 100% no-repeat;
+    background-origin: border-box;
+}
+
+.tapback-ring--stone.tapback-ring--num {
+    background-image: var(--tapback-num);
+    color: var(--sk-ink);
+    text-shadow: none;
+}
+
+.tapback-ring--stone.tapback-ring--on {
+    background-image: var(--tapback-on);
+    box-shadow: 0 0 0 13px hsl(46, 100%, 62%);          /* 黃光：雪人站在上面也看得到外面這一圈 */
+}
+
+.tapback-ring--stone.tapback-ring--ok {
+    background-image: var(--tapback-ok);
+}
+
+.tapback-ring--stone.tapback-ring--wrong {
+    background-image: var(--tapback-bad);
+    box-shadow: 0 0 0 5px hsl(6, 82%, 56%);
+}
+
+.tapback-ring--glint {
+    animation: tapback-glint 0.5s ease-out;
+}
+
+@keyframes tapback-glint {
+    0% { filter: brightness(1); }
+    40% { filter: brightness(1.3); }
+    100% { filter: brightness(1); }
+}
+
+/* 遊戲區：雪人很高，可以超出上緣 */
+.tapback-stage {
+    overflow: visible;
+}
+
+/* 房子（起點）：疊在第一個圓圈上面，不擋點擊（點房子＝點那個圓圈） */
+.tapback-house {
+    position: absolute;
+    z-index: 2;
+    width: 120px;
+    height: 112px;
+    background: center / 100% 100% no-repeat;
+    pointer-events: none;
+}
+
+/* 揭曉時寫在房子上的數字 */
+.tapback-house__num {
+    position: absolute;
+    left: 38px;
+    bottom: 2px;
+    width: 44px;
+    height: 44px;
+    border: 4px solid var(--sk-ink);
+    border-radius: 50%;
+    background: hsl(204, 70%, 92%);
+    color: var(--sk-ink);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-black);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+}
+
+/* 雪人：位置由 js 用 transform 移動 */
+.tapback-kid {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 3;
+    pointer-events: none;
+    transition: opacity 0.16s linear;
+    transform-origin: 50% 91%;
+}
+
+.tapback-kid__body {
+    width: 100%;
+    height: 100%;
+    background: center / 100% 100% no-repeat;
+    transform-origin: 50% 91%;
+}
+
+/* 落地：壓扁一下再彈回來 */
+.tapback-kid__body--land {
+    animation: tapback-land 0.26s ease-out;
+}
+
+@keyframes tapback-land {
+    0% { transform: scale(1.12, 0.86); }
+    55% { transform: scale(0.96, 1.05); }
+    100% { transform: scale(1, 1); }
+}
+
+/* 跳躍時拖在身後的半透明弧線：著地後淡出 */
+.tapback-trail {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 2;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.tapback-trail__line {
+    fill: none;
+    stroke: hsl(206, 80%, 58%);
+    stroke-width: 16;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.38;
+    transition: opacity 0.22s linear;
+}
+
+.tapback-trail__line--gone {
+    opacity: 0;
+}
+
+/* 點對了又標上數字：換成沒有腳印的綠色石頭，數字才看得清楚 */
+.tapback-ring--stone.tapback-ring--ok.tapback-ring--num {
+    background-image: var(--tapback-oknum);
+}
+
+/* 沒答對、標上數字之後：圓圈疊到雪人前面 */
+.tapback-ring--front {
+    z-index: 4;
+}
+
+.tapback-tip {
+    color: var(--sk-ink);
+    text-shadow: var(--sk-textline);
+}

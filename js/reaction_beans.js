@@ -49,12 +49,12 @@
     /* 豆子的種類：good＝紅豆；easy＝容易分的雜物；look＝很像紅豆的雜物；diff＝跟紅豆差在哪 */
     var EASY = ['stone', 'mung', 'black'], LOOKS = ['redstone', 'pinto', 'goji'];
     var DIFF = {                                    /* 每種雜物跟紅豆差在哪（答錯時顯示的說明文字） */
-        stone: '灰色、有稜角', mung: '綠色、比較圓', black: '黑色',
-        redstone: '紅色小石頭：顏色一樣，但形狀有稜角、表面沒有光澤（紅豆是光滑的橢圓）',
-        pinto: '花豆：顏色偏暗紅，還有淺色的斑點',
-        goji: '枸杞：顏色偏橘紅、兩頭尖尖、表面皺皺的（紅豆光滑、兩頭是圓的）'
+        stone: '銀色的鐵絲', mung: '綠色的', black: '黑色的',
+        redstone: '顏色一樣紅，但只有兩個孔（要留下的是四個孔）',
+        pinto: '顏色偏暗紅，邊緣像花瓣一樣一圈波浪',
+        goji: '顏色偏橘紅，形狀是長圓形'
     };
-    var NAME = { red: '紅豆', stone: '小石頭', mung: '綠豆', black: '黑豆', redstone: '紅色小石頭', pinto: '花豆', goji: '枸杞' };  /* 每種豆子（雜物）的中文名稱 */
+    var NAME = { red: '紅鈕扣', stone: '迴紋針', mung: '綠鈕扣', black: '黑鈕扣', redstone: '兩孔鈕扣', pinto: '花邊鈕扣', goji: '長圓鈕扣' };  /* 每種豆子（雜物）的中文名稱 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     function ramp(pair, level) { return kit.ramp(level, pair[0], pair[1], RAMP_LEVELS); }  /* kit.ramp(關卡, 起始值, 到頂值, 到頂關卡)：讓數值隨關卡「線性」從起始值變到到頂值（難度曲線的基本工具） */
@@ -128,7 +128,7 @@
         if (n >= 25) return '眼力超強！';
         if (n >= 12) return '不錯喔！';
         if (n >= 5) return '再接再厲！';
-        return '只挑不是紅豆的！';
+        return '只挑出不要的！';
     }
 
     /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
@@ -167,6 +167,8 @@
         else if (type === 'black') { ell(8.4, 6.4, 'beans-black'); ell(2.6, 1.3, 'beans-shine').setAttribute('transform', 'translate(-2.5,-2.2)'); }
         else if (type === 'redstone') poly(6, 10, 'beans-redstone');
         else poly(5.5, 10, 'beans-stone');
+        /* 主題：原本的形狀留著當「可以點到的範圍」（看不見），上面貼鈕扣的圖 */
+        if (window.Skin) { svg.classList.add('beans-bean--art'); kit.svg('image', { href: artUrl(type), x: -12, y: -12, width: 24, height: 24 }, g); }
         return svg;
     }
 
@@ -182,7 +184,7 @@
 
         var field = h('div', { 'class': 'beans-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-        var tip = h('div', { 'class': 'qz-note beans-tip', text: '雜物拖出盤子，拖到紅豆會扣時間' });
+        var tip = h('div', { 'class': 'qz-note beans-tip', text: '留下四孔圓紅鈕扣，其他拖出去' });
         field.appendChild(tip);
         var pcx = Math.round(W / 2), pcy = 50 + PLATE_R;
         var plateEl = h('div', { 'class': 'beans-plate' }); plateEl.style.cssText = 'left:' + (pcx - PLATE_R) + 'px;top:' + (pcy - PLATE_R) + 'px;width:' + PLATE_D + 'px;height:' + PLATE_D + 'px;'; field.appendChild(plateEl);
@@ -195,11 +197,23 @@
             el.style.cssText = 'left:' + (it.x - sz / 2) + 'px;top:' + (it.y - sz / 2) + 'px;width:' + sz + 'px;height:' + sz + 'px;z-index:' + (i + 1) + ';';
             el.dataset.id = String(it.id); beanSvg(it.type, plate.size, it.rot, el, it.id + 1); layer.appendChild(el); els[it.id] = el;
         });
+        /* 開場示範：鈕扣倒進盒子裡（CSS 動畫），盒子外圍亮起一圈往外的箭頭＝雜物要往外拖 */
+        if (window.Skin) {
+            layer.classList.add('beans-layer--pour');
+            Skin.intro(api.my, 'beans', 700, function (fx) {
+                var c = Skin.at(plateEl, 0.5, 0.5);
+                fx.play(1700, function (x, p) {
+                    if (phase !== 'play' || drag) return false;
+                    var q = (p * 2) % 1, a = Math.sin(p * Math.PI); x.globalAlpha = a; x.strokeStyle = '#ffffff'; x.lineWidth = 7; x.lineCap = 'round'; x.lineJoin = 'round';
+                    for (var i = 0; i < 12; i++) Skin.at0(x, c.x, c.y, i * Math.PI / 6, 1, function () { var r = PLATE_R - 34 + q * 26; x.beginPath(); x.moveTo(r - 9, -11); x.lineTo(r + 2, 0); x.lineTo(r - 9, 11); x.strokeStyle = Skin.INK; x.lineWidth = 10; x.stroke(); x.strokeStyle = '#ffffff'; x.lineWidth = 5; x.stroke(); });
+                });
+            });
+        }
         if (level === 1 && kit.once('beans.hint3')) {   /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
             var j = plate.items.filter(function (it) { return !it.good; })[0];
             if (j) {
                 var d = Math.hypot(j.x, j.y) || 1, ux = j.x / d, uy = j.y / d || -1;
-                kit.hintOn(stage, null, { mode: 'drag', x: pcx + j.x, y: pcy + j.y, dx: ux * (PLATE_R + 30) - j.x, dy: uy * (PLATE_R + 30) - j.y, delay: 600, text: '把雜物往盤子外面拖' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
+                kit.hintOn(stage, null, { mode: 'drag', x: pcx + j.x, y: pcy + j.y, dx: ux * (PLATE_R + 30) - j.x, dy: uy * (PLATE_R + 30) - j.y, delay: 600, text: '把雜物往盒子外面拖' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
             }
         }
 
@@ -234,10 +248,16 @@
         }
         function pickOut(it) {
             if (phase !== 'play' || removed[it.id]) return;
+            if (window.Skin) flyOff(it.type, Skin.at(els[it.id], 0.5, 0.5), sz);
             removed[it.id] = true; els[it.id].classList.add('beans-item--gone'); left--; api.setInfo('還剩 ' + left + ' 顆'); Sfx.play('click');  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             if (left === 0) {
-                phase = 'next'; info.textContent = '這盤挑乾淨了！'; info.classList.remove('beans-info--bad');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                api.pass({ delay: NEXT_MS });           /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+                phase = 'next'; info.textContent = '整理好了！'; info.classList.remove('beans-info--bad');
+                if (window.Skin) {          // 過關：剩下的紅鈕扣從左到右跳一次波浪舞，盒子上方灑鈕扣
+                    plate.items.forEach(function (q) { if (q.good) { els[q.id].style.animationDelay = Math.round((q.x + PLATE_R) * 1.1) + 'ms'; els[q.id].classList.add('beans-item--joy'); } });
+                    var c1 = Skin.at(plateEl, 0.5, 0.5); Skin.fx().burst('button', c1.x, c1.y, { n: 22, s: [8, 15], v: [260, 560] }); Skin.fx().burst('star', c1.x, c1.y, { n: 14, cs: ['#ffd84d', '#fff3b0'], s: [8, 14], v: [160, 420] });
+                    lion(true);
+                }
+                api.pass({ delay: NEXT_MS, reveal: window.Skin ? 1000 : 0 });           /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
             }
         }
         function penalize(it) {
@@ -245,7 +265,7 @@
             if (phase !== 'play') return;
             penalties++; Sfx.play('bad');
             if (timer) timer.cut(PENALTY_S * 1000);
-            info.textContent = '拖到紅豆了！扣 ' + PENALTY_S + ' 秒'; info.classList.add('beans-info--bad');
+            info.textContent = '那是要留下的紅鈕扣！扣 ' + PENALTY_S + ' 秒'; info.classList.add('beans-info--bad');
             plateEl.classList.add('beans-plate--hit');
             api.after(900, function () { plateEl.classList.remove('beans-plate--hit'); if (phase === 'play') { info.textContent = ''; info.classList.remove('beans-info--bad'); } });  /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
         }
@@ -262,12 +282,12 @@
             showCompare(showTypes);
             var why = '時間到！第 ' + level + ' 關還剩 ' + rest.length + ' 顆雜物（紅圈）';
             tip.textContent = why; tip.classList.add('beans-tip--bad'); info.textContent = ''; kit.flash(stage, false, api.my);          /* 結果寫在最上面的提示列（下面要留給「紅豆 VS 雜物」的並排比較） */
-            api.fail({ delay: END_MS, lines: [why, '紅豆是光滑的暗紅色橢圓', showTypes.map(function (t) { return NAME[t] + '：' + DIFF[t]; }).join('；')] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+            api.fail({ delay: END_MS, lines: [why, '要留下的是紅色、圓形、四個孔的鈕扣', showTypes.map(function (t) { return NAME[t] + '：' + DIFF[t]; }).join('；')] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
         function showCompare(showTypes) {
             var box = h('div', { 'class': 'beans-cmp' }), row = function (t, label) { var c = h('div', { 'class': 'beans-cmp__c' }); var sv = h('div', { 'class': 'beans-cmp__s' }); beanSvg(t, 32, 20, sv, 3); c.appendChild(sv); c.appendChild(h('div', { 'class': 'beans-cmp__n', text: label })); return c; };
             box.style.top = (pcy + PLATE_R + 6) + 'px';
-            box.appendChild(row('red', '紅豆'));
+            box.appendChild(row('red', '紅鈕扣'));
             box.appendChild(h('div', { 'class': 'beans-cmp__vs', text: 'VS' }));
             showTypes.forEach(function (t) { var c = row(t, NAME[t]); c.appendChild(h('div', { 'class': 'beans-cmp__d', text: t === 'redstone' ? '有稜角、沒光澤' : t === 'pinto' ? '偏暗、有斑點' : t === 'goji' ? '兩頭尖、皺皺的' : DIFF[t] })); box.appendChild(c); });
             field.appendChild(box);
@@ -279,11 +299,55 @@
         api.wrong = function () { if (phase !== 'play') return; var r = plate.items.filter(function (it) { return it.good; })[0]; if (r) penalize(r); };
     }
 
+    /* ═══ 主題外觀（V1.73）：鈕扣盒大整理 ═══
+       豆子換成鈕扣：好的是「紅色、圓形、四個孔」的鈕扣，其他都是雜物。大小與可以點到的範圍跟原本的豆子一樣。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin; S.wood(x, 0, 0, W, H, { c: '#f7e9cf', line: '#e3cda8', n: 6, seed: 4 });
+            /* 右下角的線軸、左下角的針插、散落的線：都是配角，細線＋淡彩 */
+            S.side(function () {
+                x.beginPath(); x.moveTo(404, 690); x.bezierCurveTo(330, 640, 300, 760, 210, 716); x.bezierCurveTo(150, 690, 180, 650, 120, 664); x.strokeStyle = S.tone('#d8433b'); x.lineWidth = 2.6; x.lineCap = 'round'; x.stroke();
+                S.spool(x, 424, 694, 1.35, '#d8433b'); S.spool(x, 470, 652, 0.9, '#5a8fc4');
+                S.ell(x, 66, 708, 52, 40); S.box(x, '#e8839a', 4);
+                for (var i = 0; i < 6; i++) { x.beginPath(); x.moveTo(66, 700); x.quadraticCurveTo(66 + Math.cos(i * 1.05) * 30, 700 + Math.sin(i * 1.05) * 30, 66 + Math.cos(i * 1.05) * 50, 708 + Math.sin(i * 1.05) * 38); S.edge(x, 2.4); }
+                [[50, 690, '#f7cf3e'], [82, 684, '#5a8fc4'], [70, 712, '#4fae62'], [40, 716, '#ffffff']].forEach(function (q) { S.line(x, [[q[0], q[1]], [q[0] + (q[0] - 66) * 0.5, q[1] - 30]], S.INK, 1.8); S.circ(x, q[0] + (q[0] - 66) * 0.5, q[1] - 31, 5); S.box(x, q[2], 3); });
+            });
+        }
+    };
+    var RED = '#d5342c';
+    /* 每一種東西畫在 24×24 的格子裡（跟原本的豆子同一個座標；半徑都在 10 以內） */
+    var ART = {
+        red: function (x) { Skin.button(x, 0, 0, 9.2, RED, 4); },
+        redstone: function (x) { Skin.button(x, 0, 0, 9.2, RED, 2); },                                             // 同樣的紅，只有兩個孔
+        pinto: function (x) { var S = Skin; x.beginPath(); for (var i = 0; i <= 80; i++) { var a = i / 80 * S.TAU, r = 8.4 + Math.cos(a * 6) * 1.3; if (i) x.lineTo(Math.cos(a) * r, Math.sin(a) * r); else x.moveTo(9.7, 0); } x.closePath(); S.box(x, '#b8283a', 2.2); x.fillStyle = S.INK; [[-2.3, -2.3], [2.3, -2.3], [-2.3, 2.3], [2.3, 2.3]].forEach(function (q) { S.circ(x, q[0], q[1], 1.2); x.fill(); }); },   // 花瓣邊
+        goji: function (x) { var S = Skin; S.rr(x, -9.2, -6.6, 18.4, 13.2, 6); S.box(x, '#ee5a2c', 2.2); x.fillStyle = S.INK; [[-2.8, -1.9], [2.8, -1.9], [-2.8, 1.9], [2.8, 1.9]].forEach(function (q) { S.circ(x, q[0], q[1], 1.15); x.fill(); }); },   // 長圓形、偏橘
+        mung: function (x) { Skin.button(x, 0, 0, 8.6, '#4fae62', 4); },
+        black: function (x) { Skin.button(x, 0, 0, 8.8, '#3c3a44', 4); },
+        stone: function (x) { var S = Skin; x.lineCap = x.lineJoin = 'round'; [[S.INK, 3.6], ['#dfe6ec', 1.5]].forEach(function (q) { x.strokeStyle = q[0]; x.lineWidth = q[1]; x.beginPath(); x.moveTo(4.5, -2.4); x.lineTo(-4.4, -2.4); x.arc(-4.4, 0.4, 2.8, Math.PI * 1.5, Math.PI * 0.5, true); x.lineTo(5.4, 3.2); x.arc(5.4, -0.8, 4, Math.PI * 0.5, Math.PI * 1.5, true); x.lineTo(-6, -4.8); x.stroke(); }); }   // 迴紋針
+    };
+    function artUrl(type) { return Skin.sprite('beans-' + type, 24, 24, function (x) { x.translate(12, 12); ART[type](x); }, 5); }
+    /* 拿走的雜物：沿著拋物線飛出去、越來越小 */
+    function flyOff(type, p0, sz) {
+        var im = new Image(); im.src = artUrl(type);
+        var d = p0.x < 250 ? -1 : 1, vx = d * (120 + Math.random() * 120), rot = d * (6 + Math.random() * 6);
+        Skin.fx().play(800, function (x, p, t) { var s = t / 1000; x.globalAlpha = 1 - p * p; Skin.at0(x, p0.x + vx * s, p0.y - 260 * s + 620 * s * s, rot * s, 1.4, function () { x.drawImage(im, -sz / 2, -sz / 2, sz, sz); }); });
+        Skin.fx().burst('spark', p0.x, p0.y, { n: 7, cs: ['#ffffff', '#ffe9a0'], s: [5, 10], v: [60, 170], g: 0, life: [0.3, 0.6] });
+    }
+    /* 吉祥物舞獅：過關站在盒子下面跳舞；時間到了就哭（那時中間有大圖對照，站在左下角、小一點） */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        if (pass) Reaction.kit.ownLion(Skin.fx(), { x: 412, h: 170, moods: ['yeah'] });          // 站右邊，不要擋到正中間的「整理好了！」
+        else Reaction.kit.ownLion(Skin.fx(), { x: 76, h: 150 });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '挑豆子',
-        rule: '阿嬤的紅豆裡混著別的東西。**用手指把不是紅豆的雜物（小石頭、綠豆、黑豆……）往盤子外面拖出去**，不用拖到哪裡，拖出盤緣就行。**拖到紅豆會扣時間**。紅豆是光滑的暗紅色橢圓；越後面，混進來的東西**越來越像紅豆**——紅色的小石頭、暗紅色有斑點的花豆、兩頭尖尖又皺皺的枸杞。每一關都有時間限制，**時間內把雜物挑光才能過關**，看你能過幾關。',
+        rule: '縫紉盒裡的鈕扣混在一起了。要留下的是**紅色、圓形、四個孔**的鈕扣。**用手指把其他東西（迴紋針、綠鈕扣、黑鈕扣……）往盒子外面拖出去**，不用拖到哪裡，拖出盒緣就行。**拖到紅鈕扣會扣時間**。越後面，混進來的東西越來越像：只有兩個孔的紅鈕扣、花瓣邊的暗紅鈕扣、長圓形的橘紅鈕扣。每一關都有時間限制，**時間內把雜物挑光才能過關**，看你能過幾關。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

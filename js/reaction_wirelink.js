@@ -709,7 +709,8 @@
             gSol.classList.add('wirelink-sol--draw');
             tip.textContent = '時間到！彩色粗線是其中一種接法';
             kit.flash(stage, false, api.my);
-            api.fail({ delay: 3000, lines: ['時間到，還有 ' + miss + ' 條電線沒接通、' + (bw * bh - filled(st)) + ' 格沒填滿', '板子 ' + bw + '×' + bh + '、' + q.k + ' 種顏色'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+            var drawMs = 1200 + (q.plugs.length - 1) * 250;      /* 彩色粗線一條一條畫完要多久（跟上面的 animationDelay、css 的 wirelink-draw 1.2 秒一致）；畫完舞獅才出來 */
+            api.fail({ delay: Math.max(3000, drawMs + 1700), reveal: drawMs, lines: ['時間到，還有 ' + miss + ' 條電線沒接通、' + (bw * bh - filled(st)) + ' 格沒填滿', '板子 ' + bw + '×' + bh + '、' + q.k + ' 種顏色'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
         /* 驗證用：api.solve 把出題時的解一條一條接好；api.wrong 直接當作時間到 */
         api.solve = function () {

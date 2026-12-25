@@ -416,7 +416,7 @@
             var t = torqueOf(weights, pos);
             info.textContent = '兩邊的力矩都是 ' + t.l + '，平衡了！';
             kit.flash(stage, true, api.my);             /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
-            api.pass({ delay: 1800 });                  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+            api.pass({ delay: 2000, reveal: 1000 });                  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
         }
         /* 失敗（reason：'time' 時間到、'moves' 換座位的次數用完）：動物全部留在玩家放的位置，放錯座位的用紅色圓圈框起來，
            蹺蹺板下方再畫一個縮小的「正確放法」（見 showAnswer），然後呼叫 api.fail 進結算 */

@@ -479,13 +479,16 @@
             var Lv = null, svg = null, balls = null, ptsL = null, ptsR = null, fw = 0, fh = 0, ends = null, seed = 0, forceSeed = null;
 
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
+            var chicks = null, chickR = 13;                      // 小雞的圖（跟著球走）與目前的半徑（鏡頭拉近時會縮小）
+            function setChick(i, mood) { var old = chicks && chicks[i], im = Skin.img(svg, 'cv-chick-' + mood + i, 0, 0, 26, 26, function (x, w) { chickArt(x, w, mood, i ? '#f6b21f' : '#2f8fe0'); }, 5); if (old) old.remove(); if (chicks) chicks[i] = im; return im; }
+            function moveChicks() { if (!chicks) return; chicks.forEach(function (im, i) { var r = chickR * 1.12; im.setAttribute('width', 2 * r); im.setAttribute('height', 2 * r); im.setAttribute('x', balls[i].getAttribute('cx') - r); im.setAttribute('y', balls[i].getAttribute('cy') - r); }); }
 
             /* 出下一關：產生左右兩條繩子並畫出來（有虛線就畫白底線疊紅色虛線） */
             function nextLevel() {
                 if (my.dead) return;
                 var H = field.clientHeight, W = field.clientWidth;
                 fw = W; fh = H;
-                Lv = null;
+                Lv = null; chickR = 13;
                 /* 出題用「可重現的亂數」：同一個種子一定畫出同一組曲線（主控台會印出種子；SEED 不是 0 時每一關固定） */
                 seed = forceSeed != null ? forceSeed : (SEED ? (SEED + level * 7919) >>> 0 : kit.newSeed());
                 forceSeed = null;
@@ -495,7 +498,7 @@
                 state = 'pick';
                 banner.textContent = ''; banner.className = 'curves-banner';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                 field.classList.remove('curves-field--zoom');
-                T.setHead('第 ' + level + ' 關'); T.setTip('哪一條比較短？');
+                T.setHead('第 ' + level + ' 關'); T.setTip('哪一條滑道比較短？');
                 meta();
                 field.querySelectorAll('svg').forEach(function (s) { s.remove(); });  /* querySelector：用 CSS 選擇器在網頁裡找元素 */
                 svg = kit.svg('svg', { 'class': 'curves-svg', viewBox: '0 0 ' + W + ' ' + H }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
@@ -503,6 +506,8 @@
                 var dash = level >= DASH_FROM ? dashFor(null, Lv.L.len, Lv.R.len) : null;
                 [[ptsL, 'L'], [ptsR, 'R']].forEach(function (pr) {
                     var d = pr[0].map(function (p, i) { return (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1); }).join(' ');  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
+                    if (window.Skin) kit.svg('path', { 'class': 'curves-tube curves-tube--rim', d: d }, svg);                       // 主題：滑道的咖啡色邊線，墊在最下面
+                    if (window.Skin) kit.svg('path', { 'class': 'curves-tube curves-tube--' + pr[1], d: d }, svg);          // 主題：滑道的外殼（左藍右黃），墊在原本的線下面
                     if (dash) {
                         kit.svg('path', { 'class': 'curves-line curves-line--white', d: d }, svg);
                         kit.svg('path', { 'class': 'curves-line curves-line--red', d: d, 'stroke-dasharray': dash[pr[1]][0] + ' ' + dash[pr[1]][1] }, svg);
@@ -516,6 +521,17 @@
                     ends.push(kit.svg('circle', { 'class': 'curves-end', cx: pts[pts.length - 1].x, cy: pts[pts.length - 1].y, r: 7 }, svg));
                 });
                 balls = [kit.svg('circle', { 'class': 'curves-ball', r: 13, cx: ptsL[0].x, cy: ptsL[0].y }, svg), kit.svg('circle', { 'class': 'curves-ball', r: 13, cx: ptsR[0].x, cy: ptsR[0].y }, svg)];
+                /* 主題：球上面貼坐泳圈的小雞、終點貼小水池；小雞的位置跟著球走（球本身照舊移動，看不見） */
+                chicks = null;
+                if (window.Skin) {
+                    Skin.fx().clear();
+                    [ptsL, ptsR].forEach(function (pts, i) { var e = pts[pts.length - 1], im = Skin.img(svg, 'cv-pool', e.x - 20, e.y - 20, 40, 40, poolArt, 3); svg.insertBefore(im, svg.firstChild); });
+                    chicks = [setChick(0, 'idle'), setChick(1, 'idle')]; moveChicks();
+                    /* 開場示範：兩道水光從上面流到下面（兩邊「同時」到底，不會洩漏哪條比較短） */
+                    Skin.intro(my, 'curves', 250, function (fx) {
+                        fx.play(1700, function (x, p) { if (state !== 'pick') return false; Skin.onSv(x, svg, function () { [ptsL, ptsR].forEach(function (pts) { var L = pathLen(pts), h0 = Skin.io(p) * 1.12 * L; for (var i = 0; i < 26; i++) { var s = h0 - i * L * 0.0045; if (s < 0 || s > L) continue; var q = pointAt(pts, s); Skin.circ(x, q.x, q.y, 7 * (1 - i / 26) + 1); x.fillStyle = 'rgba(160,235,255,' + (0.8 * (1 - i / 26)).toFixed(2) + ')'; x.fill(); } }); }); });
+                    });
+                }
                 bL.disabled = bR.disabled = false;
                 bL.className = bR.className = 'curves-btn';
                 /* 主控台印出這關的實際長度、轉折點數、答案，方便驗證 */
@@ -536,7 +552,7 @@
                 T.setTip((Lv.shortSide === 'L' ? '左' : '右') + '邊才是比較短的');
                 Sfx.play('bad');
                 var failLevel = level, back = kit.resumeFrom(failLevel);
-                my.after(2300, function () {
+                kit.timedOut(); my.after(kit.endWait(2300), function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,
                         num: cleared + ' 關', label: '時間到了',
@@ -556,8 +572,8 @@
                 var ok = side === Lv.shortSide;
                 (side === 'L' ? bL : bR).classList.add(ok ? 'curves-btn--ok' : 'curves-btn--bad');
                 Sfx.play('whoosh');                     /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
-                T.setTip('兩顆球一樣的速度，看誰先到…');
-                var t0 = performance.now(), arrived = false;  /* performance.now()：高精度的時間（毫秒），計時用 */
+                T.setTip('兩隻小雞一樣快，看誰先到…');
+            var t0 = performance.now(), arrived = false, spray = 0;
                 var lenS = Math.min(Lv.L.len, Lv.R.len);        /* 短的那條的長度：短的那顆球一到終點，長的那顆就停在這個弧長 */
                 /* 依經過時間算出兩顆球的弧長位置（最多走到 lenS：短的到了終點，長的就停在原地）；還沒到就回傳 true */
                 function place(now) {
@@ -565,6 +581,8 @@
                     var pl = pointAt(ptsL, s), pr = pointAt(ptsR, s);
                     balls[0].setAttribute('cx', pl.x.toFixed(1)); balls[0].setAttribute('cy', pl.y.toFixed(1));  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
                     balls[1].setAttribute('cx', pr.x.toFixed(1)); balls[1].setAttribute('cy', pr.y.toFixed(1));
+                    moveChicks();
+                    if (window.Skin && now - spray > 90) { spray = now; var o = Skin.sv(svg); [pl, pr].forEach(function (q) { Skin.fx().burst('drop', o.x + q.x * o.k, o.y + q.y * o.k, { n: 2, cs: ['#ffffff', '#a9e6fa'], s: [4, 7], v: [30, 110], g: 260, life: [0.25, 0.5] }); }); }       // 滑行時濺起小水花
                     if (s >= lenS) {
                         if (!arrived) {
                             arrived = true;     /* 短的那顆球到的瞬間就公布結果；長的那顆停在原地，不再往前 */
@@ -599,6 +617,7 @@
                 kit.tweenViewBox(my, svg, from, cam.box, ZOOM_MS, kit.easeInOutCubic, function (b) {
                     var z = fw / b.vw;
                     balls[0].setAttribute('r', (13 / z).toFixed(2)); balls[1].setAttribute('r', (13 / z).toFixed(2));
+                    chickR = 13 / z; moveChicks();
                     for (var i = 0; i < markers.length; i++) markers[i].setAttribute('r', (7 / z).toFixed(2));
                 });
                 field.classList.add('curves-field--zoom');
@@ -608,6 +627,14 @@
             /* 公布結果：答對進下一關，答錯結算 */
             function verdict(ok, first) {
                 var msg = '長度：左 ' + Lv.L.len.toFixed(0) + '、右 ' + Lv.R.len.toFixed(0) + '（差 ' + ((Lv.ratio - 1) * 100).toFixed(4) + '%）';
+                if (window.Skin) {           // 先到的那隻撲通一聲濺起大水花；答對開心、答錯兩隻都哭
+                    var wi = first === 'L' ? 0 : 1, o = Skin.sv(svg), fx = Skin.fx(), wx = o.x + balls[wi].getAttribute('cx') * o.k, wy = o.y + balls[wi].getAttribute('cy') * o.k;
+                    lion(ok);
+                    setChick(wi, ok ? 'happy' : 'idle'); setChick(1 - wi, ok ? 'idle' : 'cry'); moveChicks();
+                    fx.burst('drop', wx, wy, { n: 34, cs: ['#ffffff', '#a9e6fa', '#5cc6ee'], s: [7, 15], v: [200, 520], ang: -Math.PI / 2, spread: 1.7, g: 900, life: [0.7, 1.3] });
+                    [0, 1, 2].forEach(function (i) { fx.play(900, function (x, p) { x.globalAlpha = 1 - p; Skin.ell(x, wx, wy + 4, 12 + 60 * p, 5 + 22 * p); x.strokeStyle = '#ffffff'; x.lineWidth = 4 * (1 - p) + 0.5; x.stroke(); }, { delay: i * 170 }); });
+                    if (ok) fx.rain('bubble', { n: 22, cs: ['#ffffff'], s: [12, 26] });
+                }
                 var zoomed = showGap();                      /* 標出長繩子剩下的路；差距小就把鏡頭放大 */
                 var extra = zoomed ? ZOOM_MS : 0;           /* 有放大的話，停留時間加上放大的時間 */
                 if (ok) {
@@ -627,7 +654,7 @@
                     Sfx.play('bad');
                     state = 'over';
                     var failLevel = level, back = kit.resumeFrom(failLevel);
-                    my.after(2300 + extra, function () {
+                    my.after(kit.endWait(2300 + extra), function () {
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                             num: cleared + ' 關', label: '看走眼了',
@@ -662,11 +689,34 @@
         kit.enter(ID, round);
     }
 
+    /* ═══ 主題外觀（V1.73）：水上樂園雙滑道 ═══
+       兩條路線變成兩條滑水道，兩顆球變成坐泳圈的小雞；誰先滑到底，水花就先濺起來。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin; S.tiles(x, 0, 0, W, H, '#dcf2f6', 62, '#cfe9ef');          // 池底磁磚：很淡，滑道才看得清楚
+            S.side(function () {          // 上緣兩角的椰子葉、下緣的木棧板：配角
+                [[-6, 176, 0.5], [W + 6, 176, Math.PI - 0.5]].forEach(function (q) { for (var k = -2; k <= 2; k++) S.leaf(x, q[0], q[1], 2.1, q[2] + k * 0.42, '#2f8a4e'); });
+                S.wood(x, 0, H - 84, W, 84, { c: '#f7e3bd', line: '#e3cda8', n: 2, seed: 3 }); S.line(x, [[0, H - 84], [W, H - 84]], S.INK, 3, 'butt');
+            });
+        }
+    };
+    /* 坐泳圈的小雞（從上往下看的感覺，直徑 26 的圓：跟原本的球一樣大）；mood 表情 */
+    function chickArt(x, w, mood, ring) { var S = Skin, c = w / 2, k = w / 60; x.save(); x.translate(c, c); x.scale(k, k); S.circ(x, 0, 6, 21); x.lineWidth = 17; x.strokeStyle = S.INK; x.stroke(); x.lineWidth = 10; x.strokeStyle = '#ffffff'; x.stroke(); x.strokeStyle = ring; x.lineCap = 'butt'; for (var i = 0; i < 6; i++) { x.beginPath(); x.arc(0, 6, 21, i * Math.PI / 3, i * Math.PI / 3 + Math.PI / 6); x.stroke(); } S.cast.chick(x, 0, 24, 0.62, { mood: mood, t: 240, swim: true }); x.restore(); }
+    function poolArt(x, w) { var S = Skin; S.ell(x, w / 2, w / 2, w * 0.44, w * 0.27); S.box(x, '#7fd3ea', 3); }
+    /* 吉祥物舞獅：站在兩個終點中間（不會蓋到標示差距的那一段路） */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: 250, y: fx.H - 90, h: 156, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '誰先到？',
-        rule: '黑色畫面上有左右兩條彎彎曲曲的尋寶路線，**判斷哪一條比較短，按下方的按鈕**。按下去之後，兩顆球會用一樣的速度沿著路線滑下來，**短的那顆一到終點，長的那顆就停住**，看它離終點還差多遠（差距很小的時候，鏡頭還會放大給你看）。第 1 關長度差 ' + DIFF[0] + '%，之後越縮越小（第 ' + RAMP_LEVELS + ' 關只差 ' + DIFF[1] + '%），後面還會變成虛線，**繩子越來越長**、轉彎越來越多！',
+        rule: '水上樂園有左右兩條彎彎曲曲的滑水道，**判斷哪一條比較短，按下方的按鈕**。按下去之後，兩隻小雞會用一樣的速度沿著滑道滑下來，**短的那顆一到終點，長的那顆就停住**，看它離終點還差多遠（差距很小的時候，鏡頭還會放大給你看）。第 1 關長度差 ' + DIFF[0] + '%，之後越縮越小（第 ' + RAMP_LEVELS + ' 關只差 ' + DIFF[1] + '%），後面還會變成虛線，**繩子越來越長**、轉彎越來越多！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

@@ -369,6 +369,20 @@
     --cld-cream: hsl(46, 88%, 88%);
     /* 自訂變數 --cld-cream（下面用 var(--cld-cream) 取用；可以由 JS 動態設定） */
 
+    /* ── V1.73 照著走（.followme-）：踩石頭過河的主題色 ── */
+    --followme-river: hsl(193, 56%, 56%);
+    /* 河水 */
+    --followme-bank: hsl(98, 36%, 38%);
+    /* 河岸的草綠色 */
+    --followme-wet: hsl(200, 78%, 44%);
+    /* 走過的水痕 */
+    --followme-light: hsl(0, 0%, 100%);
+    /* 「起點」兩個字 */
+    --followme-ink: hsl(24, 40%, 22%);
+    /* 「起點」的深色外框 */
+    --followme-shade: hsla(200, 60%, 15%, 0.45);
+    /* 旗子與小熊的影子 */
+
     /* ── V1.34 照樣調一杯（.lyd-）：五種飲料顏色、玻璃杯 ── */
     --lyd-red: hsl(2, 78%, 52%);
     /* 自訂變數 --lyd-red（下面用 var(--lyd-red) 取用；可以由 JS 動態設定） */

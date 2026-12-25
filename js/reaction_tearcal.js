@@ -423,7 +423,7 @@
                 var ti = dayInfo(L.target);
                 hint.textContent = why + '　目標是 ' + ti.m + ' 月 ' + ti.d + ' 日（' + ti.wdName + '）';
                 meta();
-                my.after(1800, function () {
+                kit.timedOut(why === '時間到了'); my.after(kit.endWait(1800), function () {
                     var back = kit.resumeFrom(level);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */

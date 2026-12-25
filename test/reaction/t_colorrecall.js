@@ -58,15 +58,15 @@ ok(T.rating(1) !== T.rating(3) && T.rating(3) !== T.rating(7) && T.rating(7) !==
   ok(/msg\.classList\.add\('colorrecall-msg--on'\)/.test(code) && /過關！/.test(code), '數字停住後，畫面寫出過關／超過容許範圍');
   ok(/過關|容許範圍/.test(G.rule) && /一關比一關小/.test(G.rule) && /人眼色差/.test(G.rule), '玩法說明提到容許範圍一關比一關小、用人眼色差');
   ok(/js\/color_sense\.js/.test(rd('../../js/boot.js')), 'boot.js 有載入共用色差工具'); }
-// V1.27：揭曉動畫：兩塊靠攏併齊（右塊多蓋 1px）、去掉相鄰的白框線、下方大字從 0.0000 升到最後的色差，停 1.5 秒才結算
-{ const a = T.joinPos(0), b = T.joinPos(1), W2 = 216;
-  ok(a.l === 10 && a.r === 246 && b.l === 20 && b.r === 235, '靠攏的起點與終點');
-  ok(b.l + W2 - b.r === 1, '併齊：右塊多蓋左塊 1px（不露細縫）');
-  for (let k = 0; k <= 20; k++) { const p = T.joinPos(k / 20); ok(p.l >= 10 && p.l <= 20 && p.r <= 246 && p.r >= 235, '位置在範圍內'); }
+// V1.73：變色龍躲貓貓（使用者指定的版面）：兩隻變色龍上下移到同一個位置合成一隻；上面只留左半、下面只留右半；左右微調鈕取消
+{ const a = T.joinPos(0), b = T.joinPos(1);
+  ok(a.t === T.JOIN_FROM.t && a.b === T.JOIN_FROM.b && a.b - a.t >= 200 && b.t === b.b, '合併：從一上一下移到同一個位置');
+  for (let k = 0; k <= 20; k++) { const p = T.joinPos(k / 20); ok(p.t >= a.t && p.t <= b.t && p.b <= a.b && p.b >= b.b, '位置在範圍內'); }
   ok(T.fmtDe(0) === 'ΔE 0.0000' && T.fmtDe(12.34567) === 'ΔE 12.3457' && T.fmtDe(3.1) === 'ΔE 3.1000', '數字格式 ΔE X.XXXX');
   ok(T.HOLD_MS === 1500 && T.COUNT_MS >= 1500 && T.JOIN_MS >= 500, '動畫時間');
-  const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_colorrecall.js'), 'utf8'), css = require('fs').readFileSync(require('path').resolve(__dirname, '../../css/games/reaction_colorrecall.css'), 'utf8');
-  ok(src.indexOf("left.classList.add('colorrecall-block--join-l'); right.classList.add('colorrecall-block--join-r');") > 0 && /\.colorrecall-block--join-l \{\s*border-right-width: 0;/.test(css) && /\.colorrecall-block--join-r \{\s*border-left-width: 0;/.test(css), '左圖去掉右邊白框、右圖去掉左邊白框');
+  const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_colorrecall.js'), 'utf8');
+  ok(/quiz\.cut\(-1, e\); mineC\.cut\(1,/.test(src), '上面留左半、下面留右半');
+  ok(!/colorrecall-nudge/.test(src), '左右微調鈕已取消');
   ok(src.indexOf('big.textContent = fmtDe(real * e)') > 0 && src.indexOf('my.after(HOLD_MS') > src.indexOf('big.textContent = fmtDe(real * e)'), '大字從 0 升到色差，停住後才結算'); }
 // 玩家意見（V1.57.2.0）：橘色圓鈕要跟手指一對一（以前用 kit.dragDamp 打折，圓鈕比手指少動、像延遲）
 { const x0 = 46, W = 380;

@@ -258,7 +258,8 @@
                 Sfx.play('bad');
                 demo(function () {
                     T.setTip('全部關掉了！下次照這樣按');
-                    my.after(ANSWER_MS, showResult);
+                    kit.timedOut();          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                    my.after(kit.endWait(ANSWER_MS), showResult);
                 });
             }
             /* 從「失敗當下的盤面」一步一步示範怎麼全部關掉：先框出要按的那一格，按下去，再框下一格 */

@@ -329,9 +329,10 @@
                 var missed = S.targets.length - found.length;
                 T.setTip((timeout === true ? '時間到了！' : '沒點到星星小雞！') + '還有 ' + missed + ' 隻沒找到');
                 Sfx.play('bad'); meta();
+                kit.timedOut(timeout === true);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
                 /* 結算；kit.resumeFrom 可以從前 5 關繼續 */
                 var failLevel = level, back = kit.resumeFrom(failLevel);
-                my.after(2200, function () {
+                my.after(kit.endWait(2200), function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: cleared + ' 關', label: cleared >= 8 ? '小雞守護者！' : (cleared >= 4 ? '眼力不錯！' : '再試一次，會更準！'),

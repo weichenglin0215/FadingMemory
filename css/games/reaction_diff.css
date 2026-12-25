@@ -99,3 +99,72 @@
         transform: translateY(-40px);                   /* 變形：垂直移動 -40px */
     }
 }
+
+/* ═══ 主題外觀（V1.73）：拼布找不同 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 一格＝一塊拼布（底布圖由 js 貼上） */
+.diff-panel {
+    background: hsl(43, 74%, 94%) center / 100% 100% no-repeat;
+    border-color: var(--sk-side);
+    box-shadow: none;
+}
+
+/* 碎布：外框、淡花樣、縫線 */
+.diff-shape {
+    stroke: var(--sk-ink);
+    stroke-width: 5px;
+    filter: none;
+}
+
+.diff-print {
+    opacity: 0.26;
+    pointer-events: none;
+}
+
+.diff-seam {
+    opacity: 0;                                         /* 純色模式不畫車縫線 */
+    pointer-events: none;
+}
+
+/* 圈起來的線：像用線縫出來的，會自己跑一圈 */
+.diff-ring--ok {
+    stroke-dasharray: 13 7;
+    stroke-linecap: round;
+    animation: diff-sew 0.9s ease-out;
+}
+
+@keyframes diff-sew {
+    from { stroke-dashoffset: 160; opacity: 0; }
+    to { stroke-dashoffset: 0; opacity: 1; }
+}
+
+/* 點錯：那塊布抖一下 */
+.diff-shake .diff-shape,
+.diff-shake .diff-print,
+.diff-shake .diff-seam {
+    animation: diff-shake 0.12s linear 3 alternate;
+}
+
+@keyframes diff-shake {
+    from { translate: -4px 0; }
+    to { translate: 4px 0; }
+}
+
+/* 翻轉的關卡：開場先正著放，停一下再整塊翻過去 */
+.diff-svg--fliph {
+    animation: diff-fliph 1.3s ease-in-out;
+}
+
+.diff-svg--flipv {
+    animation: diff-flipv 1.3s ease-in-out;
+}
+
+@keyframes diff-fliph {
+    0%, 35% { transform: scaleX(-1); }
+    100% { transform: none; }
+}
+
+@keyframes diff-flipv {
+    0%, 35% { transform: scaleY(-1); }
+    100% { transform: none; }
+}

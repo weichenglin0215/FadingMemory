@@ -1,0 +1,73 @@
+/* ═══════════════════════════════════════
+   reaction_floatstack.css — 浮空疊疊樂（js/reaction_floatstack.js）的專屬樣式
+   · 這個檔案裡的 class 名稱一律以「floatstack-」開頭；兩款疊疊樂共用的樣式在 css/stackfield.css。
+   ═══════════════════════════════════════ */
+
+/* ═══ 主題外觀（V1.73）：小松鼠的樹屋路 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 木板的木紋與明暗（蓋在方塊上，形狀完全相同） */
+.floatstack-grain,
+.floatstack-shade {
+    pointer-events: none;
+}
+
+.floatstack-stage .stackfield-block {
+    stroke: var(--sk-ink);
+    stroke-width: 5;
+}
+
+.floatstack-stage .stackfield-floor {
+    fill: hsl(98, 46%, 72%);
+    stroke: var(--sk-side);
+}
+
+.floatstack-stage .stackfield-wall {
+    fill: hsl(33, 52%, 78%);
+    stroke: var(--sk-side);
+}
+
+/* 加次數＝藍莓、乘＝綠葉、扣＝紅莓；「終」後面是橡果 */
+.floatstack-gloss {
+    fill: hsl(0, 0%, 100%);
+    pointer-events: none;
+}
+
+.floatstack-stage .stackfield-circle--add circle {
+    fill: hsl(216, 72%, 56%);
+    stroke: var(--sk-ink);
+    stroke-width: 4;
+}
+
+.floatstack-stage .stackfield-circle--mul circle {
+    fill: hsl(104, 50%, 46%);
+    stroke: var(--sk-ink);
+    stroke-width: 4;
+}
+
+.floatstack-stage .stackfield-circle--sub circle {
+    fill: hsl(354, 74%, 54%);
+    stroke: var(--sk-ink);
+    stroke-width: 4;
+}
+
+.floatstack-stage .stackfield-circle--goal circle {
+    fill: hsl(46, 100%, 84%);
+    stroke: hsl(24, 92%, 52%);
+    stroke-dasharray: 7 5;
+}
+
+/* 橫桿：樹枝；把手：木頭圓片（圖由 js 貼上） */
+.floatstack-stage .stackfield-track {
+    background: hsl(33, 52%, 78%);
+    border-color: var(--sk-side);
+}
+
+.floatstack-stage .stackfield-knob {
+    background: transparent center / 100% 100% no-repeat;
+    border-color: transparent;
+    background-origin: border-box;
+}
+
+.floatstack-stage .stackfield-msg {
+    text-shadow: var(--sk-textline);
+}

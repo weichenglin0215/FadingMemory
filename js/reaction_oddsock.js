@@ -100,8 +100,9 @@
         var spots = [[42, 90], [56, 104], [70, 90], [84, 104], [56, 80], [76, 80], [90, 90], [38, 106]];
         for (i = 0; i < p.dots && i < spots.length; i++) body += '<circle cx="' + spots[i][0] + '" cy="' + spots[i][1] + '" r="3.6" fill="' + light + '"/>';
         body += '<circle cx="30" cy="100" r="12" fill="' + patch + '"/><circle cx="84" cy="96" r="12" fill="' + patch + '"/></g>';
-        var outline = legR + ' fill="none" stroke="#4A3B1E" stroke-width="3"/>' + footR + ' fill="none" stroke="#4A3B1E" stroke-width="3"/>';
-        return '<svg viewBox="0 0 100 130" width="120" height="156" xmlns="http://www.w3.org/2000/svg"><defs>' + clip + '</defs>' + body + outline + '</svg>';
+        /* 外框：先畫一圈粗的咖啡色線，再把襪子蓋上去，只留下外面那一圈（腿和腳相接的地方就不會有多餘的線） */
+        var outline = '<g fill="none" stroke="#6b4423" stroke-width="10" stroke-linejoin="round">' + legR + '/>' + footR + '/></g>';
+        return '<svg viewBox="0 0 100 130" width="120" height="156" xmlns="http://www.w3.org/2000/svg"><defs>' + clip + '</defs>' + outline + body + '</svg>';
     }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
@@ -142,7 +143,15 @@
             stage.appendChild(el);
             return el;
         });
-        var hint = null;
+        var hint = null, fxOn = !!window.Skin;
+        if (fxOn) {
+            var rope = h('div', { 'class': 'oddsock-rope' }); rope.style.backgroundImage = 'url(' + Skin.sprite('oddsock-rope' + W, W, 640, Skin.laundryRope(x0, y0 + 66, CELL, CELL, GAP, 3, 3, 1), 2) + ')'; stage.appendChild(rope);
+            cells.forEach(function (el, i) { el.classList.add(i % 2 ? 'oddsock-cell--b' : 'oddsock-cell--a'); });
+            /* 開場示範：一陣風從左吹到右，方巾一塊接一塊飄起來 ＝ 每一塊都可以點來看 */
+            sway();
+            Skin.intro(api.my, 'oddsock', 200, function (fx) { fx.play(1700, function (x, p) { if (api.over) return false; x.lineCap = 'round'; for (var i = 0; i < 5; i++) { var u = Skin.seg(p, i * 0.08, 0.7 + i * 0.07), o = Skin.at(stage, 0, 0), y = o.y + 110 + i * 92; if (u <= 0 || u >= 1) continue; x.globalAlpha = Math.sin(u * Math.PI) * 0.85; x.strokeStyle = '#ffffff'; x.lineWidth = 4; x.beginPath(); for (var k = 0; k <= 12; k++) { var px = o.x - 120 + u * 620 + k * 11, py = y + Math.sin(k * 0.7 + u * 9) * 7; if (k) x.lineTo(px, py); else x.moveTo(px, py); } x.stroke(); Skin.leaf(x, o.x - 80 + u * 620, y - 20 + Math.sin(u * 14) * 14, 0.8, u * 9, '#8cc862'); } }); });
+        }
+        function sway() { cells.forEach(function (el, i) { api.my.after((i % 3) * 170 + Math.floor(i / 3) * 60 + 200, function () { el.classList.add('oddsock-cell--sway'); }); }); }
         /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在「落單的那一隻」上（第一關的正確答案） */
         if (level === 1 && kit.once('oddsock.hint')) hint = kit.hintOn(stage, cells[q.odd], { mode: 'tap', text: '請點擊沒有伴的襪子' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
         api.timer(timeMs(level), function () { judge(-1); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
@@ -153,10 +162,18 @@
             var odd = q.odd;
             cells[odd].classList.add('oddsock-cell--odd');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             q.socks.forEach(function (s, k) { if (k !== odd && key(s) === key(q.mate)) cells[k].classList.add('oddsock-cell--mate'); });
-            if (i === odd) { api.pass({ delay: 800 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+            if (fxOn) {
+                var o = Skin.at(cells[odd], 0.5, 0.5), fx = Skin.fx();
+                if (i === odd) {                                          // 找到了：另一隻襪子從天上飛回來，兩隻靠在一起
+                    var so = q.socks[odd], mate = h('div', { 'class': 'oddsock-mate', html: sockSvg(so, 'mate' + level) }); mate.style.left = (parseFloat(cells[odd].style.left) + 38) + 'px'; mate.style.top = (parseFloat(cells[odd].style.top) + 26) + 'px'; mate.firstChild.style.transform = 'rotate(' + so.rot.toFixed(1) + 'deg)'; stage.appendChild(mate); cells.forEach(function (el) { el.classList.remove('oddsock-cell--sway'); });
+                    api.my.after(420, function () { fx.burst('heart', o.x, o.y - 10, { n: 16, cs: ['#ff7f9a', '#ffd84d', '#ffffff'], s: [10, 18], v: [130, 360], life: [0.8, 1.4] }); }); fx.rain('petal', { n: 24, cs: ['#ffffff', '#ffd0dc', '#d2f0ff'] });
+                } else fx.burst('drop', o.x, o.y - 6, { n: 18, cs: ['#6fc0ef', '#b9e4fa'], s: [6, 11], v: [90, 240], ang: -Math.PI / 2, spread: 2.2, life: [0.8, 1.3] });
+            }
+            lion(i === odd);
+            if (i === odd) { api.pass({ delay: 800, reveal: fxOn ? 550 : 0 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
             if (i >= 0) cells[i].classList.add('oddsock-cell--bad');
             api.fail({                                  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
-                delay: 2000, lines: [
+                delay: 2500, reveal: 900, lines: [
                     (i < 0 ? '時間到！' : '選錯了！') + '落單的是第 ' + (Math.floor(odd / 3) + 1) + ' 列第 ' + (odd % 3 + 1) + ' 隻',
                     '它和最像的那一對只差' + WHAT_NAME[q.what] + '：差 ' + countDelta(level) + ' 個'
                 ]
@@ -167,8 +184,23 @@
         api.wrong = function () { judge(q.odd === 0 ? 1 : 0); };
     }
 
+    /* ═══ 主題外觀（V1.73）：晾衣繩上的襪子 ═══ 九塊方巾夾在三條晾衣繩上，每塊上面有一隻襪子；找到落單的，另一隻就從天上飛回來。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            Skin.laundryBg(x, W, H);          // 天空、草地、洗衣籃：跟「雙胞胎襪子」共用（js/skin_cast.js）
+        }
+    };
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: 96, y: fx.H - 6, h: 176, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '落單的襪子',
         rule: '九隻襪子排成九宮格，其中有四對圖案一模一樣，只有一隻沒有伴。**找出那隻落單的襪子**，點下去。襪子的底色只有彩虹七色，**每一隻都轉成不同的角度**。每關有時間限制，答錯或來不及就結束。越後面，**底色種類越少**，要靠條紋和圓點來分辨！',

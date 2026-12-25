@@ -42,6 +42,13 @@
     var NEXT_MS = 700;                              /* 答完一題後停多久才出下一題（毫秒，700 毫秒＝0.7 秒） */
     /* 每格版面是 4×3 = 12 個位置，從中挑 10 個放圖形，其中 5 個動手腳 */
     var COLS = 4, ROWS = 3, N_SHAPES = 10, N_DIFF = 5;
+    /* 翻轉難度（V1.73，使用者指定新增）：下面那格整塊布翻過來，要在腦中翻回去再比對。
+       FLIP_H_FROM 第幾關起「左右翻轉」、FLIP_V_FROM 第幾關起「上下翻轉」、FLIP_MIX_FROM 第幾關起兩種隨機出現；
+       FLIP_POS 翻轉的關卡，位置差異放大幾倍（翻過來之後位置最難比，放寬一點才公平） */
+    var FLIP_H_FROM = 6, FLIP_V_FROM = 11, FLIP_MIX_FROM = 16;
+    var FLIP_POS = 1.6;
+    /* 這一關怎麼翻：''＝不翻、'h'＝左右翻轉、'v'＝上下翻轉 */
+    function flipFor(level, rand) { return level < FLIP_H_FROM ? '' : level < FLIP_V_FROM ? 'h' : level < FLIP_MIX_FROM ? 'v' : (rand || Math.random)() < 0.5 ? 'h' : 'v'; }
     var BASE_R = 30;                                /* 每個圖形的基本半徑（px） */
     /* 可以出現的圖形種類 */
     var SHAPES = ['circle', 'square', 'triangle', 'star', 'hexagon', 'diamond', 'pentagon'];
@@ -65,7 +72,8 @@
        { items:[{shape,hue,r,x,y}] (原本的 10 個), diffs:[{i, kind, panel('top'|'bot'), amount, dh, ds, dx, dy}] } */
     function makeLevel(level, W, Hh, rand) {
         rand = rand || Math.random;
-        var amt = amounts(level);
+        var amt = amounts(level), flip = flipFor(level, rand);
+        if (flip) amt.pos *= FLIP_POS;
         /* 從 12 個格子隨機挑 10 個，每個圖形在格子裡再隨機偏移一點，讓畫面不要太整齊 */
         /* 從 4×3 = 12 個格子隨機挑 10 個，每個格子裡再亂數偏移一點 */
         var cells = [];
@@ -104,7 +112,7 @@
             }
             return d;
         });
-        return { items: items, diffs: diffs, amt: amt };
+        return { items: items, diffs: diffs, amt: amt, flip: flip };
     }
     /* 某一格（上或下）裡第 i 個圖形最終長什麼樣子：有動手腳的就套用差異 */
     /* 某一格（'top'／'bot'）裡第 i 個圖形最終的樣子 */
@@ -173,7 +181,8 @@
             function paintHead() {
                 var left = MISTAKES_MAX - 1 - mistakes;
                 T.setHead('第 ' + levelNo + ' 關'); T.setInfo('找到 ' + found + ' / ' + N_DIFF);
-                T.setTip(left > 0 ? '還能點錯 ' + left + ' 次' : '再點錯就結束了');
+                var flipTxt = L && L.flip ? (L.flip === 'h' ? '下格左右翻轉，' : '下格上下翻轉，') : '';
+                T.setTip(flipTxt + (left > 0 ? '還能點錯 ' + left + ' 次' : '再點錯就結束了'));
                 T.tip.classList.toggle('diff-tip--warn', left <= 0);       /* 只剩最後一次機會：說明文字變警示色 */
             }
 
@@ -182,12 +191,16 @@
                 el.innerHTML = '';
                 var svg = kit.svg('svg', { 'class': 'diff-svg', viewBox: '0 0 ' + W + ' ' + Hh }, el);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
                 svgs[panel] = svg;
+            var fl = panel === 'bot' ? L.flip : '';                       // 只有下格會翻
+            if (window.Skin) { el.style.backgroundImage = 'url(' + Skin.sprite('diff-panel', W, Hh, panelArt, 2) + ')'; }
+            if (fl) svg.classList.add('diff-svg--flip' + fl);             // 開場先正著放，再翻過去（讓玩家看到「整塊布翻過來了」）
                 L.items.forEach(function (_, i) {
                     var s = itemIn(L, panel, i);
-                    var g = kit.svg('g', { transform: 'translate(' + s.x.toFixed(2) + ' ' + s.y.toFixed(2) + ')' }, svg);
+                    var gx = fl === 'h' ? W - s.x : s.x, gy = fl === 'v' ? Hh - s.y : s.y;
+                var g = kit.svg('g', { transform: 'translate(' + gx.toFixed(2) + ' ' + gy.toFixed(2) + ')' + (fl ? ' scale(' + (fl === 'h' ? '-1 1' : '1 -1') + ')' : '') }, svg);
                     var fillC = 'hsl(' + s.hue.toFixed(1) + ', 72%, 56%)';
-                    if (s.shape === 'circle') kit.svg('circle', { 'class': 'diff-shape', r: s.r.toFixed(2), fill: fillC }, g);
-                    else kit.svg('polygon', { 'class': 'diff-shape', fill: fillC, points: polyPoints(s.shape, s.r).map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' ') }, g);
+                patch('diff-shape', s, s.r, fillC, g);
+                if (window.Skin) { patch('diff-print', s, s.r, printUrl(i), g); patch('diff-seam', s, s.r - 5.5, 'none', g); }          // 淡花樣＋一圈縫線
                     kit.svg('circle', { 'class': 'diff-ring', r: BASE_R + 12, id: '' }, g);
                     var hit = kit.svg('circle', { 'class': 'diff-hit', r: BASE_R + 14 }, g);
                     hit.addEventListener('pointerdown', function (e) { e.preventDefault(); tap(i, panel, g); });  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
@@ -196,7 +209,17 @@
             }
 
             /* 同時在上下兩格的同一個圖形外面加標記圈（答對綠色、揭曉橘色） */
-            function ringBoth(i, cls) {
+            /* 一塊碎布：依形狀畫圓或多邊形（cls 樣式、r 半徑、fill 填色） */
+        function patch(cls, s, r, fill, g) {
+            if (s.shape === 'circle') return kit.svg('circle', { 'class': cls, r: r.toFixed(2), fill: fill }, g);
+            return kit.svg('polygon', { 'class': cls, fill: fill, points: polyPoints(s.shape, r).map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' ') }, g);
+        }
+        /* 某個圖形在特效層的位置（p＝'top' 或 'bot'） */
+        function spotAt(i, p) { return Skin.at(svgs[p].querySelector('g[data-i="' + i + '"] .diff-hit'), 0.5, 0.5); }
+        /* 穿針引線：針從 a 飛到 b，後面拖著一條虛線 */
+        function threadTo(fx, a, b, ms, col) { fx.play(ms, function (x, p) { var q = Skin.io(Math.min(1, p / 0.72)), bend = 46, mx = (a.x + b.x) / 2 + bend, my0 = (a.y + b.y) / 2; function at(t) { return [(1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * mx + t * t * b.x, (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * my0 + t * t * b.y]; } x.globalAlpha = p > 0.8 ? (1 - p) / 0.2 : 1; x.beginPath(); for (var i = 0; i <= 24; i++) { var e = at(q * i / 24); if (i) x.lineTo(e[0], e[1]); else x.moveTo(e[0], e[1]); } x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 7; x.lineCap = 'round'; x.stroke(); x.setLineDash([11, 8]); x.strokeStyle = col; x.lineWidth = 3.5; x.stroke(); x.setLineDash([]); var n = at(q), m = at(Math.max(0, q - 0.03)); needle(x, n[0], n[1], Math.atan2(n[1] - m[1], n[0] - m[0]) || 1.2); }); }
+
+        function ringBoth(i, cls) {
                 ['top', 'bot'].forEach(function (p) {
                     var g = svgs[p].querySelector('g[data-i="' + i + '"]');  /* querySelector：用 CSS 選擇器在網頁裡找元素 */
                     if (g) g.querySelector('.diff-ring').classList.add(cls);  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
@@ -210,6 +233,14 @@
                 found = 0; foundSet = {}; mistakes = 0; state = 'play'; t0 = performance.now();
                 drawPanel(top, 'top', top.clientWidth, top.clientHeight);
                 drawPanel(bot, 'bot', bot.clientWidth, bot.clientHeight);
+            if (window.Skin) {
+                Skin.fx().clear();
+                /* 開場示範：針線從上格的一塊布，縫到下格「同一塊」布 ＝ 上下對照著看（挑的是沒有差異的那種，不會洩漏答案） */
+                Skin.intro(my, 'diff', 500, function (fx) {
+                    var same = L.items.map(function (_, i) { return i; }).filter(function (i) { return !L.diffs.some(function (d) { return d.i === i; }); }).slice(0, 2);
+                    same.forEach(function (i, k) { my.after(k * 1100, function () { if (state === 'play' && !found) threadTo(fx, spotAt(i, 'top'), spotAt(i, 'bot'), 1500, '#c2513f'); }); });
+                });
+            }
                 /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在「第一個不一樣的圖形」上（第一關的正確答案之一） */
                 if (Reaction.kit.once('diff.hint')) Reaction.kit.hintOn(root, svgs.top.querySelector('g[data-i="' + L.diffs[0].i + '"] .diff-hit'), { mode: 'tap', text: '請點擊不一樣的圖形' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
                 paintHead(); meta();
@@ -230,6 +261,7 @@
                 if (isDiff) {
                     foundSet[i] = true; found++;
                     ringBoth(i, 'diff-ring--ok');
+                if (window.Skin) { var fa = spotAt(i, 'top'), fb = spotAt(i, 'bot'); threadTo(Skin.fx(), panel === 'top' ? fa : fb, panel === 'top' ? fb : fa, 800, '#2f8f57'); [fa, fb].forEach(function (o) { Skin.fx().burst('spark', o.x, o.y, { n: 9, cs: ['#ffd84d', '#ffffff', '#8fd6a0'], s: [6, 12], v: [70, 200], g: 60, life: [0.4, 0.8] }); }); }
                     Sfx.play('ok');                     /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                     paintHead();
                     if (found >= N_DIFF) levelClear();
@@ -238,6 +270,7 @@
                     g.querySelector('.diff-ring').classList.add('diff-ring--bad');
                     my.after(450, function () { g.querySelector('.diff-ring').classList.remove('diff-ring--bad'); });
                     mistakes++;
+                if (window.Skin) { var fo = spotAt(i, panel); Skin.fx().burst('puff', fo.x, fo.y, { n: 8, cs: ['#ffffff', '#efe0cc'], s: [10, 18], v: [40, 120], g: -10, life: [0.4, 0.7] }); g.classList.add('diff-shake'); my.after(450, function () { g.classList.remove('diff-shake'); }); }
                     Sfx.play('bad');
                     flash.classList.remove('diff-penalty--on'); void flash.offsetWidth; flash.classList.add('diff-penalty--on');
                     paintHead();
@@ -248,24 +281,36 @@
             /* 過關 */
             function levelClear() {
                 state = 'clear';
+            if (window.Skin) {                                            // 過關：一根針把上下兩塊布縫在一起，灑鈕扣
+                var ed = Skin.at(top, 0, 1), eb = Skin.at(bot, 1, 0), my0 = (ed.y + eb.y) / 2, x0 = ed.x, x1 = eb.x, fx = Skin.fx();
+                fx.play(1900, function (x, p) { var q = Skin.out(Math.min(1, p / 0.4)), n = 26, k = q * n; x.beginPath(); for (var i = 0; i <= k; i++) { var e = [x0 + (x1 - x0) * i / n, my0 + (i % 2 ? 13 : -13)]; if (i) x.lineTo(e[0], e[1]); else x.moveTo(e[0], e[1]); } x.lineJoin = x.lineCap = 'round'; x.strokeStyle = Skin.INK; x.lineWidth = 9; x.stroke(); x.strokeStyle = '#f06a52'; x.lineWidth = 4; x.stroke(); if (q < 1) needle(x, x0 + (x1 - x0) * q + 14, my0, 0, 1.2); });
+                my.after(420, function () { fx.burst('button', 250, my0, { n: 26, cs: ['#e0503f', '#f2b134', '#4f9d69', '#4a86c5', '#c06bb0'], s: [9, 16], v: [180, 480], life: [0.9, 1.6] }); });
+                lion(true);
+            }
                 cleared = levelNo;
                 if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                 if (cd) cd.stop(); T.time.clear();
                 Sfx.play('win');
                 levelNo++;
-                kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS }, startLevel);
+                kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS, reveal: window.Skin ? 800 : 0 }, startLevel);
             }
 
             /* 結束：把沒找到的差異圈出來 */
             function gameOver(timeout) {
                 if (state !== 'play') return;
                 state = 'over';
+            if (window.Skin) {                                            // 失敗：剪刀喀嚓剪過去，線頭掉下來
+                var sd = Skin.at(top, 0, 1), se = Skin.at(bot, 1, 0), sy = (sd.y + se.y) / 2, fz = Skin.fx();
+                fz.play(1200, function (x, p) { var px = sd.x - 40 + (se.x - sd.x + 130) * p; Skin.scissors(x, px, sy, 1.1, 0, '#d8503f', 0.16 + 0.34 * Math.abs(Math.sin(p * 16))); });
+                fz.rain('confetti', { n: 26, cs: ['#d9cbb4', '#c9a58f', '#b9c4b0'], s: [6, 11] });
+            }
                 if (cd) cd.stop();                      /* 時間橫條停在原地（時間到的話就是整條紅色） */
                 L.diffs.forEach(function (d) { if (!foundSet[d.i]) ringBoth(d.i, 'diff-ring--miss'); });
+                lion(false);
                 T.setTip((timeout === true ? '時間到了！' : '第二次點錯了！') + '黃圈是沒找到的');
                 T.tip.classList.remove('diff-tip--warn');
                 var failLevel = levelNo, back = kit.resumeFrom(failLevel), secs = Math.round((performance.now() - t0) / 1000);  /* Math.round：四捨五入成整數 */
-                my.after(2200, function () {
+                kit.timedOut(timeout === true); my.after(kit.endWait(2800, window.Skin ? 1200 : 0), function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: cleared + ' 關', label: timeout === true ? '時間到了' : '點錯兩次了',
@@ -283,6 +328,7 @@
                 state: function () { return { levelNo: levelNo, found: found, state: state, cleared: cleared }; },
                 tapIdx: function (i, panel) { var g = svgs[panel || 'top'].querySelector('g[data-i="' + i + '"]'); tap(i, panel || 'top', g); },
                 solve: function () { L.diffs.forEach(function (d) { if (!foundSet[d.i]) G.debug.tapIdx(d.i, d.panel === 'top' ? 'bot' : 'top'); }); },
+                jump: function (n) { round(n); },
                 timeUp: function () { gameOver(true); },
                 mistakes: function () { return mistakes; }
             };
@@ -295,16 +341,44 @@
         kit.enter(ID, round);
     }
 
+    /* ═══ 主題外觀（V1.73）：拼布找不同 ═══
+       上下兩格是兩塊拼布，每個圖形都是一塊縫上去的碎布。花布的圖案只有很淡的白色，不會影響比較顏色。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { Skin.wood(x, 0, 0, W, H, { c: '#f7e9cf', line: '#e3cda8', n: 7, seed: 21 }); }
+    };
+    /* 一格的底布：米白色亞麻布，四周縫一圈線 */
+    function panelArt(x, w, h) { x.fillStyle = '#fffaf0'; x.fillRect(0, 0, w, h); }
+    /* 五種白色的淡花樣（蓋在碎布上；上下兩格同一個圖形用同一種） */
+    var PRINTS = [
+        function (x) { x.fillStyle = '#fff'; [[5, 5], [15, 15]].forEach(function (p) { Skin.circ(x, p[0], p[1], 2.4); x.fill(); }); },
+        function (x) { x.fillStyle = '#fff'; x.fillRect(0, 0, 9, 20); x.fillRect(0, 0, 20, 9); },
+        function (x) { x.strokeStyle = '#fff'; x.lineWidth = 4; x.beginPath(); x.moveTo(-5, 15); x.lineTo(15, -5); x.moveTo(5, 25); x.lineTo(25, 5); x.stroke(); },
+        function (x) { x.fillStyle = '#fff'; Skin.star(x, 10, 10, 5.4, 5, 0.45, 0); x.fill(); },
+        function (x) { x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(4, 4, 12, 12); }
+    ];
+    function printUrl(i) { var k = i % PRINTS.length; return Skin.pat('diff-print' + k, 20, 20, PRINTS[k]); }
+    /* 一根縫衣針（針尖在原點，朝 rot 方向） */
+    function needle(x, px, py, rot, s) { Skin.at0(x, px, py, rot, s || 1, function () { x.beginPath(); x.moveTo(0, 0); x.lineTo(-52, -4.5); x.quadraticCurveTo(-62, 0, -52, 4.5); x.closePath(); Skin.box(x, '#e4ebf0', 3); Skin.ell(x, -50, 0, 4, 1.3); x.fillStyle = Skin.INK; x.fill(); }); }
+    /* 吉祥物舞獅：站在下緣，左、中、右挑一個最不會蓋到「漏找圈圈」的位置 */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(), y = fx.H - 4, h0 = pass ? 190 : 150;
+        Reaction.kit.ownLion(fx, { x: pass ? 250 : Mascot.spot(document.querySelectorAll('.diff-ring--miss'), [250, 72, 428], y, h0), y: y, h: h0, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '哪裡怪怪的',
-        rule: '畫面分成上下兩格，各有 10 個一樣的圖形，其中 5 個的大小、顏色或位置不一樣。上格、下格的圖形都可以點，**找齊 5 個就進下一關**，而且差異會越來越小。每一關限時 2 分半鐘，慢慢找！但是每一關第一次點到沒有差異的圖形不要緊，**第二次點錯或時間到就結束了**。',
+        rule: '畫面分成上下兩格，各有 10 個一樣的圖形，其中 5 個的大小、顏色或位置不一樣。上格、下格的圖形都可以點，**找齊 5 個就進下一關**，而且差異會越來越小。第 6 關起，下格會**左右翻轉**；第 11 關起會**上下翻轉**，要在腦中翻回來再比。每一關限時 2 分半鐘，慢慢找！但是每一關第一次點到沒有差異的圖形不要緊，**第二次點錯或時間到就結束了**。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { amounts: amounts, HUE_START: HUE_START, HUE_END: HUE_END, SIZE_START: SIZE_START, SIZE_END: SIZE_END, POS_START: POS_START, POS_END: POS_END, MISTAKES_MAX: MISTAKES_MAX, makeLevel: makeLevel, itemIn: itemIn, polyPoints: polyPoints, N_DIFF: N_DIFF, N_SHAPES: N_SHAPES, KINDS: KINDS, RAMP_LEVELS: RAMP_LEVELS }
+        test: { amounts: amounts, HUE_START: HUE_START, HUE_END: HUE_END, SIZE_START: SIZE_START, SIZE_END: SIZE_END, POS_START: POS_START, POS_END: POS_END, MISTAKES_MAX: MISTAKES_MAX, makeLevel: makeLevel, itemIn: itemIn, polyPoints: polyPoints, N_DIFF: N_DIFF, N_SHAPES: N_SHAPES, KINDS: KINDS, RAMP_LEVELS: RAMP_LEVELS, flipFor: flipFor, FLIP_H_FROM: FLIP_H_FROM, FLIP_V_FROM: FLIP_V_FROM, FLIP_MIX_FROM: FLIP_MIX_FROM, FLIP_POS: FLIP_POS }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

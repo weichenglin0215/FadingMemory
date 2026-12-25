@@ -39,10 +39,11 @@
     var T0_RANGE = [0.25, 0.75];                /* 目標色在橫條上的位置（0＝最左、1＝最右）每關隨機落在這個範圍 */
     var START_GAP = [7, 9];                     /* 起始值離目標的距離範圍（ΔE00）：一定大於容許色差，不會一開始就過關 */
     var TARGET_L = [48, 62], TARGET_C = [28, 40];   /* 目標色的明度 L、彩度 C 範圍（CIELAB LCh）：中間明度、中等彩度，三種屬性都有調整空間 */
+    var CUT_MS = 450;                       /* 切掉半邊花多久（毫秒） */
     var JOIN_MS = 1000;                         /* 兩個色塊靠攏的時間 */
     var COUNT_MS = 2200;                        /* 差異數字從 0 升到最後數值的時間 */
     var HOLD_MS = 1500;                         /* 數字停住之後，再維持多久才跳出結算 */
-    var NUDGE = 0.1;                            /* ◀ ▶ 每按一下調幾個 ΔE00 */
+
     var TRACK_W = 380, KNOB = 64;                   /* TRACK_W：滑桿軌道的寬度（px）；KNOB：滑桿圓鈕的直徑（px） */
     var DIMS = ['light', 'chroma', 'hue'];          /* 會被考的三種顏色屬性：light 明度、chroma 彩度、hue 色相（名稱跟 ColorSense 一樣） */
     var DIM_NAME = { light: '明度', chroma: '彩度', hue: '色相' };  /* 屬性的中文名稱 */
@@ -89,9 +90,12 @@
         return '再試一次，會更準！';
     }
     /* 揭曉：兩個色塊的左邊界在進度 e（0～1）時的位置：左塊 10 → 20、右塊 246 → 235（右塊多蓋 1px，避免兩塊中間露出一條細縫） */
-    var JOIN_FROM = { l: 10, r: 246 }, JOIN_TO = { l: 20, r: 235 };
+    /* 版面（V1.73，使用者指定）：兩隻變色龍一上一下（取消左右微調鈕，把空間留給變色龍）。
+       BLOCK_H 一隻的高度；TOP_Y／BOT_Y 上面、下面那隻的位置；合併時兩隻都移到正中間 JOIN_Y */
+    var BLOCK_W = 336, BLOCK_H = 218, TOP_Y = 42, BOT_Y = 262, JOIN_Y = 118;
+    var JOIN_FROM = { t: TOP_Y, b: BOT_Y }, JOIN_TO = { t: JOIN_Y, b: JOIN_Y };
     /* 揭曉動畫進度 e（0～1）時，兩個色塊的位置（線性內插） */
-    function joinPos(e) { return { l: JOIN_FROM.l + (JOIN_TO.l - JOIN_FROM.l) * e, r: JOIN_FROM.r + (JOIN_TO.r - JOIN_FROM.r) * e }; }
+    function joinPos(e) { return { t: JOIN_FROM.t + (JOIN_TO.t - JOIN_FROM.t) * e, b: JOIN_FROM.b + (JOIN_TO.b - JOIN_FROM.b) * e }; }
     /* 色差數字的格式：小數 4 位，例如 ΔE 3.1416 */
     function fmtDe(v) { return 'ΔE ' + v.toFixed(4); }
 
@@ -123,27 +127,32 @@
         var tl = ColorSense.toLch(cfg.target);          /* 目標色的明度 L、彩度 C、色相角 h */
         console.log('[記色調色] 第 ' + level + ' 關（容許 ΔE00 ≤ ' + tol.toFixed(4) + '）：這回合考' + DIM_NAME[cfg.dim] + '；目標 L' + tl.L.toFixed(4) + ' C' + tl.C.toFixed(4) + ' h' + tl.h.toFixed(4) + '；目標位置 ' + cfg.t0.toFixed(4) + '、起始位置 ' + cfg.start.toFixed(4));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
-        var left = h('div', { 'class': 'colorrecall-block colorrecall-block--l' });
-        var right = h('div', { 'class': 'colorrecall-block colorrecall-block--r' });
+        /* quiz＝上面那隻（題目）、mineC＝下面那隻（玩家調的答案） */
+        var quiz = buildCham('colorrecall-block--top'), mineC = buildCham('colorrecall-block--bot'), left = quiz.el, right = mineC.el;
+        [left, right].forEach(function (e) { e.style.width = BLOCK_W + 'px'; e.style.height = BLOCK_H + 'px'; e.style.left = (W - BLOCK_W) / 2 + 'px'; });
+        left.style.top = TOP_Y + 'px'; right.style.top = BOT_Y + 'px';
+        var label = h('div', { 'class': 'colorrecall-label' });          // 躲起來的那隻身上寫的字
+        if (Skin.fx) Skin.fx().clear();
         var count = h('div', { 'class': 'colorrecall-count', text: String(MEMO_S) });
-        var memo = h('div', { 'class': 'colorrecall-memo', text: '請記住左邊顏色' });
+        var memo = h('div', { 'class': 'colorrecall-memo', text: '記住上面變色龍的顏色' });
         var dimTag = h('div', { 'class': 'colorrecall-dim', text: '這次考' + DIM_NAME[cfg.dim] + '　容許色差 ≤ ' + tol.toFixed(4) });                                   /* 一行放得下（太長會折成兩行，蓋到色塊） */
-        left.style.background = ColorSense.css(cfg.target);
-        right.classList.add('colorrecall-block--info'); /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-        right.appendChild(count); right.appendChild(memo);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+        quiz.color(ColorSense.css(cfg.target));
+        mineC.ghost();
+        label.appendChild(count); label.appendChild(memo); right.appendChild(label);
+        /* 開場示範：題目變色龍的輪廓一圈一圈亮起來＝「看這裡、記住牠」（光圈在身體外面，不會蓋到顏色） */
+        Skin.intro(my, 'colorrecall', 150, function (fx) { var o = Skin.at(left, 0.5, 0.5); fx.play(2300, function (x, p) { if (phase !== 'memo') return false; for (var i = 0; i < 3; i++) { var q = (p * 2.4 + i / 3) % 1; x.globalAlpha = (1 - q) * Math.min(1, (1 - p) * 5); Skin.ell(x, o.x, o.y - 4, 168 + q * 34, 88 + q * 26); x.strokeStyle = '#ffffff'; x.lineWidth = 5 * (1 - q) + 1; x.stroke(); } }); });
         [left, right, dimTag].forEach(function (e) { stage.appendChild(e); });  /* forEach：對陣列的每個元素各做一次 */
 
         /* 調整區（記憶結束後才出現） */
-        var trackY = 420, x0 = (W - TRACK_W) / 2;       /* 調整區的位置：橫條的 y 座標 trackY、左邊起點 x0（讓橫條置中） */
+        var trackY = Math.round((BOT_Y + BLOCK_H + (stage.clientHeight || 640) - 72) / 2) - 4, x0 = (W - TRACK_W) / 2;      // 橫條在下面那隻與「確定」鈕的正中間
         var track = h('div', { 'class': 'colorrecall-track' });
         track.style.left = x0 + 'px'; track.style.top = trackY + 'px'; track.style.width = TRACK_W + 'px';
         var knob = h('div', { 'class': 'colorrecall-knob' }); knob.style.top = (trackY + 4 - KNOB / 2) + 'px';
-        var bL = h('button', { 'class': 'btn btn--line colorrecall-nudge', text: '◀' }), bR = h('button', { 'class': 'btn btn--line colorrecall-nudge', text: '▶' });
-        var nudges = h('div', { 'class': 'colorrecall-nudges' }, [bL, bR]);
+        knob.style.backgroundImage = 'url(' + Skin.sprite('cr-knob', KNOB, KNOB, knobArt, 2) + ')';
         var okBtn = h('button', { 'class': 'btn btn--go colorrecall-ok', text: '確定' });
         var msg = h('div', { 'class': 'colorrecall-msg' });
         var big = h('div', { 'class': 'colorrecall-big', text: fmtDe(0) });             /* 揭曉時的大字：ΔE XX.XXXX */
-        var ctrl = [track, knob, nudges, okBtn];
+        var ctrl = [track, knob, okBtn];
         ctrl.forEach(function (e) { e.style.display = 'none'; stage.appendChild(e); });
         stage.appendChild(msg); stage.appendChild(big);
         /* 玩家現在調出來的顏色：目標顏色沿著被考的那個屬性改到橫條所在的位置 */
@@ -152,7 +161,7 @@
         /* 重畫：圓鈕移到橫條上的位置；調整階段時，右邊色塊換成玩家現在調出的顏色 */
         function paint() {
             knob.style.left = (x0 + t * TRACK_W - (knob.offsetWidth || KNOB) / 2) + 'px';   /* 用圓鈕實際的寬度算中心（CSS 的寬度可能跟 KNOB 差幾 px），圓鈕中心才會剛好在 t 的位置 */
-            if (phase === 'adjust') right.style.background = ColorSense.css(mine());
+            if (phase === 'adjust') mineC.color(ColorSense.css(mine()));
         }
 
         /* 倒數 */
@@ -160,14 +169,15 @@
         /* 記憶時間到：左邊色塊蓋掉（改成說明文字）、右邊變成玩家調整的色塊，顯示橫條與按鈕 */
         function toAdjust() {
             phase = 'adjust';
-            left.style.background = ''; left.classList.add('colorrecall-block--info'); left.textContent = '請調整下方橫條，讓右邊色塊與剛剛相同';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-            right.classList.remove('colorrecall-block--info'); right.innerHTML = '';  /* innerHTML = ''：把元素裡面的東西全部清掉 */
+            quiz.ghost(); label.innerHTML = ''; label.classList.add('colorrecall-label--ask'); label.appendChild(h('div', { 'class': 'colorrecall-memo', text: '我剛剛是什麼顏色？' })); left.appendChild(label);
+            var o1 = Skin.at(left, 0.5, 0.5); Skin.fx().burst('puff', o1.x, o1.y, { n: 16, cs: ['#ffffff', '#d9dcd9'], s: [14, 26], v: [60, 190], g: -20, life: [0.4, 0.8] });          // 「噗」一聲躲起來
             ctrl.forEach(function (e) { e.style.display = ''; });
             paint();
             /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，從圓點現在的位置往「剛剛那個顏色的位置」重複移動（第一次的正確答案） */
-            if (kit.once('colorrecall.hint')) hint = kit.fingerHint(stage, { mode: 'drag', x: x0 + t * TRACK_W, y: trackY + 4, dx: (cfg.t0 - t) * TRACK_W, dy: 0, delay: 300 });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+            if (kit.once('colorrecall.hint')) hint = kit.fingerHint(stage, { mode: 'drag', x: x0 + t * TRACK_W, y: trackY + 4, dx: (cfg.t0 - t) * TRACK_W, dy: 0, delay: 300, labelAbove: true });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
             Sfx.play('go');
             /* 時間限制（V1.58.0）：調色階段開始倒數（畫面最上方的時間橫條），時間到就用橫條目前的位置交卷；按「確定」交卷時 submit 會先停掉倒數 */
+            Skin.intro(my, 'colorrecall2', 100, function (fx) { var o = Skin.at(stage); fx.play(1900, function (x, p) { if (grab || phase !== 'adjust' || locked) return false; Skin.arrowPair(x, o.x + x0 + t * TRACK_W, o.y + trackY + 4, 44, p); }); });
             api.timer(ADJUST_S * 1000, function () { submit(); });
         }
         /* 拿掉操作提示 */
@@ -193,19 +203,6 @@
         });
         function endGrab(e) { if (grab && e.pointerId === grab.id) grab = null; }
         stage.addEventListener('pointerup', endGrab); stage.addEventListener('pointercancel', endGrab);
-        /* 微調鍵（◀ ▶）：按一下動一小格，按住不放會連續移動（先慢後快）；dir 是方向（−1 往左、+1 往右） */
-        function nudge(btn, dir) {
-            var rep = null;
-            function step() { if (phase === 'adjust' && !locked) { t = kit.clamp(t + dir * NUDGE / SPAN, 0, 1); paint(); } }
-            btn.addEventListener('pointerdown', function (e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
-                e.preventDefault(); hideHint(); step(); /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
-                var n = 0;
-                (function again() { rep = my.after(n++ < 3 ? 350 : 60, function () { step(); again(); }); })();
-            });
-            function stop() { if (rep != null) { my.cancel(rep); rep = null; } }
-            btn.addEventListener('pointerup', stop); btn.addEventListener('pointerleave', stop); btn.addEventListener('pointercancel', stop);
-        }
-        nudge(bL, -1); nudge(bR, 1);
         kit.onTap(okBtn, function () { submit(); });    /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
 
         /* 按「確定」交卷：算玩家的顏色跟目標的 ΔE，揭曉（兩個色塊靠攏、差異數字跳動），最後呼叫 api.finish 結算（成績＝ΔE，越小越好） */
@@ -215,16 +212,19 @@
             locked = true; hideHint(); ctrl.forEach(function (e) { e.style.display = 'none'; });
             Sfx.play('click');
             var m = mine(), real = diffAt(cfg, t);
-            left.classList.remove('colorrecall-block--info'); left.textContent = ''; left.style.background = ColorSense.css(cfg.target);
+            label.remove(); quiz.color(ColorSense.css(cfg.target)); quiz.mood('wow'); mineC.mood('wow'); right.style.zIndex = 2;
             var tv = tl[DIM_FIELD[cfg.dim]], mv = ColorSense.toLch(m)[DIM_FIELD[cfg.dim]];  /* 目標值、你調到的值（LCh 的那個欄位） */
             /* 揭曉：左圖去掉右邊的白框線、右圖去掉左邊的白框線 → 兩張圖往中間靠攏併齊，同時下方的差異數字從 0 往上跳 */
-            left.classList.add('colorrecall-block--join-l'); right.classList.add('colorrecall-block--join-r');
-            big.classList.add('colorrecall-big--on');
+            /* 切開：上面那隻的右半邊、下面那隻的左半邊先收掉，再一起移到中間合成一隻（右半多蓋 0.6 單位，中間不露縫） */
+            my.tween(CUT_MS, function (e) { quiz.cut(-1, e); mineC.cut(1, e * 0.994); }, kit.easeInOutCubic);
+            my.after(CUT_MS + JOIN_MS * 0.55, function () { big.classList.add('colorrecall-big--on'); });          /* 下面那隻往上讓開之後，大字才出現 */
             my.tween(COUNT_MS, function (e) { big.textContent = fmtDe(real * e); }, kit.easeOutCubic).then(function () {  /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
                 big.textContent = fmtDe(real);
                 var pass = real <= tol + 1e-12;                                        /* 色差不超過這一關的容許值就過關 */
                 msg.textContent = pass ? '在容許範圍（≤ ' + tol.toFixed(4) + '）內，過關！' : '超過容許範圍（≤ ' + tol.toFixed(4) + '）了';
                 msg.classList.add('colorrecall-msg--on'); kit.flash(stage, pass, my);   /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（過關）或紅光（失敗） */
+                mineC.mood(pass ? 'happy' : 'cry');
+                finale(pass);
                 my.after(HOLD_MS, function () {
                     if (pass) { api.pass({ delay: 200 }); return; }                      /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
                     api.fail({ delay: 500, lines: [                                       /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
@@ -233,9 +233,24 @@
                     ] });
                 });
             });
-            my.tween(JOIN_MS, function (e) {
-                var p = joinPos(e); left.style.left = p.l.toFixed(2) + 'px'; right.style.left = p.r.toFixed(2) + 'px';
-            }, kit.easeInOutCubic);
+            my.after(CUT_MS * 0.6, function () {
+                my.tween(JOIN_MS, function (e) {
+                    var p = joinPos(e); left.style.top = p.t.toFixed(2) + 'px'; right.style.top = p.b.toFixed(2) + 'px';
+                }, kit.easeInOutCubic);
+            });
+        }
+
+        /* 結尾表演：過關＝變色龍吐出長舌頭捲走一隻小蟲、灑星星；沒過＝掉眼淚、下起小雨 */
+        function finale(pass) {
+            var fx = Skin.fx(), o = Skin.at(right, 0, 0), k = BLOCK_W / VBX.w, mx = o.x + (94 - VBX.l) * k, my0 = o.y + (-6 - VBX.t) * k;
+            lion(pass);
+            if (!pass) { fx.rain('drop', { n: 34, cs: ['#a9d4ea', '#7fb8d8'], s: [6, 11] }); return; }
+            fx.play(1300, function (x, p) {
+                var bugX = mx + 52, bugY = my0 - 58 + Math.sin(p * 30) * 4, out = Skin.seg(p, 0.3, 0.42), back = Skin.seg(p, 0.46, 0.62), q = out - back, tx = Skin.lerp(mx, bugX, q), ty = Skin.lerp(my0, bugY, q);
+                if (q > 0) { x.strokeStyle = '#e8708a'; x.lineWidth = 8; x.lineCap = 'round'; x.beginPath(); x.moveTo(mx, my0); x.quadraticCurveTo((mx + tx) / 2 + 12, my0 - 6 * q, tx, ty); x.stroke(); Skin.circ(x, tx, ty, 8); x.fillStyle = '#e8708a'; x.fill(); }
+                if (p < 0.62) { var bx = p < 0.44 ? bugX : tx, by = p < 0.44 ? bugY : ty; [-1, 1].forEach(function (d) { Skin.ell(x, bx + d * 6, by - 6, 7, 4, d * (0.5 + Math.sin(p * 90) * 0.4)); x.fillStyle = 'rgba(255,255,255,0.8)'; x.fill(); }); Skin.ell(x, bx, by, 6, 5); x.fillStyle = '#3a3230'; x.fill(); }
+            });
+            my.after(850, function () { fx.burst('star', mx, my0, { n: 20, cs: ['#ffd84d', '#ffffff', '#ffb3c0'], s: [8, 15], v: [140, 420], life: [0.8, 1.5] }); });
         }
 
         api.info = { level: level, tol: tol, cfg: cfg };                                  /* 這一關的題目資料（測試與 debug 用，玩家看不到） */
@@ -244,14 +259,59 @@
         api.wrong = function () { if (phase === 'memo') toAdjust(); t = cfg.start; paint(); submit(); };
     }
 
+    /* ═══ 主題外觀（V1.73）：變色龍躲貓貓 ═══
+       上下兩隻變色龍：上面是題目、下面是答案。確定之後，上面那隻只留左半邊往下移、下面那隻只留右半邊往上移，
+       合成一隻，左右兩半的顏色差別一眼就看出來。身體是「一整片同一個顏色」，沒有陰影和花紋，才不會影響判斷；
+       背景中央刻意用中性的灰，只有四周才畫綠葉，避免旁邊的顏色干擾眼睛。 */
+    var SKIN = {
+        ink: 'light', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin, r = S.rnd(4), i, cs = ['#87998a', '#7d9081', '#92a294']; x.fillStyle = '#7f817f'; x.fillRect(0, 0, W, H);
+            S.INK = '#6a6d69';          // 葉子的邊線也用灰色：這一款考的是顏色，旁邊不能有搶眼的顏色
+            for (i = 0; i < 22; i++) { var side = i % 2, py = 120 + (i >> 1) * 66 + r() * 30; S.leaf(x, side ? W - r() * 16 : r() * 16, py, 1 + r() * 0.7, (side ? Math.PI : 0) + (r() - 0.5) * 1.6, cs[i % 3]); }
+            S.INK = '#6b4423';
+        }
+    };
+    /* 樹枝（變色龍腳下踩的；中間到兩端都一樣粗，切成兩半再合起來才接得上） */
+    function twig(x, w, h) { var S = Skin; S.rr(x, 3, h * 0.28, w - 6, h * 0.44, 4); x.fillStyle = '#a08f7e'; x.fill(); x.strokeStyle = '#3f3a36'; x.lineWidth = 2.6; x.stroke(); }
+    /* 橫條上的把手：木頭圓片＋左右箭頭 */
+    function knobArt(x, w) { var S = Skin, c = w / 2; S.circ(x, c, c, c - 4); S.box(x, '#f3dcae', 5); x.lineCap = x.lineJoin = 'round'; x.strokeStyle = S.INK; x.lineWidth = 5.5; [-1, 1].forEach(function (d) { x.beginPath(); x.moveTo(c + d * 9, c - 8); x.lineTo(c + d * 17, c); x.lineTo(c + d * 9, c + 8); x.stroke(); }); }
+    var VBX = { l: -105, t: -74, w: 210, h: 136 };                 /* 一隻變色龍的畫布範圍（SVG 單位；身體中心是 0,0） */
+    var chamNo = 0;
+    /* 建一隻變色龍。color(css) 換身體顏色；ghost() 變成虛線剪影（躲起來）；mood(m) 換表情；cut(side, p) 只留左(-1)／右(1)半邊，p 0～1 是切掉的進度 */
+    function buildCham(cls) {
+        var el = h('div', { 'class': 'colorrecall-block ' + cls }), sv = kit.svg('svg', { 'class': 'colorrecall-cham', viewBox: [VBX.l, VBX.t, VBX.w, VBX.h].join(' ') }, el);
+        var id = 'crclip' + (++chamNo), cp = kit.svg('clipPath', { id: id }, kit.svg('defs', {}, sv)), rc = kit.svg('rect', { x: VBX.l, y: VBX.t, width: VBX.w, height: VBX.h }, cp), g = kit.svg('g', { 'clip-path': 'url(#' + id + ')' }, sv);
+        Skin.img(g, 'cr-twig', VBX.l, 40, VBX.w, 20, twig, 3);
+        var D = Skin.pathD(Skin.cast.chameleonPath), LEG = 'M-26 18L-34 34L-26 48M30 20L38 34L30 48';
+        kit.svg('path', { 'class': 'colorrecall-rimleg', d: LEG }, g); kit.svg('path', { 'class': 'colorrecall-rim', d: D }, g);
+        var leg = kit.svg('path', { 'class': 'colorrecall-leg', d: LEG }, g), body = kit.svg('path', { 'class': 'colorrecall-body', d: D }, g), faces = {};
+        ['idle', 'happy', 'cry', 'wow'].forEach(function (m) { faces[m] = Skin.img(g, 'cr-face-' + m, VBX.l, VBX.t, VBX.w, VBX.h, function (x) { x.translate(-VBX.l, -VBX.t); Skin.cast.chameleonFace(x, { mood: m, t: 260 }, '#d9d3c4'); }, 3); });
+        var C = {
+            el: el,
+            color: function (c) { el.classList.remove('colorrecall-block--info'); body.style.fill = c; leg.style.stroke = c; C.mood('idle'); },
+            ghost: function () { el.classList.add('colorrecall-block--info'); body.style.fill = ''; leg.style.stroke = ''; C.mood(null); },
+            mood: function (m) { for (var k in faces) faces[k].style.display = k === m ? '' : 'none'; },
+            cut: function (side, p) { var w = VBX.w / 2 * (2 - p); rc.setAttribute('width', w); rc.setAttribute('x', side < 0 ? VBX.l : VBX.l + VBX.w - w); }
+        };
+        return C;
+    }
+    /* 吉祥物舞獅：站在左下角（變色龍、色差數字的外面） */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: 58, y: 606, h: 138, moods: ['star'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '記色調色',
-        rule: '先看左邊的色塊 3 秒，**記住它的顏色**。3 秒後色塊消失，右邊會出現另一塊顏色，拖曳下方橫條，**把它調回剛剛看到的顏色**。每次只考明度、彩度、色相其中一項，三種用人眼色差換算過，**難度一樣**。按「確定」後會告訴你色差：**色差在這一關的容許範圍內才過關**，容許範圍一關比一關小，超過就結束，看你能過幾關。看完色塊後調色限時 45 秒，時間到就用橫條目前的位置交卷。',
+        rule: '先看上面那隻變色龍 3 秒，**記住牠的顏色**。3 秒後牠會躲起來，下面出現另一隻變色龍，拖曳下方橫條，**把牠調成剛剛看到的顏色**。每次只考明度、彩度、色相其中一種。按「確定」之後，兩隻各留一半**合成一隻**讓你比較。用人眼色差 ΔE 評分，**在容許範圍內就過關**，容許範圍一關比一關小。',
         mount: mount,
         score: SCORE,
-        test: { tAtFinger: tAtFinger, tolFor: tolFor, RAMP_LEVELS: RAMP_LEVELS, TOL: TOL, MAX_LEVEL: MAX_LEVEL, MEMO_S: MEMO_S, joinPos: joinPos, fmtDe: fmtDe, JOIN_FROM: JOIN_FROM, JOIN_TO: JOIN_TO, JOIN_MS: JOIN_MS, COUNT_MS: COUNT_MS, HOLD_MS: HOLD_MS, colorAt: colorAt, diffAt: diffAt, makeRound: makeRound, rating: rating, DIMS: DIMS, SPAN: SPAN, T0_RANGE: T0_RANGE, START_GAP: START_GAP, NUDGE: NUDGE, TARGET_L: TARGET_L, TARGET_C: TARGET_C }
+        test: { tAtFinger: tAtFinger, tolFor: tolFor, RAMP_LEVELS: RAMP_LEVELS, TOL: TOL, MAX_LEVEL: MAX_LEVEL, MEMO_S: MEMO_S, joinPos: joinPos, fmtDe: fmtDe, JOIN_FROM: JOIN_FROM, JOIN_TO: JOIN_TO, JOIN_MS: JOIN_MS, COUNT_MS: COUNT_MS, HOLD_MS: HOLD_MS, colorAt: colorAt, diffAt: diffAt, makeRound: makeRound, rating: rating, DIMS: DIMS, SPAN: SPAN, T0_RANGE: T0_RANGE, START_GAP: START_GAP, TARGET_L: TARGET_L, TARGET_C: TARGET_C }
     };
     /* 把這款遊戲登記給選單（沒有這行，選單就看不到它） */
     Reaction.register(G);

@@ -29,3 +29,68 @@
     stroke-linejoin: round;                             /* SVG 線條轉角形狀：round */
     stroke-dasharray: 16 10;                            /* SVG 虛線的「畫／空」長度：16 10 */
 }
+
+/* ═══ 主題外觀（V1.73）：冰柱溶洞 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 直線＝冰柱、橫線＝冰條（貼圖），原本的線保留位置但看不見 */
+.ghostleg2-stage .gl-col,
+.ghostleg2-stage .gl-rung {
+    stroke: transparent;
+}
+
+.ghostleg2-stage .gl-svg image {
+    pointer-events: none;
+}
+
+/* 敲掉的：冰條消失，只剩紅色虛線（再點一下就放回去） */
+.ghostleg2-ice {
+    transition: opacity 0.18s linear;
+}
+
+.ghostleg2-gone + .ghostleg2-ice {
+    opacity: 0;
+}
+
+.ghostleg2-stage .gl-rung.ghostleg2-gone {
+    stroke: hsl(350, 84%, 62%);
+}
+
+.ghostleg2-stage .gl-rung.ghostleg2-answer {
+    stroke: hsl(135, 66%, 42%);
+}
+
+.ghostleg2-stage .gl-rung.ghostleg2-answer + .ghostleg2-ice {
+    opacity: 0.35;
+}
+
+.ghostleg2-route {
+    stroke: hsl(33, 98%, 54%);
+}
+
+.ghostleg2-stage .gl-token {
+    fill: hsl(200, 60%, 95%);
+    stroke: var(--sk-ink);
+}
+
+.ghostleg2-stage .gl-token--go,
+.ghostleg2-stage .gl-end--go {
+    fill: hsl(135, 70%, 66%);
+    stroke: var(--sk-ink);
+}
+
+.ghostleg2-stage .gl-end {
+    stroke: var(--sk-ink);
+}
+
+.ghostleg2-stage .gl-end--ok {
+    stroke: hsl(45, 100%, 56%);
+}
+
+.ghostleg2-stage .gl-end--bad {
+    stroke: hsl(8, 88%, 58%);
+}
+
+.ghostleg2-stage .gl-msg {
+    color: var(--sk-ink);
+    text-shadow: none;
+}

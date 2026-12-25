@@ -69,7 +69,7 @@ for (let i = 0; i < 2000; i++) { const delay = Math.random() * T.STAGGER, u = 1,
   ok(src.indexOf('delay: Math.random() * STAGGER') > 0 && src.indexOf('(u - m.delay) / (1 - STAGGER)') > 0, '每個杯子各自晚一點出發');
   ok(src.indexOf('ringLayout(n, FW, FH)') > 0 && src.indexOf('slotPoint(layout, si)') > 0 && src.indexOf('sortZ()') > 0, '用圓環版面、依 y 排前後');
   ok(src.indexOf('kit.enter(ID, round)') > 0 && src.indexOf('level: level,') > 0, '進場從最佳關卡 − 4、結算記下關卡');
-  ok(/圍成一圈/.test(G.rule) && /最多 12 個/.test(G.rule), '玩法說明提到圍成一圈、最多 12 個'); }
+  ok(/圍成一圈/.test(G.rule) && /最多 12 頂/.test(G.rule), '玩法說明提到圍成一圈、最多 12 頂帽子'); }
 console.log('runs', total, 'pairs', pairsSeen, bad ? 'FAILED ' + bad : 'ALL PASS');
 // ───────── V1.65.0.0 玩家意見：杯子 5 個以上時，有些步驟「三個杯子同時轉一圈」（A→B、B→C、C→A）─────────
 { const mulberry = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };

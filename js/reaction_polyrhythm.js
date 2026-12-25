@@ -228,7 +228,7 @@
                 /* 結算畫面上的秒數類數字：4 位小數、第 3／4 位不為 0，各產生一次 */
                 var secsShown = Leaderboard.fake4(secs), biasShown = Leaderboard.fake4(Math.abs(bias));
                 console.log('左右不同拍：撐了 ' + secs.toFixed(6) + ' 秒、平均偏差 ' + bias.toFixed(6) + ' 秒 → 顯示 ' + secsShown.toFixed(4) + ' 秒、' + biasShown.toFixed(4) + ' 秒');
-                my.after(1100, function () {
+                my.after(kit.endWait(1100), function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: n,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: n + ' 小節', label: rating(n),

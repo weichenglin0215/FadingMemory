@@ -58,3 +58,60 @@
     stroke: rgba(120, 30, 20, 0.45);                    /* SVG 線條顏色：rgba(120, 30, 20, 0.45) */
     stroke-width: 2px;                                  /* SVG 線條粗細：2px */
 }
+
+/* ═══ 主題外觀（V1.73）：生日派對打氣筒 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 舞台透明，讓後面的派對牆壁露出來；不要外框 */
+.balloon-field {
+    background: transparent;
+    border-color: transparent;
+    overflow: visible;                                  /* 氣球吹很大時可以超出框，才不會被切成平的（畫面外的部分由整個螢幕裁掉） */
+}
+
+.balloon-svg {
+    overflow: visible;
+}
+
+/* 說明文字疊在氣球上面，氣球很大時也看得到 */
+.sk-on > .hint {
+    position: relative;
+    z-index: 1;
+    color: var(--c-ink);
+}
+
+/* 氣球是主角：鮮豔的純紅色＋粗的咖啡色邊線（旁邊的裝飾是配角，用細線＋淡彩） */
+.sk-on .balloon-body,
+.sk-on .balloon-knot,
+.sk-on .balloon-piece {
+    stroke: hsl(28, 60%, 22%);
+    stroke-width: 7px;
+    stroke-linejoin: round;
+}
+
+.sk-on .balloon-knot,
+.sk-on .balloon-piece {
+    stroke-width: 8px;
+    paint-order: stroke;                                /* 先畫邊線、再填顏色：粗邊線只往外長，不會吃掉中間的紅色 */
+}
+
+.sk-on .balloon-knot {
+    fill: hsl(4, 92%, 48%);
+}
+
+/* 光滑表面的亮光點：一顆純白色的橢圓（像果凍、金屬那樣），不用漸層 */
+.sk-on .balloon-shine {
+    fill: hsl(0, 0%, 100%);
+}
+
+/* 線換成打氣筒的管子（配角）：淡咖啡色線在下、淡藍色線在上＝有細邊線的管子 */
+.sk-on .balloon-string {
+    stroke: hsl(31, 27%, 54%);
+    stroke-width: 9px;
+}
+
+.balloon-tube {
+    fill: none;
+    stroke: hsl(209, 50%, 82%);
+    stroke-width: 6px;
+    stroke-linecap: round;
+}

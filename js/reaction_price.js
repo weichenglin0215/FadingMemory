@@ -403,7 +403,8 @@
                     Sfx.play('bad');
                     state = 'over';
                     var failLevel = level, back = kit.resumeFrom(failLevel);
-                    my.after(REVEAL_MS + 400, function () {
+                    kit.timedOut(i < 0);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                    my.after(kit.endWait(REVEAL_MS + 400), function () {
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: right,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                             num: right + ' 題', label: i < 0 ? '來不及算' : '被折扣騙到了',

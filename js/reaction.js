@@ -167,6 +167,7 @@
         if (window.Leaderboard) Leaderboard.init();
         if (hasBoard) Leaderboard.prefetch(game);
 
+        if (window.Mascot) Mascot.load();       /* 舞獅的圖先下載好：結算時一出場就看得到（以前到出場那一刻才下載，第一次玩會來不及） */
         /* 先秀規則彈窗，使用者按「開始挑戰」才真正呼叫 game.mount()——
            把畫面交給選中的那個遊戲模組自己接手畫、自己管理狀態，
            這個檔案從這之後就不再插手這局遊戲怎麼進行。

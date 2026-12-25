@@ -183,16 +183,19 @@
         var box = { x: Math.round((W - PIC.size) / 2), y: PIC.top, w: PIC.size, h: PIC.size };
         var mid = 'flashlight-m' + (++maskSeq);
         var svg = kit.svg('svg', { 'class': 'flashlight-svg', viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-        kit.svg('rect', { x: 0, y: 0, width: W, height: H, 'class': 'flashlight-bg' }, svg);
-        var pic = kit.svg('g', { transform: 'translate(' + box.x + ',' + box.y + ') scale(' + (PIC.size / 100) + ')', 'class': 'flashlight-pic' }, svg);
+        /* 畫面的疊法（由下往上）：整個畫面的暗色磚牆（主題背景 SKIN.bg）→ 被照亮的那一圈 → 光柱、光圈的邊。
+           「被照亮的那一圈」＝同一面牆的明亮版＋牆上的圖案，用一個圓形的 clipPath 裁切，只露出光圈裡面的部分；
+           明亮版跟背景用同一個函式畫、位置也對齊，所以磚縫會剛好接起來，看起來就是原本的牆被手電筒照亮。 */
+        var defs = kit.svg('defs', {}, svg), clip = kit.svg('clipPath', { id: mid }, defs), hole = kit.svg('circle', { cx: -999, cy: -999, r: R }, clip);
+        var lit = kit.svg('g', { 'class': 'flashlight-lit', 'clip-path': 'url(#' + mid + ')' }, svg), o0 = window.Skin ? Skin.at(stage) : { x: 0, y: 0 }, fx0 = window.Skin ? Skin.fx() : null;
+        kit.svg('rect', { x: -o0.x, y: -o0.y, width: fx0 ? fx0.W : W, height: fx0 ? fx0.H : H, 'class': 'flashlight-bg' }, lit);
+        if (fx0) { Skin.img(lit, 'flashlight-lit' + fx0.W + 'x' + fx0.H, -o0.x, -o0.y, fx0.W, fx0.H, function (x, w, hh) { wall(x, w, hh, LIT); }, 2); setLight(stage, false); }
+        var pic = kit.svg('g', { transform: 'translate(' + box.x + ',' + box.y + ') scale(' + (PIC.size / 100) + ')', 'class': 'flashlight-pic' }, lit);
         pic.innerHTML = picSvg(q.target).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
-        var defs = kit.svg('defs', {}, svg), mask = kit.svg('mask', { id: mid }, defs);
-        kit.svg('rect', { x: 0, y: 0, width: W, height: H, fill: '#fff' }, mask);
-        var hole = kit.svg('circle', { cx: -999, cy: -999, r: R, fill: '#000' }, mask);
-        var cover = kit.svg('rect', { x: 0, y: 0, width: W, height: H, 'class': 'flashlight-cover', mask: 'url(#' + mid + ')' }, svg);
+        var beam = kit.svg('path', { 'class': 'flashlight-beam', d: '' }, svg);          // 從手指照到光圈的光柱
         var ring = kit.svg('circle', { cx: -999, cy: -999, r: R, 'class': 'flashlight-ring' }, svg);
         var gScan = kit.svg('g', { 'class': 'flashlight-scan' }, svg);
-        var tip = h('div', { 'class': 'flashlight-tip', text: '手指在黑幕上拖曳，照出藏著的圖案' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
+        var tip = h('div', { 'class': 'flashlight-tip', text: '手指在磚牆上拖曳，照出牆上的圖案' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
         stage.appendChild(tip);                         /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var items = q.options.map(function (id, i) { return { html: picSvg(id, true), kind: 'line', cls: 'flashlight-opt', onTap: function () { judge(i); } }; });  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
         var grid = kit.btnGrid(stage, items, { h: 96, gap: 8 });  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
@@ -201,10 +204,11 @@
             var c = { x: pt.x, y: pt.y - (R + OFFSET_GAP) };
             hole.setAttribute('cx', c.x); hole.setAttribute('cy', c.y); ring.setAttribute('cx', c.x); ring.setAttribute('cy', c.y);  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
             ring.setAttribute('visibility', 'visible');
+            beam.setAttribute('d', 'M' + (pt.x - 5) + ',' + pt.y + ' L' + (c.x - R).toFixed(1) + ',' + c.y + ' A' + R + ',' + R + ' 0 0 0 ' + (c.x + R).toFixed(1) + ',' + c.y + ' L' + (pt.x + 5) + ',' + pt.y + ' Z');
             /* 記下掃過的位置（每移動超過半徑的 1/3 才記一個，省記憶體） */
             if (!lastC || kit.dist(c.x, c.y, lastC.x, lastC.y) >= R / 3) { centers.push(c); lastC = c; }
         }
-        function dark() { hole.setAttribute('cx', -999); ring.setAttribute('visibility', 'hidden'); }
+        function dark() { hole.setAttribute('cx', -999); ring.setAttribute('visibility', 'hidden'); beam.setAttribute('d', ''); }
         dark();
         stage.addEventListener('pointerdown', function (e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
             if (api.over || dragging != null) return;
@@ -217,6 +221,15 @@
         function end(e) { if (dragging === e.pointerId) { dragging = null; dark(); } }
         stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
         api.timer(timeMs(level), function () { judge(null); });  /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
+        if (window.Skin) {
+            Skin.fx().clear();
+            stage.classList.add('flashlight-stage--tomb'); grid.btns.forEach(function (b) { b.style.backgroundImage = 'url(' + Skin.sprite('flashlight-slab', 112, 96, slabArt, 2) + ')'; });
+            /* 開場示範：一支手電筒從下面伸出來，光柱左右掃過磚牆（只是一道光，不會把圖案照出來） */
+            Skin.intro(api.my, 'flashlight', 150, function (fx) {
+                var o = Skin.at(stage), oy = o.y + 520;
+                fx.play(1900, function (x, p) { if (dragging != null || api.over) return false; var up = Skin.out(Skin.seg(p, 0, 0.18)) * (1 - Skin.seg(p, 0.88, 1)), rot = Math.sin(Skin.seg(p, 0.12, 0.88) * Math.PI * 2) * 0.55, px = 250, py = oy + 130 - up * 90; x.save(); x.translate(px, py); x.rotate(rot); x.fillStyle = Skin.lg(x, 0, 0, 0, -430, [[0, 'rgba(255,240,170,0.75)'], [0.7, 'rgba(255,232,150,0.22)'], [1, 'rgba(255,232,150,0)']]); x.globalAlpha = up; x.beginPath(); x.moveTo(-18, 0); x.lineTo(-92, -430); x.quadraticCurveTo(0, -470, 92, -430); x.lineTo(18, 0); x.closePath(); x.fill(); x.restore(); x.globalAlpha = 1; torch(x, px, py, rot, 0.95); });
+            });
+        }
         if (level === 1 && kit.once('flashlight.hint')) kit.hintOn(stage, null, { mode: 'drag', x: box.x + 40, y: box.y + PIC.size * 0.7, dx: PIC.size - 80, dy: 0, delay: 600, text: '請拖曳手指照亮圖案' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
 
         /* 判定玩家的答案：答對就過關（api.pass），答錯或超時就失敗（api.fail） */
@@ -224,11 +237,17 @@
             if (api.over) return;
             dragging = null; dark();
             var ok = i === q.answer;
-            cover.setAttribute('opacity', '0.12');
+            if (window.Skin) {                                            // 選對：圖案鑲上會掃光的金邊、金幣噴出來；選錯：一群蝙蝠嚇飛
+                var fx = Skin.fx(), so = Skin.at(stage), cy = so.y + box.y + PIC.size / 2; if (ok) goldEdge(pic, defs, mid);
+                if (ok) { fx.burst('coin', 250, cy, { n: 26, cs: ['#ffd24a', '#ffe88a', '#f0ae2c'], s: [11, 19], v: [220, 560], g: 760, life: [0.9, 1.6] }); fx.burst('spark', 250, cy, { n: 18, cs: ['#fff6c8', '#ffffff'], s: [8, 18], v: [80, 420], g: 20, life: [0.6, 1.3] }); }
+                else { for (var b = 0; b < 7; b++) (function (b) { fx.play(1500, function (x, p, t) { bat(x, 250 + (b - 3) * 26 + (b - 3) * 120 * p, cy + 90 - p * (330 + b % 3 * 90), 0.8 + (b % 3) * 0.3 + p * 0.5, Math.sin(t / 55 + b) * 0.9 + 0.25); }, { delay: b * 60 }); })(b); fx.burst('puff', 250, cy + 120, { n: 14, cs: ['#a58d6a', '#c9b58f'], s: [16, 34], v: [50, 170], g: -14, life: [0.6, 1.1] }); }
+            }
+            lit.removeAttribute('clip-path'); if (window.Skin) setLight(stage, true);          // 燈全亮：不再裁成一圈，整面牆都照亮
             centers.forEach(function (c) { kit.svg('circle', { cx: c.x, cy: c.y, r: R }, gScan); });
             var cov = coverage(centers, R, box);
             grid.btns[q.answer].classList.add('flashlight-opt--right');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             if (i != null && !ok) grid.btns[i].classList.add('flashlight-opt--wrong');
+            lion(ok, stage);          // 舞獅出場
             tip.textContent = '藏的是「' + nameOf(q.target) + '」，你掃過了 ' + (cov * 100).toFixed(4) + '％ 的範圍';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 1700 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             kit.flash(stage, false, api.my);
@@ -244,11 +263,51 @@
         api.wrong = function () { judge((q.answer + 1) % 4); };
     }
 
+    /* ═══ 主題外觀（V1.73）：古墓探險 ═══ 整個畫面是一面暗色磚牆，手電筒照到哪裡，哪裡的磚牆就變亮，露出牆上的圖案；選項是四塊石板。 */
+    var SKIN = {
+        ink: 'light', flat: true,
+        bg: function (x, W, H) { wall(x, W, H, DARK); }
+    };
+    /* 牆：暗色磚牆（整個畫面的背景）與被手電筒照亮的同一面牆。兩張圖用同一個函式畫，磚塊大小、磚縫位置完全一樣，只有顏色不同 */
+    var DARK = ['#3a2f2a', '#241c18'], LIT = ['#f6dfa8', '#d6b87a'];      /* [磚塊顏色, 磚縫顏色]；磚縫比牆上的圖案淡很多，光圈再小也不會跟筆劃搞混 */
+    var BRICK_W = 100, BRICK_H = 50;                                       /* 一塊磚的寬、高（px） */
+    function wall(x, w, h, cs) {
+        x.fillStyle = cs[0]; x.fillRect(0, 0, w, h); x.beginPath();
+        for (var y = 0, row = 0; y < h; y += BRICK_H, row++) {             /* 一排一排畫：先畫橫的磚縫，再畫直的；每隔一排錯開半塊 */
+            x.moveTo(0, y); x.lineTo(w, y);
+            for (var a = row % 2 ? BRICK_W / 2 : 0; a < w; a += BRICK_W) { x.moveTo(a, y); x.lineTo(a, y + BRICK_H); }
+        }
+        x.strokeStyle = cs[1]; x.lineWidth = 3; x.stroke();
+    }
+    /* setLight：整面牆亮（true）或暗（false）。牆亮的時候，最上方資訊區的字要換成深色才看得清楚 */
+    function setLight(stage, on) { stage.classList.toggle('flashlight-stage--open', on); var r = stage.closest('.sk-on'); if (r) r.classList.toggle('sk-light', !on); }
+    /* goldEdge：答對時，圖案維持原來的深色，外面鑲一圈金色粗邊，還有一道亮光從左上掃到右下（金屬的光澤）。
+       做法：同一個圖案疊三層——最底下是咖啡色粗線、中間是金色漸層的粗線、最上面是原本的圖案；掃光＝讓金色漸層一直往右移動。 */
+    function goldEdge(pic, defs, id) {
+        var g = kit.svg('linearGradient', { id: id + 'g', gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: 70, y2: 40, spreadMethod: 'repeat' }, defs);
+        [[0, '#d9951a'], [0.3, '#f6c02e'], [0.44, '#ffe88a'], [0.5, '#ffffff'], [0.56, '#ffe88a'], [0.7, '#f6c02e'], [1, '#d9951a']].forEach(function (s) { kit.svg('stop', { offset: s[0], 'stop-color': s[1] }, g); });
+        if (!Skin.REDUCED) { kit.svg('animateTransform', { attributeName: 'gradientTransform', type: 'translate', from: '0 0', to: '70 40', dur: '0.9s', begin: 'indefinite', repeatCount: 'indefinite' }, g).beginElement(); }
+        var body = pic.innerHTML; pic.innerHTML = '<g class="flashlight-ink">' + body + '</g><g class="flashlight-gold" style="stroke:url(#' + id + 'g)">' + body + '</g><g>' + body + '</g>';
+    }
+    function slabArt(x, w, h) { x.fillStyle = '#f6dfa8'; x.fillRect(0, 0, w, h); }
+    /* 手電筒（燈頭在原點，朝上） */
+    function torch(x, px, py, rot, s) { var S = Skin; S.at0(x, px, py, rot, s, function () { S.rr(x, -15, 28, 30, 76, 6); S.box(x, '#f6a23a', 5); S.poly(x, [[-24, 0], [24, 0], [15, 30], [-15, 30]]); S.box(x, '#dfe6ec', 5); S.rr(x, -5, 48, 10, 16, 4); S.box(x, '#ee4f45', 3); S.ell(x, 0, 0, 24, 6); S.box(x, '#fff3b0', 4); }); }
+    /* 蝙蝠（失敗時飛過去） */
+    function bat(x, px, py, s, f) { Skin.at0(x, px, py, 0, s, function () { x.fillStyle = '#1b1420'; Skin.ell(x, 0, 0, 7, 10); x.fill(); [-1, 1].forEach(function (d) { x.beginPath(); x.moveTo(d * 4, -4); x.quadraticCurveTo(d * 22, -20 * f, d * 38, -4 * f); x.quadraticCurveTo(d * 28, -2 * f + 4, d * 25, 8 * f); x.quadraticCurveTo(d * 17, 0, d * 12, 9 * f); x.quadraticCurveTo(d * 8, 3, d * 4, 6); x.closePath(); x.fill(); x.beginPath(); x.moveTo(d * 2, -8); x.lineTo(d * 6, -16); x.lineTo(d * 7, -6); x.fill(); Skin.circ(x, d * 2.8, -3, 1.6); x.fillStyle = '#ffcf4d'; x.fill(); x.fillStyle = '#1b1420'; }); }); }
+    /* 吉祥物舞獅：站在選項上緣，四個位置挑一個不會蓋到「正確／選錯」標示的 */
+    function lion(pass, stage) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(), y = fx.H - 4;
+        Reaction.kit.ownLion(fx, { x: Mascot.spot(stage.querySelectorAll('.flashlight-opt--right, .flashlight-opt--wrong'), [250 + 184, 66, 190, 310], y, 120), y: y, h: 120, moods: ['star'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '手電筒猜圖',
-        rule: '畫面全黑，**手指拖到哪裡，手指上方就會亮起一圈光**，黑幕底下藏著一個圖案。用光圈到處掃，**猜出藏的是什麼**，點下面四個選項之一。四個選項**長得非常像**（相似的數字、形近的繁體字、只差零件數的圖形），只看一個角落分不出來。選錯或來不及就結束，看你能過幾關。越後面，光圈越小、圖案越複雜、筆劃越多！',
+        rule: '古墓裡一片漆黑，**手指拖到哪裡，手指上方就會亮起一圈光**，磚牆上畫著一個圖案。用光圈到處掃，**猜出藏的是什麼**，點下面四個選項之一。四個選項**長得非常像**（相似的數字、形近的繁體字、只差零件數的圖形），只看一個角落分不出來。選錯或來不及就結束，看你能過幾關。越後面，光圈越小、圖案越複雜、筆劃越多！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

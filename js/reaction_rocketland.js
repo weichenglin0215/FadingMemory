@@ -271,7 +271,7 @@
             if (!j.soft) boom();
             else if (topple) st.topple = { t: 0, dir: st.tilt >= 0 ? 1 : -1, a0: st.tilt };    /* 先演傾倒，倒到地上才爆炸（在 my.loop 裡） */
             kit.flash(stage, false, my);
-            api.fail({ delay: topple ? 2200 + TOPPLE_S * 1000 : 2200, lines: [why] });    /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+            api.fail({ delay: topple ? 2200 + TOPPLE_S * 1000 : 2800, reveal: topple ? TOPPLE_S * 1000 + 500 : j.soft ? 0 : 1200, lines: [why] });    /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
         function boom() {
             var tp = st.topple, n = tp ? 70 : 46;          /* 傾倒的火箭橫躺在地上：沿著整根箭身爆炸 */

@@ -137,7 +137,7 @@
             var svg = kit.svg('svg', { 'class': 'cake-svg', viewBox: '0 0 ' + VB + ' ' + VB }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
             var gCake = kit.svg('g', {}, svg);
             var gAid = kit.svg('g', {}, svg), gCuts = kit.svg('g', {}, svg), gOut = kit.svg('g', {}, svg);
-            kit.svg('circle', { 'class': 'cake-cake', cx: C, cy: C, r: R_CAKE }, gCake);
+            var melon = kit.svg('circle', { 'class': 'cake-cake', cx: C, cy: C, r: R_CAKE }, gCake), skinFill = null;
             kit.svg('circle', { 'class': 'cake-icing', cx: C, cy: C, r: R_CAKE - 16 }, gCake);
             /* 12 個輔助小點（每 30 度一個），幫助玩家判斷角度，隨關卡淡出 */
             for (var i = 0; i < 12; i++) {
@@ -177,12 +177,27 @@
                 st = makeStart(level);
                 first = st.first; lines = st.lines.slice(); drag = -1; state = 'play';  /* slice()：複製一份陣列（之後改複本，不會動到原本的資料） */
                 gOut.innerHTML = ''; gCake.style.display = ''; gCuts.style.display = '';
+                if (window.Skin) { Skin.fx().clear(); melon.style.fill = skinFill = melonFill(); }
                 gAid.setAttribute('opacity', aidOpacity(level).toFixed(2));
                 T.setHead('第 ' + level + ' 關'); T.setInfo('分給 ' + st.n + ' 個人');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                 /* 主控台印出這關的人數、第一刀角度、過關標準與起始差距，方便驗證 */
                 T.setTip('拖曳藍線，差 ≤ ' + tolerancePct(st.n).toFixed(4) + '% 就過關');
                 acts.style.visibility = 'visible'; cutBtn.disabled = false;
                 buildLines(); meta();
+                /* 開場示範：藍線的把手亮起來，旁邊出現左右擺動的弧形箭頭＝「繞著圓心轉動藍線」 */
+                if (window.Skin) Skin.intro(my, 'cake', 350, function (fx) {
+                    fx.play(2400, function (x, p) {
+                        if (state !== 'play' || drag >= 0) return false;
+                        Skin.onSv(x, svg, function () {
+                            x.globalAlpha = Math.min(1, Math.sin(p * Math.PI) * 3);
+                            lines.forEach(function (a) {
+                                var t = tip(a, R_CAKE + 2), sw = Math.sin(p * Math.PI * 4) * 11, r0 = R_CAKE + 22; Skin.glow(x, t[0], t[1], 40, '#ffffff', 0.9);
+                                x.lineCap = 'round'; x.lineJoin = 'round';
+                                [['#ffffff', 11], ['#2f7fc4', 6]].forEach(function (c) { x.strokeStyle = c[0]; x.lineWidth = c[1]; var m = a + sw, f = Math.PI / 180; x.beginPath(); x.arc(C, C, r0, (m - 13 - 90) * f, (m + 13 - 90) * f); x.stroke(); [-1, 1].forEach(function (d) { var e = tip(m + d * 13, r0), u = tip(m + d * 8.5, r0 - 9), v = tip(m + d * 8.5, r0 + 9); x.beginPath(); x.moveTo(u[0], u[1]); x.lineTo(e[0], e[1]); x.lineTo(v[0], v[1]); x.stroke(); }); });
+                            });
+                        });
+                    });
+                });
                 /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到就用藍線目前的位置「切下去」 */
                 cd = kit.countdown(my, T.time, TIME_S * 1000, function () { submit(); });
                 try { console.info('[分蛋糕] 第 ' + level + ' 關：' + st.n + ' 個人、第一刀 ' + first.toFixed(1) + '°；標準 ' + (PASS_RATIO * 100).toFixed(0) + '%＝每塊差距最多 ' + tolerancePct(st.n).toFixed(2) + '% 的蛋糕（' + (360 * PASS_RATIO / st.n).toFixed(2) + '°）；起始差距 ' + (spreadRatio(sliceAngles([first].concat(lines))) * 100).toFixed(0) + '% 平均塊；輔助刻度透明度 ' + aidOpacity(level).toFixed(2)); } catch (e) { }
@@ -246,7 +261,8 @@
                     var g = kit.svg('g', { 'class': 'cake-slice' }, gOut);
                     /* 最大塊紅色、最小塊藍色，方便玩家看出誰最大誰最小 */
                     var cls = 'cake-slice__p' + (Math.abs(angs[i] - mx) < 1e-9 ? ' cake-slice__p--max' : (Math.abs(angs[i] - mn) < 1e-9 ? ' cake-slice__p--min' : ''));  /* Math.abs：取絕對值（去掉負號） */
-                    kit.svg('path', { 'class': cls, d: sectorPath(a0, a1, R_CAKE - 2) }, g);
+                    var piece = kit.svg('path', { 'class': cls, d: sectorPath(a0, a1, R_CAKE - 2) }, g);
+                    if (skinFill) piece.style.fill = skinFill;          // 每一塊都是原本那顆西瓜的一部分
                     /* 標籤放在這一塊的中線上、離圓心 0.6 倍半徑處 */
                     var lr = R_CAKE * 0.6;
                     var tx = C + lr * Math.sin(mid), ty = C - lr * Math.cos(mid);
@@ -267,6 +283,13 @@
                 /* 顯示最大、最小與標準 */
                 /* 4 位小數的算式很長，分成兩行（.cake-banner 用 white-space: pre-line 讓字串裡的換行符號真的換行） */
                 T.setTip('最大 ' + (mx / 3.6).toFixed(4) + '％ − 最小 ' + (mn / 3.6).toFixed(4) + '％\n＝ ' + diffPct.toFixed(4) + '％（標準 ≤ ' + tolerancePct(n).toFixed(4) + '％）');
+                if (window.Skin) {
+                    var fx = Skin.fx(), o = Skin.sv(svg);
+                    lines.concat([first]).forEach(function (a) { var e = tip(a, R_CAKE); fx.play(260, function (x, p) { x.globalAlpha = 1 - p; Skin.line(x, [[o.x + C * o.k, o.y + C * o.k], [o.x + e[0] * o.k, o.y + e[1] * o.k]], '#ffffff', 10 * (1 - p) + 2); }); });
+                    fx.burst('drop', o.x + C * o.k, o.y + C * o.k, { n: 24, cs: ['#f75c4f', '#ff9a8a', '#e23a36'], s: [6, 12], v: [140, 420], life: [0.6, 1.1] });
+                    lion(ok);
+                    if (ok) fx.rain('confetti', { n: 30, s: [8, 13] });
+                }
                 /* 過關 */
                 if (ok) {
                     cleared = level;
@@ -280,7 +303,7 @@
                 T.setInfo('差太多了');
                 Sfx.play('bad');
                 var failLevel = level, back = kit.resumeFrom(failLevel);
-                my.after(NEXT_MS, function () {
+                my.after(kit.endWait(NEXT_MS), function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: cleared + ' 關', label: rating(cleared),
@@ -309,11 +332,42 @@
         kit.enter(ID, round);
     }
 
+    /* ═══ 主題外觀（V1.73）：西瓜消暑會 ═══
+       整顆切開的大西瓜；切好後吉祥物舞獅跳出來看分得平不平均。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin; S.wood(x, 0, 0, W, H, { c: '#f7e9cf', line: '#e3cda8', n: 7, seed: 6 });
+            S.side(function () { S.leaf(x, 40, 176, 1.5, -0.5, '#4f9a45'); S.leaf(x, W - 42, H - 112, 1.5, 2.4, '#4f9a45'); });          // 兩片葉子是配角
+        }
+    };
+    /* 整顆西瓜的切面（VB×VB 的圖，圓心在 C）。種子的位置是亂數，每一關都不一樣：種子不能變成「哪裡該切」的線索 */
+    function melonArt(x, seed) {
+        var S = Skin, r = S.rnd(seed), i, a, d;
+        x.save(); x.translate(C, C);
+        S.circ(x, 0, 0, R_CAKE); x.fillStyle = '#3f9a4b'; x.fill(); x.save(); x.clip();
+        for (i = 0, a = r() * 6; i < 20; i++) { a += 0.24 + r() * 0.16; x.save(); x.rotate(a); x.fillStyle = '#27713a'; x.beginPath(); x.moveTo(-9 - r() * 4, -R_CAKE - 2); x.lineTo(9 + r() * 4, -R_CAKE - 2); x.lineTo(0, -R_CAKE + 13); x.fill(); x.restore(); } x.restore();
+        S.circ(x, 0, 0, R_CAKE - 12); x.fillStyle = '#f4f3cd'; x.fill(); S.circ(x, 0, 0, R_CAKE - 24); x.fillStyle = '#f8594e'; x.fill();
+        var pts = [];
+        for (i = 0; i < 400 && pts.length < 46; i++) { a = r() * S.TAU; d = 46 + Math.sqrt(r()) * (R_CAKE - 92); var px = Math.cos(a) * d, py = Math.sin(a) * d; if (pts.every(function (q) { return Math.hypot(q[0] - px, q[1] - py) > 19; })) pts.push([px, py, a]); }
+        pts.forEach(function (q) { x.save(); x.translate(q[0], q[1]); x.rotate(q[2] + Math.PI / 2 + (r() - 0.5) * 0.7); x.beginPath(); x.moveTo(0, -7); x.bezierCurveTo(5, -1, 4.6, 6, 0, 6.4); x.bezierCurveTo(-4.6, 6, -5, -1, 0, -7); x.fillStyle = '#2a1712'; x.fill(); x.restore(); });
+        x.restore();
+    }
+    var melonNo = 0;
+    function melonFill() { var n = ++melonNo; return Skin.pat('cake-m' + (n % 2), VB, VB, function (x) { melonArt(x, 100 + n * 7); }); }
+    /* 吉祥物舞獅：站在左下角（圓形西瓜的外面，不會蓋到百分比），平分就跳舞、分歪了就昏倒 */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: 66, y: fx.H - 86, h: 150, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '分蛋糕',
-        rule: '蛋糕要平分給幾個人。蛋糕上有切線，橘色那條固定不動，用手指拖曳藍色的線，**讓每一塊都一樣大**，調好按「切下去」。**最大塊和最小塊的差距要小於平均一塊的 15%** 才過關，**沒過關就結束**。越後面分給越多人（第 30 關分 12 人）！每一關限時 1 分半鐘，時間到就用藍線目前的位置切下去。',
+        rule: '西瓜要平分給幾個人。西瓜上有切線，橘色那條固定不動，用手指拖曳藍色的線，**讓每一塊都一樣大**，調好按「切下去」。**最大塊和最小塊的差距要小於平均一塊的 15%** 才過關，**沒過關就結束**。越後面分給越多人（第 30 關分 12 人）！每一關限時 1 分半鐘，時間到就用藍線目前的位置切下去。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

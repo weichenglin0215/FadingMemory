@@ -1,11 +1,11 @@
 /* ═══════════════════════════════════════════════════════════════════
    reaction_witness.js — 秒反應・目擊證人
    樣式：css/games/reaction_witness.css（這款專屬的 class 一律以「witness-」開頭；共用元件在 css/reaction_common.css）
-   警察局裡先看一張嫌疑人的臉幾秒鐘，臉收起來之後，從一排人裡指出剛才那一個。越後面大家越像，
+   怪獸幼兒園點名：先看一隻小怪獸幾秒鐘，牠躲起來之後，從一群小怪獸裡指出剛才那一隻。越後面大家越像，
    只差一個特徵。
    ───────────────────────────────────────────────────────────────────
-   · 臉由 7 個特徵拼成（全部自繪 SVG）：臉型 3、髮型 5、眼睛 3、眉毛 3、鼻子 3、嘴巴 3、配件 4（無／眼鏡／鬍子／帽子）。
-     一張臉＝ 7 個數字的向量 [臉型, 髮型, 眼睛, 眉毛, 鼻子, 嘴巴, 配件]。
+   · 小怪獸由 7 個特徵拼成（全部自繪 SVG）：身材 3、頭頂 5、眼睛 3、眉毛 3、鼻子 3、嘴巴 3、配件 4（無／眼鏡／領結／圍兜）。
+     一張臉＝ 7 個數字的向量 [身材, 頭頂, 眼睛, 眉毛, 鼻子, 嘴巴, 配件]。
    · 出題（makeSuspects）：目標臉＝隨機向量；每張干擾臉與目標「恰好有 d 個特徵不同」（d 從 4 線性降到 1），
      干擾臉彼此不同、也不等於目標，所以正解唯一（距離 0 的只有目標）。
    · 難度（第 1 → RAMP_LEVELS 關線性）：d 4 → 1、選項數 4 → 8、看臉時間 4.0 → 1.5 秒、作答時限 15 → 8 秒。
@@ -37,11 +37,11 @@
     /* 每個特徵有幾種 */
     var SIZES = [3, 5, 3, 3, 3, 3, 4];
     /* 特徵名稱 */
-    var FEATURE_NAME = ['臉型', '髮型', '眼睛', '眉毛', '鼻子', '嘴巴', '配件'];
+    var FEATURE_NAME = ['身材', '頭頂', '眼睛', '眉毛', '鼻子', '嘴巴', '配件'];
     /* 每個特徵每種變化的名稱（答錯時用來說明哪裡不一樣） */
     var VALUE_NAME = [
-        ['圓臉', '長臉', '方臉'], ['短髮', '旁分', '長髮', '捲髮', '刺蝟頭'], ['圓眼', '瞇瞇眼', '大眼'],
-        ['平眉', '凶眉', '彎眉'], ['小圓鼻', '三角鼻', '長鼻'], ['微笑', '平嘴', '張嘴'], ['沒有配件', '眼鏡', '鬍子', '帽子']
+        ['圓滾滾', '瘦瘦高高', '方方正正'], ['兩隻角', '一隻角', '觸角', '捲毛', '刺刺頭'], ['一隻眼睛', '兩隻眼睛', '三隻眼睛'],
+        ['平眉', '凶眉', '彎眉'], ['圓鼻子', '三角鼻', '長鼻子'], ['微笑', '平嘴', '張大嘴'], ['沒有配件', '眼鏡', '紅領結', '星星圍兜']
     ];
 
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 關'; }
@@ -106,55 +106,74 @@
     }
 
     /* 畫臉：全部用 SVG 向量圖自己畫，不用圖片檔 */
-    /* ═══ 畫臉 ═══ */
-    var SKIN = 'hsl(28,62%,80%)', HAIR = 'hsl(24,42%,24%)', INK = 'hsl(24,40%,22%)';
-    /* f 是 7 個特徵的向量 [臉型, 髮型, 眼睛, 眉毛, 鼻子, 嘴巴, 配件]；依序畫出髮型（後層）→ 臉 → 髮型（前層）→ 眉毛 → 眼睛 → 鼻子 → 嘴 → 配件 */
-    function drawFace(f, parent) {
+    /* ═══ 畫小怪獸 ═══ 主題外觀（V1.73）：怪獸幼兒園點名。每一關全部的小怪獸都是同一種毛色，所以顏色不是線索。 */
+    var INK = '#4a2c14', HORN = '#ffe9b8';
+    var FURS = [['#8ed36a', '#4f9f45', '#e4f8c8'], ['#b79be8', '#7a5cc0', '#efe4ff'], ['#ffb05c', '#e07a26', '#ffedd0'], ['#74c6ec', '#3a8fc4', '#dff4ff'], ['#ff9db8', '#dc5f88', '#ffe6ee']];   /* 五種毛色 [亮、暗、肚皮]，每過一關換一種 */
+    /* f 是 7 個特徵的向量 [身材, 頭頂, 眼睛, 眉毛, 鼻子, 嘴巴, 配件]；fur 是毛色 */
+    function drawFace(f, parent, fur) {
+        fur = fur || FURS[0];
         var svg = kit.svg('svg', { 'class': 'witness-face', viewBox: '0 -30 200 270' }, parent);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
         /* S(標籤, 屬性)：建立一個 SVG 圖形；L(...) 則是再套用「只有線條」的樣式 */
         var S = function (tag, a) { return kit.svg(tag, a, svg); };
         var line = { fill: 'none', stroke: INK, 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
         function L(tag, a) { var o = {}, k; for (k in line) o[k] = line[k]; for (k in a) o[k] = a[k]; return S(tag, o); }
-        /* 髮型（畫在臉後面的部分）*/
-        /* 髮型分前後兩層：長髮（2）的後層要畫在臉後面，其他髮型畫在臉前面 */
-        var hair = f[1];
-        if (hair === 2) S('path', { d: 'M22 196 Q12 40 100 30 Q188 40 178 196 L156 196 Q158 96 100 82 Q42 96 44 196 Z', fill: HAIR });
-        /* 臉 */
-        var shape = f[0];
-        if (shape === 0) S('ellipse', { cx: 100, cy: 125, rx: 72, ry: 78, fill: SKIN, stroke: INK, 'stroke-width': 4 });
-        else if (shape === 1) S('ellipse', { cx: 100, cy: 126, rx: 58, ry: 92, fill: SKIN, stroke: INK, 'stroke-width': 4 });
-        else S('rect', { x: 30, y: 48, width: 140, height: 158, rx: 34, fill: SKIN, stroke: INK, 'stroke-width': 4 });
-        /* 髮型（前面的部分）*/
-        if (hair === 0) S('path', { d: 'M30 112 Q28 44 100 40 Q172 44 170 112 Q150 82 100 80 Q50 82 30 112 Z', fill: HAIR });
-        else if (hair === 1) S('path', { d: 'M28 120 Q20 40 100 36 Q182 38 172 104 Q122 62 70 92 Q48 102 28 120 Z', fill: HAIR });
-        else if (hair === 3) [[52, 66], [80, 50], [110, 48], [138, 58], [152, 84], [48, 96]].forEach(function (p) { S('circle', { cx: p[0], cy: p[1], r: 24, fill: HAIR }); });
-        else if (hair === 4) S('path', { d: 'M30 104 L38 48 L62 80 L76 34 L100 72 L124 34 L138 80 L162 48 L170 104 Q100 72 30 104 Z', fill: HAIR });
-        /* 眉毛 */
-        var br = f[3];
-        if (br === 0) { L('path', { d: 'M54 98 H84' }); L('path', { d: 'M116 98 H146' }); }
-        else if (br === 1) { L('path', { d: 'M54 90 L84 104' }); L('path', { d: 'M146 90 L116 104' }); }
-        else { L('path', { d: 'M54 102 Q69 84 84 100' }); L('path', { d: 'M116 100 Q131 84 146 102' }); }
+        var edge = '#6b4423', body = fur[0];          // 純色：毛色一個顏色，邊線全部用咖啡色
+        /* 頭頂（畫在身體後面，根部被身體蓋住） */
+        var top = f[1], hw = [44, 34, 48][f[0]];
+        if (top === 0) [-1, 1].forEach(function (d) { var X = 100 + d * hw; S('path', { d: 'M' + (X - d * 17) + ' 74 Q' + (X - d * 8) + ' 34 ' + (X + d * 24) + ' 8 Q' + (X + d * 30) + ' 48 ' + (X + d * 16) + ' 82 Z', fill: HORN, stroke: edge, 'stroke-width': 6, 'stroke-linejoin': 'round' }); L('path', { d: 'M' + (X - d * 2) + ' 46 L' + (X + d * 22) + ' 52 M' + (X + d * 8) + ' 28 L' + (X + d * 25) + ' 32', stroke: '#c79a5a', 'stroke-width': 3.5 }); });
+        else if (top === 1) { S('path', { d: 'M78 62 Q88 16 104 -20 Q116 20 122 62 Z', fill: HORN, stroke: edge, 'stroke-width': 6, 'stroke-linejoin': 'round' }); L('path', { d: 'M86 34 L116 28 M92 12 L111 8', stroke: '#c79a5a', 'stroke-width': 3.5 }); }
+        else if (top === 2) [-1, 1].forEach(function (d) { L('path', { d: 'M' + (100 + d * 20) + ' 62 Q' + (100 + d * 22) + ' 22 ' + (100 + d * 44) + ' 4', stroke: edge, 'stroke-width': 8 }); S('circle', { cx: 100 + d * 47, cy: 0, r: 13, fill: '#ffd34d', stroke: edge, 'stroke-width': 6 }); S('circle', { cx: 100 + d * 47 - 4, cy: -4, r: 3.6, fill: '#fffbe6' }); });
+        else if (top === 3) [[56, 58], [78, 38], [104, 30], [130, 40], [148, 60], [100, 52]].forEach(function (p) { S('circle', { cx: p[0], cy: p[1], r: 19, fill: fur[1], stroke: edge, 'stroke-width': 6 }); L('path', { d: 'M' + (p[0] - 7) + ' ' + p[1] + ' q0 -9 8 -8 q8 2 4 9', stroke: edge, 'stroke-width': 3 }); });
+        else S('path', { d: 'M40 88 L34 40 L62 60 L72 14 L96 48 L104 4 L122 46 L142 14 L146 60 L170 42 L160 90 Z', fill: fur[1], stroke: edge, 'stroke-width': 6, 'stroke-linejoin': 'round' });
+        /* 手、腳 */
+        var ax = [70, 57, 70][f[0]];
+        [-1, 1].forEach(function (d) { S('ellipse', { cx: 100 + d * 32, cy: 208, rx: 23, ry: 13, fill: fur[1], stroke: edge, 'stroke-width': 6 }); S('ellipse', { cx: 100 + d * (ax + 7), cy: 160, rx: 12, ry: 21, transform: 'rotate(' + (-d * 26) + ' ' + (100 + d * (ax + 7)) + ' 160)', fill: fur[1], stroke: edge, 'stroke-width': 6 }); });
+        /* 身體 */
+        var shape = f[0], bo = { fill: body, stroke: edge, 'stroke-width': 6 };
+        if (shape === 0) { bo.cx = 100; bo.cy = 125; bo.rx = 72; bo.ry = 78; S('ellipse', bo); }
+        else if (shape === 1) { bo.cx = 100; bo.cy = 126; bo.rx = 58; bo.ry = 92; S('ellipse', bo); }
+        else { bo.x = 30; bo.y = 48; bo.width = 140; bo.height = 158; bo.rx = 34; S('rect', bo); }
+        S('ellipse', { cx: 100, cy: 182, rx: 36, ry: 20, fill: fur[2] });
+        [[-46, 2], [46, 2]].forEach(function (p) { S('ellipse', { cx: 100 + p[0], cy: 156, rx: 9, ry: 6, fill: '#ff9d8c' }); });
+        S('ellipse', { cx: 76, cy: 66, rx: 9, ry: 5, transform: 'rotate(-28 76 66)', fill: '#ffffff' });          /* 一顆白色亮光點 */
         /* 眼睛 */
-        var ey = f[2];
-        if (ey === 0) { S('circle', { cx: 70, cy: 118, r: 8, fill: INK }); S('circle', { cx: 130, cy: 118, r: 8, fill: INK }); }
-        else if (ey === 1) { L('path', { d: 'M56 118 H84' }); L('path', { d: 'M116 118 H144' }); }
-        else { S('ellipse', { cx: 70, cy: 118, rx: 14, ry: 11, fill: '#fff', stroke: INK, 'stroke-width': 3 }); S('ellipse', { cx: 130, cy: 118, rx: 14, ry: 11, fill: '#fff', stroke: INK, 'stroke-width': 3 }); S('circle', { cx: 70, cy: 119, r: 6, fill: INK }); S('circle', { cx: 130, cy: 119, r: 6, fill: INK }); }
+        var eyes = [[[100, 118, 24]], [[70, 118, 15], [130, 118, 15]], [[60, 122, 12], [100, 114, 13], [140, 122, 12]]][f[2]];
+        eyes.forEach(function (e) { S('circle', { cx: e[0], cy: e[1], r: e[2], fill: '#ffffff', stroke: INK, 'stroke-width': 3.5 }); S('circle', { cx: e[0], cy: e[1] + 1, r: e[2] * 0.56, fill: INK }); S('circle', { cx: e[0] - e[2] * 0.2, cy: e[1] - e[2] * 0.2, r: e[2] * 0.2, fill: '#ffffff' }); });
+        /* 眉毛 */
+        var br = f[3], bw = { 'stroke-width': 6.5 };
+        function brow(d) { bw.d = d; L('path', bw); }
+        if (br === 0) { brow('M52 88 H82'); brow('M118 88 H148'); }
+        else if (br === 1) { brow('M52 78 L82 94'); brow('M148 78 L118 94'); }
+        else { brow('M52 92 Q67 72 82 88'); brow('M118 88 Q133 72 148 92'); }
         /* 鼻子 */
-        var no = f[4];
-        if (no === 0) S('circle', { cx: 100, cy: 144, r: 5, fill: INK });
-        else if (no === 1) L('path', { d: 'M100 128 L88 152 H112 Z' });
-        else L('path', { d: 'M100 124 V154' });
-        /* 嘴巴 */
-        var mo = f[5];
-        if (mo === 0) L('path', { d: 'M72 172 Q100 198 128 172' });
-        else if (mo === 1) L('path', { d: 'M76 178 H124' });
-        else S('ellipse', { cx: 100, cy: 180, rx: 18, ry: 12, fill: INK });
+        var no = f[4], nc = { fill: '#ff9a4d', stroke: INK, 'stroke-width': 3, 'stroke-linejoin': 'round' };
+        if (no === 0) { nc.cx = 100; nc.cy = 154; nc.r = 7.5; S('circle', nc); }
+        else if (no === 1) { nc.d = 'M100 142 L88 163 H112 Z'; S('path', nc); }
+        else { nc.x = 94; nc.y = 142; nc.width = 12; nc.height = 27; nc.rx = 6; S('rect', nc); }
+        /* 嘴巴（都有小尖牙） */
+        var mo = f[5], tooth = { fill: '#ffffff', stroke: INK, 'stroke-width': 2.5, 'stroke-linejoin': 'round' };
+        function fang(d) { tooth.d = d; S('path', tooth); }
+        if (mo === 0) { fang('M78 178 l4 13 l7 -7 Z'); fang('M122 178 l-4 13 l-7 -7 Z'); L('path', { d: 'M70 172 Q100 200 130 172' }); }
+        else if (mo === 1) { fang('M82 180 l4.5 12 l4.5 -12 Z'); fang('M109 180 l4.5 12 l4.5 -12 Z'); L('path', { d: 'M74 180 H126' }); }
+        else { S('ellipse', { cx: 100, cy: 184, rx: 22, ry: 14, fill: '#7a2230', stroke: INK, 'stroke-width': 4 }); S('ellipse', { cx: 100, cy: 192, rx: 11, ry: 5, fill: '#ff8a8a' }); fang('M86 174 l4 9 l5 -11 Z'); fang('M114 174 l-4 9 l-5 -11 Z'); }
         /* 配件 */
         var ac = f[6];
-        if (ac === 1) { L('circle', { cx: 70, cy: 118, r: 20 }); L('circle', { cx: 130, cy: 118, r: 20 }); L('path', { d: 'M90 116 H110' }); }
-        else if (ac === 2) S('path', { d: 'M66 164 Q84 148 100 160 Q116 148 134 164 Q116 172 100 166 Q84 172 66 164 Z', fill: HAIR });
-        else if (ac === 3) { S('ellipse', { cx: 100, cy: 56, rx: 84, ry: 14, fill: 'hsl(210,60%,46%)', stroke: INK, 'stroke-width': 3 }); S('path', { d: 'M46 54 Q46 -16 100 -16 Q154 -16 154 54 Z', fill: 'hsl(210,60%,52%)', stroke: INK, 'stroke-width': 3 }); }
+        if (ac === 1) { eyes.forEach(function (e) { L('circle', { cx: e[0], cy: e[1], r: e[2] + 6, stroke: '#d9402f', 'stroke-width': 5.5 }); }); var l = eyes[0], r = eyes[eyes.length - 1]; L('path', { d: 'M' + (l[0] - l[2] - 6) + ' ' + l[1] + ' L' + (100 - ax + 6) + ' ' + (l[1] - 6) + ' M' + (r[0] + r[2] + 6) + ' ' + r[1] + ' L' + (100 + ax - 6) + ' ' + (r[1] - 6) + (eyes.length === 2 ? ' M91 118 H109' : ''), stroke: '#d9402f', 'stroke-width': 5 }); }
+        else if (ac === 2) { S('path', { d: 'M100 212 L66 196 Q60 212 66 230 Z M100 212 L134 196 Q140 212 134 230 Z', fill: '#e8483f', stroke: INK, 'stroke-width': 3.5, 'stroke-linejoin': 'round' }); S('circle', { cx: 100, cy: 212, r: 8.5, fill: '#ff8a7a', stroke: INK, 'stroke-width': 3.5 }); }
+        else if (ac === 3) { S('path', { d: 'M64 200 Q100 214 136 200 L132 222 Q126 236 100 237 Q74 236 68 222 Z', fill: '#ffffff', stroke: '#3f86d1', 'stroke-width': 4.5, 'stroke-linejoin': 'round' }); S('path', { d: 'M100 208 l3.5 7.5 l8 1 l-6 5.5 l1.5 8 l-7 -4 l-7 4 l1.5 -8 l-6 -5.5 l8 -1 Z', fill: '#ffd34d', stroke: '#c98a1c', 'stroke-width': 1.6 }); }
         return svg;
+    }
+    /* 教室背景：淡淡的黃色牆壁 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { var S = Skin, i; x.fillStyle = '#fff4d2'; x.fillRect(0, 0, W, H); x.fillStyle = '#ffedbd'; for (i = 0; i < W; i += 96) x.fillRect(i, 0, 48, H); }          // 淡黃色牆面＋寬條壁紙（配角）
+    };
+
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass, els) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(), y = fx.H - 4;          /* 不要站在答案那幾隻前面 */
+        Reaction.kit.ownLion(fx, { x: Mascot.spot(els, [fx.W / 2, 90, fx.W - 90], y, 180), y: y, h: 180, moods: ['yeah'] });
     }
 
     /* mount：遊戲進場點 */
@@ -189,12 +208,15 @@
                 S = makeSuspects(level);
                 state = 'look';
                 T.setHead('第 ' + level + ' 關');
-                T.setTip('記住這個嫌疑人的臉！');
+                T.setTip('記住這隻小怪獸的樣子！');
                 stage.className = 'witness-stage witness-stage--look';
                 stage.innerHTML = '';
                 stage.style.gridTemplateColumns = ''; stage.style.gridTemplateRows = '';
                 var big = h('div', { 'class': 'witness-big' }); stage.appendChild(big);
-                drawFace(S.target, big);
+                var fur = FURS[(level - 1) % FURS.length]; drawFace(S.target, big, fur);
+                /* 開場示範：放大鏡依序掃過頭頂、眼睛、嘴巴、腳邊 ＝ 每個地方都要記 */
+                if (window.Skin) Skin.fx().clear();
+                if (window.Skin) Skin.intro(my, 'witness', 200, function (fx) { fx.play(3300, function (x, p) { if (state !== 'look') return false; var st = [0.1, 0.52, 0.76, 0.92], w = Math.min(2.999, p * 3.2), k = Math.floor(w), e = Skin.io(Skin.seg(w - k, 0.45, 1)), a = Skin.at(big, 0.5 + (k % 2 ? 0.05 : -0.05), st[k]), b = Skin.at(big, 0.5 + (k % 2 ? -0.05 : 0.05), st[k + 1]), X = Skin.lerp(a.x, b.x, e), Y = Skin.lerp(a.y, b.y, e); x.globalAlpha = Math.min(1, p * 9, (1 - p) * 8); x.lineCap = 'round'; Skin.line(x, [[X + 46, Y + 46], [X + 84, Y + 84]], '#8a5a30', 17); Skin.circ(x, X, Y, 62); x.strokeStyle = Skin.INK; x.lineWidth = 17; x.stroke(); x.strokeStyle = '#ffc53a'; x.lineWidth = 8; x.stroke(); }); });
                 meta();
                 /* 主控台印出這關的目標特徵、干擾臉差異、正解位置（驗證用） */
                 try { console.info('[目擊證人] 第 ' + level + ' 關：目標 ' + S.target.map(function (v, i) { return VALUE_NAME[i][v]; }).join('／') + '；干擾臉各差 ' + S.d + ' 個特徵，共 ' + S.faces.length + ' 張，正解是第 ' + (S.answer + 1) + ' 張；看 ' + lookSec(level).toFixed(1) + ' 秒、選 ' + pickSec(level).toFixed(0) + ' 秒'); } catch (e) { }
@@ -205,7 +227,7 @@
             /* 選臉階段：把所有臉並排成格子，每張可點 */
             function startPick(id) {
                 state = 'pick';
-                T.setTip('剛才那個人是誰？');
+                T.setTip('剛才那隻小怪獸是誰？');
                 stage.className = 'witness-stage witness-stage--pick';
                 stage.innerHTML = '';
                 /* 依臉的張數設定網格的欄數與列數（minmax(0, 1fr)：均分、可縮到 0） */
@@ -215,7 +237,7 @@
                 Sfx.play('go');                         /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 S.faces.forEach(function (f, i) {
                     var cell = h('button', { 'class': 'witness-cell' });
-                    drawFace(f, cell);
+                    drawFace(f, cell, FURS[(level - 1) % FURS.length]);
                     /* pointerdown：手指一碰就選擇 */
                     cell.addEventListener('pointerdown', function (e) { e.preventDefault(); pick(i); });  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
                     stage.appendChild(cell);
@@ -234,13 +256,20 @@
                 /* 不管對錯，先把正解標成綠色 */
                 cells[S.answer].classList.add('witness-cell--ok');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 var ok = i === S.answer;
+                if (window.Skin) {                                          /* 揭曉：被點到名的小怪獸跳起來喊「有！」；點錯的那隻掉眼淚 */
+                    var fx = Skin.fx(), ansEl = cells[S.answer], C = Skin.at(cells[S.answer], 0.5, 0.45);
+                    if (ok) { fx.burst('confetti', C.x, C.y, { n: 34, cs: Skin.PARTY, s: [6, 12], v: [170, 480], life: [0.9, 1.6] }); fx.burst('star', C.x, C.y, { n: 12, cs: ['#ffd84d', '#ffffff'], s: [9, 16], v: [140, 360], life: [0.7, 1.2] }); }
+                    fx.play(ok ? 1500 : 2200, function (x, p) { var u = Skin.back(Skin.seg(p, 0.02, 0.2)); if (u <= 0 || !ansEl.isConnected) return; var A = Skin.at(ansEl, 0.5, 0); x.globalAlpha = Math.min(1, (1 - p) * 8); Skin.at0(x, Math.min(fx.W - 60, A.x + 44), A.y + 40, 0.1, u, function () { [1, 0].forEach(function (k) { Skin.ell(x, 0, 0, 46, 28); if (k) Skin.edge(x, 9); x.fillStyle = '#ffffff'; x.fill(); Skin.poly(x, [[-28, 17], [-44, 42], [-8, 25]]); if (k) Skin.edge(x, 9); x.fill(); }); x.fillStyle = '#d9402f'; x.font = '900 32px "Noto Sans TC", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('有！', 5, 2); }); });
+                    if (!ok && i >= 0) { var B = Skin.at(cells[i], 0.5, 0.52), cw = cells[i].clientWidth; [0, 260, 520, 780, 1040].forEach(function (d) { my.after(d, function () { [-1, 1].forEach(function (g) { fx.burst('drop', B.x + g * cw * 0.16, B.y, { n: 3, cs: ['#5cb8e8', '#bfe9fb'], s: [7, 12], v: [60, 150], ang: -Math.PI / 2 + g * 0.7, spread: 0.5, life: [0.6, 1] }); }); }); }); }
+                }
                 if (!ok && i >= 0) cells[i].classList.add('witness-cell--bad');
+                lion(ok, [cells[S.answer]].concat(i >= 0 ? [cells[i]] : []));
                 /* 答對：過關 */
                 if (ok) {
                     cleared = level;
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                     Sfx.play('win');
-                    T.setTip('抓對了！');
+                    T.setTip('點對了！就是牠！');
                     level++; meta();
                     kit.passCard(my, { level: cleared, host: root, hold: NEXT_MS - 400 }, startLevel);
                     return;
@@ -248,10 +277,10 @@
                 /* 答錯或超時：一次就結束，顯示你選的那張哪裡和目標不同 */
                 Sfx.play('bad');
                 var diffs = i >= 0 ? diffText(S.faces[i], S.target) : [];
-                T.setTip(i < 0 ? '時間到！綠框才是嫌疑人' : '抓錯了！綠框才是嫌疑人' + (diffs.length ? '（你選的人' + diffs[0].replace(' → ', '，嫌疑人是') + '）' : ''));
+                T.setTip(i < 0 ? '時間到！綠框才是剛才那隻' : '點錯了！綠框才是剛才那隻' + (diffs.length ? '（你選的' + diffs[0].replace(' → ', '，要找的是') + '）' : ''));
                 meta();
                 /* 結算 */
-                my.after(2200, function () {
+                kit.timedOut(i < 0); my.after(kit.endWait(2200), function () {
                     /* kit.resumeFrom：失敗後可從前 5 關繼續 */
                     var back = kit.resumeFrom(level);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
@@ -283,7 +312,8 @@
     var G = {
         id: ID,
         name: '目擊證人',
-        rule: '先看一張嫌疑人的臉，**記住他的特徵**。臉收起來之後，從一排人裡**點出剛才那一個**。越後面，大家越像，**選錯一次就結束**！',
+        rule: '怪獸幼兒園點名！先看一隻小怪獸，**記住牠的樣子**（身材、頭頂、眼睛、眉毛、鼻子、嘴巴、配件）。等牠躲起來之後，從一群小怪獸裡**點出剛才那一隻**。越後面，大家越像，**選錯一次就結束**！',
+        skin: SKIN,
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

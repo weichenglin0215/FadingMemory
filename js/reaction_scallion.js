@@ -114,6 +114,8 @@
             var knife = h('div', { 'class': 'scallion-knife' }, [h('div', { 'class': 'scallion-knife__blade' }), h('div', { 'class': 'scallion-knife__grip' })]);
             var hint = h('div', { 'class': 'scallion-hint', text: '點一下開始！之後每點一下切一刀' });
             [bar, knife, hint].forEach(function (x) { board.appendChild(x); });  /* forEach：對陣列的每個元素各做一次 */
+        var fxOn = !!window.Skin;
+        if (fxOn) { Skin.fx().clear(); board.style.backgroundImage = 'url(' + Skin.sprite('scallion-board', 472, 520, boardArt, 1.5) + ')'; bar.classList.add('scallion-bar--leek'); knife.classList.add('scallion-knife--steel'); }
             [top, board].forEach(function (x) { root.appendChild(x); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             ctx.setMeta(fmtBest(Reaction.getBest(ID))); /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
@@ -142,7 +144,8 @@
             /* 蔥片往左邊噴出去：落點散在整個左半邊（離刀子 40～95% 的距離、高度從蔥條下方到場地底部），
                飛行路線是拋物線（先往上跳一下再落下），每一片的轉動角度不大，所以是「噴出去」而不是亂飛 */
             function spawnSlice(len) {
-                var s = h('div', { 'class': 'scallion-slice' });
+                var s = h('div', { 'class': 'scallion-slice' + (fxOn ? ' scallion-slice--leek' : '') });
+            if (fxOn) s.appendChild(h('span', { 'class': 'scallion-slice__cut', html: '<img alt="" src="' + Skin.sprite('scallion-ring', 44, 44, ringArt, 2) + '">' }));          // 切口：一圈一圈的蔥花
                 /* 蔥片寬度＝這一刀切下的長度（限制在 6～200px 之間） */
                 var w = Math.max(6, Math.min(len, 200));
                 s.style.width = w + 'px'; s.style.height = BAR_H + 'px';
@@ -194,6 +197,7 @@
                 spawnSlice(len);
                 Sfx.play('click');
                 count.textContent = String(cutter.cuts());
+            if (fxOn) { var o = Skin.at(board, 0, 0), n = cutter.cuts(); Skin.fx().burst('dot', o.x + KNIFE_X, o.y + barY + BAR_H - 6, { n: 4, cs: ['#7cc25a', '#d8f2b0', '#ffffff'], s: [2.5, 5], v: [70, 220], ang: -Math.PI / 2, spread: 2, life: [0.25, 0.5] }); if (n % 10 === 0) { var c = Skin.at(count, 0.5, 0.5); Skin.fx().burst('star', c.x, c.y, { n: 12, cs: ['#ffd84d', '#ffffff', '#9fd36a'], s: [8, 14], v: [150, 360], life: [0.5, 1] }); count.classList.remove('scallion-count--pop'); void count.offsetWidth; count.classList.add('scallion-count--pop'); } }
                 placeBar(0);
             }
 
@@ -206,8 +210,12 @@
                 var isNew = Reaction.setBest(ID, n, function (v, b) { return v > b; });
                 ctx.setMeta(fmtBest(Reaction.getBest(ID)));
                 Sfx.play('done');
+            if (fxOn) {                                                   // 收工：熱騰騰的麵從下面端上來，舞獅看成績決定比 YA，或眨眨眼鼓勵玩家（這款沒有輸贏，不哭）
+                var fx = Skin.fx(), o = Skin.at(board, 0.5, 1), good = n >= 90; lion(good, o.x - 136, o.y - 10); fx.play(SHOW_MS + 700, function (x, p, t) { var u = Skin.back(Skin.seg(p, 0, 0.22)); bowl(x, o.x + 60, o.y - 24 + (1 - u) * 330, 1.15, t); });
+                if (good) fx.burst('confetti', o.x, o.y - 230, { n: 34, cs: ['#e2483d', '#ffd84d', '#9fd36a', '#ffffff'], s: [6, 12], v: [170, 480], life: [0.9, 1.6] });
+            }
                 /* 等 500 毫秒再顯示結算，讓玩家看到最後一刀 */
-                my.after(500, function () {
+                my.after(kit.endWait(fxOn ? SHOW_MS : 500), function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: n,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: n + ' 段', label: rating(n),
@@ -219,6 +227,11 @@
 
             /* 點砧板任何位置都是切一刀 */
             board.addEventListener('pointerdown', function (e) { e.preventDefault(); cut(kit.evT(e)); });  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
+        /* 開場示範：刀面閃過一道光，然後空中連剁三下 ＝ 一直點就一直切 */
+        if (fxOn) Skin.intro(my, 'scallion', 300, function (fx) {
+            [0, 1, 2].forEach(function (i) { my.after(700 + i * 330, function () { if (state !== 'ready') return; knife.classList.add('scallion-knife--down'); my.after(120, function () { knife.classList.remove('scallion-knife--down'); }); }); });
+            fx.play(2000, function (x, p) { if (state !== 'ready') return false; var o = Skin.at(board, 0, 0), X = o.x + KNIFE_X, Y = o.y + barY - 36, u = Skin.seg(p, 0, 0.3); if (u < 1) { Skin.sweep(x, X - 14, Y - 30, 28, 160, u, 1); x.globalAlpha = Math.sin(u * Math.PI); x.fillStyle = '#ffffff'; Skin.star(x, X, Y + 20, 20 * Math.sin(u * Math.PI), 4, 0.16, u * 1.2); x.fill(); } [0, 1, 2].forEach(function (i) { var q = Skin.seg(p, 0.37 + i * 0.165, 0.37 + i * 0.165 + 0.2); if (q <= 0 || q >= 1) return; x.globalAlpha = 1 - q; Skin.ell(x, X, Y + 100, 20 + 50 * q, 9 + 22 * q); x.strokeStyle = '#ffffff'; x.lineWidth = 5 * (1 - q) + 1; x.stroke(); }); });
+        });
             /* 操作提示（只在第一次進遊戲時）：點砧板切一刀 → 手指縮放 */
             if (Reaction.kit.once('scallion.hint')) Reaction.kit.hintOn(root, board, { mode: 'tap', text: '請連續點擊砧板' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
 
@@ -239,8 +252,38 @@
         round();
     }
 
+    /* ═══ 主題外觀（V1.73）：巷口麵攤 ═══ 砧板、青蔥、菜刀；切完端上一碗熱騰騰的麵。 */
+    var SHOW_MS = 1500;                         /* 時間到之後，端麵上桌的表演多久才進結算（毫秒） */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { var S = Skin; S.wood(x, 0, 0, W, H, { c: '#f7e9cf', line: '#e3cda8', n: 8, seed: 4 }); S.side(function () { S.line(x, [[0, 62], [W, 62]], S.INK, 3); [44, W - 44].forEach(function (px) { S.lantern(x, px, 112, 30, '#ef5745'); }); }); }          // 淡色木板牆、兩盞燈籠（配角）
+    };
+    function boardArt(x, w, h) { Skin.wood(x, 0, 0, w, h, { c: '#f3d6a4', line: '#dcb67c', n: 4, seed: 7 }); }
+    /* 蔥的橫切面（一圈一圈的蔥花） */
+    function ringArt(x, w) { var S = Skin, c = w / 2; S.circ(x, c, c, c - 3); S.box(x, '#74bf57', 5); S.circ(x, c, c, c - 9); x.fillStyle = '#eaf7cf'; x.fill(); S.circ(x, c, c, c - 15); x.strokeStyle = '#a5d483'; x.lineWidth = 3; x.stroke(); }
+    /* 一碗麵（碗底中心在 px,py） */
+    function bowl(x, px, py, s, t) {
+        var S = Skin; S.at0(x, px, py, 0, s, function () {
+            var i; for (i = 0; i < 3; i++) { var u = (t / 1500 + i / 3) % 1, a = (i - 1) * 34; x.save(); x.globalAlpha *= Math.sin(u * Math.PI); x.strokeStyle = '#a98a68'; x.lineWidth = 5; x.lineCap = 'round'; x.beginPath(); x.moveTo(a, -116 - u * 40); x.bezierCurveTo(a + 16, -128 - u * 40, a - 16, -142 - u * 40, a, -156 - u * 40); x.stroke(); x.restore(); }
+            [-1, 1].forEach(function (d) { S.line(x, [[70 + d * 6, -84], [122 + d * 6, -150]], S.INK, 9); S.line(x, [[70 + d * 6, -84], [122 + d * 6, -150]], '#e2b275', 4); });          /* 筷子 */
+            x.beginPath(); x.moveTo(-104, -80); x.bezierCurveTo(-98, -22, -52, 0, -36, 0); x.lineTo(36, 0); x.bezierCurveTo(52, 0, 98, -22, 104, -80); x.closePath(); S.box(x, '#ef5745', 6);
+            S.ell(x, 0, -82, 104, 27); S.box(x, '#ffcf6b', 6);
+            x.save(); S.ell(x, 0, -82, 98, 22); x.clip(); x.strokeStyle = '#fff0b8'; x.lineWidth = 7; for (i = 0; i < 4; i++) { x.beginPath(); x.moveTo(-100, -96 + i * 12); x.bezierCurveTo(-40, -110 + i * 13, 30, -72 + i * 10, 100, -94 + i * 12); x.stroke(); } x.restore();
+            S.ell(x, -38, -88, 25, 12, -0.1); S.box(x, '#ffffff', 4); S.ell(x, -38, -88, 10, 6); x.fillStyle = '#ffa62b'; x.fill();
+            [[16, -90], [40, -82], [60, -90], [18, -72]].forEach(function (q) { S.ell(x, q[0], q[1], 8, 5); S.box(x, '#8ccf62', 3); });
+            S.shine(x, -76, -56, 6, 12, -0.4);
+        });
+    }
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass, px, py) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: px, y: py, h: 210 });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '切蔥花',
         rule: '蔥條會慢慢往前送，**點一下就切一刀**。**20 秒內看你能切成幾段**，段數越多越厲害！只有一次機會，不用在意切得整不整齊。',

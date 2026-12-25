@@ -243,7 +243,8 @@
                 meta();
                 /* 答錯或超時 → 一次就結束，結算；答對則稍後出下一題 */
                 if (!ok) {
-                    my.after(REVEAL_MS + 400, function () {
+                    kit.timedOut(isSame == null);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                    my.after(kit.endWait(REVEAL_MS + 400), function () {
                         /* kit.resumeFrom：失敗後「從失敗題號往前 5 題」可繼續玩 */
                         var back = kit.resumeFrom(q);
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */

@@ -29,11 +29,6 @@
     fill: currentColor;                                 /* SVG 圖形的填色：currentColor */
 }
 
-/* 「flashlight-cover」這個元素的樣式 */
-.flashlight-cover {
-    fill: var(--dk-bg);                                 /* SVG 圖形的填色：主題變數 --dk-bg */
-}
-
 /* 「flashlight-ring」這個元素的樣式 */
 .flashlight-ring {
     fill: none;                                         /* SVG 圖形的填色：none */
@@ -88,4 +83,87 @@
 .flashlight-opt--wrong {
     background: var(--c-bad-soft);                      /* 背景：主題變數 --c-bad-soft */
     border-color: var(--c-bad);                         /* 邊框顏色：主題變數 --c-bad */
+}
+
+/* ═══ 主題外觀（V1.73）：古墓探險 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 不要方框：遊戲區本身沒有底色、沒有邊框，直接看到後面整片暗色磚牆；照亮的牆可以畫到遊戲區外面（整個畫面都是牆） */
+.flashlight-stage--tomb {
+    background: transparent;
+    overflow: visible;
+}
+
+.flashlight-stage--tomb .flashlight-svg {
+    overflow: visible;
+}
+
+/* 照亮的牆會鋪滿整個畫面：最上方的資訊區（第幾關、時間橫條）要疊在它上面 */
+.flashlight-stage--tomb {
+    z-index: 0;
+}
+
+.sk-on[data-skin='flashlight'] > .rx-top {
+    position: relative;
+    z-index: 1;
+}
+
+/* 牆上的圖案：深褐色 */
+.flashlight-stage--tomb .flashlight-pic {
+    color: hsl(27, 58%, 21%);
+}
+
+/* 答案揭曉、整面牆變亮之後，說明文字改成深色 */
+.flashlight-stage--open .flashlight-tip {
+    color: var(--sk-ink);
+}
+
+/* 答對：圖案外圍的金色粗邊（漸層由 js 指定、會一直移動＝掃光），再外面一圈咖啡色邊線 */
+.flashlight-gold,
+.flashlight-ink {
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.flashlight-gold {
+    fill: none;
+    stroke-width: 5;
+}
+
+.flashlight-ink {
+    fill: none;
+    stroke: var(--sk-ink);
+    stroke-width: 7;
+}
+
+.flashlight-stage--tomb .flashlight-tip {
+    text-shadow: none;
+}
+
+/* 光圈的邊、光柱 */
+.flashlight-ring {
+    stroke: hsl(48, 100%, 74%);
+    opacity: 1;
+    filter: none;
+}
+
+.flashlight-beam {
+    fill: hsla(48, 100%, 74%, 0.24);
+}
+
+/* 四個選項：石板 */
+.flashlight-stage--tomb .flashlight-opt {
+    background: transparent center / 100% 100% no-repeat;
+    border-color: var(--sk-side);
+    color: var(--sk-ink);
+    box-shadow: none;
+}
+
+.flashlight-stage--tomb .flashlight-opt--right {
+    border-color: hsl(135, 78%, 52%);
+    box-shadow: 0 0 0 4px hsl(135, 70%, 46%);
+}
+
+.flashlight-stage--tomb .flashlight-opt--wrong {
+    border-color: hsl(8, 88%, 58%);
+    box-shadow: 0 0 0 4px hsl(8, 80%, 52%);
 }

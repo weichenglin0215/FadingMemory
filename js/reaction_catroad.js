@@ -152,7 +152,7 @@
     function mount(root, ctx) {
         kit.single(root, ctx, {
             id: ID, G: G, better: 'max', max: SCORE.max,
-            title: '拖曳下方橫桿，讓貓咪一直走在山路上，不要掉進岩漿',
+            title: '拖曳下方毛線球，讓貓咪一直走在山路上，不要掉進岩漿',
             numText: function (v) { return v.toFixed(4) + ' 秒'; },
             rating: rating,
             sfx: function (v) { return v >= 30 ? 'perfect' : (v >= 15 ? 'win' : 'fail'); },
@@ -191,6 +191,7 @@
         var KR = 30, catX = W / 2, dragging = null, hint = null;
         function paintKnob() { knob.style.left = (catX - KR) + 'px'; }
         paintKnob();
+        knob.style.backgroundImage = 'url(' + Skin.sprite('cat-yarn', 60, 60, yarn, 2) + ')';
         function setFromPointer(e) { var p = kit.localPt(e, bar); catX = kit.clamp(p.x, KR, W - KR); paintKnob(); }  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
 
         /* 顏色（從 css/theme.css 的變數讀，canvas 沒辦法直接用 var()） */
@@ -199,18 +200,18 @@
             road: cssVar('--cr-road', '#C9B58A'), edge: cssVar('--cr-road-edge', '#8A6F43'), rock: cssVar('--cr-rock', '#6E6A66'), rockHi: cssVar('--cr-rock-hi', '#A8A29A'), cat: cssVar('--cr-cat', '#F3B24F'), ink: cssVar('--cr-cat-ink', '#4A3B1E')
         };
         /* 狀態 */
+        var FALL_S = 1.6;                               /* 掉下去之後，過幾秒才跳出結算（留時間讓舞獅出場） */
         var state = 'ready', t = 0, s = 0, last = null, tFall = 0, fallX = 0, crash = false;
         extendRoad(road, CH + 200, 0);
+        /* 拼布磚做成可以重複貼的花紋（跟著山路一起往下捲） */
+        var TL = makeTiles(dpr), patLava = g.createPattern(TL.lava, 'repeat'), patRoad = g.createPattern(TL.road, 'repeat'), catDir = 0, lastX = catX, mile = 0;
+        function fillPat(pat, off) { g.save(); g.clip(); g.translate(0, off); g.scale(1 / dpr, 1 / dpr); g.fillStyle = pat; g.fillRect(0, (-off - 4) * dpr, W * dpr, (CH + 8) * dpr); g.restore(); }
 
         /* 畫一格：岩漿背景、山路、貓咪 */
         function draw(now) {
             /* 岩漿：直條漸層＋慢慢流動的亮帶 */
-            var gr = g.createLinearGradient(0, 0, 0, CH);
-            gr.addColorStop(0, C.lava1); gr.addColorStop(1, C.lava2);
-            g.fillStyle = gr; g.fillRect(0, 0, W, CH);
-            g.fillStyle = 'rgba(255,230,160,0.18)';
-            var off = (s * 0.6) % 90;
-            for (var by = -90; by < CH + 90; by += 90) g.fillRect(0, by + off, W, 14);
+            /* 熔岩：紅橘色拼布，捲得比山路慢一點（看起來在比較深的地方），上面有一閃一閃的火光 */
+            g.beginPath(); g.rect(0, 0, W, CH); fillPat(patLava, (s * 0.6) % LAVA_T);
             /* 山路：左邊緣往下、右邊緣往回，連成一個多邊形；畫面 y(s') ＝ YC − (s' − s) */
             var s0 = s - (CH - YC) - STEP, s1 = s + YC + STEP;
             extendRoad(road, s1 + STEP, t);
@@ -220,35 +221,36 @@
             for (i = i0; i <= i1; i++) { var p = road.pts[i]; g.lineTo(p.c - p.hw, YC - (i * STEP - s)); }
             for (i = i1; i >= i0; i--) { var q = road.pts[i]; g.lineTo(q.c + q.hw, YC - (i * STEP - s)); }
             g.closePath();
-            g.fillStyle = C.road; g.fill();
-            g.lineWidth = 6; g.strokeStyle = C.cliff; g.lineJoin = 'round';
+            fillPat(patRoad, s % ROAD_T);
+            g.lineWidth = 7; g.strokeStyle = Skin.INK; g.lineJoin = 'round';
             g.beginPath(); for (i = i0; i <= i1; i++) { var pa = road.pts[i]; g.lineTo(pa.c - pa.hw, YC - (i * STEP - s)); } g.stroke();
             g.beginPath(); for (i = i0; i <= i1; i++) { var pb = road.pts[i]; g.lineTo(pb.c + pb.hw, YC - (i * STEP - s)); } g.stroke();
             /* 窄巷的兩側塗成黃色，遠遠就看得到要變窄了 */
+            /* 山路兩側往內 9px 各縫一道白線 */
+            g.lineCap = 'round'; g.setLineDash([10, 9]); g.lineDashOffset = -(s % 19); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 2.6;
+            g.beginPath(); for (i = i0; i <= i1; i++) { var pe = road.pts[i]; g.lineTo(pe.c - pe.hw + 9, YC - (i * STEP - s)); } g.stroke();
+            g.beginPath(); for (i = i0; i <= i1; i++) { var pf = road.pts[i]; g.lineTo(pf.c + pf.hw - 9, YC - (i * STEP - s)); } g.stroke();
+            g.lineCap = 'butt';
             g.lineWidth = 3; g.strokeStyle = C.edge; g.setLineDash([14, 18]); g.lineDashOffset = -(s % 32);
             g.beginPath(); for (i = i0; i <= i1; i++) { var pc = road.pts[i]; g.lineTo(pc.c, YC - (i * STEP - s)); } g.stroke();
             g.setLineDash([]);
             (road.rocks || []).forEach(function (r) {
                 var y = YC - (r.s - s);
                 if (y < -60 || y > CH + 60) return;
-                g.fillStyle = C.rock; g.strokeStyle = C.cliff; g.lineWidth = 3;
+                g.fillStyle = '#b9b2ac'; g.strokeStyle = Skin.INK; g.lineWidth = 5;
                 g.beginPath(); g.ellipse(r.x, y, r.rx, r.ry, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-                g.fillStyle = C.rockHi;
+                /* 石頭：純色＋左上角一塊亮面 */
+                g.fillStyle = '#d6d0ca';
                 g.beginPath(); g.ellipse(r.x - r.rx * 0.25, y - r.ry * 0.3, r.rx * 0.45, r.ry * 0.35, -0.3, 0, Math.PI * 2); g.fill();
             });
             /* 貓咪 */
-            drawCat(state === 'fall' ? fallX : catX, state === 'fall' ? YC + tFall * 60 : YC, state === 'fall' ? Math.max(0.2, 1 - tFall * 1.2) : 1);
+            drawCat(state === 'fall' ? fallX : catX, state === 'fall' ? YC + tFall * 60 : YC, state === 'fall' ? Math.max(0, 1 - tFall * 1.2) : 1);
         }
         function drawCat(x, y, k) {
-            g.save(); g.translate(x, y); g.scale(k, k);
-            g.fillStyle = C.cat; g.strokeStyle = C.ink; g.lineWidth = 3;
-            g.beginPath(); g.moveTo(-CAT_R + 2, -CAT_R + 6); g.lineTo(-CAT_R + 4, -CAT_R - 10); g.lineTo(-4, -CAT_R + 1); g.closePath(); g.fill(); g.stroke();
-            g.beginPath(); g.moveTo(CAT_R - 2, -CAT_R + 6); g.lineTo(CAT_R - 4, -CAT_R - 10); g.lineTo(4, -CAT_R + 1); g.closePath(); g.fill(); g.stroke();
-            g.beginPath(); g.arc(0, 0, CAT_R, 0, Math.PI * 2); g.fill(); g.stroke();
-            g.fillStyle = C.ink;
-            g.beginPath(); g.arc(-5, -2, 2.4, 0, Math.PI * 2); g.fill();
-            g.beginPath(); g.arc(5, -2, 2.4, 0, Math.PI * 2); g.fill();
-            g.lineWidth = 1.5; g.beginPath(); g.moveTo(-3, 4); g.lineTo(0, 6); g.lineTo(3, 4); g.stroke();
+            /* 從上面看的貓：往哪邊移動，身體就往哪邊轉一點；掉下去時打轉、縮小 */
+            catDir += (Math.max(-0.5, Math.min(0.5, (x - lastX) * 0.09)) - catDir) * 0.25; lastX = x;
+            g.save();
+            Skin.cast.catBack(g, x, y, 0.9 * k, { t: state === 'ready' ? 0 : performance.now(), dir: state === 'fall' ? tFall * 9 : catDir });
             g.restore();
         }
 
@@ -260,15 +262,20 @@
             if (state === 'fall') {
                 tFall += dt / 1000;
                 draw(now);
-                if (tFall >= 0.7) { state = 'done'; finish(); }
+                if (tFall >= FALL_S) { state = 'done'; finish(); }
                 return;
             }
             var d = difficulty(t);
             t += dt / 1000; s += d.speed * dt / 1000;
             timeEl.textContent = t.toFixed(4) + ' 秒';   /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+            // 每走 10 秒鼓勵一下 = t.toFixed(4) + ' 秒';
+            if (Math.floor(t / 10) > mile) { mile = Math.floor(t / 10); var o0 = Skin.at(cv); Skin.fx().burst('heart', o0.x + catX, o0.y + YC - 30, { n: 10, cs: ['#ff6f7a', '#ffd84d', '#ffffff'], s: [8, 14], v: [90, 260], ang: -Math.PI / 2, spread: 1.6, life: [0.7, 1.2] }); }
             var hitRock = rockHit(road, s, catX);
             if (hitRock || fallen(road, s, catX)) {
                 state = 'fall'; tFall = 0; fallX = catX; crash = hitRock; Sfx.play('bad');  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+                var o1 = Skin.at(cv), fx1 = Skin.fx(); lion();          // 掉進熔岩：火花噴上來；撞到石頭：眼冒金星
+                if (crash) fx1.burst('star', o1.x + catX, o1.y + YC - 20, { n: 16, cs: ['#ffd84d', '#fff3b0'], s: [9, 16], v: [120, 330], g: 260, life: [0.8, 1.4] });
+                else fx1.burst('drop', o1.x + catX, o1.y + YC, { n: 28, cs: ['#ff7a2a', '#ffd45a', '#e2401c'], s: [8, 16], v: [200, 520], ang: -Math.PI / 2, spread: 1.2, g: 900, life: [0.8, 1.4] });
                 timeEl.classList.add('catroad-time--dead');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             }
             draw(now);
@@ -294,9 +301,11 @@
 
         /* 開始：蓋一層「出發」遮罩（kit.startCover），按下才開始跑 */
         var cover = kit.startCover(stage, {             /* 「準備好了按開始」的遮罩：玩家按下才開始（計時從這時才算） */
-            text: '拖曳下方橫桿，讓貓咪一直走在山路上。\n山路會慢慢變窄變彎，路邊還有擋路的大石頭，\n掉進岩漿或撞到石頭就結束！', btn: '出發',
+            text: '拖曳下方毛線球，讓貓咪一直走在山路上。\n山路會慢慢變窄變彎，路邊還有擋路的大石頭，\n掉進岩漿或撞到石頭就結束！', btn: '出發',
             onStart: function () {
-                state = 'run'; last = null; t = 0; s = 0;
+                state = 'run'; last = null; t = 0; s = 0; mile = 0;
+                /* 開場示範：毛線球旁邊的左右箭頭跳動，貓咪左右也有一樣的箭頭＝「球往哪邊，貓就往哪邊」 */
+                Skin.intro(my, 'catroad', 80, function (fx) { var o = Skin.at(stage); fx.play(1900, function (x, p) { if (dragging != null || state !== 'run') return false; Skin.arrowPair(x, o.x + catX, o.y + CH + 8 + BAR_H / 2, 44, p); Skin.arrowPair(x, o.x + catX, o.y + YC, 34, p, '#ffe27a'); }); });
                 my.loop(function (now) { if (state === 'done') return false; step(now); });  /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */
                 /* rAF 被暫停（分頁在背景）時每 40 毫秒補算一次 */
                 (function again() { my.after(40, function () { if (state === 'run' || state === 'fall') { step(performance.now()); again(); } }); })();  /* performance.now()：高精度的時間（毫秒），計時用 */
@@ -313,23 +322,47 @@
                 startNow();
                 var target = 12, k = 0, now = performance.now();
                 while (k++ < 2000 && state === 'run' && t < target) { now += 16; catX = kit.clamp(safeX(road, s), KR, W - KR); step(now); }
-                if (state === 'run') { state = 'fall'; tFall = 0.7; fallX = catX; step(now + 16); }
+                if (state === 'run') { state = 'fall'; tFall = FALL_S; fallX = catX; step(now + 16); }
             },
             wrong: function () {
                 startNow();
                 catX = roadAt(road, s).c > W / 2 ? KR : W - KR;
                 var k = 0, now = performance.now();
                 while (k++ < 400 && state === 'run') { now += 16; step(now); }
-                if (state === 'fall') { tFall = 0.7; step(now + 16); }
+                if (state === 'fall') { tFall = FALL_S; step(now + 16); }
             }
         };
     }
 
+    /* ═══ 主題外觀（V1.73）：拼布山路與熔岩 ═══
+       整個畫面像一床拼布被：山路是米色、淺綠的碎花布，兩側是紅橘色的熔岩布，中間用白線縫起來；貓咪從上面看，邊走邊搖尾巴。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { Skin.wood(x, 0, 0, W, H, { c: '#f7e9cf', line: '#e3cda8', n: 7, seed: 21 }); }
+    };
+    var LAVA_T = 192, ROAD_T = 144;                 /* 兩種拼布磚的邊長（px）：畫面捲動時重複貼 */
+    var tiles = null;
+    function makeTiles(k) {
+        if (tiles) return tiles;
+        var S = Skin;
+        tiles = { lava: S.quiltTile(LAVA_T, LAVA_T, 96, ['#f08a5a', '#f39a62', '#ee8052', '#f6a868'], ['plain', 'dot'], 14, k, '#fbd9a0'), road: S.quiltTile(ROAD_T, ROAD_T, 72, ['#fdf1cf', '#f8ebc2', '#f3f0cc'], ['plain', 'plain', 'flower'], 6, k, '#e3cda8') };
+        return tiles;
+    }
+    /* 毛線球：下方橫桿上的把手 */
+    function yarn(x, w) { var S = Skin, c = w / 2, r = c - 4; S.circ(x, c, c, r); x.fillStyle = '#f0694a'; x.fill(); x.save(); x.clip(); x.lineWidth = 2.4; x.strokeStyle = '#ffc2ab'; for (var i = 0; i < 2; i++) for (var j = -4; j <= 4; j += 2) { x.beginPath(); x.save(); x.translate(c, c); x.rotate(i * 1.5 + 0.3); x.ellipse(0, j * 7, r * 1.1, r * 0.35, 0, Math.PI * 1.05, Math.PI * 1.95); x.restore(); x.stroke(); } x.restore(); S.circ(x, c, c, r); S.edge(x, 5); x.lineCap = x.lineJoin = 'round'; [[S.INK, 9], ['#ffffff', 4]].forEach(function (q) { x.strokeStyle = q[0]; x.lineWidth = q[1]; [-1, 1].forEach(function (d) { x.beginPath(); x.moveTo(c + d * 9, c - 7); x.lineTo(c + d * 16, c); x.lineTo(c + d * 9, c + 7); x.stroke(); }); }); }
+    /* 吉祥物舞獅：掉下去或撞到石頭，跳出來嚇一跳、接著昏倒 */
+    function lion() {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: 250, y: fx.H - 110, h: 230 });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '貓咪走山路',
-        rule: '貓咪走在彎曲的山路上，兩側是斷崖和岩漿。**拖曳下方的橫桿讓貓咪左右移動**，一直留在路上，**掉進岩漿或撞到石頭就結束**。山路會慢慢變窄變彎，還會**出現落石區**：大石頭占掉一邊的路，要趕快移到另一邊。成績是你撐了幾秒（秒數越多越好）。',
+        rule: '貓咪走在彎曲的山路上，兩側是斷崖和岩漿。**拖曳下方的毛線球讓貓咪左右移動**，一直留在路上，**掉進岩漿或撞到石頭就結束**。山路會慢慢變窄變彎，還會**出現落石區**：大石頭占掉一邊的路，要趕快移到另一邊。成績是你撐了幾秒（秒數越多越好）。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

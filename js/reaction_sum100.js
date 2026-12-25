@@ -142,7 +142,8 @@
             if (over) return;
             over = true; clock.stop(); Sfx.play('bad');
             info.textContent = '時間到！超過 ' + LIMIT_S + ' 秒';
-            my.after(900, function () {
+            kit.timedOut();          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+            my.after(kit.endWait(900), function () {
                 kit.result(api.root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                     num: '時間到', label: '超過 ' + LIMIT_S + ' 秒，挑戰失敗',
                     lines: ['還有 ' + remaining + ' 張牌沒有消除', '失誤 ' + errors + ' 次，罰時 ' + (errors * PENALTY_MS / 1000).toFixed(4) + ' 秒'],
@@ -156,7 +157,7 @@
             var ms = clock.stop(), sec = ms / 1000;
             if (ms >= LIMIT_S * 1000) { timeUp(); return; }
             over = true;
-            my.after(700, function () {
+            my.after(kit.endWait(700), function () {
                 api.finish(sec, { lines: [
                     '失誤 ' + errors + ' 次，罰時 ' + (errors * PENALTY_MS / 1000).toFixed(4) + ' 秒',
                     firstBad ? '最容易誤判的組合：' + firstBad : '一組都沒配錯！',

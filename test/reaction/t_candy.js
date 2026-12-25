@@ -4,11 +4,10 @@ let bad = 0; const ok = (c, m) => { if (!c) { bad++; if (bad < 20) console.log('
 const SEED = seedOf(20261011), rnd = rng(SEED);
 const p1 = T.paramsFor(1), p20 = T.paramsFor(20), p10 = T.paramsFor(10.5);
 console.log(JSON.stringify(p1), JSON.stringify(p10), JSON.stringify(p20));
-// V1.59：EMOJI 圖案。清單裡的圖案都要在共用圖集裡、名稱與圖案不重複；同一題不會出現同一組（長得像）的兩種
+// V1.73：糖果改成金魚（使用者指定的主題）。花色代號與名稱不重複；同一題不會出現同一組（長得像）的兩種
 {
-  const emoji = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/emoji_png.js'), 'utf8');
-  ok(T.ITEMS.length >= 18 && new Set(T.ITEMS.map(x => x.ch)).size === T.ITEMS.length && new Set(T.ITEMS.map(x => x.name)).size === T.ITEMS.length, '圖案清單 ' + T.ITEMS.length + ' 種，不重複');
-  ok(T.ITEMS.every(x => emoji.indexOf("'" + x.ch + "'") >= 0), '每個圖案都在圖集裡：' + T.ITEMS.filter(x => emoji.indexOf("'" + x.ch + "'") < 0).map(x => x.ch).join(''));
+  ok(T.ITEMS.length >= 10 && new Set(T.ITEMS.map(x => x.id)).size === T.ITEMS.length && new Set(T.ITEMS.map(x => x.name)).size === T.ITEMS.length, '圖案清單 ' + T.ITEMS.length + ' 種，不重複');
+  ok(T.ITEMS.every(x => /^#[0-9a-f]{6}$/.test(x.look.c)), '每種金魚都有顏色');
   ok(new Set(T.ITEMS.map(x => x.g)).size >= T.K_END, '不同的組至少有 K_END 組');
   const seen = new Set(); let sameGroup = 0;
   for (let i = 0; i < 3000; i++) { const ks = T.pickKinds(T.K_END, rnd); ok(ks.length === T.K_END, '抽到 K 種'); if (new Set(ks.map(k => T.ITEMS[k].g)).size !== ks.length) sameGroup++; ks.forEach(k => seen.add(k)); }
@@ -97,4 +96,16 @@ for (let t = 0; t < 40; t++) {
 { const rd = f => require('fs').readFileSync(require('path').resolve(__dirname, f), 'utf8'), css = rd('../../css/games/reaction_candy.css').split(/\s+/).join(' ');
   ok(/\.candy-ring \{[^}]*stroke: var\(--c-green\)[^}]*stroke-width: 8/.test(css) && /\.candy-ring--bad \{[^}]*stroke: var\(--c-red\)/.test(css), '圈圈綠色、加粗 2 倍，失敗變紅');
   ok(/圈起來數/.test(G.rule) && new RegExp('第 ' + (1 + (T.GAP_START - T.GAP_MIN) * T.GAP_EVERY) + ' 題起只差').test(G.rule), '玩法說明'); }
+// V1.73：金魚慢慢游動。整段游動過程中：不會游出水池、每一條都露出 SWIM_MIN_VIS 以上、真的有在動、速度隨關卡線性增加
+{ let slow = 0, still = 0, runs2 = 0, far = 0;
+  ok(T.swimSpeed(1) === T.SWIM_SPEED[0] && T.swimSpeed(T.RAMP_LEVELS) === T.SWIM_SPEED[1] && T.swimSpeed(99) === T.SWIM_SPEED[1], '游動速度線性、到頂後維持');
+  for (let t = 0; t < 45; t++) {
+    const lv = 1 + (t * 2) % 40, p = T.paramsFor(lv), pos = T.scatter(p.n, W, Hh, rnd); if (!pos) continue;
+    const plan = T.swimPlan(pos, W, Hh, T.swimSpeed(lv), p.showMs / 1000, t % 2 ? 1 : -1); runs2++;
+    if (plan.speed === 0) still++; else if (plan.speed < T.swimSpeed(lv) - 1e-9) slow++;
+    plan.frames.forEach((fr, i) => { ok(fr.length === p.n && fr.every(q => q.x > T.R * 0.85 && q.x < W - T.R * 0.85 && q.y > T.R * 0.85 && q.y < Hh - T.R * 0.85), '不會游出水池'); if (i % 10 === 0) ok(Math.min.apply(null, T.visibleFractions(fr)) >= T.SWIM_MIN_VIS - 0.12, '游動途中每一條都看得到'); });
+    const a = plan.frames[0], b = plan.frames[plan.frames.length - 1]; far += Math.max.apply(null, a.map((q, i) => Math.hypot(b[i].x - q.x, b[i].y - q.y)));
+  }
+  console.log('游動：' + runs2 + ' 題，放慢 ' + slow + ' 題、完全不游 ' + still + ' 題；游最遠的那條平均 ' + (far / runs2).toFixed(0) + ' px');
+  ok(still === 0, '沒有任何一題完全不動'); }
 console.log(bad ? 'FAILED ' + bad + '（seed ' + SEED + '）' : 'ALL PASS');

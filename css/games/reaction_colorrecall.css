@@ -12,52 +12,6 @@
     border-radius: var(--r-md);                         /* 圓角：主題變數 --r-md */
 }
 
-/* 「colorrecall-block」這個元素的樣式 */
-.colorrecall-block {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    top: 44px;                                          /* 離上邊 44px */
-    width: 216px;                                       /* 寬度：216px */
-    height: 300px;                                      /* 高度：300px */
-    border-radius: var(--r-md);                         /* 圓角：主題變數 --r-md */
-    border: 3px solid var(--c-card);                    /* 邊框（粗細、線型、顏色）：3px solid 主題變數 --c-card */
-    box-sizing: border-box;                             /* 寬高把內縮與邊框也算進去（不會因為加了 padding 就變大） */
-}
-
-/* 「colorrecall-block」的「l」變化版的樣式 */
-.colorrecall-block--l {
-    left: 10px;                                         /* 離左邊 10px */
-}
-
-/* 「colorrecall-block」的「r」變化版的樣式 */
-.colorrecall-block--r {
-    left: 246px;                                        /* 離左邊 246px */
-}
-
-/* 揭曉靠攏時：左圖去掉右邊的白框線、右圖去掉左邊的白框線（V1.28），兩張圖才能緊密連接 */
-.colorrecall-block--join-l {
-    border-right-width: 0;
-}
-
-/* 「colorrecall-block」的「join-r」變化版的樣式 */
-.colorrecall-block--join-r {
-    border-left-width: 0;
-}
-
-/* 「colorrecall-block」的「info」變化版的樣式 */
-.colorrecall-block--info {
-    background: hsl(0, 0%, 38%);                        /* 背景：hsl(0, 0%, 38%) */
-    color: var(--c-on-accent);                          /* 文字顏色：主題變數 --c-on-accent */
-    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
-    flex-direction: column;                             /* 子元素由上往下排 */
-    align-items: center;                                /* 子元素在交叉方向置中（橫排時是上下置中、直排時是左右置中） */
-    justify-content: center;                            /* 子元素沿排列方向置中 */
-    text-align: center;                                 /* 文字置中 */
-    padding: var(--sp-3);                               /* 內縮（padding，內容跟邊框的距離）：上下 主題變數、左右 --sp-3 */
-    font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
-    font-weight: var(--fw-bold);                        /* 字重（粗細）：主題變數 --fw-bold */
-    line-height: var(--lh-body);                        /* 行高：主題變數 --lh-body（文字每一行佔的高度） */
-}
-
 /* 「colorrecall-count」這個元素的樣式 */
 .colorrecall-count {
     font-size: 110px;                                   /* 字級：110px */
@@ -106,29 +60,12 @@
     box-shadow: var(--shadow-card);                     /* 方塊陰影（立體感） */
 }
 
-/* 「colorrecall-nudges」這個元素的樣式 */
-.colorrecall-nudges {
-    position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
-    left: 0;                                            /* 離左邊 0 */
-    right: 0;                                           /* 離右邊 0 */
-    top: 480px;                                         /* 離上邊 480px */
-    display: flex;                                      /* 彈性盒子：子元素排成一列（或一欄） */
-    justify-content: space-between;                     /* 頭尾貼邊，剩下的空間平均分給中間 */
-    padding: 0 40px;                                    /* 內縮（padding，內容跟邊框的距離）：上下 0、左右 40px */
-}
-
-/* 「colorrecall-nudge」這個元素的樣式 */
-.colorrecall-nudge {
-    width: 110px;                                       /* 寬度：110px */
-    height: var(--btn-h-sm);                            /* 高度：主題變數 --btn-h-sm */
-}
-
 /* 「colorrecall-msg」這個元素的樣式 */
 .colorrecall-msg {
     position: absolute;                                 /* 脫離一般排版，貼著上一層有定位的元素擺放（再用 top／left 等指定位置） */
     left: 0;                                            /* 離左邊 0 */
     right: 0;                                           /* 離右邊 0 */
-    top: 356px;                                         /* 離上邊 356px */
+    top: 352px;                                         /* 離上邊 352px（合併後的變色龍下面） */
     text-align: center;                                 /* 文字置中 */
     font-size: var(--fs-sm);                            /* 字級：主題變數 --fs-sm */
     font-weight: var(--fw-black);                       /* 字重（粗細）：主題變數 --fw-black */
@@ -192,4 +129,108 @@
     background: var(--c-orange);                        /* 背景：主題變數 --c-orange */
     border: var(--bd);                                  /* 邊框（粗細、線型、顏色）：主題變數 --bd */
     box-shadow: var(--shadow-card);                     /* 方塊陰影（立體感） */
+}
+
+/* ═══ 主題外觀（V1.73）：變色龍躲貓貓 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 舞台透明，露出後面的樹林（中央一樣是中性的灰色，不會干擾顏色判斷） */
+.colorrecall-stage {
+    background: transparent;
+}
+
+/* 一隻變色龍的範圍（寬、高、上下位置由 js 的 BLOCK_W／BLOCK_H／TOP_Y／BOT_Y 決定） */
+.colorrecall-block {
+    position: absolute;
+}
+
+.colorrecall-cham {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+/* 身體外面一圈半透明的深色邊（跟身體同一個形狀，畫在底下） */
+.colorrecall-rim {
+    fill: none;
+    stroke: hsl(20, 6%, 22%);
+    stroke-width: 9;
+    stroke-linejoin: round;
+}
+
+.colorrecall-rimleg {
+    fill: none;
+    stroke: hsl(20, 6%, 22%);
+    stroke-width: 20;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* 腳與身體：同一個顏色（由 js 指定），沒有陰影 */
+.colorrecall-leg {
+    fill: none;
+    stroke-width: 12;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* 躲起來的樣子：灰色身體＋白色虛線邊 */
+.colorrecall-block--info .colorrecall-body {
+    fill: hsl(0, 0%, 40%);
+    stroke: hsla(0, 0%, 100%, 0.85);
+    stroke-width: 2.2;
+    stroke-dasharray: 7 6;
+}
+
+.colorrecall-block--info .colorrecall-leg {
+    stroke: hsl(0, 0%, 40%);
+}
+
+/* 寫在躲起來那隻身上的字 */
+.colorrecall-label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 26px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    color: hsl(0, 0%, 100%);
+    text-shadow: none;
+    pointer-events: none;
+}
+
+.colorrecall-label--ask {
+    top: 64px;
+}
+
+.colorrecall-label .colorrecall-count {
+    font-size: 92px;
+}
+
+.colorrecall-label .colorrecall-memo {
+    margin-top: 0;
+    font-weight: var(--fw-black);
+}
+
+.colorrecall-dim,
+.colorrecall-msg {
+    text-shadow: none;
+}
+
+/* 橫條：一根樹枝；把手：木頭圓片（圖由 js 貼上） */
+.colorrecall-track {
+    background: hsl(36, 30%, 72%);
+    border-color: var(--sk-ink);
+}
+
+.colorrecall-knob {
+    width: 64px;
+    height: 64px;
+    background: transparent center / 100% 100% no-repeat;
+    border: 0;
+    box-shadow: none;
 }

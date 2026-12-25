@@ -246,7 +246,7 @@
     /* 藥丸圖示 */
     function pillSvg(k, size) {
         var s = kit.svg('svg', { 'class': 'pillbox-pill', viewBox: '0 0 40 40', width: size, height: size });  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-        var f = { fill: KIND_COLOR[k], stroke: 'rgba(74,59,30,0.65)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' };
+        var f = { fill: KIND_COLOR[k], stroke: '#6b4423', 'stroke-width': 3, 'stroke-linejoin': 'round' };
         /* 小工具 m(標籤, 屬性)：建立形狀並合併共用的填色、外框屬性 */
         function m(tag, a) { var o = {}, x; for (x in a) o[x] = a[x]; for (x in f) o[x] = f[x]; kit.svg(tag, o, s); }
         var shape = KIND_SHAPE[k];
@@ -254,6 +254,9 @@
         else if (shape === 'ellipse') m('ellipse', { cx: 20, cy: 20, rx: 17, ry: 10 });
         else if (shape === 'square') m('rect', { x: 6, y: 6, width: 28, height: 28, rx: 5 });
         else m('polygon', { points: '20,5 35,33 5,33' });
+        /* 主題外觀：糖衣很光滑，左上角一顆白色亮光點（形狀、顏色、大小都不變） */
+        var gl = { circle: [14, 13, 3.6, 2.4], ellipse: [11.5, 16.6, 3.6, 2], square: [12.6, 12.4, 3.4, 2.4], tri: [17.6, 17.4, 2.2, 3.2] }[shape];
+        kit.svg('ellipse', { cx: gl[0], cy: gl[1], rx: gl[2], ry: gl[3], fill: '#ffffff', transform: 'rotate(-35 ' + gl[0] + ' ' + gl[1] + ')' }, s);
         return s;
     }
 
@@ -297,7 +300,12 @@
             }
             var sheetEl = h('div', { 'class': 'pillbox-sheet' });
             var boxEl = h('div', { 'class': 'pillbox-box' });
-            var clear = h('button', { 'class': 'btn btn--line btn--sm pillbox-clear', text: '清空這格' });
+            var fxOn = !!window.Skin; if (fxOn) Skin.fx().clear();
+        /* 藥丸放進第 s 格：格子彈一下、冒出小星星 */
+        function plop(s) { var c = boxEl.children[s]; if (!fxOn || !c) return; c.classList.add('pillbox-cell--plop'); var o = Skin.at(c, 0.5, 0.45); Skin.fx().burst('spark', o.x, o.y, { n: 7, cs: ['#ffffff', '#ffe27a', '#8fd0f0'], s: [7, 13], v: [70, 210], g: 60, life: [0.3, 0.65] }); }
+        /* 結尾：分對了，舞獅從畫面下方跳出來道謝、灑愛心；分錯了就哭 */
+        function thanks(ok, ms) { lion(ok, ms); if (!fxOn || !ok) return; var fx = Skin.fx(); fx.burst('heart', fx.W / 2, fx.H - 170, { n: 18, cs: ['#ff7f9a', '#ffd84d', '#ffffff'], s: [11, 19], v: [150, 420], ang: -Math.PI / 2, spread: 2.4, g: 260, life: [0.9, 1.6] }); fx.rain('petal', { n: 28, cs: ['#ffd0dc', '#ffffff', '#ffe08a'] }); }
+        var clear = h('button', { 'class': 'btn btn--line btn--sm pillbox-clear', text: '清空這格' });
             var done = h('button', { 'class': 'btn btn--go btn--sm pillbox-done', text: '好了' });
             var acts = h('div', { 'class': 'pillbox-acts' }, [clear, done]);
             var layer = h('div', { 'class': 'pillbox-layer' });
@@ -375,6 +383,7 @@
                     var inCell = pills.filter(function (p) { return p.where === s; }), sz = cellPillSize(Math.max(inCell.length, Math.ceil(needTotal(Sh.sheet) / Sh.slots) + 1));
                     inCell.forEach(function (p) { wrap.appendChild(pillItem(p, sz)); });
                     cell.appendChild(wrap);
+                if (fxOn) cell.style.backgroundImage = 'url(' + Skin.sprite('pillbox-slot' + s, 36, 36, slotIcon(s), 3) + ')';
                     cell.addEventListener('pointerdown', function (e) { if (state === 'fill' && !(e.target.closest && e.target.closest('.pillbox-item'))) { sel = s; Sfx.play('click'); drawBox(); } });  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                     boxEl.appendChild(cell);
                 });
@@ -446,14 +455,15 @@
             function clearMarks() { [].forEach.call(boxEl.children, function (c) { c.classList.remove('pillbox-cell--over'); }); }
             /* 放下：放進格子（位置=格子編號）或放回藥盤（位置=-1） */
             function dropPill(p, t) {
-                if (t && t.s != null) { p.where = t.s; sel = t.s; Sfx.play('pop'); }
+                var put = t && t.s != null ? t.s : -1; if (put >= 0) setTimeout(function () { if (!my.dead) plop(put); }, 0);
+            if (t && t.s != null) { p.where = t.s; sel = t.s; Sfx.play('pop'); }
                 else if (t && t.tray) { p.where = -1; Sfx.play('click'); }
                 redraw();
             }
             /* 點一下：藥盤裡的藥丸放進目前選取的格子；格子裡的藥丸回到藥盤 */
             /* 點一下：藥盤裡的藥丸放進目前選取的格子；格子裡的藥丸回到藥盤 */
             function tapPill(p) {
-                if (p.where < 0) { p.where = sel; Sfx.play('pop'); } else { p.where = -1; Sfx.play('click'); }
+                if (p.where < 0) { p.where = sel; Sfx.play('pop'); setTimeout(function () { if (!my.dead) plop(sel); }, 0); } else { p.where = -1; Sfx.play('click'); }
                 redraw();
             }
 
@@ -499,6 +509,8 @@
                     })();
                     setHead('把正確的藥丸拖曳到格子裡');
                     acts.style.visibility = 'visible'; boxEl.classList.remove('pillbox-box--dim');
+                /* 第一次開場示範：藥丸的影子從盤子一顆一顆飛進每個格子（輪流飛，不透露答案），格子跟著亮一下 */
+                if (fxOn) Skin.intro(my, 'pillbox', 200, function (fx) { var n = Sh.slots; fx.play(800 * n, function (x, p) { if (state !== 'fill' || dragging || pills.some(function (q) { return q.where >= 0; })) return false; var u = p * n, i = Math.min(n - 1, Math.floor(u)), e = u - i, a = Skin.at(sheetEl, 0.5, 0.62), c = boxEl.children[i]; if (!c) return false; var b = Skin.at(c, 0.5, 0.55), q = Skin.io(Skin.seg(e, 0.05, 0.7)), px = Skin.lerp(a.x, b.x, q), py = Skin.lerp(a.y, b.y, q) - Math.sin(q * Math.PI) * 40; x.globalAlpha = Math.min(1, e * 8, (1 - e) * 6) * 0.9; Skin.drop(x, 8, 5, 0.35); Skin.circ(x, px, py, 21); x.fillStyle = Skin.rg(x, px, py, 22, ['#ffffff', '#f3efe6', '#cfc6b4'], -6, -7); x.fill(); Skin.noDrop(x); if (e > 0.66) { var k = (e - 0.66) / 0.34, w = c.clientWidth / 2, hh = c.clientHeight / 2; x.globalAlpha = 1 - k; Skin.rr(x, b.x - w - 6 * k, b.y - hh * 1.1 - 6 * k, w * 2 + 12 * k, hh * 2 + 12 * k, 16); x.strokeStyle = '#f39a1d'; x.lineWidth = 6 * (1 - k) + 1; x.stroke(); } }); });
                     Sfx.play('go');
                     /* 填藥盒的倒數（kit.countdown：時間橫條由左向右增長）；時間到了：submit(true) 會先判斷藥盒，放對就過關 */
                     cd = kit.countdown(my, T.time, fillSec(Sh.sheet) * 1000, function () { if (id === lvId && state === 'fill') submit(true); });
@@ -520,7 +532,7 @@
                     cleared = level;
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                     Sfx.play('win');
-                    setHead(timeout ? '時間到，剛好放對了！' : '全部正確！');
+                    setHead(timeout ? '時間到，剛好放對了！' : '全部正確！'); thanks(true, 1900);
                     level++;
                     meta();
                     kit.passCard(my, { level: cleared, host: root, hold: 1400 }, startLevel);
@@ -531,12 +543,13 @@
                 var wrong = [];
                 Sh.sheet.forEach(function (r, s) { if (!sameRow(pad(r), box[s])) wrong.push(SLOT_NAME[s] + '：應放 ' + rowText(pad(r)) + '，你放了 ' + rowText(box[s])); });
                 setHead(timeout ? '時間到了！' : '有 ' + wrong.length + ' 格不一樣');
+            thanks(false, 2200);
                 /* 錯的格子標橘 */
                 /* 錯的格子標橘色 */
                 [].forEach.call(boxEl.children, function (c, s) { if (!sameRow(pad(Sh.sheet[s]), box[s])) c.classList.add('pillbox-cell--bad'); });
                 meta();
                 /* 顯示結算 */
-                my.after(2200, function () {
+                kit.timedOut(timeout === true); my.after(kit.endWait(2200), function () {
                     /* kit.resumeFrom：失敗後可從前 5 關繼續 */
                     var back = kit.resumeFrom(level);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
@@ -580,8 +593,23 @@
         kit.enter(ID, round);
     }
 
+    /* ═══ 主題外觀（V1.73）：幫阿嬤分藥 ═══ 夾板上的吃藥單、白瓷盤上的藥丸、藍色藥盒（太陽、月亮圖示）；分對了，阿嬤出來道謝。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { Skin.wood(x, 0, 0, W, H, { c: '#f7e9cf', line: '#e3cda8', n: 7, seed: 21 }); }          // 淡色木桌（配角）
+    };
+    /* 時段圖示：早（日出）、午（大太陽）、晚（月亮）、睡前（月亮加 Z） */
+    function slotIcon(s) { return function (x) { var S = Skin, i; if (s < 2) { for (i = 0; i < 8; i++) { var a = i * Math.PI / 4; if (!s && Math.sin(a) > 0.1) continue; S.line(x, [[18 + Math.cos(a) * 12.5, 18 + (s ? 0 : 6) + Math.sin(a) * 12.5], [18 + Math.cos(a) * 16, 18 + (s ? 0 : 6) + Math.sin(a) * 16]], '#f39a1d', 3.4); } x.save(); if (!s) { x.beginPath(); x.rect(0, 0, 36, 26); x.clip(); } S.circ(x, 18, s ? 18 : 24, 8.4); S.box(x, '#ffc53a', 2.4); x.restore(); if (!s) S.line(x, [[3, 27], [33, 27]], S.INK, 3); } else { x.beginPath(); x.arc(17, 18, 13, 0.5, 5.1); x.arc(23, 14, 10.4, 4.5, 1.1, true); x.closePath(); S.box(x, '#ffd45c', 2.4); if (s === 3) { x.fillStyle = '#3c5fa8'; x.font = '900 15px sans-serif'; x.fillText('Z', 23, 17); x.font = '900 11px sans-serif'; x.fillText('z', 29, 27); } else { x.fillStyle = '#f0b63a'; S.star(x, 28, 24, 5, 5, 0.45, 0); x.fill(); } } }; }
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass, ms) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: fx.W / 2, y: fx.H - 4, h: 190, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '分藥盒',
         rule: '先看吃藥單，**記住每個時段有哪些顏色、什麼形狀、幾顆藥丸**。單子收起來後，上面會出現一堆藥丸（還混了顏色或形狀不一樣的干擾藥丸，數量也故意多放），用手指把正確的藥丸拖曳到下面藥盒的格子，按「好了」。藥丸是虛構的圖案，**這是記憶遊戲，不是用藥建議**。越後面單子上的藥丸越多，**填錯一次就結束**。',

@@ -183,3 +183,75 @@
     stroke: var(--c-blue);                              /* SVG 線條顏色：主題變數 --c-blue */
     stroke-dasharray: 8 6;                              /* SVG 虛線的「畫／空」長度：8 6 */
 }
+
+/* ═══ 主題外觀（V1.73）：夜市彈珠檯 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 檯面的木紋由 js 指定；外框換成深木色 */
+.bounce-board {
+    stroke: var(--sk-ink);
+    stroke-width: 6;
+}
+
+/* 黃銅釘 */
+.bounce-peg {
+    fill: hsl(44, 90%, 62%);
+    stroke: var(--sk-ink);
+    stroke-width: 2.4;
+}
+
+.bounce-hit {
+    fill: hsl(52, 100%, 70%);
+    stroke: hsl(36, 96%, 46%);
+}
+
+/* 收集口的隔板 */
+.bounce-div {
+    stroke: var(--sk-ink);
+}
+
+/* 布簾掀開時慢慢變透明 */
+.bounce-curtain {
+    transition: opacity 0.35s;
+}
+
+/* 號碼牌：不另外墊底色，直接用後面那一條布的紅色或白色（整格還是都點得到），只描一圈細邊 */
+.bounce-slot__bg {
+    fill: transparent;
+    stroke: hsl(5, 74%, 59%);
+}
+
+.bounce-slot--red .bounce-slot__bg {
+    stroke: hsl(38, 100%, 95%);
+}
+
+.bounce-slot__t {
+    fill: var(--sk-ink);
+}
+
+/* 紅布條上的號碼：白字＋咖啡色邊線 */
+.bounce-slot--red .bounce-slot__t {
+    fill: hsl(0, 0%, 100%);
+    stroke: var(--sk-ink);
+    stroke-width: 5px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}
+
+/* 點選的那一格：整塊變亮黃色 */
+.bounce-slot--pick .bounce-slot__bg {
+    fill: hsl(46, 100%, 68%);
+    stroke: var(--sk-ink);
+}
+
+.bounce-trail {
+    stroke: hsl(206, 78%, 36%);
+}
+
+.bounce-trail--hid {
+    stroke: hsl(12, 88%, 42%);
+}
+
+.bounce-seen__t {
+    fill: hsl(206, 80%, 32%);
+    stroke: hsl(45, 90%, 95%);
+}

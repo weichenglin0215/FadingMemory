@@ -183,7 +183,7 @@
                 flash(n, 'backnum-cell--bad', 700);
                 Sfx.play('bad');
                 setBanner('按錯了！', 'bad');
-                my.after(900, function () {
+                my.after(kit.endWait(900), function () {
                     /* kit.resumeFrom：失敗後可從前 5 關繼續 */
                     var back = kit.resumeFrom(level);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
@@ -200,8 +200,8 @@
             function timeUp() {
                 state = 'wrong';
                 Sfx.play('bad');
-                setBanner('時間到了！', 'bad');
-                my.after(900, function () {
+                setBanner('時間到了！', 'bad'); kit.timedOut();          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                my.after(kit.endWait(900), function () {
                     var back = kit.resumeFrom(level);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,

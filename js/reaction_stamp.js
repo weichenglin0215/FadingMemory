@@ -232,7 +232,7 @@
                     Sfx.play('zoom');
                     return kit.tweenViewBox(my, svg, full, { vx: c.x - vw / 2, vy: c.y - vh / 2, vw: vw, vh: vh }, 1100, kit.easeInOutCubic);
                 }).then(function () {
-                    my.after(1700, function () {
+                    my.after(kit.endWait(1700), function () {
                         api.finish(mm, {
                             score: score, lines: [
                                 mm > 0 ? '愛心中心比紅框中心' + (res.dx >= 0 ? '偏右 ' : '偏左 ') + offX.toFixed(4) + ' 公釐，' + (res.dy >= 0 ? '偏下 ' : '偏上 ') + offY.toFixed(4) + ' 公釐' : '兩個中心幾乎完全重合！',

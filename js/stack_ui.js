@@ -32,11 +32,13 @@
         var stage = api.stage, W = o.W, ZH = o.ZH, PH = o.previewH, svgH = PH + ZH + FLOOR_H;
         var f = { W: W, ZH: ZH }, nodes = {}, piece = null, px0 = 0, locked = false, prevNode = null, onDrop = null, hint = null;
         function sy(y) { return PH + ZH - y; }          /* 世界座標（地板往上）→ SVG 座標（上方往下） */
+        var art = window.Skin && o.art;                                    // 主題外觀（V1.73）：art.block(g, spec, 頂點字串) 畫一塊的外觀、art.circle(g, c, 樣式) 裝飾圓圈
         var svg = kit.svg('svg', { 'class': 'stackfield-svg', viewBox: '0 0 ' + W + ' ' + svgH, width: W, height: svgH }, stage);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素 */
         if (!o.noCeil) kit.svg('line', { x1: 0, x2: W, y1: sy(ZH), y2: sy(ZH), 'class': 'stackfield-ceil' }, svg);
         kit.svg('rect', { x: -4, y: sy(0), width: W + 8, height: FLOOR_H + 20, 'class': 'stackfield-floor' }, svg);
         var gWall = kit.svg('g', {}, svg);               /* 左右牆面（浮空疊疊樂）：畫在最底層，方塊與圓形都蓋在它上面 */
         var gGuide = kit.svg('g', {}, svg), gCircle = kit.svg('g', {}, svg), gBlocks = kit.svg('g', {}, svg), gFront = kit.svg('g', {}, svg);
+        f.svg = svg; f.sy = sy; f.svgH = svgH;                              // 給主題特效換算位置用
         var guides = [];
         (o.guide === 'edges' ? [0, 1] : [0]).forEach(function () { guides.push(kit.svg('line', { x1: 0, x2: 0, y1: 0, y2: 0, 'class': o.guide === 'edges' ? 'stackfield-guide stackfield-guide--edge' : 'stackfield-guide' }, gGuide)); });
 
@@ -44,6 +46,7 @@
         function makeNode(spec, parent, cls) {
             var g = kit.svg('g', {}, parent);
             kit.svg('polygon', { points: points(spec), 'class': cls || 'stackfield-block', style: 'fill:hsl(' + spec.hue + ',62%,70%)' }, g);
+            if (art && art.block) art.block(g, spec, points(spec));
             return g;
         }
         function pose(g, x, y, a) { g.setAttribute('transform', 'translate(' + x.toFixed(2) + ' ' + sy(y).toFixed(2) + ') rotate(' + (-a * 180 / Math.PI).toFixed(2) + ')'); }
@@ -72,6 +75,7 @@
         f.addCircle = function (c, label, cls) {
             var g = kit.svg('g', { 'class': 'stackfield-circle' + (cls ? ' ' + cls : '') }, gCircle);
             kit.svg('circle', { cx: c.x, cy: sy(c.y), r: c.r }, g);
+            if (art && art.circle) art.circle(g, c.x, sy(c.y), c.r, cls || '');
             var t = kit.svg('text', { x: c.x, y: sy(c.y) + 1 }, g);
             t.textContent = label;                      /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             circles.push({ c: c, g: g, t: t });
@@ -90,6 +94,8 @@
         /* ── 橫桿與按鈕 ── */
         var bar = h('div', { 'class': 'stackfield-bar' }), track = h('div', { 'class': 'stackfield-track' }), knob = h('div', { 'class': 'stackfield-knob' });
         bar.appendChild(track); bar.appendChild(knob);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+        f.bar = bar; f.knob = knob;
+        if (art && art.knob) knob.style.backgroundImage = 'url(' + art.knob() + ')';
         var okBtn = h('button', { 'class': 'btn btn--go stackfield-ok', text: '放下' });
         var msg = h('div', { 'class': 'stackfield-msg' });
         stage.appendChild(bar); stage.appendChild(okBtn); stage.appendChild(msg);
@@ -165,6 +171,7 @@
                 falling.remove(); if (prevNode === falling) prevNode = null;
                 nodes[res.id] = makeNode(spec, gBlocks);
                 pose(nodes[res.id], cx, to, 0);
+                    if (art && art.land) art.land(spec, cx, sy(to));          // 落地的那一瞬間（硬碰硬：只有灰塵，不會彈）
                 var n = lastMoving(res.frames, 8) + 1, removed = 0;
                 res.removedAt.forEach(function (r) { n = Math.max(n, Math.min(res.frames.length, r.frame + 1)); });
                 function show(i) {

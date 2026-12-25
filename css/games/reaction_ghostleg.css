@@ -32,3 +32,56 @@
     line-height: 1;                                     /* 行高：1（文字每一行佔的高度） */
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
+
+/* ═══ 主題外觀（V1.73）：竹林架竹葉 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 直線＝竹竿、橫線＝竹葉（貼圖），原本的線保留位置但看不見 */
+.ghostleg-stage .gl-col,
+.ghostleg-stage .gl-rung {
+    stroke: transparent;
+}
+
+.ghostleg-stage .gl-svg image {
+    pointer-events: none;
+}
+
+/* 玩家搭上去的竹葉：嫩黃綠色，跟原本的深綠葉子分得開 */
+.ghostleg-user {
+    fill: hsl(48, 100%, 60%);
+    stroke: var(--sk-ink);
+    stroke-width: 2.8;
+    stroke-linejoin: round;
+    filter: none;
+}
+
+.ghostleg-route {
+    stroke: hsl(33, 98%, 54%);
+}
+
+.ghostleg-stage .gl-token {
+    fill: hsl(48, 60%, 94%);
+    stroke: var(--sk-ink);
+}
+
+.ghostleg-stage .gl-token--go,
+.ghostleg-stage .gl-end--go {
+    fill: hsl(120, 58%, 62%);
+    stroke: var(--sk-ink);
+}
+
+.ghostleg-stage .gl-end {
+    stroke: var(--sk-ink);
+}
+
+.ghostleg-stage .gl-end--ok {
+    stroke: hsl(45, 100%, 56%);
+}
+
+.ghostleg-stage .gl-end--bad {
+    stroke: hsl(8, 80%, 50%);
+}
+
+.ghostleg-stage .gl-msg {
+    color: var(--sk-ink);
+    text-shadow: none;
+}

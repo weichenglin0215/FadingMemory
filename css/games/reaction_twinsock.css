@@ -68,3 +68,50 @@
         transform: rotate(360deg);                      /* 變形：旋轉 360deg */
     }
 }
+
+/* ═══ 主題外觀（V1.73）：晾衣繩上的襪子（跟「落單的襪子」同一個主題）═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 晾衣繩與夾子（圖由 js 貼上）：疊在方巾上面，不擋點擊 */
+.twinsock-rope {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: center top / 100% 100% no-repeat;
+    pointer-events: none;
+}
+
+/* 每隻襪子後面的方巾 */
+.twinsock-cell {
+    border-color: hsl(30, 26%, 70%);
+    border-radius: 5px 5px 14px 14px;
+    background: hsl(0, 0%, 100%);
+    box-shadow: none;
+}
+
+.twinsock-cell--b {
+    background: hsl(46, 90%, 95%);
+}
+
+/* 目標那一塊：藍色方巾、深色邊線 */
+.twinsock-cell--target {
+    border-color: hsl(208, 80%, 46%);
+    background: hsl(206, 92%, 84%);
+}
+
+.twinsock-cell--ok {
+    border-color: hsl(128, 60%, 38%);
+    background: hsl(120, 66%, 88%);
+    box-shadow: 0 0 0 5px hsl(128, 60%, 44%);
+}
+
+.twinsock-cell--bad {
+    border-color: hsl(6, 78%, 50%);
+    background: hsl(8, 90%, 90%);
+    box-shadow: 0 0 0 5px hsl(6, 82%, 58%);
+}
+
+.twinsock-tip {
+    color: var(--sk-ink);
+    text-shadow: var(--sk-textline);
+}

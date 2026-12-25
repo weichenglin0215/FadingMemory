@@ -81,7 +81,7 @@
 
             ctx.setMeta(kit.meta(['亮 ' + n + ' 盞', fmtBest(Reaction.getBest(ID))]));  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             /* 建立畫面元素：最上方的資訊區（「亮 N 盞」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、燈板 */
-            var T = kit.top(root, { tip: '準備…記住亮起來的燈' });
+            var T = kit.top(root, { tip: '準備…記住亮起來的窗' });
             T.setHead('亮 ' + n + ' 盞');
             var panel = h('div', { 'class': 'lights-panel' });
             var grid = h('div', { 'class': 'lights-grid' });
@@ -90,6 +90,9 @@
             grid.style.gridTemplateRows = 'repeat(' + g + ', 1fr)';
             panel.appendChild(grid);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             root.appendChild(panel);
+            var fxOn = !!window.Skin;
+            if (fxOn) { Skin.fx().clear(); panel.style.backgroundImage = 'url(' + Skin.sprite('lights-brick', 472, 640, brickArt, 1.5) + ')'; }
+            function lampAt(i) { return Skin.at(lamps[i], 0.5, 0.5); }
 
             /* 燈板是正方形：取可用寬高中較小的那個 */
             /* 燈板是正方形：取可用寬高較小的那個 */
@@ -106,6 +109,7 @@
                     el.addEventListener('pointerdown', function (e) { e.preventDefault(); tap(i); });  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
                     grid.appendChild(el);
                     lamps.push(el);
+                    if (fxOn) { el.classList.add('lights-lamp--win'); el.style.setProperty('--win-off', 'url(' + Skin.sprite('lights-off', 90, 90, windowArt(false, 0), 1.5) + ')'); el.style.setProperty('--win-on', 'url(' + Skin.sprite('lights-on' + (i * 5 + n) % 6, 90, 90, windowArt(true, (i * 5 + n) % 6), 1.5) + ')'); }
                 })(i);
             }
 
@@ -116,11 +120,13 @@
                 if (targets.indexOf(i) >= 0) {          /* indexOf：找元素在陣列（或字串）裡的位置，找不到回傳 −1（所以 < 0 代表「不在裡面」） */
                     hits++;
                     lamps[i].classList.add('lights-lamp--hit');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+                    if (fxOn) { var o = lampAt(i); Skin.fx().burst('star', o.x, o.y, { n: 8, cs: ['#ffe27a', '#ffffff'], s: [6, 11], v: [90, 240], life: [0.4, 0.8] }); }
                     Sfx.play('ok');                     /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                     if (hits >= n) levelClear();
                 } else {
                     lamps[i].classList.add('lights-lamp--bad');
-                    fail('點到沒亮過的燈了');
+
+                    fail('點到沒亮過的窗了');
                 }
             }
 
@@ -133,8 +139,13 @@
                 ctx.setMeta(kit.meta(['亮 ' + n + ' 盞', fmtBest(Reaction.getBest(ID))]));
                 T.time.clear();
                 Sfx.play('win');
+                lion(true);
+                if (fxOn) {                                               // 全對：只有答案的那幾扇窗跳一下（其他窗維持關燈，題目是哪幾扇才看得清楚），天上放煙火
+                    targets.forEach(function (t, k) { my.after(k * 60, function () { lamps[t].classList.add('lights-lamp--party'); }); });
+                    var pw = Skin.at(panel, 0.5, 0.2); [[-120, 0, '#ff9db0'], [110, 30, '#8fd6ff'], [0, -30, '#ffe27a']].forEach(function (f, k) { my.after(k * 170, function () { Skin.fx().burst('spark', pw.x + f[0], pw.y + f[1], { n: 22, cs: [f[2], '#ffffff'], s: [6, 13], v: [120, 330], g: 160, life: [0.5, 1] }); }); });
+                }
                 if (n >= N_MAX) { my.after(CLEAR_MS, finishAll); return; }
-                T.setTip(g !== gridFor(n + 1) ? '全對！燈板要變大了…' : '全對！再多一盞…');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+                T.setTip(g !== gridFor(n + 1) ? '全對！公寓要加蓋了…' : '全對！再多一盞…');  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
                 my.after(CLEAR_MS, function () { round(n + 1); });
             }
 
@@ -155,8 +166,8 @@
                 state = 'fail';
                 if (cd) cd.stop();                      /* 時間橫條停在原地（時間到的話就是整條紅色） */
                 /* 把還沒點到的目標用黃框標出來，讓玩家看到「剛才亮的是這些」 */
-                targets.forEach(function (t) { if (!tapped[t]) lamps[t].classList.add('lights-lamp--reveal'); });  /* forEach：對陣列的每個元素各做一次 */
-                my.after(1100, function () {
+                targets.forEach(function (t) { if (!tapped[t]) lamps[t].classList.add('lights-lamp--reveal'); }); lion(false);  /* forEach：對陣列的每個元素各做一次 */
+                kit.timedOut(reason === '時間到了'); my.after(kit.endWait(1100), function () {
                     state = 'done';
                     kit.result(root, {
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
@@ -179,11 +190,13 @@
                 targets.forEach(function (t) { lamps[t].classList.add('lights-lamp--lit'); });
                 my.after(showSecFor(n) * 1000, function () {
                     targets.forEach(function (t) { lamps[t].classList.remove('lights-lamp--lit'); });
-                    T.setTip('把剛才亮過的燈點出來（共 ' + n + ' 盞）');
+                    T.setTip('把剛才亮過的窗點出來（共 ' + n + ' 盞）');
                     my.after(AFTER_LIT_MS, function () {
                         state = 'recall';
+                        /* 第一次開場：一道月光斜斜掃過每一扇窗，窗戶輪流反光 ＝ 這些窗都可以點 */
+                        if (fxOn) Skin.intro(my, 'lights', 0, function (fx) { fx.play(1500, function (x, p) { if (state !== 'recall') return false; lamps.forEach(function (el, i) { var u = Skin.seg(p, 0.1 + (i % g + Math.floor(i / g)) * 0.07, 0.4 + (i % g + Math.floor(i / g)) * 0.07); if (u <= 0 || u >= 1) return; var a = Skin.at(el, 0, 0), b = Skin.at(el, 1, 1), w = b.x - a.x, hh = b.y - a.y; Skin.rr(x, a.x, a.y, w, hh, 6); x.save(); x.clip(); Skin.sweep(x, a.x, a.y, w, hh, u, 0.75); x.restore(); }); }); });
                         /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在「剛才亮過的燈」上（第一關的正確答案之一） */
-                        if (Reaction.kit.once('lights.hint')) Reaction.kit.hintOn(root, lamps[targets[0]], { mode: 'tap', text: '請點擊亮過的燈' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+                        if (Reaction.kit.once('lights.hint')) Reaction.kit.hintOn(root, lamps[targets[0]], { mode: 'tap', text: '請點擊亮過的窗' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
                         /* 倒數：kit.countdown 讓時間橫條由左向右增長，時間到就失敗 */
                         cd = kit.countdown(my, T.time, recallSecFor(n) * 1000, function () { if (state === 'recall') fail('時間到了'); });
                     });
@@ -202,11 +215,39 @@
         round(N_START);
     }
 
+    /* ═══ 主題外觀（V1.73）：公寓夜歸人 ═══ 燈板換成紅磚公寓，每一盞燈是一扇窗；亮燈的窗裡看得到住戶。 */
+    var SKIN = {
+        ink: 'light', flat: true,
+        bg: function (x, W, H) {
+            /* 夜晚的天空：一個顏色＋月亮、幾顆星星、遠處的樓（樓只用比天空淡一點的顏色，是配角） */
+            var S = Skin, r = S.rnd(6), i; x.fillStyle = '#3a4270'; x.fillRect(0, 0, W, H);
+            for (i = 0; i < 9; i++) { S.star(x, 20 + r() * (W - 40), 90 + r() * 90, 5, 4, 0.36, 0); x.fillStyle = '#f7e6a6'; x.fill(); }
+            for (i = 0; i < 9; i++) { x.fillStyle = '#4a5384'; x.fillRect(i * W / 8 - 26, H - 60 - r() * 90, 52, 200); }
+            S.circ(x, W - 62, 118, 21); S.box(x, '#ffe9a0', 4);
+        }
+    };
+    /* 夜晚的紅磚牆：暗的磚色，磚縫再暗一點；最上面一條屋簷 */
+    function brickArt(x, w, h) { var S = Skin; x.fillStyle = '#5b3d42'; x.fillRect(0, 0, w, h); x.beginPath(); for (var y = 0, j = 0; y < h; y += 26, j++) { x.moveTo(0, y); x.lineTo(w, y); for (var a = j % 2 ? 29 : 0; a < w; a += 58) { x.moveTo(a, y); x.lineTo(a, y + 26); } } x.strokeStyle = '#472e34'; x.lineWidth = 2.5; x.stroke(); x.fillStyle = '#7a5a52'; x.fillRect(0, 0, w, 14); x.fillStyle = '#3a2429'; x.fillRect(0, 14, w, 3); }
+    /* 一扇窗：on＝亮不亮；who＝住戶（0 揮手的人、1 貓、2 盆栽、3 一對情侶、4 看書的人、5 檯燈） */
+    function windowArt(on, who) { return function (x, w) { var S = Skin; S.rr(x, 0, 0, w, w, 5); x.fillStyle = on ? '#ffd84f' : '#2f3a63'; x.fill(); x.save(); x.clip();
+        if (on) { var k = '#6b4423'; x.fillStyle = k; x.save(); x.translate(w / 2, w); x.scale(w / 60, w / 60); if (who === 0) { S.circ(x, 0, -30, 9); x.fill(); S.rr(x, -12, -21, 24, 30, 10); x.fill(); S.line(x, [[10, -15], [18, -30]], k, 5.5); } else if (who === 1) { S.ell(x, 0, -8, 12, 12); x.fill(); S.circ(x, 0, -22, 9); x.fill(); [-1, 1].forEach(function (d) { x.beginPath(); x.moveTo(d * 2, -28); x.lineTo(d * 9, -36); x.lineTo(d * 9, -23); x.closePath(); x.fill(); }); S.line(x, [[10, -4], [20, -8], [20, -18]], k, 4); } else if (who === 2) { x.beginPath(); x.moveTo(-9, -14); x.lineTo(9, -14); x.lineTo(6, 2); x.lineTo(-6, 2); x.closePath(); x.fill(); [-0.9, -0.3, 0.3, 0.9].forEach(function (a) { S.at0(x, 0, -14, a, 1, function () { S.ell(x, 0, -12, 4, 13); x.fill(); }); }); } else if (who === 3) { [-9, 9].forEach(function (d) { S.circ(x, d, -26 - (d > 0 ? 3 : 0), 7.5); x.fill(); S.rr(x, d - 9, -19, 18, 26, 8); x.fill(); }); } else if (who === 4) { S.circ(x, -5, -28, 8.5); x.fill(); S.rr(x, -16, -20, 22, 28, 9); x.fill(); x.beginPath(); x.moveTo(4, -14); x.lineTo(18, -19); x.lineTo(18, -8); x.lineTo(4, -4); x.closePath(); x.fill(); } else { x.beginPath(); x.moveTo(-6, -36); x.lineTo(6, -36); x.lineTo(13, -20); x.lineTo(-13, -20); x.closePath(); x.fill(); S.line(x, [[0, -20], [0, 0]], k, 4); } x.restore(); }
+        x.fillStyle = on ? '#fff6d8' : '#4d5a8a'; [-1, 1].forEach(function (d) { x.beginPath(); x.moveTo(w / 2 + d * w / 2, 0); x.lineTo(w / 2 + d * w * 0.2, 0); x.quadraticCurveTo(w / 2 + d * w * 0.27, w * 0.4, w / 2 + d * w / 2, w * 0.62); x.closePath(); x.fill(); });          /* 兩邊的窗簾 */
+        x.restore(); x.fillStyle = '#4a2c18'; x.fillRect(w / 2 - 2.5, 0, 5, w); x.fillRect(0, w * 0.46, w, 5);          /* 十字窗格：跟窗框一樣的深色木頭 */ }; }
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(), y = fx.H - 4;
+        /* 不要站在答案的窗戶前面：點對的（綠框）、沒點到的（虛線框）都要看得到 */
+        Reaction.kit.ownLion(fx, { x: Mascot.spot(document.querySelectorAll('.lights-lamp--hit, .lights-lamp--reveal'), [fx.W / 2, 70, fx.W - 70], y, 230), y: y, h: 150,          /* 230：比身高 150 大，因為窗戶很大，只蓋到下半截也算 */ moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '點燈記憶',
-        rule: '燈板上有幾盞燈會同時短暫亮起，**記住它們的位置**。熄滅後，**把剛才亮過的燈一個一個點出來**。全對就多亮一盞，點錯或超時就結束，看你最多記得住幾盞！',
+        rule: '公寓裡有幾扇窗會同時短暫亮燈，**記住它們的位置**。熄燈後，**把剛才亮過的窗一扇一扇點出來**。全對就多亮一盞，點錯或超時就結束，看你最多記得住幾盞！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

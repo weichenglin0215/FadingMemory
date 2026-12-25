@@ -247,6 +247,7 @@
             var svg = kit.svg('svg', { 'class': 'bread-svg', viewBox: '0 0 ' + SW + ' ' + SH, preserveAspectRatio: 'xMidYMid meet' }, zone);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
             /* 麵包左上角在 SVG 裡的位置（水平置中） */
             var OX = (SW - W) / 2;                       /* 麵包左上角在 SVG 的位置 */
+            if (window.Skin) Skin.img(svg, 'bread-counter', 0, 0, SW, SH, counterArt);
             var gBread = kit.svg('g', { transform: 'translate(' + OX + ' ' + BREAD_Y + ')' }, svg);
             /* 秤的位置：平台在 y=350（以前是 400，往上移 50），秤的下面留出約 100 個單位的空間顯示「差距 X.XXXX%」與「過關！／沒過關」 */
             var PLAT_W = 200, PLAT_Y = 350, SCALE_CX = [SW * 0.25, SW * 0.75];
@@ -287,6 +288,7 @@
                 grams = Math.round(kit.randFloat(G_MIN, G_MAX) * 10) / 10;  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
                 scaleEls.forEach(function (s) { s.txt.textContent = '0.0 g'; s.txt.classList.remove('bread-sgram--on'); s.plat.setAttribute('y', PLAT_Y); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 var poly = kit.svg('polygon', { 'class': 'bread-bread', points: B.pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') }, gBread);
+                if (window.Skin) { Skin.fx().clear(); poly.style.fill = Skin.pat('bread-crumb', 120, 120, crumbPat); poly.setAttribute('filter', 'none'); }
                 /* 麵包上的紋路，單純裝飾 */
                 gKnife = kit.svg('g', { 'class': 'bread-knife' }, gBread);
                 kit.svg('line', { 'class': 'bread-knife__line', x1: 0, y1: -30, x2: 0, y2: HB + 30 }, gKnife);
@@ -296,6 +298,20 @@
                 moveKnife(knife);
                 state = 'aim';
                 btnCut.disabled = false;
+                /* 開場示範：刀子滑進來 → 閃光 → 左右各晃一下 → 轉成垂直的窄線（手指一碰就立刻結束示範） */
+                if (window.Skin) {
+                    var gk = gKnife, done = function () { gk.style.opacity = ''; };
+                    if (Skin.intro(my, 'bread', 60, function (fx) {
+                        fx.play(2300, function (x, p) {
+                            if (state !== 'aim' || drag || gKnife !== gk) { done(); return false; }
+                            var S = Skin, q = S.sv(svg), kx = q.x + (OX + knife) * q.k, ky = q.y + (BREAD_Y - 8) * q.k, a = S.out(S.seg(p, 0, 0.26)), g = S.seg(p, 0.28, 0.48), sw = Math.sin(S.seg(p, 0.48, 0.7) * Math.PI * 2) * 46, tn = S.io(S.seg(p, 0.7, 0.9)), end = S.seg(p, 0.9, 1);
+                            var x0 = S.lerp(-330, fx.W * 0.36, a) + sw, y0 = q.y + 118 * q.k;
+                            x.globalAlpha = 1 - end; Skin.at0(x, S.lerp(x0, kx, tn), S.lerp(y0, ky, tn), tn * Math.PI / 2, [1, S.lerp(1, 0.1, tn)], function () { breadKnife(x, g); });
+                            gk.style.opacity = end;
+                            if (p >= 0.995) done();
+                        }, { done: done });
+                    })) gk.style.opacity = 0;
+                }
                 setInfo();
                 /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到就在刀子目前的位置切下去 */
                 cd = kit.countdown(my, T.time, TIME_S * 1000, function () { cut(); });
@@ -387,7 +403,8 @@
                 var parts = [{ pts: left, side: 0 }, { pts: right, side: 1 }];
                 parts.forEach(function (pt) {           /* forEach：對陣列的每個元素各做一次 */
                     var g = kit.svg('g', {}, gBread);
-                    kit.svg('polygon', { 'class': 'bread-bread', points: pt.pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' ') }, g);
+                    var half = kit.svg('polygon', { 'class': 'bread-bread', points: pt.pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' ') }, g);
+                    if (window.Skin) half.style.fill = Skin.pat('bread-crumb', 120, 120, crumbPat);
                     var xs = pt.pts.map(function (p) { return p[0]; }), ys = pt.pts.map(function (p) { return p[1]; });
                     var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs), maxY = Math.max.apply(null, ys);
                     /* 目標：piece 的底邊貼在秤盤上方，水平置中在秤盤上（座標換到 gBread 的座標系） */
@@ -397,6 +414,11 @@
                 });
                 var plat = scaleEls;
                 /* 掉落動畫：先往兩側分開（水平緩動），同時重力下墜（垂直 e² 加速） */
+                if (window.Skin) {           // 刀子切下去的瞬間：一道白光、麵包屑往兩邊噴
+                    var kq = Skin.sv(svg), kx0 = kq.x + (OX + c) * kq.k, ky0 = kq.y + (BREAD_Y + HB / 2) * kq.k;
+                    Skin.fx().play(260, function (x, p) { x.globalAlpha = 1 - p; Skin.line(x, [[kx0, kq.y + (BREAD_Y - 30) * kq.k], [kx0, kq.y + (BREAD_Y + HB + 30) * kq.k]], '#ffffff', 12 * (1 - p) + 2); });
+                    Skin.fx().burst('crumb', kx0, ky0, { n: 26, cs: ['#d99a4a', '#f3d79a', '#b87430'], s: [4, 9], v: [80, 300], h: 120, life: [0.6, 1.1] });
+                }
                 my.tween(FALL_MS, function (e) {        /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
                     /* 先往兩側分開一點，同時重力下墜（ease-in） */
                     parts.forEach(function (pt) {
@@ -435,6 +457,14 @@
                 diffTxt.setAttribute('class', 'bread-vd bread-vd--on');
                 wordTxt.textContent = pass ? '過關！' : '沒過關';
                 wordTxt.setAttribute('class', 'bread-vw ' + (pass ? 'bread-vw--ok' : 'bread-vw--bad'));
+                if (window.Skin) {           // 兩塊麵包長出表情：過關一起笑著跳、灑愛心；沒過關，比較輕的那塊哭、比較重的那塊嚇一跳
+                    var fx = Skin.fx(), lv0 = level, vL = Skin.sv(svg); lion(pass, vL.y + 232 * vL.k);
+                    fx.play(pass ? 2600 : 1700, function (x, p, t) {
+                        if (state !== 'verdict' || level !== lv0) return false;
+                        Skin.onSv(x, svg, function () { SCALE_CX.forEach(function (cx, i) { var hop = pass ? Math.abs(Math.sin(t / 160 + i)) * 7 : 0, m = pass ? 'happy' : ((wc.wL < wc.wR) === !i ? 'cry' : 'wow'); x.globalAlpha = Math.min(1, t / 250); Skin.cast.face(x, cx, PLAT_Y - 34 - hop, 15, 6, { mood: m, t: t }, { my: 14, mw: 7, ink: '#5a2f14' }); }); });
+                    });
+                    if (pass) { var vq = Skin.sv(svg); SCALE_CX.forEach(function (cx) { fx.burst('heart', vq.x + cx * vq.k, vq.y + (PLAT_Y - 60) * vq.k, { n: 12, cs: ['#e8564a', '#ff9f9a', '#ffd24d'], s: [8, 15], v: [150, 360], ang: -Math.PI / 2, spread: 1.6, life: [0.9, 1.5] }); }); }
+                }
                 if (pass) {
                     cleared = level;
                     if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
@@ -447,7 +477,7 @@
                     T.setTip('差距 ' + wc.diff.toFixed(4) + '%，超過標準 ' + thr.toFixed(4) + '%');
                     T.tip.classList.add('bread-info--bad');
                     var back = kit.resumeFrom(level);
-                    my.after(1600, function () {
+                    my.after(kit.endWait(1600), function () {
                         T.tip.classList.remove('bread-info--bad');
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
@@ -485,8 +515,35 @@
         kit.enter(ID, round);
     }
 
+    /* ═══ 主題外觀（V1.73）：早餐店切吐司 ═══
+       開場：麵包刀從左邊滑進來，刀面閃一道光，再轉成垂直朝下，只剩一條很窄的白線（才不會擋住判斷）。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            Skin.wood(x, 0, 0, W, H, { c: '#f7e9cf', line: '#e3cda8', n: 7, seed: 21 });          // 整張木頭桌面
+        }
+    };
+    /* 切麵包的砧板（貼在 SVG 最底層）：一塊純色的板子＋掛孔，是配角 */
+    function counterArt(x, w, h) {
+        var S = Skin; S.side(function () { S.rr(x, 16, 14, w - 32, 224, 20); S.box(x, '#dba566', 5); S.circ(x, w - 40, 126, 7); S.box(x, '#fdf6e2', 4); });
+    }
+    function crumbPat(x, w, h) { x.fillStyle = '#ffdf94'; x.fillRect(0, 0, w, h); }          // 麵包體：一個顏色，不畫顆粒
+    /* 麵包刀（刀尖朝右，原點在刀柄與刀身的交界）；g 0～1＝反光走到哪裡 */
+    function breadKnife(x, g) {
+        var S = Skin; x.beginPath(); x.moveTo(0, -17); x.lineTo(236, -15); x.quadraticCurveTo(262, -12, 266, 4); for (var i = 0; i <= 24; i++) { var q = 262 - i * 10.9; x.lineTo(q, 17 + (i % 2 ? 4 : 0)); } x.lineTo(0, 19); x.closePath(); x.fillStyle = '#e4ebf0'; x.fill();
+        x.save(); x.clip(); if (g > 0 && g < 1) { x.translate(-60 + 380 * g, 0); x.transform(1, 0, -0.5, 1, 0, 0); x.fillStyle = '#ffffff'; x.fillRect(-12, -30, 24, 60); } x.restore(); S.edge(x, 5);
+        S.rr(x, -118, -16, 122, 32, 13); S.box(x, '#c9763c', 5); [-96, -58, -20].forEach(function (q) { S.circ(x, q, 0, 4.4); x.fillStyle = '#ffe08a'; x.fill(); });
+    }
+    /* 吉祥物舞獅：麵包搬到秤上之後，砧板空出來，舞獅就站在砧板中間。foot＝腳底的 y */
+    function lion(pass, foot) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: 250, y: foot, h: 172, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '秤麵包重量',
         rule: '把麵包切成左右兩半，兩半會掉到左右兩個電子秤上秤重。拖曳手指決定刀的位置（慢慢移動可以微調，也可以按 ◀ ▶），按「切下去」就切。**兩邊重量差距要在標準以內才能過關**：第 1 關 10%，之後慢慢收緊（第 30 關起 1%）。麵包有方塊、三角形、菱形、香蕉、葫蘆、啞鈴、雲朵、波浪等各種形狀，而且左右不對稱，**越後面兩邊差得越多**，不能直接切正中間！每一關限時 1 分鐘，時間到就在刀子目前的位置切下去。',

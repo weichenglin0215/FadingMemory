@@ -60,3 +60,58 @@
     border-style: dashed;                               /* 邊框線型：dashed */
     box-shadow: 0 0 14px 3px rgba(255, 212, 59, 0.7);   /* 方塊陰影（立體感） */
 }
+
+/* ═══ 主題外觀（V1.73）：公寓夜歸人 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 公寓外牆（紅磚圖由 js 貼上） */
+.lights-panel {
+    background: hsl(350, 20%, 30%) center / 100% 100% no-repeat;
+    border-color: hsl(350, 24%, 18%);
+}
+
+/* 一扇窗：大小、位置跟原本的燈一樣，只是從圓形變成方形；窗景圖由 js 用 --win-on／--win-off 給 */
+.lights-lamp--win {
+    border-color: hsl(24, 46%, 27%);                    /* 深色木頭窗框 */
+    border-radius: 12px 12px 6px 6px;
+    background: hsl(227, 36%, 29%) var(--win-off) center / 100% 100% no-repeat;
+    background-origin: padding-box;
+    background-clip: padding-box;
+    box-shadow: 0 0 0 4px hsl(20, 50%, 12%);
+}
+
+.lights-lamp--win.lights-lamp--lit,
+.lights-lamp--win.lights-lamp--hit,
+.lights-lamp--win.lights-lamp--party,
+.lights-lamp--win.lights-lamp--reveal {
+    background-image: var(--win-on);
+}
+
+.lights-lamp--win.lights-lamp--lit {
+    border-color: hsl(46, 100%, 78%);
+    box-shadow: 0 0 0 4px hsl(20, 50%, 12%), 0 0 0 9px hsl(46, 100%, 62%);
+}
+
+.lights-lamp--win.lights-lamp--hit {
+    border-color: hsl(128, 62%, 52%);
+    box-shadow: 0 0 0 4px hsl(20, 50%, 12%);
+}
+
+.lights-lamp--win.lights-lamp--party {
+    animation: lights-party 0.36s ease-out;
+    box-shadow: 0 0 0 4px hsl(20, 50%, 12%), 0 0 0 8px hsl(46, 100%, 62%);
+}
+
+.lights-lamp--win.lights-lamp--bad {
+    border-color: hsl(6, 88%, 60%);
+    background-color: hsl(6, 60%, 34%);
+    background-image: none;
+}
+
+.lights-lamp--win.lights-lamp--reveal {
+    border-color: hsl(122, 90%, 62%);
+}
+
+@keyframes lights-party {
+    0% { filter: brightness(1.7); }
+    100% { filter: brightness(1); }
+}

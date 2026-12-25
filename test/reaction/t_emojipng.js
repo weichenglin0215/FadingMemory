@@ -74,5 +74,15 @@ ok(/Reaction\.emojiPng/.test(srcF) && /EP\.draw\(/.test(srcF) && /EP\.load\(/.te
 // 圖集在 sw.js 的離線清單裡
 ok(/'img\/emoji\/emoji\.png'/.test(rd('sw.js')) && /'js\/emoji_png\.js'/.test(rd('sw.js')), '離線快取清單（sw.js）有圖集與 emoji_png.js');
 
+// 第二張圖集（V1.73：食物飲料、活動、旅遊地點三大類其餘的圖案）與授權檔
+ok(EP.MORE.length >= 350 && new Set(EP.LIST.concat(EP.MORE)).size === EP.LIST.length + EP.MORE.length, '第二張清單不重複，也不跟第一張重複（' + EP.MORE.length + ' 個）');
+{ const p2 = fs.readFileSync(path.join(ROOT, 'img/emoji/emoji_more.png'));
+  ok(p2.readUInt32BE(16) === EP.COLS * EP.CELL && p2.readUInt32BE(20) === Math.ceil(EP.MORE.length / EP.COLS) * EP.CELL && p2[25] === 6, '第二張圖集尺寸對得上清單、帶透明度'); }
+ok(EP.has('🧋') && EP.index('🧋') === -1 && EP.where('🧋').s === 1 && EP.where('🐶').s === 0, '第二張的圖案查得到，index（第一張的格號）回傳 −1');
+{ const code = k => Array.from(k).map(c => c.codePointAt(0).toString(16)).join('-');
+  ok(EP.LIST.concat(EP.MORE).every(k => k === '✚' || fs.existsSync(path.join(ROOT, 'test/reaction/emoji_src', code(k) + '.svg'))), '每個圖案都有原始 SVG（重跑才不會少圖）'); }
+ok(/MIT License/.test(rd('img/emoji/LICENSE.txt')) && /Microsoft/.test(rd('img/emoji/LICENSE.txt')), '圖集旁邊有授權條款');
+ok(!/emoji_more\.png/.test(rd('sw.js')), '第二張還沒有遊戲用到，不放進離線下載清單');
+
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');
 process.exitCode = bad ? 1 : 0;

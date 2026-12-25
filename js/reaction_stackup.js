@@ -70,12 +70,12 @@
     /* mount：選單按下這款遊戲時會呼叫它。把「闖關」的流程（第幾關、過關、失敗、結算、最佳紀錄）交給共用骨架 kit.run，我們只提供 setup（每一關怎麼畫）、rating（評語）等小零件。 */
     function mount(root, ctx) {
         kit.run(root, ctx, {
-            id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 8, resume: false,
+            id: ID, G: G, maxLevel: MAX_LEVEL, goodAt: 8, resume: false, passCard: false,   /* passCard: false：疊好一塊直接換下一塊，不跳「通過第 N 關！」彈窗打斷節奏 */
             numText: function (v) { return v + ' 塊'; },
             rating: rating,
             head: function (level) { return '第 ' + level + ' 塊'; },
             lines: function (S) { return ['成功疊了 ' + S.cleared + ' 塊']; },
-            stageClass: 'stackfield-stage',
+            stageClass: 'stackfield-stage stackup-stage',
             setup: setup
         });
     }
@@ -96,7 +96,12 @@
         api.info = { block: block, towerSize: mySim.blocks.length, W: W, ZH: ZH };
         console.log('[重心疊疊樂] 第 ' + level + ' 塊：' + ({ rect: '長方形', trap: '梯形', tri: '三角形' })[block.kind] + '，寬 ' + block.w + 'px；塔上已有 ' + mySim.blocks.length + ' 塊');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
-        var f = SU.field(api, { W: W, ZH: ZH, previewH: PREVIEW_H, trapTop: TRAP_TOP, guide: 'center' });
+        var f = SU.field(api, { W: W, ZH: ZH, previewH: PREVIEW_H, trapTop: TRAP_TOP, guide: 'center', art: ART });
+        var fxOn = !!window.Skin, landAt = null;
+        if (fxOn) {
+            f.svg.querySelector('.stackfield-floor').style.fill = Skin.pat('stackup-table', W + 8, 38, tableArt, { x: -4, y: f.sy(0) });
+            ART.land = function (spec, cx, y) { landAt = { x: cx, y: y }; var o = Skin.sv(f.svg), X = o.x + cx * o.k, Y = o.y + (y + spec.h / 2) * o.k; Skin.fx().burst('dot', X, Y, { n: 10, w: spec.w * o.k, cs: ['hsl(' + spec.hue + ',86%,66%)', '#ffffff'], s: [3, 6], v: [70, 190], ang: -Math.PI / 2, spread: 2.6, g: 620, life: [0.25, 0.5] }); };          // 落下時濺起幾滴果凍珠
+        }
         f.sync(mySim.blocks);
         f.setPiece(block);
         /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，沿著橫桿左右移動 */
@@ -112,7 +117,8 @@
                 if (res.ok) {
                     mySim.commit();
                     f.sync(mySim.blocks);
-                    f.message('留在畫面上，過關！', 'ok');
+                    f.message('站穩了！', 'ok');
+                if (fxOn && landAt) { var o = Skin.sv(f.svg), nb = mySim.blocks[mySim.blocks.length - 1], X = o.x + (nb ? nb.x : landAt.x) * o.k, Y = o.y + (nb ? f.sy(nb.y) : landAt.y) * o.k; Skin.fx().burst('spark', X, Y, { n: 14, cs: ['#ffffff', '#ffe27a', 'hsl(' + block.hue + ',90%,72%)'], s: [8, 15], v: [90, 280], g: 60, life: [0.4, 0.8] }); if (level % 5 === 0) { Skin.fx().rain('confetti', { n: 34 }); cheer('happy'); } }          // 每疊 5 塊舞獅出來慶祝
                     api.pass({ gain: 1, delay: 600 });  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
                     return;
                 }
@@ -121,12 +127,19 @@
                 f.markFallen(outIds.concat(res.ceiling));   /* 出局的方塊框成紅色 */
                 f.markOut(mySim.blocks, outIds);            /* 滑出去的那一邊畫紅色箭頭 */
                 f.message(FAIL_TEXT[why] || '失敗了', 'bad');
+            if (fxOn) { cheer('cry'); var ob = Skin.sv(f.svg), side = landAt && landAt.x < W / 2 ? 0 : W; Skin.fx().burst('drop', ob.x + side * ob.k, ob.y + f.sy(0) * ob.k, { n: 26, cs: ['hsl(' + block.hue + ',86%,62%)', 'hsl(' + block.hue + ',90%,76%)'], s: [7, 15], v: [160, 460], ang: -Math.PI / 2, spread: 2, g: 900, life: [0.6, 1.1] }); }
                 api.fail({ delay: FAIL_DELAY_MS, lines: [FAIL_TEXT[why] || '失敗了', '塔上原本站穩了 ' + api.S.cleared + ' 塊'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
             });
         }
         f.onDrop(drop);
         /* 時間限制（V1.58.0）：時間橫條跑完就把方塊放在目前的位置（api.timer 會在畫面最上方的時間橫條上顯示剩餘時間；按「放下」時 drop 會先停掉倒數） */
         api.timer(TIME_S * 1000, function () { drop(); });
+        /* 舞獅從左下角跳出來（happy 比 YA、cry 哭） */
+        function cheer(m) { lion(m === 'happy'); }
+        /* 開場示範：一塊果凍的影子左右滑，再直直掉到桌上 ＝ 選好位置、放下 */
+        if (fxOn && level === 1) Skin.intro(api.my, 'stackup', 350, function (fx) {
+            fx.play(2300, function (x, p) { if (f.locked()) return false; var o = Skin.sv(f.svg), w = 92 * o.k, hh = BLOCK_H * o.k, cx = o.x + W / 2 * o.k + Math.sin(Skin.seg(p, 0, 0.6) * Math.PI * 2) * 120, y0 = o.y + 150, y1 = o.y + f.sy(0) * o.k - hh, q = Skin.seg(p, 0.62, 0.76), y = Skin.lerp(y0, y1, q * q); x.globalAlpha = Math.min(1, p * 8) * (p > 0.86 ? (1 - p) / 0.14 : 1) * 0.85; Skin.rr(x, cx - w / 2, y, w, hh, 7); Skin.box(x, '#ff9db0', 5); Skin.shine(x, cx - 30, y + 12, 8, 4); if (p < 0.62) Skin.arrowPair(x, cx, y + hh / 2, w / 2 + 14, p, '#f08a2c'); if (q >= 1 && p < 0.86) { x.strokeStyle = '#f08a2c'; x.lineWidth = 4; x.lineCap = 'round'; [-1, 1].forEach(function (d) { [0, 1].forEach(function (k) { x.beginPath(); x.moveTo(cx + d * (w / 2 + 8 + k * 10), y1 + hh - 4 - k * 14); x.lineTo(cx + d * (w / 2 + 22 + k * 8), y1 + hh - 10 - k * 22); x.stroke(); }); }); } });
+        });
 
         /* 驗證用：solve 放在一個站得住的位置；wrong 放在一個會失敗的位置（找不到就直接判失敗） */
         function towerCenter() {
@@ -148,11 +161,37 @@
         api.sim = mySim;
     }
 
+    /* ═══ 主題外觀（V1.73）：餐桌上的果凍塔 ═══
+       方塊是一塊塊純色的果凍（一顆亮光點、有笑臉），但掉落與碰撞完全照原本的，一樣是硬的。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { var S = Skin; x.fillStyle = '#fdf6e2'; x.fillRect(0, 0, W, H); x.fillStyle = '#fcf0d3'; for (var i = 0; i < W; i += 96) x.fillRect(i, 0, 48, H); S.side(function () { S.gingham(x, 0, H - 150, W, 150, '#ef8a80', 44); S.line(x, [[0, H - 150], [W, H - 150]], S.INK, 2.5); }); }          // 淡色牆面、格子桌巾（配角）
+    };
+    var ART = {
+        block: function (g, spec, pts) {
+            var kit = Reaction.kit, hu = spec.hue, p = g.firstChild, w = spec.w, H = spec.h;
+            p.style.fill = 'hsl(' + hu + ',84%,68%)'; p.style.stroke = Skin.INK; p.style.strokeWidth = 5;
+            /* 左上角一顆白色亮光點 */
+            if (w > 34) kit.svg('ellipse', { 'class': 'stackup-gloss', cx: (-w * (spec.kind === 'rect' ? 0.34 : 0.14)).toFixed(1), cy: (-H * (spec.kind === 'tri' ? 0.05 : 0.2)).toFixed(1), rx: Math.min(9, w * 0.1).toFixed(1), ry: 4 }, g);
+            if (w > 58) { var ink = 'hsl(' + hu + ',60%,22%)', fy = spec.kind === 'rect' ? 2 : 6; [-8, 8].forEach(function (dx) { kit.svg('circle', { 'class': 'stackup-eye', cx: dx, cy: fy, r: 2.5, fill: ink }, g); }); kit.svg('path', { 'class': 'stackup-smile', d: 'M-4,' + (fy + 5) + ' Q0,' + (fy + 9.5) + ' 4,' + (fy + 5), stroke: ink }, g); }
+        },
+        knob: function () { return Skin.sprite('stackup-knob', 48, 48, function (x) { var S = Skin; S.circ(x, 24, 24, 20); S.box(x, '#ff8f80', 5); x.strokeStyle = S.INK; x.lineWidth = 4.6; x.lineCap = x.lineJoin = 'round'; [-1, 1].forEach(function (d) { x.beginPath(); x.moveTo(24 + d * 6, 18); x.lineTo(24 + d * 12.5, 25); x.lineTo(24 + d * 6, 32); x.stroke(); }); }, 3); }
+    };
+    /* 餐桌的木頭桌面 */
+    function tableArt(x, w, h) { Skin.wood(x, 0, 0, w, h, { c: '#e2b275', n: 1, seed: 4 }); }
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: 66, y: fx.H - 4, h: 150, now: pass, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '重心疊疊樂',
-        rule: '上方有一個方塊，拖曳下方的橫桿決定它落下的左右位置，按「放下」就會掉下去。方塊照真實的物理掉落和碰撞，**歪著、倒下、卡在縫裡都沒關係**。只有**某一塊滑出畫面九成**，或疊到碰天花板才結束。越後面越常出現梯形和三角形。每一塊限時 15 秒，時間到就放在目前的位置。看你能疊幾塊！',
+        rule: '上方有一塊果凍，拖曳下方的橫桿決定它落下的左右位置，按「放下」就會掉下去。果凍很硬，照真實的物理掉落和碰撞，**歪著、倒下、卡在縫裡都沒關係**。只有**某一塊滑出畫面九成**，或疊到碰天花板才結束。越後面越常出現梯形和三角形。每一塊限時 15 秒，時間到就放在目前的位置。看你能疊幾塊！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

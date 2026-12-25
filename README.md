@@ -9,7 +9,7 @@
 
 ### 👉 [立即開始玩](https://weichenglin0215.github.io/FadingMemory/) 👈
 
-目前版本 **V1.72.0.0**　｜　**181 款**小遊戲　｜　免安裝、免註冊　｜　[更新歷程與重點](GITHUB主要更新歷程.md)
+目前版本 **V1.73.0.0**　｜　**181 款**小遊戲　｜　免安裝、免註冊　｜　[更新歷程與重點](GITHUB主要更新歷程.md)
 
 </div>
 
@@ -497,6 +497,9 @@ js/sfx.js                              共用音效模組（8-bit 風格短音�
 js/reaction_core.js                    「秒反應」共用引擎（小遊戲登記清單、最佳紀錄存取；不含任何遊戲內容）
 js/reaction_kit.js                     「秒反應」共用工具（一局的生命週期 kit.round、線性難度 kit.ramp、鋸齒難度 kit.wave、SVG、鏡頭推進、結算卡片、按住／放開…）
 js/reaction_kit2.js                    「秒反應」第二批共用工具（操作提示 kit.fingerHint、慢速微調拖曳 kit.dragDamp、闖關骨架 kit.run、單回合骨架 kit.single、開始遮罩、碼表）
+js/skin.js                             主題外觀的共用工具（V1.73.0.0）：背景、材質、碎片特效、開場示範
+js/skin_cast.js                        主題外觀的小動物與共用場景（V1.73.0.0）
+js/mascot.js                           吉祥物舞獅（V1.73.0.0）；何時出場、用什麼表情由 js/reaction_kit.js 決定
 js/reaction_bgstripe.js                干擾用「動態條紋背景」共用元件 kit.bgStripe（花紋形式、色彩差異、間隔寬度、移動方式與速度、旋轉速度、出現的關卡都能用參數調；各遊戲參數區的 BG 設定）
 js/reaction_speed.js                   「秒反應」・零秒出手
 js/reaction_drop.js                    「秒反應」・神準落下
@@ -520,6 +523,8 @@ js/grade.js                            學歷階段（V1.57.4.0）：把成績�
 js/strengths.js                        「👑我的強項」彈窗：雷達圖（SVG）與分類清單，分類跟著 js/menu.js 的 GAME_TABS／GAME_CELLS 走
 js/ghostleg_core.js                    鬼腳圖的共用工具（GhostlegCore：蓋圖、走路線、找「＝」、畫棋盤；鬼腳圖、鬼腳圖減一 都用它，各自帶參數；鬼腳圖減一 的出題在自己的檔案）
 img/reaction/<id>.png                  選單每一格的縮圖（160 張，高 256 像素；make_icons.mjs 產生）
+img/mascot/lion.png                    舞獅的表情圖集（test/reaction/make_mascot.py 產生）
+img/emoji/                             emoji 圖集（微軟 Fluent 平面版＋黑框；test/reaction/make_emoji_png.mjs 產生）
 css/dialog.css                         ★ 彈窗公版樣式（玩法說明、世界前 30 名、暱稱、進榜恭喜、結算、我有話要說共用一個外框與卡片；數值在 theme.css 的「彈窗公版」段）
 js/dialog.js                           ★ 彈窗公版（Dlg.open／Dlg.rule／Dlg.feedback／Dlg.toast）；彈窗蓋在標題列下面，「返回」隨時點得到
 js/reaction_kit4.js                     「秒反應」第四批共用小工具（方格地圖 kit.gridNeighbors／gridAdjacent／gridConnected／gridParityOk／hamPath：接電線等走格子的遊戲共用；V1.44.1 新增蜿蜒曲線 kit.meander／selfClear：照抄曲線使用；誰先到？V1.61.1.0 起改用自己的畫法）
@@ -578,6 +583,7 @@ vendor/qrcode.min.js                   qrcodejs 1.0.0（MIT 授權，來自 cdnj
 note/FadingMemory企劃書.md              企劃書（給人看）
 note/FadingMemory製作規範.md            製作規範（給 AI／開發者看）
 note/FadingMemory記憶混淆說明.md        記憶為什麼會混淆、出題規則（題目產生器的設計依據）
+note/介面規劃注意事項.md                畫風、主角配角、節奏與舞獅的規則（V1.73.0.0）
 note/難度設計報告.md                    邏輯、數字 65 款的出題邏輯、難度因素與改版前後的量測（V1.71.0.0）
 note/新遊戲企劃200款.md                 第 221～420 款新遊戲的玩法構想＋題材美術＋自審（V1.33.0，等使用者圈選）
 screen_adaptive.*                      早期專案的參考檔，遊戲不引用
@@ -591,4 +597,5 @@ screen_adaptive.*                      早期專案的參考檔，遊戲不引�
 
 - Three.js（MIT）、qrcodejs（MIT）放在 `vendor/`。
 - 字型來自 Google Fonts（Noto Sans TC、Noto Serif TC，SIL OFL）。
+- emoji 圖案改作自 [Microsoft Fluent UI Emoji](https://github.com/microsoft/fluentui-emoji) 平面版（MIT，加上黑色外框），條款在 `img/emoji/LICENSE.txt`。
 - 感謝所有留下意見的玩家。

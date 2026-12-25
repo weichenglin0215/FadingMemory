@@ -211,6 +211,13 @@
         var targetEl = draw(gTarget, target, 'area-target');
         var gMine = kit.svg('g', {}, svg);                 /* 你的圖形：整組平移到中心位置，圖形本身依目前大小重畫 */
         var mineEl = draw(gMine, shapeOf(q.ans, s * s), 'area-mine');
+        /* 主題：兩塊布的花紋、布裡面那一圈縫線 */
+        var stitchT = null, stitchM = null;
+        if (window.Skin) {
+            targetEl.style.fill = clothFill('target'); mineEl.style.fill = clothFill('mine');
+            stitchT = draw(gTarget, target, 'area-stitch'); stitchT.setAttribute('transform', 'scale(0.93)');
+            stitchM = draw(gMine, shapeOf(q.ans, s * s), 'area-stitch area-stitch--m'); stitchM.setAttribute('transform', 'scale(0.92)');
+        }
         var dot = kit.svg('circle', { cx: 0, cy: 0, r: 5, 'class': 'area-dot' }, gMine);   /* 中心點：縮放時不會動的地方 */
         var handle = kit.svg('polygon', { points: arrowPoints(HANDLE).map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '), 'class': 'area-handle' }, svg);
         var top = h('div', { 'class': 'area-top', text: '黃色是題目，綠色是你的' + ANS_NAME[q.ans] });
@@ -222,8 +229,11 @@
         /* 重畫你的圖形與手柄（大小變了就呼叫一次） */
         function paint() {
             var sh = shapeOf(q.ans, s * s);
-            if (sh.kind === 'circle') mineEl.setAttribute('r', sh.r);     /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
-            else mineEl.setAttribute('points', sh.pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' '));
+            [mineEl, stitchM].forEach(function (el) {
+                if (!el) return;
+                if (sh.kind === 'circle') el.setAttribute('r', sh.r);
+                else el.setAttribute('points', sh.pts.map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' '));
+            });
             gMine.setAttribute('transform', 'translate(' + L.cx + ' ' + L.mineY.toFixed(2) + ')');
             var hp = handleShow(handlePos(L.cx, L.mineY, per, s), W, H);
             handle.setAttribute('transform', 'translate(' + hp.x.toFixed(2) + ' ' + hp.y.toFixed(2) + ')');
@@ -238,6 +248,18 @@
             hint = kit.fingerHint(stage, { mode: 'drag', x: p0.x, y: p0.y, dx: p1.x - p0.x, dy: p1.y - p0.y, delay: 400, text: '請拖曳十字箭頭調整圖形大小' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
         }
         function hideHint() { if (hint) { hint.remove(); hint = null; } }
+
+        /* 開場示範：我的布變大、變小各一次（虛線的影子），十字箭頭跟著動，讓玩家知道「拖箭頭＝放大縮小」 */
+        if (window.Skin) Skin.intro(my, 'area', 500, function (fx) {
+            var o = Skin.at(stage);
+            fx.play(2300, function (x, p) {
+                if (locked) return false;
+                var k = 1 + Math.sin(p * Math.PI * 2) * 0.2, sh = shapeOf(q.ans, s * s * k * k), at = outline(sh, o.x + L.cx, o.y + L.mineY), hp = handleShow(handlePos(L.cx, L.mineY, per, s * k), W, H);
+                x.globalAlpha = Math.min(1, Math.sin(p * Math.PI) * 3);
+                x.beginPath(); for (var i = 0; i < 96; i++) { var e = at(i / 96); if (i) x.lineTo(e.x, e.y); else x.moveTo(e.x, e.y); } x.closePath(); x.fillStyle = 'rgba(255,255,255,0.22)'; x.fill(); Skin.stitch(x, Skin.INK, 3, [12, 9]);
+                Skin.ring(x, o.x + hp.x, o.y + hp.y, 58, (p * 3) % 1);        // 十字箭頭外面的圓圈：一圈一圈擴大，提醒「拖這裡」
+            });
+        });
 
         kit.dragDamp(stage, {
             enabled: function () { return !locked && !api.over; },
@@ -266,6 +288,8 @@
             var real = errPct(s, q.A), pass = !timeUp && judge(s, q), sp = signedPct(s, q.A);
             /* 揭曉：你的圖形滑到題目圖形上（中心對齊），兩個都半透明 */
             targetEl.classList.add('area-target--rev'); mineEl.classList.add('area-mine--rev'); dot.style.display = 'none';  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            targetEl.style.fill = ''; mineEl.style.fill = '';           // 揭曉時換回平塗的橘、藍，重疊與多出來的部分才看得清楚
+            if (stitchT) stitchT.style.display = 'none'; if (stitchM) stitchM.style.display = 'none';
             var legend = h('div', { 'class': 'area-top', text: '橘色＝只有題目有　藍色＝只有你的有' });
             stage.appendChild(legend);
             var ty = L.targetY - L.mineY;
@@ -281,6 +305,17 @@
                 var verdict = h('div', { 'class': 'area-verdict' + (pass ? ' area-verdict--ok' : ''), text: pass ? '過關！' : (timeUp ? '時間到' : (sp > 0 ? '你的太大了' : '你的太小了')) });
                 stage.appendChild(verdict);
                 kit.flash(stage, pass, my);             /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光或紅光 */
+                lion(pass, real, q.tol, diffEl);
+                if (window.Skin) {
+                    var fx = Skin.fx(), o = Skin.at(stage), cx = o.x + L.cx, cy = o.y + L.targetY;
+                    if (pass) {          // 過關：針線沿著外框把兩塊布縫起來，最後灑鈕扣
+                        var at = outline(target, cx, cy);
+                        fx.play(1150, function (x, p) { sewAlong(x, at, Skin.io(p), '#ffffff'); }, { done: function () { Skin.fx().play(900, function (x) { sewAlong(x, at, 1, '#ffffff'); }); } });
+                        fx.burst('button', cx, cy, { n: 16, s: [7, 13], v: [220, 460], stagger: 0.15 }); fx.burst('confetti', cx, cy, { n: 26, s: [8, 13], v: [200, 480] });
+                    } else {             // 沒過：布邊掉下幾片碎布和線頭
+                        fx.burst('crumb', cx, cy + shapeOf(q.kind, q.A).hh * 0.6, { n: 14, cs: ['#f8cf57', '#7cc48a', '#e8705f'], s: [6, 12], v: [30, 130], w: 220, life: [0.9, 1.5] });
+                    }
+                }
                 if (pass) { api.pass({ delay: PASS_MS }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
                 api.fail({ delay: HOLD_MS, lines: [(timeUp ? '時間到！' : '') + '你的圖形面積是題目的 ' + (100 + sp).toFixed(4) + '%', '這一關要在 ±' + q.tol.toFixed(4) + '% 以內，你差了 ' + real.toFixed(4) + '%'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
             });
@@ -293,8 +328,52 @@
         api.side = function () { return s; };
     }
 
+    /* ═══ 主題外觀（V1.73）：拼布師傅裁布 ═══
+       桌上鋪著裁縫墊，題目是一塊黃色小花布、你的是綠色圓點布；過關時針線把兩塊布縫在一起。
+       flat: true＝純色模式：全部用純色塊＋咖啡色邊線，沒有漸層、陰影、細紋理。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin; S.side(function () {                                       // 整個背景都是配角：細線＋淡彩（主角是中間的兩塊布）
+            S.wood(x, 0, 0, W, H, { c: '#f7e9cf', line: '#e3cda8', n: 9 });                     // 淡色的木頭桌面：單一顏色＋接縫，東西直接放在桌上，不用墊子、不畫框
+            /* 四周散著裁縫的小東西：兩塊碎布（條紋、圓點）、剪刀、線軸、鈕扣 */
+            [[440, 560, 0.5, 52, 40, '#e8705f', 'stripe', '#fbd3c8', 15], [52, 590, -0.35, 48, 36, '#6fa8dc', 'dot', '#eaf4fd', 15]].forEach(function (q) {
+                S.at0(x, q[0], q[1], q[2], 1, function () { S.cloth(x, -q[3] / 2, -q[4] / 2, q[3], q[4], { c: q[5], print: q[6], p: q[7], g: q[8] }); x.beginPath(); x.rect(-q[3] / 2, -q[4] / 2, q[3], q[4]); S.edge(x, 2.8); });
+            });
+            S.scissors(x, 450, 632, 0.8, -0.4, '#e8705f', 0.4); S.spool(x, 52, 645, 0.8, '#6fa8dc'); S.button(x, 86, 657, 11, '#f8cf57', 4, 0.4); S.button(x, 34, 548, 10, '#e8705f', 2, 1); S.button(x, 414, 520, 11, '#7cc48a', 4, 0.2);
+            });
+        }
+    };
+    /* 把 SVG 圖形換成布料：純色底＋花朵或圓點 */
+    function clothFill(which) {
+        return which === 'target'
+            ? Skin.pat('area-t', 72, 62, function (x, w, h) { Skin.cloth(x, 0, 0, w, h, { c: '#ffc21a', print: 'flower', p: '#fff6dc', p2: '#ee5340', g: 36 }); })
+            : Skin.pat('area-m', 60, 52, function (x, w, h) { Skin.cloth(x, 0, 0, w, h, { c: '#35bd5b', print: 'dot', p: '#eefaf0', g: 30 }); });
+    }
+    /* 沿著一個圖形的外框走：回傳「走到 t（0～1）時的位置」；dx,dy 是圖形中心 */
+    function outline(shape, dx, dy) {
+        var pts = shape.kind === 'circle' ? regular(48, shape.r) : shape.pts, len = [0], i;
+        for (i = 0; i < pts.length; i++) { var a = pts[i], b = pts[(i + 1) % pts.length]; len.push(len[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+        return function (t) { var d = t * len[pts.length], k = 0; while (k < pts.length - 1 && len[k + 1] < d) k++; var a = pts[k], b = pts[(k + 1) % pts.length], u = (d - len[k]) / (len[k + 1] - len[k] || 1); return { x: dx + a[0] + (b[0] - a[0]) * u, y: dy + a[1] + (b[1] - a[1]) * u, a: Math.atan2(b[1] - a[1], b[0] - a[0]) }; };
+    }
+    function drawNeedle(x, p, rot) { x.save(); x.translate(p.x, p.y); x.rotate(rot); x.beginPath(); x.moveTo(0, 0); x.lineTo(-46, -5); x.quadraticCurveTo(-55, 0, -46, 5); x.closePath(); Skin.box(x, '#dfe6ec', 2.5); Skin.ell(x, -44, 0, 4.5, 1.4); x.fillStyle = '#5b6672'; x.fill(); x.restore(); }
+    /* 針線縫過外框：p＝縫到哪裡（0～1） */
+    function sewAlong(x, at, p, col) { x.beginPath(); for (var i = 0; i <= 160 * p; i++) { var q = at(i / 160); if (i) x.lineTo(q.x, q.y); else x.moveTo(q.x, q.y); } Skin.stitch(x, col, 3.4, [11, 8]); if (p < 1) { var e = at(Math.max(0.001, p)); drawNeedle(x, e, e.a + 0.35); } }
+    /* 吉祥物舞獅（js/mascot.js）看結果出場，站在左下角。
+       右邊就是面積差數字，不能蓋到（尤其是最前面的負號），所以先量數字左邊還有多寬，舞獅的大小跟著空位變。
+       過關：差距在容許範圍的四分之一以內＝星星眼，其他＝比 YA；時間到＝昏倒；只差一點點（容許範圍的兩倍以內）＝嚇一跳再哭；差很多＝大哭 */
+    function lion(pass, err, tol, numEl) {
+        if (!window.Skin || !window.Mascot) return;
+        var box = numEl.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(numEl);      /* rg：只量文字本身有多寬（數字的框是整個舞台寬） */
+        var free = Skin.at(numEl).x + (rg.getBoundingClientRect().left - box.left) * (box.width ? numEl.clientWidth / box.width : 1);      /* 數字左邊的空位（px）；舞台有縮放，要換算回來 */
+        var tall = Skin.clamp(free * 1.4, 130, 180);
+        Reaction.kit.ownLion(Skin.fx(), { x: Math.max(tall * 0.35, free / 2), h: tall, moods: [err <= tol / 4 ? 'star' : 'yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '面積一樣大',
         rule: '黃色是題目圖形，綠色是你的圖形。拖曳左下角的十字箭頭，圖形會以正中央為中心放大縮小，**讓兩個圖形的面積一樣大**，再按「確定」。沒有任何數字，**面積差在容許範圍內才過關**。越後面兩個圖形分得越開（題目在上、你的在下）、容許範圍越小，你的圖形也會**從正方形變成其他形狀**。手指移動越慢，變化越細。',

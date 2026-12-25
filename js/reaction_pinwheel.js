@@ -51,6 +51,7 @@
     var RATE_WINDOW = 0.3;                      /* 算手指轉速時看最近幾秒 */
     var R_MIN = 36;                             /* 手指離風車中心至少多遠（px）才算畫圈 */
     var GAUGE_PAD = 1.15;                       /* 速度表的最大刻度＝這一關紅線最高可能的位置 × 這個數 */
+    var BLADE_GAP = 12;                         /* 扇葉尖端離虛線圓圈多遠（px）；圓圈的半徑見 RING */
     var SAMPLE_S = 0.05;                        /* 紀錄轉速折線圖的取樣間隔（秒） */
     var MAX_LEVEL = 90;                             /* 最後一關：過了第 90 關就算全破（也是成績的上限） */
 
@@ -208,9 +209,13 @@
         /* 軌道圈（提示怎麼畫）、風車 */
         var svg = kit.svg('svg', { 'class': 'pinwheel-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
         kit.svg('circle', { 'class': 'pinwheel-track', cx: cx, cy: cy, r: RING }, svg);
+        var fxOn = !!window.Skin; if (fxOn) Skin.img(svg, 'pinwheel-mill', cx - 60, cy - 42, 120, 220, millArt, 2);
+        /* 扇葉：長度 BL 接近虛線圓圈（離圓圈 BLADE_GAP），形狀照比例放大 */
+        var BL = RING - BLADE_GAP, bladeD = 'M0,0 L' + (-0.46 * BL).toFixed(1) + ',' + (-0.12 * BL).toFixed(1) + ' Q' + (-0.42 * BL).toFixed(1) + ',' + (-0.94 * BL).toFixed(1) + ' 0,' + (-BL) + ' Z';
         var wheel = kit.svg('g', { 'class': 'pinwheel-wheel', transform: 'translate(' + cx + ',' + cy + ')' }, svg), blades = kit.svg('g', {}, wheel);
-        for (var b = 0; b < 4; b++) { kit.svg('path', { 'class': 'pinwheel-blade pinwheel-blade' + b, d: 'M0,0 L-34,-8 Q-30,-62 0,-66 Z', transform: 'rotate(' + (b * 90) + ')' }, blades); }
-        kit.svg('circle', { 'class': 'pinwheel-hub', cx: 0, cy: 0, r: 9 }, wheel);
+        for (var b = 0; b < 4; b++) { kit.svg('path', { 'class': 'pinwheel-blade pinwheel-blade' + b, d: bladeD, transform: 'rotate(' + (b * 90) + ')' }, blades); }
+        if (fxOn) for (b = 0; b < 4; b++) { kit.svg('path', { 'class': 'pinwheel-spar', d: 'M0,0 L0,-' + BL, transform: 'rotate(' + (b * 90) + ')' }, blades); }          // 扇葉上的主桿
+        kit.svg('circle', { 'class': 'pinwheel-hub', cx: 0, cy: 0, r: 15 }, wheel);
         kit.svg('rect', { 'class': 'pinwheel-pole', x: cx - 5, y: cy + 8, width: 10, height: 120, rx: 4 }, svg);
         /* 進度條 */
         var prog = h('div', { 'class': 'pinwheel-prog' }), fill = h('div', { 'class': 'pinwheel-prog__fill' }); prog.appendChild(fill); prog.style.cssText = 'left:20px;right:20px;top:' + (cy + RING + 18) + 'px;'; field.appendChild(prog);
@@ -219,6 +224,17 @@
         if (level === 1 && kit.once('pinwheel.hint')) kit.hintOn(stage, null, { mode: 'hold', x: cx + RING * 0.7, y: cy - RING * 0.7, delay: 700, text: '繞著風車快快畫圈' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
 
         var phase = 'play', t0 = performance.now(), w = 0, p = 0, br = 0, ang = 0, samples = [], down = null, lastT = 0, wIn = 0, trace = [], nextSample = 0, override = null;  /* performance.now()：高精度的時間（毫秒），計時用 */
+        var fxAt = 0;
+        /* 轉動中的提醒：在綠色範圍＝花瓣繞著風車飛；進入紅色危險區＝冒煙、塔身發抖 */
+        function windFx(t, good, bad) {
+            if (!fxOn || t < fxAt) return; var o = Skin.at(field, 0, 0), a = Math.random() * 6.28, fx = Skin.fx();
+            if (bad) { fxAt = t + 0.13; fx.burst('puff', o.x + cx, o.y + cy, { n: 2, cs: ['#8a8078', '#c9c0b6'], s: [12, 22], v: [30, 90], g: -80, life: [0.5, 0.9] }); wheel.classList.add('pinwheel-wheel--bad'); return; }
+            wheel.classList.remove('pinwheel-wheel--bad');
+            if (good) { fxAt = t + 0.16; fx.burst('petal', o.x + cx + Math.cos(a) * BL, o.y + cy + Math.sin(a) * BL, { n: 1, cs: ['#ff9fb5', '#ffd34d', '#ffffff', '#b48be0'], s: [8, 12], v: [130, 210], ang: a + Math.PI / 2, spread: 0.5, g: 30, life: [0.6, 1.1] }); }
+        }
+        if (fxOn) Skin.intro(api.my, 'pinwheel', 250, function (fx) {          // 開場示範：一陣風繞著虛線圓圈跑兩圈，後面拖著花瓣 ＝ 手指要這樣畫圈
+            fx.play(2600, function (x, pp) { if (down || phase !== 'play') return false; var o = Skin.at(field, 0, 0), X = o.x + cx, Y = o.y + cy, a = -Math.PI / 2 + pp * pp * Math.PI * 5, al = Math.min(1, pp * 10, (1 - pp) * 7); x.lineCap = 'round'; for (var i = 0; i < 26; i++) { var q = a - i * 0.055; x.globalAlpha = al * (1 - i / 26) * 0.9; x.strokeStyle = '#ffffff'; x.lineWidth = 15 * (1 - i / 26) + 2; x.beginPath(); x.arc(X, Y, RING, q - 0.06, q); x.stroke(); } x.globalAlpha = al; for (i = 0; i < 6; i++) { var b2 = a - 0.25 - i * 0.24, rr = RING + Math.sin(i * 2.4 + pp * 20) * 13; Skin.at0(x, X + Math.cos(b2) * rr, Y + Math.sin(b2) * rr, b2 + i, 1, function () { Skin.PART.petal(x, 10, ['#ff9fb5', '#ffd34d', '#ffffff'][i % 3]); }); } Skin.circ(x, X + Math.cos(a) * RING, Y + Math.sin(a) * RING, 13); x.fillStyle = '#f08a2c'; x.fill(); x.strokeStyle = '#ffffff'; x.lineWidth = 4; x.stroke(); });
+        });
         function nowS() { return (performance.now() - t0) / 1000; }
         function frame(now) {
             var t = (now - t0) / 1000, dt = Math.min(0.05, t - lastT); lastT = t; if (dt <= 0) return;
@@ -231,6 +247,7 @@
             ang += w * 360 * dt; wheel.setAttribute('transform', 'translate(' + cx + ',' + cy + ') rotate(' + (ang % 360).toFixed(1) + ')');  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
             needle.style.left = X(w) + 'px'; needle.classList.toggle('pinwheel-needle--ok', good); needle.classList.toggle('pinwheel-needle--bad', w > now2.brk);  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             fill.style.width = (100 * p).toFixed(1) + '%'; fill.classList.toggle('pinwheel-prog__fill--on', good); band.classList.toggle('pinwheel-band--on', good);
+            windFx(t, good, w > now2.brk);
             if (t >= nextSample) { trace.push([t, w]); nextSample += SAMPLE_S; }
             if (p >= 1) finish('pass'); else if (br >= BREAK_S) finish('break'); else if (t >= q.limit) finish('time');
         }
@@ -256,6 +273,12 @@
             phase = 'end'; api.stopTimer();
             var why = whyText(kind, q);
             info.textContent = why;                     /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+            if (fxOn) {                                                   // 結尾：撐滿了＝舞獅比 YA、滿天花瓣；轉壞了＝扇葉飛出去、冒煙、舞獅嚇一跳；時間到＝舞獅哭
+                var o = Skin.at(field, 0, 0), fx = Skin.fx(), X = o.x + cx, Y = o.y + cy, win = kind === 'pass'; wheel.classList.remove('pinwheel-wheel--bad');
+                if (win) { fx.rain('petal', { n: 60, cs: ['#ff9fb5', '#ffd34d', '#ffffff', '#b48be0'], s: [8, 15] }); fx.burst('star', X, Y, { n: 20, cs: ['#ffd84d', '#ffffff'], s: [8, 16], v: [160, 420], life: [0.8, 1.4] }); }
+                if (kind === 'break') { wheel.style.opacity = 0; fx.play(1500, function (x, pp) { ['#e2584a', '#f7cf3e', '#5b9bd8', '#5bae62'].forEach(function (c, i) { var a = i * Math.PI / 2 + 0.6, d = pp * 330; x.globalAlpha = 1 - pp * 0.8; Skin.at0(x, X + Math.cos(a) * d, Y + Math.sin(a) * d * 0.8 + pp * pp * 260, a + pp * 14, 1, function () { x.beginPath(); x.moveTo(0, 0); x.lineTo(-0.46 * BL, -0.12 * BL); x.quadraticCurveTo(-0.42 * BL, -0.94 * BL, 0, -BL); x.closePath(); x.fillStyle = c; x.fill(); x.strokeStyle = Skin.INK; x.lineWidth = 5; x.lineJoin = 'round'; x.stroke(); }); }); }); fx.burst('puff', X, Y, { n: 16, cs: ['#8a8078', '#c9c0b6', '#ece6de'], s: [16, 34], v: [60, 200], g: -40, life: [0.8, 1.6] }); }
+                lion(win, X + 118, Y + 206);
+            }
             if (kind === 'pass') { info.classList.add('pinwheel-info--ok'); kit.flash(stage, true, api.my); Sfx.play('ok'); api.pass({ delay: 1800 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             info.classList.add('pinwheel-info--bad'); kit.flash(stage, false, api.my);
             showChart(kind);
@@ -282,8 +305,31 @@
         api.wrong = function () { if (phase === 'play') override = function (t) { return bandAt(q, t).brk * 1.6; }; };
     }
 
+    /* ═══ 主題外觀（V1.73）：花田大風車 ═══ 荷蘭風車站在鬱金香花田裡；手指繞圈就是起風，轉得剛好花瓣會飛起來。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            /* 背景全部是配角：淡天空、兩朵雲、草地、三排淡色的鬱金香（越近越大） */
+            var S = Skin, k; x.fillStyle = '#d8eef9'; x.fillRect(0, 0, W, H);
+            S.side(function () {
+                S.cloud(x, 70, 250, 0.7, 1); S.cloud(x, 424, 262, 0.75, 1);
+                S.hill(x, W, H, 480, 14, 1.4, 0.6, ['#b5dc8c', '#b5dc8c']);
+                ['#ef5a5a', '#ffd34d', '#b48be0'].forEach(function (c, row) { var y = 530 + row * 84, s = 0.8 + row * 0.3, gap = 30 + row * 12; for (k = 0; k < W / gap + 1; k++) { var px = k * gap + (row % 2) * gap / 2, py = y; S.line(x, [[px, py + 24 * s], [px, py + 5 * s]], S.tone('#4f9440'), 3 * s); x.beginPath(); x.moveTo(px - 8 * s, py - 10 * s); x.lineTo(px - 3 * s, py - 5 * s); x.lineTo(px, py - 13 * s); x.lineTo(px + 3 * s, py - 5 * s); x.lineTo(px + 8 * s, py - 10 * s); x.quadraticCurveTo(px + 10 * s, py + 7 * s, px, py + 7 * s); x.quadraticCurveTo(px - 10 * s, py + 7 * s, px - 8 * s, py - 10 * s); S.box(x, c, 3.6); } });
+            });
+        }
+    };
+    /* 風車的塔身（120×220；轉軸在 60,42） */
+    function millArt(x) { var S = Skin; S.poly(x, [[36, 44], [84, 44], [107, 214], [13, 214]]); S.box(x, '#fff6e2', 5); S.poly(x, [[17, 186], [103, 186], [107, 214], [13, 214]]); S.box(x, '#e8745c', 5); x.beginPath(); x.moveTo(30, 46); x.quadraticCurveTo(32, 12, 60, 8); x.quadraticCurveTo(88, 12, 90, 46); x.closePath(); S.box(x, '#c9775a', 5); S.rr(x, 45, 88, 30, 32, 15); S.box(x, '#8fd0f0', 4); S.line(x, [[60, 90], [60, 118]], S.INK, 3); S.rr(x, 46, 162, 28, 52, 13); S.box(x, '#b9804a', 4); S.circ(x, 67, 190, 2.8); x.fillStyle = '#ffd34d'; x.fill(); S.rr(x, 20, 136, 80, 9, 4); S.box(x, '#e2b275', 4); }
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass, px, py) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: px, y: py, h: 150, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '轉風車',
         rule: '**手指繞著風車快快畫圈**，風車就會跟著轉（順時針、逆時針都可以）。畫面上有一條速度表，綠色範圍是目標轉速：**要讓風車的速度停在綠色範圍裡，一直撐到進度條滿**。**轉太慢進度會倒退，轉太快衝進紅色危險區太久風車就壞了**；風車有慣性，還會被陣風吹得忽快忽慢，要一直微調手指的速度。越後面要轉得越快、綠色範圍越窄、要撐得越久，**第 10 關起綠色範圍還會自己移動**！',

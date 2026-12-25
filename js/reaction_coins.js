@@ -419,9 +419,9 @@
                     if (left[i] > 0) { left[i]--; co.el.classList.add('coins-coin--answer'); }
                 });
                 sumLine.className = 'coins-sum coins-sum--over';
-                sumLine.textContent = '時間到了';
+                sumLine.textContent = '時間到了'; kit.timedOut();          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
                 var failLevel = level, back = kit.resumeFrom(failLevel);
-                my.after(1800, function () {
+                my.after(kit.endWait(1800), function () {
                     var ans = q.den.map(function (d, i) { return q.c[i] > 0 ? d + ' 元 ×' + q.c[i] : null; }).filter(Boolean).join('、');
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */

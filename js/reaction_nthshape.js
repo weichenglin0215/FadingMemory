@@ -143,23 +143,32 @@
         var where = q.side ? q.side + '邊第 ' + q.nth + ' 個' : '第 ' + q.ask + ' 個';
         console.log('[第幾個出現] 第 ' + level + ' 關：' + q.pool.length + ' 種圖形；順序 ' + q.seq.map(function (i) { return nm(q.pool[i]); }).join('、') + '；問' + where + ' → ' + nm(q.pool[q.ans]) + '；每次 ' + showMs(level) + ' ms，限時 ' + ansMs(level) + ' ms');
 
-        var tip = h('div', { 'class': 'qz-note nthshape-tip', text: q.side === null ? '請看圖形依序出現，要記得第幾個' : '圖形一左一右輪流出現，分開記左邊和右邊' });
+        var tip = h('div', { 'class': 'qz-note nthshape-tip', text: q.side === null ? '卡片每翻一次面，就是下一個圖形' : '兩張卡片輪流翻面，分開記左邊和右邊' });
         var show = h('div', { 'class': 'nthshape-show' + (q.side === null ? '' : ' nthshape-show--side') });
-        var slots = null;                           /* 左右輪流時的兩個固定位置 */
+        var slots = null, fxOn = !!window.Skin;
+        if (fxOn) { var bw = q.side === null ? 300 : 460; var mb = h('div', { 'class': 'nthshape-mailbox' }); mb.style.cssText = 'width:' + bw + 'px;margin-left:' + (-bw / 2) + 'px;background-image:url(' + Skin.sprite('nthshape-box' + bw, bw, 302, mailboxArt, 2) + ')'; show.appendChild(mb); }
         if (q.side !== null) { slots = [h('div', { 'class': 'nthshape-slot' }), h('div', { 'class': 'nthshape-slot' })]; show.appendChild(slots[0]); show.appendChild(slots[1]); }
         var strip = h('div', { 'class': 'nthshape-strip' });
         stage.appendChild(tip); stage.appendChild(show); stage.appendChild(strip);  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var phase = 'show', btns = null;
+        /* 一張會翻面的卡片：flip(it) 翻到圖形 it；flip(null) 翻回郵票那一面 */
+        function makeCard(parent) {
+            var a = h('div', { 'class': 'nthshape-face' }), b = h('div', { 'class': 'nthshape-face nthshape-face--b' }), inner = h('div', { 'class': 'nthshape-flip' }, [a, b]), rot = 0, up = a;
+            function put(face, it) { face.innerHTML = it ? itemSvg(it) : ''; face.classList.toggle('nthshape-face--stamp', !it); if (!it && fxOn) face.style.backgroundImage = 'url(' + Skin.sprite('nthshape-back', 200, 200, backArt, 2) + ')'; else face.style.backgroundImage = ''; }
+            put(a, null); inner.style.transitionDuration = FLIP_MS + 'ms'; parent.appendChild(h('div', { 'class': 'nthshape-card' }, [inner]));
+            return { flip: function (it) { up = up === a ? b : a; put(up, it); rot += 180; inner.style.transform = 'rotateY(' + rot + 'deg)'; } };
+        }
+        var cards = slots ? [makeCard(slots[0]), makeCard(slots[1])] : [makeCard(show)];
         var t = 700, sm = showMs(level);
         q.seq.forEach(function (pi, k) {
-            var target = slots ? slots[k % 2] : show;
-            api.after(t, function () { target.innerHTML = itemSvg(q.pool[pi]); Sfx.play('tick'); });
-            api.after(t + sm, function () { target.innerHTML = ''; });
+            var card = cards[slots ? k % 2 : 0];
+            api.after(t, function () { card.flip(q.pool[pi]); Sfx.play('tick'); });                      // 翻到下一個圖形
+            if (slots || k === q.seq.length - 1) api.after(t + sm, function () { card.flip(null); });      // 左右輪流時，看完就翻回郵票面；只有一張卡時，直接翻到下一個圖形，最後一個才翻回去
             t += sm + GAP_MS;
         });
         api.after(t + 100, function () {
             phase = 'ask';
-            tip.textContent = where + '出現的是哪一個圖形？';
+            tip.textContent = where + (q.side === null ? '出現的是哪個圖形？' : '出現的是哪個？');
             tip.classList.add('nthshape-tip--ask');     /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             var cols = q.pool.length <= 4 ? q.pool.length : 4;
             btns = kit.btnGrid(stage, q.pool.map(function (it, i) {  /* kit.btnGrid：共用的按鈕列（一排大按鈕） */
@@ -180,15 +189,20 @@
                 var c = h('div', { 'class': 'nthshape-cell' + (k + 1 === q.ask ? ' nthshape-cell--ask' : ''), html: itemSvg(q.pool[pi]) + '<span>' + (q.side === null ? k + 1 : (k % 2 ? '右' : '左') + (Math.floor(k / 2) + 1)) + '</span>' });
                 strip.appendChild(c);
             });
-            show.innerHTML = '';
+            cards[slots ? (q.ask - 1) % 2 : 0].flip(q.pool[q.ans]);                                        // 揭曉：卡片翻出正確的圖形
+            if (fxOn) {                                                   // 答對了飛出一堆信、舞獅比 YA；答錯了舞獅哭
+                var o = Skin.at(show, 0, 0), fx = Skin.fx(), cx = o.x + 46, cy = o.y + 214;
+                lion(ok, cx, cy + 40);
+                if (ok) { fx.play(1700, function (x, p) { for (var i = 0; i < 9; i++) { var u = Skin.seg(p, i * 0.05, 0.6 + i * 0.05); if (u <= 0 || u >= 1) continue; x.globalAlpha = Math.min(1, (1 - u) * 4); envelope(x, o.x + 236 + (i - 4) * 62 * u, o.y + 6 - Math.sin(u * Math.PI * 0.8) * (70 + (i % 3) * 26) + u * 60, (i - 4) * 0.22 * u, 0.6 + u * 0.5); } }); fx.burst('heart', o.x + 236, o.y + 20, { n: 14, cs: ['#ff8fa3', '#ffd84d', '#ffffff'], s: [9, 16], v: [120, 340], life: [0.8, 1.4] }); }
+            }
             if (btns) {
                 btns[q.ans].classList.add('nthshape-btn--right');
                 if (i != null && !ok) btns[i].classList.add('nthshape-btn--wrong');
             }
-            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 1500 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
+            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: 1500, reveal: FLIP_MS + 150 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             kit.flash(stage, false, api.my);
             api.fail({                                  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
-                delay: 2600, lines: [
+                delay: 2600, reveal: FLIP_MS + 700, lines: [      /* reveal：卡片翻出正確圖形要多久，翻完再讓玩家看一下，舞獅才出來 */
                     (i == null ? '時間到！' : '選錯了') + '，' + where + '出現的是：' + nm(q.pool[q.ans]),
                     '完整順序：' + q.seq.map(function (pi) { return nm(q.pool[pi]); }).join('、')
                 ]
@@ -199,11 +213,36 @@
         api.wrong = function () { if (phase !== 'ask') return; judge((q.ans + 1) % q.pool.length); };
     }
 
+    /* ═══ 主題外觀（V1.73）：信箱裡的明信片 ═══
+       題目改成一張卡片，每換一個圖形就「翻一次面」——就算連續兩次的圖案很像，也看得出已經換過了。 */
+    var FLIP_MS = 260;                          /* 卡片翻一次面要多久（毫秒） */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            /* 背景全部是配角：淡淡的天空、雲、草地與小花 */
+            var S = Skin, r = S.rnd(3); x.fillStyle = '#e6f4f8'; x.fillRect(0, 0, W, H);
+            S.side(function () { S.cloud(x, 66, 178, 0.7, 1); S.cloud(x, 436, 196, 0.6, 1); S.hill(x, W, H, H - 300, 26, 1.2, 0.5, ['#b5dc8c', '#b5dc8c']); S.hill(x, W, H, H - 246, 16, 1.7, 2.2, ['#98cf70', '#98cf70']); for (var i = 0; i < 12; i++) S.flower(x, (i % 6 + 0.2 + r() * 0.6) * W / 6, H - 196 + Math.floor(i / 6) * 96 + r() * 60, 9, ['#ffffff', '#ffd95a', '#ff9fb5'][i % 3], 5, '#f2a93b'); });
+        }
+    };
+    /* 紅色信箱：w 是信箱的寬度（左右輪流的關卡用寬的） */
+    function mailboxArt(x, w) { var S = Skin; S.rr(x, w / 2 - 20, 210, 40, 88, 4); S.box(x, '#c98d52', 6); x.beginPath(); x.moveTo(8, 238); x.lineTo(8, 78); x.bezierCurveTo(8, 26, 46, 6, 90, 6); x.lineTo(w - 90, 6); x.bezierCurveTo(w - 46, 6, w - 8, 26, w - 8, 78); x.lineTo(w - 8, 238); x.closePath(); S.box(x, '#ef5745', 7); S.rr(x, 36, 22, w - 72, 15, 7); x.fillStyle = S.INK; x.fill(); S.shine(x, 24, 76, 6, 13, 0.35); }
+    /* 卡片背面：郵票與郵戳（還沒輪到、或已經收起來時看到的樣子） */
+    function backArt(x, w) { var S = Skin, i; S.rr(x, 0, 0, w, w, 8); x.fillStyle = '#fffaf0'; x.fill(); x.save(); x.clip(); for (i = -1; i < 14; i++) { x.fillStyle = i % 2 ? '#e2584a' : '#4f8fd0'; [0, w - 11].forEach(function (y) { S.poly(x, [[i * 24, y], [i * 24 + 13, y], [i * 24 + 7, y + 11], [i * 24 - 6, y + 11]]); x.fill(); }); } x.restore(); S.rr(x, w - 74, 26, 52, 60, 3); S.box(x, '#9ad0ee', 4); S.heart(x, w - 48, 57, 15); S.box(x, '#ef5745', 3); S.side(function () { S.circ(x, w - 104, 58, 20); S.edge(x, 6); [116, 140, 164].forEach(function (y, k) { S.line(x, [[26, y], [w - 26 - k * 22, y]], S.INK, 4); }); }); }
+    /* 一封會飛的信 */
+    function envelope(x, px, py, rot, s) { var S = Skin; S.at0(x, px, py, rot, s, function () { S.rr(x, -20, -14, 40, 28, 4); S.box(x, '#fffaf0', 4); S.line(x, [[-18, -11], [0, 4], [18, -11]], S.INK, 3); S.heart(x, 0, 3, 6); x.fillStyle = '#e2584a'; x.fill(); }); }
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass, px, py) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: px + 6, y: py, h: 158, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '第幾個出現',
-        rule: '畫面中央會**依序閃現幾個圖形**（同一個圖形可以重複出現，但不會連續兩次），閃完後會問**「第幾個出現的是哪一個圖形」**，請點出下面的答案。後面還會出現同一種形狀、不同顏色的圖形，第 11 關起圖形**一左一右輪流出現**，問的是「左邊第幾個」。答錯或來不及就結束，看你能過幾關。',
+        rule: '信箱彈出一張明信片，**每翻一次面就換一個圖形**（同一個圖形可以重複出現，但不會連續兩次），翻完後會問**「第幾個出現的是哪一個圖形」**，請點出下面的答案。後面還會出現同一種形狀、不同顏色的圖形，第 11 關起有兩張卡片，**一左一右輪流翻面**，問的是「左邊第幾個」。答錯或來不及就結束，看你能過幾關。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

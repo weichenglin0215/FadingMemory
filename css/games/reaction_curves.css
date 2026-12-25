@@ -178,3 +178,104 @@
 .curves-btn[disabled] {
     opacity: 0.8;                                       /* 透明度 0.8（1＝完全不透明、0＝全透明） */
 }
+
+/* ═══ 主題外觀（V1.73）：水上樂園雙滑道 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 整頁底色改成透明，露出畫好的泳池 */
+.screen.curves-bg {
+    background: transparent;
+}
+
+/* 背景變淡了，上方的字改成深咖啡色 */
+.screen.curves-bg .rx-head,
+.screen.curves-bg .rx-tip {
+    color: var(--sk-ink);
+}
+
+/* 滑道外殼：墊在原本的線下面，左藍右黃；原本的線變成滑道裡的水 */
+.curves-tube {
+    fill: none;
+    stroke-width: 15px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+    filter: none;
+}
+
+.curves-tube--rim {
+    stroke: var(--sk-ink);
+    stroke-width: 22px;
+}
+
+.curves-tube--L {
+    stroke: hsl(205, 84%, 55%);
+}
+
+.curves-tube--R {
+    stroke: hsl(41, 96%, 56%);
+}
+
+.curves-line--red {
+    stroke: hsl(350, 84%, 56%);
+}
+
+/* 相差的那一段：亮橘色 */
+.curves-rest {
+    stroke: hsl(18, 100%, 60%);
+}
+
+.curves-start {
+    fill: hsl(145, 62%, 48%);
+    stroke: var(--sk-ink);
+    stroke-width: 3;
+}
+
+.curves-end {
+    fill: hsl(48, 98%, 58%);
+    stroke: var(--sk-ink);
+    stroke-width: 3;
+}
+
+/* 球：看不見，位置交給小雞的圖 */
+.sk-on .curves-ball {
+    opacity: 0;
+}
+
+.curves-banner {
+    color: var(--sk-ink);
+    text-shadow: var(--sk-textline);
+}
+
+.curves-banner--ok {
+    color: hsl(135, 60%, 30%);
+}
+
+.curves-banner--bad {
+    color: hsl(12, 78%, 42%);
+}
+
+/* 按鈕：左藍右黃，跟滑道同色 */
+.curves-btn {
+    background: hsl(205, 78%, 46%);
+    border-color: var(--sk-ink);
+}
+
+.curves-btn:last-child {
+    background: hsl(33, 92%, 46%);
+}
+
+.curves-btn:active {
+    filter: brightness(1.15);
+}
+
+.curves-btn--ok {
+    border-color: hsl(135, 100%, 74%);
+    color: hsl(135, 100%, 88%);
+    box-shadow: 0 0 0 4px hsl(135, 80%, 52%);
+}
+
+.curves-btn--bad {
+    border-color: hsl(16, 100%, 74%);
+    color: hsl(16, 100%, 90%);
+    box-shadow: 0 0 0 4px hsl(8, 84%, 56%);
+}

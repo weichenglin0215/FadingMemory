@@ -249,3 +249,85 @@
     stroke-width: 3.5;                                  /* SVG 線條粗細：3.5 */
     stroke-linejoin: round;                             /* SVG 線條轉角形狀：round */
 }
+
+/* ═══ 主題外觀（V1.73）：花田大風車 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 說明文字：加白色光暈，在天空與花田上都看得清楚 */
+.pinwheel-tip,
+.pinwheel-info,
+.pinwheel-gauge__lab,
+.pinwheel-prog__lab {
+    color: var(--sk-ink);
+    text-shadow: var(--sk-textline);
+}
+
+.pinwheel-info--ok {
+    color: hsl(136, 70%, 26%);
+}
+
+.pinwheel-info--bad {
+    color: hsl(6, 80%, 40%);
+}
+
+/* 速度表：木框的風速計 */
+.pinwheel-gauge {
+    background: hsl(44, 70%, 96%);
+    border-color: var(--sk-ink);
+    box-shadow: none;
+}
+
+.pinwheel-band {
+    background: hsl(125, 46%, 76%);
+}
+
+.pinwheel-band--on {
+    background: hsl(125, 58%, 52%);
+}
+
+.pinwheel-danger {
+    background: hsl(6, 82%, 76%);
+}
+
+.pinwheel-track {
+    stroke: hsl(0, 0%, 100%);
+    filter: none;
+}
+
+.pinwheel-blade {
+    stroke: var(--sk-ink);
+    stroke-width: 5;
+}
+
+/* 木桿仍在原位，但看到的是風車塔身 */
+.pinwheel-pole {
+    fill: transparent;
+}
+
+.pinwheel-spar {
+    fill: none;
+    stroke: var(--sk-ink);
+    stroke-width: 4.5;
+    stroke-linecap: round;
+}
+
+.pinwheel-hub {
+    fill: hsl(45, 96%, 60%);
+    stroke: var(--sk-ink);
+}
+
+.pinwheel-wheel--bad .pinwheel-blade {
+    stroke: hsl(4, 86%, 44%);
+}
+
+.pinwheel-prog {
+    background: hsl(44, 70%, 97%);
+    border-color: var(--sk-ink);
+}
+
+.pinwheel-prog__fill {
+    background: hsl(40, 96%, 60%);
+}
+
+.pinwheel-prog__fill--on {
+    background: hsl(125, 58%, 50%);
+}

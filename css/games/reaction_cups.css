@@ -54,3 +54,47 @@
     stroke: #9A6D0B;                                    /* SVG 線條顏色：#9A6D0B */
     stroke-width: 3px;                                  /* SVG 線條粗細：3px */
 }
+
+/* ═══ 主題外觀（V1.73）：魔法帽兔子洞 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 圓桌畫在場地裡，比場地寬：超出的部分照樣顯示（畫面左右邊界會自然切掉），框線拿掉 */
+.cups-field {
+    background: transparent;
+    border-color: transparent;
+    overflow: visible;
+}
+
+.cups-svg {
+    overflow: visible;
+}
+
+/* 原本的杯子與球只留著當「範圍」，看不見；看得到的是貼上去的帽子與兔子 */
+.cups-cup--hat .cups-cup__body,
+.cups-cup--hat .cups-cup__rim,
+.cups-cup--hat .cups-cup__shine,
+.cups-cup--hat .cups-ball {
+    opacity: 0;
+}
+
+.cups-cup--hat {
+    filter: none;
+}
+
+/* 猜對時兔子左右搖擺、猜錯時微微發抖 */
+.cups-bunny--happy {
+    animation: cups-joy 0.5s ease-in-out infinite alternate;
+}
+
+.cups-bunny--cry {
+    animation: cups-sob 0.16s ease-in-out infinite alternate;
+}
+
+@keyframes cups-joy {
+    from { translate: 0 0; }
+    to { translate: 0 -7px; }
+}
+
+@keyframes cups-sob {
+    from { translate: -1.2px 0; }
+    to { translate: 1.2px 0; }
+}

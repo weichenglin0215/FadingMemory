@@ -44,7 +44,14 @@
     var PAPER_W = 300;          /* 紙的寬度 */
     /* 紙捲滿的時候與只剩紙筒時的半徑 */
     var R_FULL = 108, R_CORE = 30;      /* 紙捲滿的半徑／只剩紙筒的半徑 */
-    var ROLL_CY = 118;          /* 紙捲圓心離畫面上緣 */
+    var ROLL_CY = 204;          /* 紙捲圓心離畫面上緣（上面留給計時與進度的文字） */
+    /* ── 視角：從正面的左邊 VIEW_DEG 度看過去 ──
+       · 紙捲是橫放的圓筒，左邊那一面（圓形）斜著看變成橢圓：高度不變、寬度剩 sin(VIEW_DEG)（30 度＝一半）。
+       · 橫的長度（紙捲的長、紙的寬）看起來剩 cos(VIEW_DEG)（30 度＝0.866 倍）；直的東西不變，所以紙還是長方形。
+       · 紙從圓筒最前面垂下來，比軸心更靠近我們，所以往右偏 半徑 × sin(VIEW_DEG)；紙捲越抽越小，紙也慢慢往左靠。 */
+    var VIEW_DEG = 30, ROLL_XL = 126;                                        /* 視角（度）、紙捲左邊那一面的圓心 x */
+    var V_SIN = Math.sin(VIEW_DEG * Math.PI / 180), V_COS = Math.cos(VIEW_DEG * Math.PI / 180);
+    var SHOW_W = Math.round(PAPER_W * V_COS);                                /* 紙在畫面上看起來的寬度 */
     var WHEEL_CAP = 200;        /* 滑鼠滾輪每次事件最多算幾 px */
     var HAPTIC = true;          /* 每抽過一屏輕震一下（手機） */
     var ALLOW_MULTI = false;    /* true：兩指各自累加 */
@@ -63,15 +70,15 @@
     /* 紙面圖樣：用 SVG 字串畫一張紙的斜紋壓花與撕裂虛線，轉成 data URI 當背景圖，CSS 可以重複鋪滿，不用建立一堆元素 */
     /* 紙面圖樣（一張紙：斜紋壓花＋底部撕裂虛線），做成可重複鋪的 SVG 背景 */
     function paperTile() {
-        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PAPER_W + '" height="' + SHEET_H + '">' +
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + SHOW_W + '" height="' + SHEET_H + '">' +
             '<rect width="100%" height="100%" fill="#FFFEF8"/>' +
-            '<g stroke="#EFE6CC" stroke-width="1.2">' + diag() + '</g>' +
-            '<line x1="0" y1="' + (SHEET_H - 1.5) + '" x2="' + PAPER_W + '" y2="' + (SHEET_H - 1.5) + '" stroke="#B9A878" stroke-width="2.4" stroke-dasharray="10 7"/>' +
+            (window.Skin && Skin.FLAT ? '' : '<g stroke="#EFE6CC" stroke-width="1.2">' + diag() + '</g>') +          /* 純色主題：不畫細細的斜紋 */
+            '<line x1="0" y1="' + (SHEET_H - 1.5) + '" x2="' + SHOW_W + '" y2="' + (SHEET_H - 1.5) + '" stroke="#B9A878" stroke-width="2.4" stroke-dasharray="10 7"/>' +
             '</svg>';
         return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
         function diag() {
             var out = '';
-            for (var x = -SHEET_H; x < PAPER_W + SHEET_H; x += 14) out += '<line x1="' + x + '" y1="0" x2="' + (x + SHEET_H) + '" y2="' + SHEET_H + '"/>';
+            for (var x = -SHEET_H; x < SHOW_W + SHEET_H; x += 14) out += '<line x1="' + x + '" y1="0" x2="' + (x + SHEET_H) + '" y2="' + SHEET_H + '"/>';
             return out;
         }
     }
@@ -83,6 +90,11 @@
         return Math.sqrt(R_CORE * R_CORE + (R_FULL * R_FULL - R_CORE * R_CORE) * (1 - p));  /* Math.sqrt：開根號（算兩點距離時常用：勾股定理） */
     }
 
+    /* 圓筒側面的外框（SVG 路徑）：左端橢圓的上緣 → 右端的上緣 → 右端橢圓的右半圈 → 右端的下緣 → 左端的下緣 → 左端橢圓的右半圈回到起點（左半圈由左面的橢圓蓋住） */
+    function rollPath(r) {
+        var a = (r * V_SIN).toFixed(2), b = r.toFixed(2), x1 = ROLL_XL, x2 = ROLL_XL + SHOW_W, t = (ROLL_CY - r).toFixed(2), d = (ROLL_CY + r).toFixed(2);
+        return 'M' + x1 + ' ' + t + ' L' + x2 + ' ' + t + ' A' + a + ' ' + b + ' 0 0 1 ' + x2 + ' ' + d + ' L' + x1 + ' ' + d + ' Z';
+    }
     /* 「抽出長度」計算器（純邏輯不碰畫面，方便測試）：feed(y) 傳入手指目前的 y，回傳這次新增的紙長 */
     /* 一筆一筆累加的「抽出長度」計算器（純邏輯，不碰 DOM，方便測試）：
        feed(y) 傳入手指目前的 y（邏輯 px），回傳這次新增的紙長（已乘 GAIN） */
@@ -152,6 +164,7 @@
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
             /* 替整個畫面加上暖米色背景 class（樣式在 css/games/reaction_tissue.css 的 .tissue-bg） */
             root.classList.add('tissue-bg');            /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+        var fxOn = !!window.Skin; if (fxOn) Skin.attach(root);          // 這款沒有用 kit.top，主題背景自己掛
             ctx.setMeta(fmtBest(Reaction.getBest(ID))); /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
 
             /* 畫面寬 500，高度用 Stage.H（850） */
@@ -162,21 +175,26 @@
             /* 紙：重複鋪的背景圖，高度由 JS 設定 */
             /* 紙 */
             var paper = h('div', { 'class': 'tissue-paper' });
-            paper.style.width = PAPER_W + 'px';
+            paper.style.width = SHOW_W + 'px'; paper.style.top = ROLL_CY + 'px';      /* 紙從圓筒最前面（跟軸心一樣高的地方）開始垂下來 */
+            paper.style.backgroundSize = SHOW_W + 'px ' + SHEET_H + 'px';
             paper.style.backgroundImage = paperTile();
             root.appendChild(paper);                    /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
 
             /* 紙捲：SVG 圓，半徑隨抽出的長度縮小；三條記號隨轉動 */
             /* 紙捲（SVG，圓心固定，半徑隨抽出的長度縮小） */
-            var svg = kit.svg('svg', { 'class': 'tissue-roll', viewBox: '0 0 ' + W + ' 260', preserveAspectRatio: 'xMidYMin meet' });  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
-            var cx = W / 2;
-            var bodyC = kit.svg('circle', { 'class': 'tissue-roll__body', cx: cx, cy: ROLL_CY, r: R_FULL }, svg);
+            var svg = kit.svg('svg', { 'class': 'tissue-roll', viewBox: '0 0 ' + W + ' 340', preserveAspectRatio: 'xMidYMin meet' });  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
+            var cx = ROLL_XL + Math.round(SHOW_W / 2 + R_FULL * V_SIN);        /* 紙的中間（舞獅、碎紙、手指提示用） */
+            var bodyC = kit.svg('path', { 'class': 'tissue-roll__body', d: rollPath(R_FULL) }, svg);                /* 圓筒的側面 */
+            var faceC = kit.svg('ellipse', { 'class': 'tissue-roll__body', cx: ROLL_XL, cy: ROLL_CY, rx: R_FULL * V_SIN, ry: R_FULL }, svg);      /* 左邊那一面：斜著看是橢圓 */
             var spin = kit.svg('g', {}, svg);
             [0, 120, 240].forEach(function (a) {        /* forEach：對陣列的每個元素各做一次 */
                 kit.svg('path', { 'class': 'tissue-roll__mark', 'vector-effect': 'non-scaling-stroke', d: 'M0 -0.5 L0 -0.84', transform: 'rotate(' + a + ')' }, spin);
             });
-            var coreC = kit.svg('circle', { 'class': 'tissue-roll__core', cx: cx, cy: ROLL_CY, r: R_CORE }, svg);
-            kit.svg('circle', { 'class': 'tissue-roll__hole', cx: cx, cy: ROLL_CY, r: R_CORE * 0.55 }, svg);
+            if (fxOn) { bodyC.style.fill = '#f3ead2'; faceC.style.fill = '#fffdf6'; [0.56, 0.78].forEach(function (r) { kit.svg('circle', { 'class': 'tissue-roll__layer', 'vector-effect': 'non-scaling-stroke', cx: 0, cy: 0, r: r }, spin); }); }          // 兩圈淡線＝一層一層的紙
+            kit.svg('ellipse', { 'class': 'tissue-roll__core', cx: ROLL_XL, cy: ROLL_CY, rx: R_CORE * V_SIN, ry: R_CORE }, svg);
+            kit.svg('ellipse', { 'class': 'tissue-roll__hole', cx: ROLL_XL, cy: ROLL_CY, rx: R_CORE * 0.62 * V_SIN, ry: R_CORE * 0.62 }, svg);
+            /* 從紙筒的洞穿出來的橫桿，接到左邊牆上的架子（架子畫在背景裡） */
+            if (fxOn) Skin.img(svg, 'tissue-rod', 40, ROLL_CY - 16, ROLL_XL - 40 + 8, 32, function (x, w) { Skin.side(function () { Skin.rr(x, 4, 8, w - 8, 16, 8); Skin.box(x, '#a9bfcc', 5); Skin.circ(x, 16, 16, 12); Skin.box(x, '#a9bfcc', 5); }); }, 3);
             root.appendChild(svg);
 
             /* 抬頭顯示：計時、進度、進度條、提示 */
@@ -188,7 +206,12 @@
             root.appendChild(timeEl);
             root.appendChild(progText);
             root.appendChild(bar);
+            prompt.style.left = (2 * cx - W) + 'px';    /* 文字對齊紙的中間（右邊界是畫面右緣，左邊界跟著挪） */
             root.appendChild(prompt);
+        /* 貓掌：手指按下時從下面伸上來，搭在手指的位置，跟著往下抓 */
+        var paw = null;
+        if (fxOn) { paw = h('div', { 'class': 'tissue-paw' }); paw.style.backgroundImage = 'url(' + Skin.sprite('tissue-paw', 90, 260, function (x) { Skin.cast.paw(x, 45, 34, 1.1, {}); }, 2) + ')'; root.appendChild(paw); }
+        function pawTo(e) { if (!paw) return; var q = kit.localPt(e, root); paw.style.transform = 'translate(' + (q.x - 45).toFixed(1) + 'px,' + (q.y - 40).toFixed(1) + 'px)'; }
             var barFill = bar.firstChild;
 
             /* 狀態 */
@@ -210,12 +233,12 @@
             function render() {
                 var p = pulled / TARGET_PX;
                 var rr = rollRadius(p);
-                bodyC.setAttribute('r', rr.toFixed(2)); /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
+                bodyC.setAttribute('d', rollPath(rr)); faceC.setAttribute('rx', (rr * V_SIN).toFixed(2)); faceC.setAttribute('ry', rr.toFixed(2));
+                if (p >= 1) { bodyC.classList.add('tissue-roll__body--empty'); bodyC.style.fill = ''; }          /* 抽光了：只剩咖啡色的紙筒 */ /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
                 var deg = (pulled / Math.max(rr, 18)) * 180 / Math.PI;
-                /* spin 裡的記號是用單位圓（半徑 1，圓心在原點）畫的：先縮放到目前半徑、轉動、再平移到紙捲圓心 */
-                spin.setAttribute('transform', 'translate(' + cx + ' ' + ROLL_CY + ') rotate(' + deg.toFixed(1) + ') scale(' + rr.toFixed(2) + ')');
-                var top = ROLL_CY + rr;
-                paper.style.top = top.toFixed(1) + 'px';
+                /* spin 裡的記號是用單位圓（半徑 1，圓心在原點）畫的：先縮放到目前半徑、轉動、左右壓扁成斜看的橢圓、再平移到紙捲左面的圓心 */
+                spin.setAttribute('transform', 'translate(' + ROLL_XL + ' ' + ROLL_CY + ') scale(' + V_SIN + ' 1) rotate(' + deg.toFixed(1) + ') scale(' + rr.toFixed(2) + ')');
+                paper.style.left = (ROLL_XL + rr * V_SIN).toFixed(1) + 'px';
                 paper.style.backgroundPositionY = (pulled % SHEET_H).toFixed(1) + 'px';
                 barFill.style.height = (p * 100).toFixed(2) + '%';
                 progText.textContent = (pulled / H).toFixed(4) + '／' + TARGET_SCREENS + ' 屏';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
@@ -254,6 +277,7 @@
                     /* 每抽過一屏手機輕震一下（navigator.vibrate） */
                     if (HAPTIC && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) { try { navigator.vibrate(4); } catch (e) { } }
                     if (scr % 10 === 0) { splits.push(t - tStart); Sfx.play('flip'); }  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+                if (fxOn && scr % 5 === 0) Skin.fx().burst('petal', cx, H * 0.55, { n: 9, w: 260, h: 240, cs: ['#ffffff', '#f3ecd8'], s: [10, 18], v: [80, 260], life: [0.5, 1] });          // 每抽 5 屏飄出一些碎紙
                     lastScreenInt = scr;
                 }
                 if (pulled >= TARGET_PX) finish(t);
@@ -272,6 +296,11 @@
                 renderTime();
                 activeId = null;
                 paper.classList.add('tissue-paper--gone');
+            if (fxOn) {                                                   // 抽光了：舞獅跳出來慶祝，碎紙滿天飛
+                if (paw) paw.classList.remove('tissue-paw--on'); var fx = Skin.fx();
+                lion(cx, H - 40);
+                fx.burst('petal', cx, H * 0.6, { n: 40, cs: ['#ffffff', '#f3ecd8'], s: [12, 24], v: [200, 620], life: [1, 1.8] }); fx.rain('petal', { n: 40, cs: ['#ffffff', '#f8f1dd'], s: [12, 22] });
+            }
                 var isNew = Reaction.setBest(ID, finalSec, function (v, b) { return v < b; });
                 ctx.setMeta(fmtBest(Reaction.getBest(ID)));
 
@@ -296,7 +325,7 @@
                 }));
                 best1 = Leaderboard.fake4(best1);
                 Sfx.play('perfect');
-                my.after(900, function () {
+                my.after(kit.endWait(fxOn ? SHOW_MS : 900), function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: finalSec,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: finalSec.toFixed(4) + ' 秒', label: '抽光了！', isNew: isNew, sfx: 'win',
@@ -345,10 +374,12 @@
                 activeId = e.pointerId;
                 try { root.setPointerCapture(e.pointerId); } catch (err) { }  /* setPointerCapture：手指移出元素範圍後，仍然持續收到這個元素的移動事件（拖曳才不會中斷） */
                 puller.start(kit.pt(e).y);
+            if (paw) { pawTo(e); paw.classList.add('tissue-paw--on'); }
             }
             /* 手指移動：每個樣本都餵給計算器 */
             function onMove(e) {
                 if (phase === 'done' || e.pointerId !== activeId) return;
+            pawTo(e);
                 var list = pointerSamples(e);
                 for (var i = 0; i < list.length; i++) {
                     var py = kit.pt(list[i]).y, pt = kit.evT(list[i]);
@@ -362,7 +393,8 @@
                 activeId = null;
                 puller.end();
                 /* 放手還在往下滑 → 慣性滑落 */
-                var v = releaseSpeed(vel, INERTIA_WINDOW_MS);
+                if (paw) paw.classList.remove('tissue-paw--on');
+            var v = releaseSpeed(vel, INERTIA_WINDOW_MS);
                 vel = [];
                 if (INERTIA > 0 && phase === 'pulling' && v * GAIN > INERTIA_MIN_V) startGlide(v);
             }
@@ -379,8 +411,10 @@
             root.addEventListener('pointerup', onUp);
             root.addEventListener('pointercancel', onUp);
             /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，從紙捲下緣（紙的起點）往下滑 */
-            if (Reaction.kit.once('tissue.hint')) Reaction.kit.hintOn(root, null, { mode: 'drag', x: 250, y: ROLL_CY + R_FULL + 40, dx: 0, dy: 260, text: '請往上下拖曳' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+            if (Reaction.kit.once('tissue.hint')) Reaction.kit.hintOn(root, null, { mode: 'drag', x: cx, y: ROLL_CY + R_FULL + 40, dx: 0, dy: 260, text: '請往上下拖曳' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
             root.addEventListener('wheel', onWheel, { passive: false });
+        /* 開場示範：貓掌從下面伸上來，搭在紙上往下抓兩次 ＝ 手指要一直往下滑 */
+        if (fxOn) Skin.intro(my, 'tissue', 250, function (fx) { fx.play(2800, function (x, p) { if (phase !== 'ready' || activeId != null) return false; var u = (p * 2) % 1, y = u < 0.35 ? Skin.lerp(H + 40, 300, Skin.out(u / 0.35)) : Skin.lerp(300, 640, Skin.io(Skin.seg(u, 0.42, 0.9))); x.globalAlpha = u > 0.9 ? (1 - u) / 0.1 : 1; Skin.cast.paw(x, cx + 10, y, 1.15, {}); if (u > 0.42 && u < 0.9) { x.globalAlpha *= 0.8; [-60, 80].forEach(function (d) { var q = Skin.seg(u, 0.42, 0.9); Skin.line(x, [[cx + d, y - 90 * q], [cx + d, y - 20]], '#f08a2c', 6); Skin.line(x, [[cx + d - 12, y - 33], [cx + d, y - 18], [cx + d + 12, y - 33]], '#f08a2c', 6); }); } }); });
             /* 這一局結束時把事件監聽拿掉 */
             my.onDispose(function () {
                 root.removeEventListener('pointerdown', onDown);
@@ -415,8 +449,25 @@
         round();
     }
 
+    /* ═══ 主題外觀（V1.73）：貓咪闖禍 ═══ 浴室牆上的捲筒衛生紙；手指按住時，貓掌就搭在紙上跟著往下抓。 */
+    var SHOW_MS = 1500;                         /* 抽光之後，貓咪表演多久才進結算（毫秒） */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { var S = Skin; S.tiles(x, 0, 0, W, H, '#e6f4f6', 100, '#cfe6ea'); 
+            /* 捲筒架：左邊的牆板；右邊的橫桿頭與牆板一開始被紙捲擋住，紙捲變小才會露出來 */
+            S.side(function () { var xr = ROLL_XL + SHOW_W; S.rr(x, 30, ROLL_CY - 34, 18, 68, 8); S.box(x, '#a9bfcc', 5); S.rr(x, ROLL_XL, ROLL_CY - 8, SHOW_W + 30, 16, 8); S.box(x, '#a9bfcc', 5); S.rr(x, xr + 6, ROLL_CY - 34, 18, 68, 8); S.box(x, '#a9bfcc', 5); S.circ(x, xr + 30, ROLL_CY, 12); S.box(x, '#a9bfcc', 5); });
+        }          // 淡色磁磚、捲筒架（配角）
+    };
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(px, py) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: px, y: py, h: 330 });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '抽光衛生紙',
         rule: '把整捲衛生紙抽光！**手指在螢幕上一直往下滑**，紙就一路被拉出來；放手時如果還在往下滑，紙會帶著慣性繼續滑一小段。**要抽滿 50 個螢幕高度**，看你多快。從第一次往下滑才開始計時。',

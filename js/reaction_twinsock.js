@@ -69,18 +69,20 @@
         }
         return { cols: sz[0], rows: sz[1], socks: socks, twin: twin, target: target };
     }
-    /* 襪子 SVG（100×130）：腿＋腳的剪影，條紋畫在腿上、圓點畫在腳上；每個 SVG 的 clipPath id 要不一樣 */
+    /* 襪子 SVG（100×130）：跟「落單的襪子」同一種 L 形的襪子——腿直直的（左邊）、腳朝右邊伸出去，條紋畫在腿上、圓點畫在腳上；每個 SVG 的 clipPath id 要不一樣 */
+    var LEG = '<rect x="16" y="6" width="40" height="98" rx="8"', FOOT = '<rect x="16" y="72" width="78" height="46" rx="23"';
     function sockSvg(p, uid) {
         var base = 'hsl(' + p.hue.toFixed(1) + ',62%,56%)', light = 'hsl(' + p.hue.toFixed(1) + ',70%,86%)', patch = 'hsl(' + ((p.hue + 180) % 360).toFixed(1) + ',55%,42%)';
-        var clip = '<clipPath id="tw' + uid + '"><rect x="30" y="6" width="40" height="84" rx="8"/><rect x="12" y="70" width="80" height="46" rx="23"/></clipPath>';
+        var clip = '<clipPath id="tw' + uid + '">' + LEG + '/>' + FOOT + '/></clipPath>';
         var body = '<g clip-path="url(#tw' + uid + ')"><rect x="0" y="0" width="100" height="130" fill="' + base + '"/>';
         var i;
         for (i = 0; i < p.stripes; i++) body += '<rect x="0" y="' + (14 + i * 7) + '" width="100" height="3.6" fill="' + light + '"/>';
-        var spots = [[26, 86], [40, 100], [54, 86], [68, 100], [40, 74], [60, 74], [76, 86], [24, 104]];
+        var spots = [[42, 90], [56, 104], [70, 90], [84, 104], [56, 80], [76, 80], [90, 90], [38, 106]];
         for (i = 0; i < p.dots && i < spots.length; i++) body += '<circle cx="' + spots[i][0] + '" cy="' + spots[i][1] + '" r="3.6" fill="' + light + '"/>';
-        body += '<circle cx="25" cy="98" r="11" fill="' + patch + '"/><circle cx="82" cy="100" r="12" fill="' + patch + '"/></g>';
-        var outline = '<rect x="30" y="6" width="40" height="84" rx="8" fill="none" stroke="#4A3B1E" stroke-width="3"/><rect x="12" y="70" width="80" height="46" rx="23" fill="none" stroke="#4A3B1E" stroke-width="3"/>';
-        return '<svg viewBox="0 0 100 130" xmlns="http://www.w3.org/2000/svg"><defs>' + clip + '</defs>' + body + outline + '</svg>';
+        body += '<circle cx="30" cy="100" r="12" fill="' + patch + '"/><circle cx="84" cy="96" r="12" fill="' + patch + '"/></g>';
+        /* 外框：先畫一圈粗的咖啡色線，再把襪子蓋上去，只留下外面那一圈（腿和腳相接的地方就不會有多餘的線） */
+        var outline = '<g fill="none" stroke="#6b4423" stroke-width="10" stroke-linejoin="round">' + LEG + '/>' + FOOT + '/></g>';
+        return '<svg viewBox="0 0 100 130" xmlns="http://www.w3.org/2000/svg"><defs>' + clip + '</defs>' + outline + body + '</svg>';
     }
     /* 結算畫面的評語：依成績回傳一句話 */
     function rating(n) {
@@ -112,7 +114,7 @@
         console.log('[雙胞胎襪子] 第 ' + level + ' 關：' + q.cols + '×' + q.rows + '；雙胞胎在第 ' + (q.twin + 1) + ' 格；轉速約 ' + spinAt(level).toFixed(1) + '°／秒；色相差 ' + hueDelta(level).toFixed(1) + '°、數量差 ' + countDelta(level) + '；限時 ' + timeMs(level) + ' ms；' + q.socks.map(key).join(' | '));  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
-        var tip = h('div', { 'class': 'twinsock-tip', text: '找出和左上角（藍底）一樣的襪子' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
+        var tip = h('div', { 'class': 'twinsock-tip', text: '找出和左上角（藍色方巾）一樣的襪子' });  /* tip：盤面下方的提示文字（操作說明、出錯的原因會寫在這裡） */
         stage.appendChild(tip);                         /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
         var TOP = 56, availH = H - TOP;
         var cell = Math.floor(Math.min((W - GAP * (q.cols - 1)) / q.cols, (availH - GAP * (q.rows - 1)) / q.rows));  /* Math.floor：無條件捨去成整數 */
@@ -130,12 +132,20 @@
             }
             el.appendChild(inner);
             if (i > 0) kit.onTap(el, function () { judge(i); });  /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
+            if (window.Skin) el.classList.add(i % 2 ? 'twinsock-cell--b' : 'twinsock-cell--a');
             stage.appendChild(el);
             return el;
         });
         /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在「和目標一模一樣的那一隻」上（第一關的正確答案） */
         if (level === 1 && kit.once('twinsock.hint')) kit.hintOn(stage, cells[q.twin], { mode: 'tap', delay: 400, text: '請點擊和左上角一樣的襪子' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
-        var done = false;
+        var done = false, fxOn = !!window.Skin;
+        /* 晾衣繩與夾子：疊在方巾上面，不擋點擊；方巾小的時候夾子也跟著縮小 */
+        if (fxOn) { var rope = h('div', { 'class': 'twinsock-rope' }); rope.style.height = H + 'px'; rope.style.backgroundImage = 'url(' + Skin.sprite('twinsock-rope' + [W, H, q.cols, q.rows].join('x'), W, H, Skin.laundryRope(gx, gy, cell, cell, GAP, q.cols, q.rows, Math.min(1, cell / 140)), 2) + ')'; stage.appendChild(rope); }
+        /* 開場示範：左上角那隻冒出一串泡泡，飛過每一塊方巾 ＝ 拿它跟每一隻比比看 */
+        if (fxOn) Skin.intro(api.my, 'twinsock', 250, function (fx) {
+            var a = Skin.at(cells[0], 0.5, 0.5), ps = cells.slice(1, 9).map(function (c) { return Skin.at(c, 0.5, 0.5); }), R2 = cell / 2, all = [a].concat(ps);
+            fx.play(2600, function (x, p) { if (done) return false; var al = Math.min(1, p * 8, (1 - p) * 7); x.globalAlpha = al; [0, 0.5].forEach(function (d) { var u = (p * 3 + d) % 1; x.globalAlpha = al * (1 - u); Skin.circ(x, a.x, a.y, R2 + u * 16); x.strokeStyle = '#2f7fd0'; x.lineWidth = 6 * (1 - u) + 1; x.stroke(); }); var run = p * (all.length - 1); for (var i = 0; i < 9; i++) { var r = Math.max(0, run - i * 0.07), k = Math.min(all.length - 2, Math.floor(r)), e = r - k, px = Skin.lerp(all[k].x, all[k + 1].x, e), py = Skin.lerp(all[k].y, all[k + 1].y, e) - Math.sin(e * Math.PI) * 34; x.globalAlpha = al * (1 - i / 10); Skin.circ(x, px + Math.sin(i * 2.1) * 9, py + Math.cos(i * 1.7) * 9, 12 - i); x.fillStyle = 'rgba(255,255,255,0.55)'; x.fill(); x.strokeStyle = '#4fa3dc'; x.lineWidth = 2; x.stroke(); } });
+        });
         /* 判定玩家的答案：答對就過關（api.pass），答錯或超時就失敗（api.fail） */
         function judge(i) {
             if (done || api.over) return;
@@ -143,6 +153,12 @@
             var ok = i === q.twin;
             cells[q.twin].classList.add('twinsock-cell--ok');
             if (i >= 0 && !ok) cells[i].classList.add('twinsock-cell--bad');
+            if (fxOn) {                                                   // 找到了：兩隻襪子停下來、愛心連成一線、滿天泡泡；選錯了：那一塊噴水
+                var fx = Skin.fx(), A = Skin.at(cells[0], 0.5, 0.5), B = Skin.at(cells[q.twin], 0.5, 0.5); cells[q.twin].firstChild.style.animationPlayState = 'paused';
+                if (ok) { fx.play(1100, function (x, p) { for (var k = 0; k <= 8; k++) { var u = k / 8, s = Skin.back(Skin.seg(p, u * 0.4, u * 0.4 + 0.25)); if (s <= 0) continue; x.globalAlpha = Math.min(1, (1 - p) * 5); Skin.heart(x, Skin.lerp(A.x, B.x, u), Skin.lerp(A.y, B.y, u) - Math.sin(u * Math.PI) * 44, 11 * s); x.fillStyle = k % 2 ? '#ff8fa3' : '#ffd84d'; x.fill(); x.strokeStyle = '#ffffff'; x.lineWidth = 2; x.stroke(); } }); fx.burst('bubble', B.x, B.y, { n: 30, cs: ['#bfe9fb', '#ffffff', '#ffd0e4'], s: [8, 22], v: [120, 420], g: -90, life: [0.9, 1.7] }); }
+                else { var C2 = i >= 0 ? Skin.at(cells[i], 0.5, 0.5) : B; fx.burst('drop', C2.x, C2.y, { n: 30, cs: ['#5cb8e8', '#bfe9fb', '#ffffff'], s: [7, 14], v: [150, 420], ang: -Math.PI / 2, spread: 2.6, life: [0.7, 1.3] }); }
+            }
+            lion(ok, [cells[0], cells[q.twin]].concat(i >= 0 ? [cells[i]] : []));
             if (ok) { api.pass({ gain: 1, delay: 700 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
             api.fail({ delay: 1500, lines: [i < 0 ? '時間到了' : '點到不一樣的襪子了', '只要底色、條紋數、圓點數有一個不同就不是雙胞胎'] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
@@ -152,11 +168,25 @@
         api.wrong = function () { judge(q.twin === 1 ? 2 : 1); };
     }
 
+    /* ═══ 主題外觀（V1.73）：晾衣繩上的襪子 ═══ 跟「落單的襪子」同一個主題：襪子夾在晾衣繩上，每隻後面一塊方巾；左上角藍色方巾那隻是要找的樣子。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { Skin.laundryBg(x, W, H); }          // 天空、草地、洗衣籃：跟「落單的襪子」共用（js/skin_cast.js）
+    };
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass, els) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(), y = fx.H - 4;          /* 不要站在答案那幾塊前面 */
+        Reaction.kit.ownLion(fx, { x: Mascot.spot(els, [fx.W / 2, 84, fx.W - 84], y, 180), y: y, h: 180, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '雙胞胎襪子',
-        rule: '左上角有一隻不會動的目標襪子（藍色底）。其他襪子都在慢慢轉動，其中**只有一隻跟目標「完全一樣」**（**底色、腿上的條紋數、腳上的圓點數都相同**），其他的至少有一處不同。找出它並點下去！格子會從 2×3 一路增加到 4×6，轉得也越來越快，時間有限，答錯就結束。',
+        rule: '左上角藍色方巾上有一隻不會動的目標襪子。其他方巾上的襪子都在慢慢轉動，其中**只有一隻跟目標「完全一樣」**（**底色、腿上的條紋數、腳上的圓點數都相同**），其他的至少有一處不同。找出它並點下去！格子會從 2×3 一路增加到 4×6，轉得也越來越快，時間有限，答錯就結束。',
         mount: mount,
         score: SCORE,
         test: { sizeAt: sizeAt, hueDelta: hueDelta, countDelta: countDelta, spinAt: spinAt, timeMs: timeMs, variant: variant, makeLevel: makeLevel, same: same, key: key, sockSvg: sockSvg, SIZES: SIZES, MAX_COUNT: MAX_COUNT, SPIN: SPIN, HUE_DELTA: HUE_DELTA, COUNT_DELTA: COUNT_DELTA, TIME_S: TIME_S, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL }

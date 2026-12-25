@@ -125,7 +125,7 @@
                     el.classList.add('schulte-cell--bad');
                     Sfx.play('bad');                    /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                     clock.textContent = ((t - t0) / 1000).toFixed(4) + ' 秒';
-                    my.after(FAIL_STAY_MS, function () {
+                    my.after(kit.endWait(FAIL_STAY_MS), function () {
                         /* kit.result：顯示結算畫面 */
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             num: '點錯了', label: '你點了 ' + n + '，下一個應該是 ' + next,
@@ -151,7 +151,7 @@
                     /* 存最佳紀錄：這個遊戲秒數「越小越好」，所以比較函式是 v < b */
                     var isNew = Reaction.setBest(ID, sec, function (v, b) { return v < b; });
                     ctx.setMeta(fmtBest(Reaction.getBest(ID)));
-                    my.after(DONE_STAY_MS, function () {
+                    my.after(kit.endWait(DONE_STAY_MS), function () {
                         kit.result(root, {
                             score: sec,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                             num: sec.toFixed(4) + ' 秒', label: rating(sec),

@@ -173,7 +173,8 @@
                 if (e) e.classList.add(ok ? 'landolt-e--ok' : 'landolt-e--bad');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 if (ok) { passed++; Sfx.play('ok'); } else { Sfx.play('bad'); }  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
 
-                my.after(ok ? GAP_AFTER_MS : 900, function () {
+                if (!ok) kit.timedOut(chosen == null);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                my.after(ok ? GAP_AFTER_MS : kit.endWait(900), function () {
                     if (!ok) { finish(false, chosen == null ? '時間到了' : '方向滑錯了'); return; }
                     if (n >= N_MAX) { finish(true, '全部看清楚了！'); return; }
                     nextE();

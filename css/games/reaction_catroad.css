@@ -95,3 +95,33 @@
     border: var(--bd);                                  /* 邊框（粗細、線型、顏色）：主題變數 --bd */
     box-shadow: var(--shadow-card);                     /* 方塊陰影（立體感） */
 }
+
+/* ═══ 主題外觀（V1.73）：拼布山路與熔岩 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 舞台與橫桿：木頭尺＋毛線球（圖由 js 貼上） */
+.catroad-stage {
+    background: transparent;
+}
+
+.catroad-bar {
+    background: transparent;
+    border-color: transparent;
+}
+
+.catroad-track {
+    background: hsl(14, 80%, 78%);
+    border-color: var(--sk-side);
+}
+
+.catroad-knob {
+    background-color: transparent;
+    background-size: 100% 100%;
+    background-origin: border-box;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.catroad-time {
+    background: hsl(45, 92%, 95%);
+    border-color: var(--sk-side);
+}

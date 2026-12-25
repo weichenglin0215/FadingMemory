@@ -211,3 +211,52 @@
 .dishes-info--end {
     color: var(--c-bad);                                /* 文字顏色：主題變數 --c-bad */
 }
+
+/* ═══ 主題外觀（V1.73）：泡泡水槽 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 瓷盤：白色釉面，藍色的邊 */
+.dishes-svg {
+    filter: none;
+}
+
+.dishes-plate {
+    fill: hsl(206, 60%, 98%);
+    stroke: var(--sk-ink);
+    stroke-width: 7;
+}
+
+.dishes-rim {
+    stroke: hsl(212, 62%, 56%);
+}
+
+.dishes-pat0 {
+    color: hsl(212, 56%, 48%);
+}
+
+/* 海綿：手指按住時出現，跟著手指走（不擋點擊） */
+.dishes-sponge {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 78px;
+    height: 54px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 3;
+    transition: opacity 0.15s linear;
+}
+
+.dishes-sponge--on {
+    opacity: 0.88;
+}
+
+/* 小泡泡：有虹彩的肥皂泡 */
+.dishes-bubble {
+    border: 2px solid var(--sk-side);
+    background: hsl(0, 0%, 100%);
+}
+
+.dishes-tip,
+.dishes-info {
+    text-shadow: var(--sk-textline);
+}

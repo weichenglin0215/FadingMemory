@@ -132,7 +132,7 @@
                     prev = L.top;
                 });
                 /* 層與層之間一小段漸層（下面那層的顏色慢慢變成上面那層的顏色） */
-                for (var i = 0; i < list.length - 1; i++) {
+                for (var i = 0; i < (window.Skin && Skin.FLAT ? 0 : list.length - 1); i++) {      /* 純色主題：層與層直接相接，不畫漸層 */
                     var b = list[i].top, gy = Y(b + BLEND), gh = GLASS_H * 2 * BLEND, gidn = 'layerdrink-gr-' + (++gid), g = kit.svg('linearGradient', { id: gidn, x1: 0, y1: 0, x2: 0, y2: 1 }, liquid);
                     kit.svg('stop', { offset: '0%', 'class': 'layerdrink-stop layerdrink-stop--' + COLORS[list[i + 1].color].id }, g); kit.svg('stop', { offset: '100%', 'class': 'layerdrink-stop layerdrink-stop--' + COLORS[list[i].color].id }, g);
                     kit.svg('rect', { x: 0, y: gy, width: W, height: gh, fill: 'url(#' + gidn + ')' }, liquid);
@@ -159,7 +159,7 @@
         var demoBox = h('div', { 'class': 'layerdrink-box' }), myBox = h('div', { 'class': 'layerdrink-box' });
         demoBox.style.cssText = 'left:' + (W / 2 - 190) + 'px;top:62px;'; myBox.style.cssText = 'left:' + (W / 2 + 20) + 'px;top:62px;';
         field.appendChild(demoBox); field.appendChild(myBox);
-        demoBox.appendChild(h('div', { 'class': 'layerdrink-cap', text: '示範杯' })); myBox.appendChild(h('div', { 'class': 'layerdrink-cap', text: '你的杯子' }));
+        demoBox.appendChild(h('div', { 'class': 'layerdrink-cap', text: '示範蠟燭' })); myBox.appendChild(h('div', { 'class': 'layerdrink-cap', text: '你的蠟燭' }));
         var demo = glass(demoBox, DEMO_W, DEMO_W), mine = glass(myBox, TOP_W, TOP_W * q.ratio);
         var cum = 0, demoBounds = q.fracs.map(function (f) { cum += f; return Math.min(1, cum); });
         demo.setLayers(demoBounds, q.colors);
@@ -174,10 +174,25 @@
 
         var phase = 'view', step = 0, bounds = [], v = 0, y = 0, pouring = -1, done = false, ctl = [], loop = null;
         info.textContent = '看 ' + Math.round(q.viewMs / 1000) + ' 秒';  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
+        /* 杯子（which＝demo 或 mine）裡某個高度在特效層的位置 */
+        function waxAt(which, f) { var o = Skin.sv(which.svg); return { x: o.x + 85 * o.k, y: o.y + (12 + GLASS_H * (1 - f)) * o.k, k: o.k }; }
+        var fxOn = !!window.Skin, dripT = 0;
+        if (fxOn) {
+            Skin.fx().clear();
+            /* 展示的時候示範蠟燭點著火 ＝ 看這一個；第一次玩再加上由下往上的號碼（倒的順序） */
+            Skin.fx().play(q.viewMs, function (x, p, t) { if (phase !== 'view') return false; var o = waxAt(demo, demoBounds[n - 1]); flame(x, o.x, o.y, t, Math.min(1, p * 8, (1 - p) * 6)); });
+            Skin.intro(api.my, 'layerdrink', 250, function (fx) { fx.play(q.viewMs - 350, function (x, p) { if (phase !== 'view') return false; var lo = 0; demoBounds.forEach(function (b, i) { var c = waxAt(demo, (lo + b) / 2), k = Skin.back(Skin.seg(p, 0.08 + i * 0.13, 0.2 + i * 0.13)); lo = b; if (k <= 0) return; x.globalAlpha = p > 0.9 ? (1 - p) / 0.1 : 1; Skin.circ(x, c.x - 82, c.y, 15 * k); x.fillStyle = '#7a4a2a'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 2.5; x.stroke(); x.fillStyle = '#fff'; x.font = '900 ' + Math.max(1, 19 * k).toFixed(0) + 'px "Noto Sans TC", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i + 1), c.x - 82, c.y + 1); }); }); });
+        }
+        /* 結尾表演：一樣了＝兩個蠟燭一起點亮、灑花瓣；不一樣＝冒煙、滴蠟淚 */
+        function candleEnd(ok) {
+            lion(ok); if (!fxOn) return; var fx = Skin.fx(), topA = waxAt(demo, demoBounds[n - 1]), topB = waxAt(mine, bounds.length ? Math.max(0.02, bounds[bounds.length - 1]) : 0.02);
+            if (ok) { fx.play(2600, function (x, p, t) { var a = Math.min(1, p * 9); flame(x, topA.x, topA.y, t, a); flame(x, topB.x, topB.y, t + 90, a); }); fx.burst('spark', topB.x, topB.y - 14, { n: 18, cs: ['#fff3c0', '#ffd84d'], s: [8, 16], v: [90, 300], g: 20, life: [0.5, 1.2] }); fx.rain('petal', { n: 34, cs: ['#c9a6e6', '#ffb3c8', '#ffe08a'] }); }
+            else { for (var i = 0; i < 9; i++) api.my.after(i * 170, function () { fx.burst('puff', topB.x, topB.y - 8, { n: 2, cs: ['#b8b0a8', '#d8d2ca'], s: [10, 20], v: [20, 60], ang: -Math.PI / 2, spread: 0.6, g: -60, life: [0.8, 1.5] }); }); }
+        }
         api.timer(q.viewMs, begin);                     /* 開始倒數（畫面上方的時間條）：時間到就呼叫後面那個函式 */
         function begin() {
             if (api.over) return;
-            phase = 'pour'; demoBox.classList.add('layerdrink-box--hide'); tip.textContent = '照順序倒：按住瓶子倒、放手停'; info.textContent = '第 1 層：' + COLORS[q.colors[0]].name + '色';  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            phase = 'pour'; demoBox.classList.add('layerdrink-box--hide'); tip.textContent = '照順序倒：按住蠟壺倒、放手停'; info.textContent = '第 1 層：' + COLORS[q.colors[0]].name + '色';  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
             mine.setLayers([], [], null);
             api.timer(20000 + n * 6000, function () { finish(true); });
             if (level === 1 && kit.once('layerdrink.hint')) kit.hintOn(stage, bEls[q.colors[0]], { mode: 'hold', delay: 500, text: '按住倒，到記得的高度放手' });  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
@@ -198,6 +213,7 @@
             if (pouring < 0 || done) return false;
             v += q.rate * Math.min(dt, 50) / 1000; y = heightAt(v, q.ratio);
             mine.setLayers(bounds, q.colors, { top: y, color: q.colors[step] });
+            if (fxOn && now - dripT > 80) { dripT = now; var o = waxAt(mine, y); Skin.fx().burst('dot', o.x, o.y, { n: 2, cs: [getComputedStyle(stream).backgroundColor, '#ffffff'], s: [2.5, 5], v: [30, 110], ang: -Math.PI / 2, spread: 2, g: 460, life: [0.2, 0.45] }); }          // 蠟液落下時濺起小點
             if (y >= 1) { y = 1; endLayer(); return false; }
         }
         function endLayer() {
@@ -211,7 +227,7 @@
             done = true; phase = 'end'; api.stopTimer();
             ctl.forEach(function (c) { c.destroy(); });
             info.textContent = '第 ' + (step + 1) + ' 層要倒「' + COLORS[q.colors[step]].name + '」，你按了「' + COLORS[ci].name + '」';
-            demoBox.classList.remove('layerdrink-box--hide'); bEls[q.colors[step]].classList.add('layerdrink-bottle--ok'); bEls[ci].classList.add('layerdrink-bottle--bad');
+            demoBox.classList.remove('layerdrink-box--hide'); bEls[q.colors[step]].classList.add('layerdrink-bottle--ok'); bEls[ci].classList.add('layerdrink-bottle--bad'); candleEnd(false);
             kit.flash(stage, false, api.my);            /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             api.fail({ delay: 3200, lines: ['第 ' + (step + 1) + ' 層顏色錯了：要倒「' + COLORS[q.colors[step]].name + '」，你按了「' + COLORS[ci].name + '」', '顏色順序（下到上）：' + q.colors.map(function (c) { return COLORS[c].name; }).join('、')] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
@@ -224,7 +240,7 @@
             /* 沒倒完的層厚度算 0；最後一層以外都有放手的高度 */
             var thick = thicknesses(bounds), md = maxDiff(q.fracs, thick), ok = !timeout && md <= q.tol;
             mine.setLayers(bounds, q.colors, null); demoBox.classList.remove('layerdrink-box--hide');
-            tip.textContent = '兩杯並排比一比';
+            tip.textContent = '兩個蠟燭並排比一比'; candleEnd(ok);
             info.textContent = '最大差 ' + md.toFixed(4) + '%' + (ok ? '，一樣了！' : '（要在 ' + q.tol + '% 內）');
             kit.flash(stage, ok, api.my);
             if (ok) { api.pass({ delay: 2000 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
@@ -242,11 +258,40 @@
         };
     }
 
+    /* ═══ 主題外觀（V1.73）：手作香氛蠟燭 ═══ 分層飲料換成分層的蠟燭，瓶子換成倒蠟壺；做對了就點上火。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            /* 背景全部是配角：米色牆、一條層架、倒掛的乾燥花、淡色桌面 */
+            var S = Skin, i; x.fillStyle = '#f8efe2'; x.fillRect(0, 0, W, H);
+            S.wood(x, 0, H - 206, W, 206, { c: '#f1dcba', line: '#dcc094', n: 3, seed: 11 });
+            S.side(function () {
+                S.line(x, [[0, H - 206], [W, H - 206]], S.INK, 2.5);
+                x.beginPath(); x.rect(-4, 392, W + 8, 18); S.box(x, '#d9ad78', 4);
+                for (i = 0; i < 9; i++) {
+                    if (i === 4) continue;                 // 中間留給「第幾關」與說明文字
+                    var px = 26 + i * (W - 52) / 8, c = ['#b49ad0', '#e79aac', '#f0c66a'][i % 3];
+                    S.line(x, [[px, 0], [px, 62]], '#b7bd96', 3);
+                    [[0, 88], [-9, 78], [9, 78], [-5, 66], [5, 66]].forEach(function (q) { S.circ(x, px + q[0], q[1], 7); S.box(x, c, 3); });
+                }
+            });
+        }
+    };
+    /* 燭火：芯底在 (px,py)；a 亮度 0～1 */
+    function flame(x, px, py, t, a) { if (a <= 0) return; var S = Skin, f = Math.sin(t / 70) * 1.6 + Math.sin(t / 31), hgt = 28 * a + f; S.line(x, [[px, py + 9], [px, py - 5]], S.INK, 4); [[11, 1, '#ff9a2e'], [6, 0.6, '#ffe05a']].forEach(function (q, n) { var w = q[0] * a, k = hgt * q[1]; x.beginPath(); x.moveTo(px, py - 2); x.bezierCurveTo(px - w * 1.5, py - 6, px - w * 0.7, py - k * 0.7, px + f * 0.5, py - k - 2); x.bezierCurveTo(px + w * 0.9, py - k * 0.7, px + w * 1.4, py - 6, px, py - 2); x.closePath(); x.fillStyle = q[2]; x.fill(); if (!n) S.edge(x, 4 * a); }); }
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: fx.W / 2, y: fx.H - 4, h: 176, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '照樣調一杯',
-        rule: '吧台先展示一杯分層的漸層飲料（各層顏色不同、高度也不同），幾秒後收走。**照記憶一層一層調出一樣的**：**按住那個顏色的瓶子倒、放手停**，再換下一個顏色，由下往上、顏色順序要對（按錯瓶子就結束）。倒完兩杯並排，告訴你每一層最大差幾 %，在容許範圍內才過關。小心：**你的杯子上寬下窄**，所以**越倒到上面，液面升得越慢**，要看著液面一邊估一邊放手！越後面，層數越多、杯子越像漏斗、容許的誤差越小！',
+        rule: '工作台先展示一個分層的香氛蠟燭（各層顏色不同、高度也不同），幾秒後收走。**照記憶一層一層調出一樣的**：**按住那個顏色的蠟壺倒、放手停**，再換下一個顏色，由下往上、顏色順序要對（按錯蠟壺就結束）。倒完兩個並排，告訴你每一層最大差幾 %，在容許範圍內才過關。小心：**你的燭杯上寬下窄**，所以**越倒到上面，蠟面升得越慢**，要看著蠟面一邊估一邊放手！越後面，層數越多、杯子越像漏斗、容許的誤差越小！',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

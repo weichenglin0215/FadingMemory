@@ -437,7 +437,14 @@
             var bR = h('button', { 'class': 'btn btn--sky followme-btn', text: '右方 ▶' });
             var btns = h('div', { 'class': 'followme-btns' }, [bL, bF, bB, bR]);
             [field, btns].forEach(function (n) { root.appendChild(n); });  /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
-            var svg = null, man = null, flag = null, trapEls = {}, trailEl = null, countEl = null;
+            var svg = null, man = null, flag = null, trapEls = {}, trailEl = null, countEl = null, printsEl = null, bears = null;
+        if (window.Skin) field.style.backgroundImage = 'url(' + Skin.sprite('followme-river', 472, 600, riverArt, 1.5) + ')';
+        /* 小熊的表情 */
+        function bearMood(m) { if (bears) for (var k in bears) bears[k].style.display = k === m ? '' : 'none'; }
+        /* 某一格中央在特效層的位置（k＝1 單位等於幾 px） */
+        function cellAt(r, c) { var o = Skin.sv(svg); return { x: o.x + (c + 0.5) * CELL * o.k, y: o.y + (r + 0.5) * CELL * o.k, k: o.k }; }
+        /* 踩到石頭時的水波紋 */
+        function ripple(r, c) { if (!window.Skin) return; var o = cellAt(r, c); [0, 130].forEach(function (d) { Skin.fx().play(560, function (x, p) { x.globalAlpha = (1 - p) * 0.8; Skin.ell(x, o.x, o.y, (26 + 16 * p) * o.k, (25 + 15 * p) * o.k); x.strokeStyle = '#ffffff'; x.lineWidth = 3 * (1 - p) + 0.6; x.stroke(); }, { delay: d }); }); }
 
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關'])); }
             /* 移動小人到第 r 列、c 欄；animate 為 true＝用示範的速度做平滑移動、是數字＝用那麼多毫秒、false＝馬上到（CSS transition） */
@@ -456,14 +463,17 @@
                 /* 棋盤格：奇偶格兩種底色交錯 */
                 for (var r = 0; r < L.rows; r++) for (var c = 0; c < L.cols; c++) {
                     kit.svg('rect', { 'class': 'followme-cell followme-cell--' + ((r + c) % 2), x: c * CELL, y: r * CELL, width: CELL, height: CELL }, svg);
+                if (window.Skin) { var sv = (r * 7 + c * 5 + ((r * c) % 3)) % 4; Skin.img(svg, 'followme-stone' + sv, c * CELL, r * CELL, CELL, CELL, stoneArt(sv), 2); }
                 }
                 /* 玩家走過的路線（藍色粗線，一格一格連起來）：畫在棋盤格上面、陷阱下面；點的座標在 drawTrail 設定 */
                 trailEl = kit.svg('polyline', { 'class': 'followme-trail', points: '' }, svg);
+            printsEl = kit.svg('g', { 'class': 'followme-prints' }, svg);
                 trapEls = {};
                 /* 畫陷阱：每個陷阱是一個群組（依圖案種類畫不同的形狀），存進 trapEls 方便之後一起隱藏／顯示 */
                 L.trapList.forEach(function (t) {
                     var g = kit.svg('g', { 'class': 'followme-trap', transform: 'translate(' + ((t[1] + 0.5) * CELL) + ' ' + ((t[0] + 0.5) * CELL) + ')' }, svg);
-                    drawTrap(t[2], g);
+                    if (window.Skin && TRAP_ART[t[2]]) { Skin.img(g, 'followme-trap-' + t[2], -32, -32, 64, 64, TRAP_ART[t[2]], 3); kit.svg('circle', { 'class': 'followme-trap__hit', cx: 0, cy: 0, r: 30 }, g); }
+                else drawTrap(t[2], g);
                     trapEls[cellKey(t[0], t[1])] = g;
                 });
                 /* 一開始顯示陷阱（示範階段玩家要看） */
@@ -476,13 +486,18 @@
                 kit.svg('polygon', { points: (-CELL * 0.18) + ',' + (-CELL * 0.4) + ' ' + (CELL * 0.4) + ',' + (-CELL * 0.2) + ' ' + (-CELL * 0.18) + ',' + (CELL * 0.02), 'class': 'followme-flag__cloth' }, flag);
                 man = kit.svg('g', { 'class': 'followme-man' }, svg);
                 man.style.transformBox = 'view-box';
-                drawMan(man);
+                if (window.Skin) { bears = {}; ['idle', 'happy', 'cry'].forEach(function (m) { bears[m] = Skin.img(man, 'followme-bear-' + m, -32, -50, 64, 76, function (x) { Skin.cast.bear(x, 32, 72, 0.62, { mood: m, t: 330 }); }, 3); }); bearMood('idle'); }
+            else drawMan(man);
                 setMan(L.start.r, L.start.c, false);
             }
 
             /* 把 trail（玩家走過的格子）畫成一條線：每一格的中心連起來 */
             function drawTrail() {
                 trailEl.setAttribute('points', trail.map(function (p) { return ((p.c + 0.5) * CELL) + ',' + ((p.r + 0.5) * CELL); }).join(' '));
+            if (window.Skin && printsEl) {                                // 走過的石頭留下濕腳印（朝著下一步的方向）；退回去就把腳印收掉
+                printsEl.textContent = '';
+                trail.forEach(function (p, i) { var n = trail[i + 1]; if (!n) return; var a = Math.atan2(n.r - p.r, n.c - p.c) * 180 / Math.PI + 90; var g = kit.svg('g', { transform: 'translate(' + ((p.c + 0.5) * CELL) + ' ' + ((p.r + 0.5) * CELL) + ') rotate(' + a.toFixed(0) + ')' }, printsEl); Skin.img(g, 'followme-print', -20, -20, 40, 40, printArt, 3); });
+            }
             }
             /* 倒數數字（疊在地圖上面，示範完停 3 秒給玩家記住）：數字寬度＝遊戲畫面寬度的 COUNT_W；
                畫法：① 先畫一圈粗白線的數字（edge），再用遮罩把數字本身挖掉，只留外面那一圈白框；② 再畫黑色 25% 透明的數字（fill）疊在中間，看得到後面的地圖。 */
@@ -533,10 +548,11 @@
                 trail = [pos];
                 remain = L.steps;
                 hideCount();
+            if (window.Skin) Skin.fx().clear();
                 build();
                 drawTrail();
                 state = 'demo'; setButtons(false); paintHead(); meta();
-                T.setTip('記住小人走過的路線與陷阱的位置'); T.time.clear();
+                T.setTip('記住小熊走過的石頭與陷阱的位置'); T.time.clear();
                 /* 主控台印出這關的實際資料（地圖大小、陷阱數、岔路數、步數、終點、示範路線） */
                 try { console.info('[照著走] 第 ' + level + ' 關：' + L.rows + '×' + L.cols + '、陷阱 ' + L.trapList.length + ' 個、岔路 ' + L.decoys.length + ' 條、要走 ' + L.steps + ' 步；終點 (列' + L.target.r + ',欄' + L.target.c + ')；示範 ' + L.path.map(function (m) { return MOVE_NAME[m]; }).join('→')); } catch (e) { }  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
                 /* 示範階段顯示旗子 */
@@ -546,7 +562,7 @@
                 L.path.forEach(function (m) {
                     r += MOVES[m][0]; c += MOVES[m][1];
                     var rr = r, cc = c;
-                    my.after(t, function () { if (id !== lvId) return; setMan(rr, cc, true); Sfx.play('tick'); });  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+                my.after(t, function () { if (id !== lvId) return; setMan(rr, cc, true); Sfx.play('tick'); my.after(DEMO_STEP_MS * 0.75, function () { if (id === lvId) ripple(rr, cc); }); });
                     t += DEMO_STEP_MS;
                 });
                 /* 示範走完：畫面先停 COUNT_N 秒讓玩家記住（旗子、陷阱都還在），中間疊著大大的 3、2、1（每個數字停 COUNT_MS 毫秒）。
@@ -566,7 +582,10 @@
                 my.after(t + COUNT_N * COUNT_MS + DEMO_STEP_MS, function () {
                     if (id !== lvId) return;
                     state = 'play'; setButtons(true); paintHead();
-                    T.setTip('換你走！拖曳小人或按按鈕');
+                    T.setTip('換你走！拖曳小熊或按按鈕');
+                if (window.Skin) Skin.intro(my, 'followme', 100, function (fx) {          // 第一次輪到玩家：小熊四周的箭頭一起往外跳 ＝ 可以拖牠、也可以按方向
+                    fx.play(2400, function (x, p) { if (state !== 'play' || trail.length > 1 || dragging) return false; var o = cellAt(pos.r, pos.c), a = p > 0.85 ? (1 - p) / 0.15 : 1; x.globalAlpha = a; [0, 1].forEach(function (k) { Skin.at0(x, o.x, o.y, k * Math.PI / 2, 1, function () { Skin.arrowPair(x, 0, 0, 40 * o.k, p, '#ffffff'); }); }); });
+                });
                     Sfx.play('go');
                     /* 時間限制（V1.58.0）：玩家開始走才倒數（kit.countdown：時間橫條由左向右增長）；時間到還沒走到旗子就失敗 */
                     cd = kit.countdown(my, T.time, TIME_S * 1000, function () { if (id === lvId) timeUp(); });
@@ -599,7 +618,7 @@
                 var s = stepTrail(trail, remain, nr, nc);                          /* 走回上一格＝撤銷、否則往前一步（見 stepTrail） */
                 if (!s.kind) return;
                 trail = s.trail; remain = s.remain; pos = trail[trail.length - 1];
-                setMan(nr, nc, true); drawTrail(); paintHead();
+            setMan(nr, nc, true); drawTrail(); paintHead(); ripple(nr, nc);
                 if (s.kind === 'undo') { Sfx.play('click'); return; }
                 /* 按鈕是「每一步立刻判定」：踩到陷阱、或這是最後一步（步數用完）→ 這一步會決定結果。先把按鈕鎖住，
                    等小人真的走到這一格的正中央才揭曉（最後一步：站在終點才算成功） */
@@ -618,6 +637,12 @@
             function finish(ok, why, hits) {
                 if (state !== 'play' && state !== 'moving') return;
                 state = 'end'; setButtons(false);
+            if (window.Skin) {                                            // 結尾：到岸＝小熊跳起來、花瓣和彩帶；踩到陷阱＝嘩啦掉進水裡
+                var o = cellAt(pos.r, pos.c), fx = Skin.fx(); bearMood(ok ? 'happy' : 'cry'); lion(ok, man);
+                if (ok) { man.classList.add('followme-man--joy'); fx.burst('star', o.x, o.y, { n: 22, cs: ['#ffd84d', '#ffffff', '#ff8f7a'], s: [8, 15], v: [150, 420], life: [0.8, 1.5] }); fx.rain('petal', { n: 34, cs: ['#ffb3c8', '#ffffff', '#ffe08a'] }); }
+                else if (why === 'trap') { fx.burst('drop', o.x, o.y, { n: 44, cs: ['#ffffff', '#a9e6f5', '#5cc3d6'], s: [7, 16], v: [180, 520], ang: -Math.PI / 2, spread: 2, g: 900, life: [0.7, 1.3] }); [0, 160, 320].forEach(function (d) { fx.play(900, function (x, p) { x.globalAlpha = 1 - p; Skin.ell(x, o.x, o.y, 20 + 70 * p, 18 + 62 * p); x.strokeStyle = '#ffffff'; x.lineWidth = 5 * (1 - p) + 0.5; x.stroke(); }, { delay: d }); }); }
+                else fx.burst('drop', o.x, o.y - 24 * o.k, { n: 14, cs: ['#8fd0f2'], s: [5, 9], v: [80, 200], ang: -Math.PI / 2, spread: 2.4, life: [0.6, 1.1] });
+            }
                 if (cd) cd.stop();                      /* 一關結束：停掉倒數（時間橫條停在原地；時間到的話就是整條紅色） */
                 if (ok) T.time.clear();
                 flag.setAttribute('opacity', 1);
@@ -636,7 +661,7 @@
                 Sfx.play('bad');
                 if (why === 'trap') (hits || []).forEach(function (k) { var tg = trapEls[k]; if (tg) tg.classList.add('followme-trap--hit'); });  /* 踩到的陷阱（拖曳時可能一路踩了好幾個）都亮紅框；classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 T.setTip(why === 'trap' ? '踩到陷阱了！' : (why === 'time' ? '時間到了，旗子在這裡' : '步數用完了，旗子在這裡'));
-                my.after(1900, function () {
+                kit.timedOut(why === 'time'); my.after(kit.endWait(1900), function () {
                     var back = kit.resumeFrom(level);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
@@ -681,7 +706,7 @@
                     var s = stepTrail(trail, remain, nx.r, nx.c);
                     if (!s.kind) break;                                             /* 步數用完了：不能再往前（還是可以往回退） */
                     trail = s.trail; remain = s.remain; pos = trail[trail.length - 1]; dragMoved++;
-                    setMan(pos.r, pos.c, DRAG_MS); drawTrail(); paintHead();
+                    setMan(pos.r, pos.c, DRAG_MS); drawTrail(); paintHead(); ripple(pos.r, pos.c);
                     if (s.kind === 'step') Sfx.play('click');
                 }
             });
@@ -691,7 +716,7 @@
                 dragging = false; dragId = null;
                 try { field.releasePointerCapture(e.pointerId); } catch (err) { }
                 var j = judgeTrail(trail, L.traps, L.target, L.steps);
-                if (j.result === 'continue') { T.setTip(dragMoved ? '還沒到旗子，按住小人再拖' : '按住小人拖曳，或按按鈕'); return; }
+                if (j.result === 'continue') { T.setTip(dragMoved ? '還沒到旗子，按住小熊再拖' : '按住小熊拖曳，或按按鈕'); return; }
                 state = 'moving'; setButtons(false);
                 my.after(DRAG_MS + 80, function () { settle(j); });                 /* 等小人走到最後那一格的正中央再揭曉 */
             }
@@ -716,11 +741,53 @@
         kit.enter(ID, round);
     }
 
+    /* ═══ 主題外觀（V1.73）：踩石頭過河 ═══
+       每一格是河裡的一塊石頭，小熊踩著石頭過河；陷阱是鱷魚、漩渦、螃蟹。自己走的時候，踩過的石頭會留下濕腳印。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {          // 草地：一個淡綠色，零星幾朵淡色小花（配角）
+            var S = Skin; x.fillStyle = '#e4f2cd'; x.fillRect(0, 0, W, H);
+            S.side(function () { [[20, 118, 0], [W - 24, 112, 1], [26, H - 24, 2], [W - 30, H - 20, 0], [W / 2 + 60, H - 14, 1]].forEach(function (q) { S.flower(x, q[0], q[1], 11, ['#ffffff', '#ffd95a', '#ff9fb5'][q[2]], 5, '#f2a93b'); }); });
+        }
+    };
+    function riverArt(x, w, h) { var S = Skin, r = S.rnd(3), i; x.fillStyle = '#b5e4f1'; x.fillRect(0, 0, w, h); x.strokeStyle = '#d3f0f7'; x.lineWidth = 4; x.lineCap = 'round'; for (i = 0; i < 26; i++) { var a = r() * w, b = r() * h; x.beginPath(); x.moveTo(a - 16, b); x.quadraticCurveTo(a - 8, b - 7, a, b); x.quadraticCurveTo(a + 8, b + 7, a + 16, b); x.stroke(); } }
+    /* 一塊石頭（四種形狀輪流用） */
+    function stoneArt(v) { return function (x, w) { var S = Skin, r = S.rnd(20 + v * 7), c = w / 2, p = [], i; for (i = 0; i < 12; i++) { var a = i * Math.PI / 6, q = 25 + r() * 3.2; p.push([c + Math.cos(a) * q * 1.06, c + 1 + Math.sin(a) * q * 0.98]); } S.smooth(x, p, true); S.box(x, ['#e6dfcf', '#dfdfd8', '#ebe3d0', '#e2ded4'][v], 3.5); }; }
+    /* 三種陷阱：鱷魚、漩渦、螃蟹（畫滿一格，跟石頭完全不一樣，一眼就認得出來） */
+    var TRAP_ART = {
+        spike: function (x) {          // 鱷魚
+            var S = Skin; S.ell(x, 32, 25, 23, 17); S.box(x, '#62bf45', 5); S.rr(x, 12, 30, 40, 26, 11); S.box(x, '#62bf45', 5);
+            for (var i = 0; i < 4; i++) { x.beginPath(); x.moveTo(17.5 + i * 7.5, 42); x.lineTo(21.2 + i * 7.5, 50); x.lineTo(25 + i * 7.5, 42); x.closePath(); x.fillStyle = '#ffffff'; x.fill(); } S.line(x, [[14, 42], [50, 42]], S.INK, 3.5);
+            [-1, 1].forEach(function (d) { S.circ(x, 32 + d * 12, 15, 7.5); S.box(x, '#fff3a8', 4); S.ell(x, 32 + d * 12, 15, 2, 4.6); x.fillStyle = S.INK; x.fill(); S.circ(x, 32 + d * 5, 35, 2); x.fill(); });
+        },
+        fire: function (x) {          // 漩渦
+            var S = Skin; S.circ(x, 32, 32, 27.5); S.box(x, '#3f8fd0', 5); x.lineCap = 'round';
+            for (var k = 0; k < 2; k++) { x.beginPath(); for (var i = 0; i <= 40; i++) { var a = i * 0.17 + k * Math.PI, q = 2 + i * 0.52; if (i) x.lineTo(32 + Math.cos(a) * q, 32 + Math.sin(a) * q); else x.moveTo(32 + Math.cos(a) * q, 32 + Math.sin(a) * q); } x.strokeStyle = '#ffffff'; x.lineWidth = 4.5; x.stroke(); }
+        },
+        bomb: function (x) {          // 螃蟹
+            var S = Skin; [-1, 1].forEach(function (d) {
+                [0, 1, 2].forEach(function (k) { S.line(x, [[32 + d * 14, 41 + k * 4], [32 + d * 26, 43 + k * 7]], S.INK, 4); });
+                S.line(x, [[32 + d * 14, 32], [32 + d * 21, 22]], S.INK, 5); x.beginPath(); x.moveTo(32 + d * 21, 15); x.arc(32 + d * 21, 15, 8, -Math.PI / 2 + 0.55, Math.PI * 1.5 - 0.55); x.closePath(); S.box(x, '#f4553f', 4);
+            });
+            S.ell(x, 32, 38, 19, 14); S.box(x, '#f4553f', 5);
+            [-1, 1].forEach(function (d) { S.circ(x, 32 + d * 7, 27, 5); S.box(x, '#ffffff', 3.5); S.circ(x, 32 + d * 7, 27, 2); x.fillStyle = S.INK; x.fill(); }); x.beginPath(); x.moveTo(26, 45); x.quadraticCurveTo(32, 40, 38, 45); S.edge(x, 3.5);
+        }
+    };
+    /* 一對濕腳印（朝上走；其他方向由 js 旋轉） */
+    function printArt(x) { [[-7.5, 5], [7.5, -6]].forEach(function (p) { x.fillStyle = 'rgba(38,84,112,0.62)'; Skin.ell(x, 20 + p[0], 21 + p[1], 5, 6.6); x.fill(); [-5, 0, 5].forEach(function (d) { Skin.circ(x, 20 + p[0] + d * 0.95, 21 + p[1] - 9 - (d ? 0 : 1.6), 2.2); x.fill(); }); }); }
+    /* 吉祥物舞獅：小熊是主角；舞獅站在下緣，左、中、右挑一個不會蓋到小熊的位置 */
+    function lion(pass, man) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(), y = fx.H - 4; Reaction.kit.ownLion(fx, { x: Mascot.spot([man], [250, 74, 426], y, 190), y: y, h: 150, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '照著走',
-        rule: '先看小人示範走到有旗子的地方，**要記住彎來彎去的路線和陷阱的位置**。3 秒倒數後，旗子和陷阱都消失，小人回到起點。用「左方、前進、後退、右方」按鈕走，或用手指拖著小人畫路線（放開手指才判定），步數要跟示範一樣。不要踩到陷阱，**步數用完要站在剛才的終點**！開始走之後限時 2 分半鐘。',
+        rule: '先看小熊踩石頭過河，走到有旗子的地方，**要記住彎來彎去的路線和陷阱的位置**。3 秒倒數後，旗子和陷阱都消失，小熊回到起點。用「左方、前進、後退、右方」按鈕走，或用手指拖著小熊畫路線（放開手指才判定），步數要跟示範一樣。不要踩到陷阱，**步數用完要站在剛才的終點**！開始走之後限時 2 分半鐘。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

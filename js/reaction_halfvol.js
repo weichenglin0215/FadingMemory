@@ -39,7 +39,7 @@
     var RISE_MS = 2600;                     /* 揭曉時水位從瓶底升到藍線花的時間 */
     var REVEAL_PAUSE_MS = 2000;             /* 動畫結束（水停住、綠線出現）之後，停多久才出現結算彈窗 */
     /* 干擾用的動態條紋背景（共用元件 js/reaction_bgstripe.js，各欄位的意思見該檔開頭）：from 是從第幾關開始出現（想關掉改成 0，想晚一點出現就調大）；數字寫成 [起, 終] 會從第 from 關起漸漸變強 */
-    var BG = { from: 1, type: 'hstripe', diff: 5, width: 26, move: 'y', speed: 16 };  /* 單回合遊戲，一開始就有：橫條紋、亮度差 5%、條寬 26px、上下捲動 16px／秒（跟水位一起上下，更難判斷高度） */
+    var BG = { from: 1, type: 'hstripe', hue: 108, sat: 30, light: 91, diff: 5, width: 26, move: 'y', speed: 16 };  /* 單回合遊戲，一開始就有：橫條紋、亮度差 5%、條寬 26px、上下捲動 16px／秒（跟水位一起上下，更難判斷高度） */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* Catmull-Rom 內插：四個相鄰控制點 p0 p1 p2 p3，t 在 p1～p2 之間 */
@@ -147,9 +147,15 @@
         var water = kit.svg('polygon', { 'class': 'halfvol-water' }, svg);
         kit.svg('polygon', { points: outline.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '), 'class': 'halfvol-rim' }, svg);
         var refHalfV = kit.svg('line', { x1: CX - 150, x2: CX + 150, y1: yOf(cfg.hs), y2: yOf(cfg.hs), 'class': 'halfvol-ref halfvol-ref--v', opacity: 0 }, svg);
+        var fxOn = !!window.Skin, daisies = [], surf = null;
+        if (fxOn) {                                                       // 玻璃瓶身左側一顆白色亮光點；形狀用原本的瓶子，不改大小
+            svg.classList.add('halfvol-svg--glass'); water.style.fill = Skin.lgrad('halfvol-water', 0, 0, 0, 1, ['#6cc6ec', '#6cc6ec']);
+            [[0.7, 250, 292, 14]].forEach(function (g) { var d = '', y; for (y = g[1]; y <= g[2]; y += 6) d += (d ? 'L' : 'M') + (CX - g[0] * radiusAt(cfg.rs, y)).toFixed(1) + ' ' + yOf(y); kit.svg('path', { 'class': 'halfvol-shine', d: d, 'stroke-width': g[3] }, svg); });
+        }
         var line = kit.svg('line', { x1: CX - 150, x2: CX + 150, 'class': 'halfvol-line' }, svg);
         var hl = kit.svg('circle', { cx: CX - 150, r: 20, 'class': 'halfvol-knob' }, svg);
         var hr = kit.svg('circle', { cx: CX + 150, r: 20, 'class': 'halfvol-knob' }, svg);
+        if (fxOn) daisies = [CX - 150, CX + 150].map(function (x) { return Skin.img(svg, 'halfvol-daisy', x - 23, 0, 46, 46, daisyArt, 3); });          // 把手＝小雛菊
         var diffTxt = kit.svg('text', { x: CX, y: 0, 'text-anchor': 'middle', 'class': 'halfvol-diff', opacity: 0 }, svg);   /* 水面下方：目前水量與 50% 的差異 */
         var msg = h('div', { 'class': 'halfvol-msg' });
         stage.appendChild(msg);                         /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
@@ -169,6 +175,7 @@
             water.setAttribute('points', waterPoly(Wl));  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
             line.setAttribute('y1', yOf(L)); line.setAttribute('y2', yOf(L));
             hl.setAttribute('cy', yOf(L)); hr.setAttribute('cy', yOf(L));
+            daisies.forEach(function (d) { d.setAttribute('y', yOf(L) - 23); });
         }
         paint();
 
@@ -182,6 +189,29 @@
             move: function (dx, dy) { L = kit.clamp(L - dy, 0, VASE_H); Wl = L; paint(); }
         });
         kit.onTap(okBtn, function () { submit(); });    /* kit.onTap(元素, 函式)：幫元素綁定「點一下」的動作（手機觸控與電腦滑鼠通用，反應比一般 click 快） */
+        if (fxOn) {
+            Skin.fx().clear();
+            /* 開場示範：兩端的小雛菊上下跳動，水位線旁的箭頭往上、往下閃 ＝ 可以上下拖曳 */
+            Skin.intro(my, 'halfvol', 250, function (fx) {
+                fx.play(2400, function (x, p) { if (locked || L !== cfg.start) return false; var o = Skin.sv(svg), y = o.y + yOf(L) * o.k; x.globalAlpha = p > 0.85 ? (1 - p) / 0.15 : 1; [CX - 150, CX + 150].forEach(function (px) { Skin.at0(x, o.x + px * o.k, y, Math.PI / 2, 1, function () { Skin.arrowPair(x, 0, 0, 34, p, '#f08a2c'); }); }); x.save(); x.beginPath(); x.rect(o.x + (CX - 150) * o.k, y - 6, 300 * o.k, 12); x.clip(); Skin.sweep(x, o.x + (CX - 150) * o.k, y - 6, 300 * o.k, 12, (p * 2) % 1, 0.9); x.restore(); });
+            });
+        }
+        /* 注水表演：灑水壺在瓶口上方倒水，水流一直落到目前的水面 */
+        function pourShow() {
+            if (!fxOn) return; var t0 = 0; Skin.fx().play(RISE_MS + 300, function (x, p, t) { var o = Skin.sv(svg), inn = Skin.out(Skin.seg(p, 0, 0.12)), out = Skin.seg(p, 0.9, 1), tipX = o.x + CX * o.k + (1 - inn) * 300 + out * 300, tipY = o.y + yOf(VASE_H) * o.k - 30, surfY = o.y + yOf(Wl) * o.k; if (inn >= 1 && out <= 0) { x.strokeStyle = '#6cc6ec'; x.lineWidth = 9 + Math.sin(t / 40) * 1.4; x.lineCap = 'round'; x.beginPath(); x.moveTo(tipX, tipY + 6); x.quadraticCurveTo(tipX - 3, tipY + 20, tipX - 3, surfY); x.stroke(); x.strokeStyle = 'rgba(255,255,255,0.7)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(tipX - 1, tipY + 10); x.lineTo(tipX - 4, surfY); x.stroke(); if (t - t0 > 90) { t0 = t; Skin.fx().burst('dot', tipX - 3, surfY, { n: 3, cs: ['#ffffff', '#c6eff8'], s: [2.5, 5], v: [40, 130], ang: -Math.PI / 2, spread: 2, g: 420, life: [0.25, 0.5] }); } } can(x, tipX, tipY, -0.28 * inn, 0.95); });
+        }
+        /* 結尾表演：差 5% 以內＝瓶口開出花；差比較多＝花垂頭喪氣 */
+        function bloom(good) {
+            lion(good); if (!fxOn) return; var fx = Skin.fx(), o = Skin.sv(svg), X = o.x + CX * o.k, Y = o.y + yOf(VASE_H) * o.k + 8;
+            /* 花畫在特效層（蓋在遊戲上面），所以先把「綠線＝…」那一行字的位置挖空，花莖看起來就會從字的後面長出來。cut＝那行字的 [左, 上, 寬, 高] */
+            var cut = null;
+            fx.play(REVEAL_PAUSE_MS + 700, function (x, p) {
+                var sub = msg.querySelector('.halfvol-msg__sub');
+                if (!cut && sub) { var a = sub.getBoundingClientRect(), b = fx.el.getBoundingClientRect(), k = b.width / fx.W || 1; cut = [X - 116, (a.top - b.top) / k + 3, 232, a.height / k - 4]; }
+                if (cut) { x.beginPath(); x.rect(0, 0, fx.W, fx.H); x.rect(cut[0], cut[1], cut[2], cut[3]); x.clip('evenodd'); }
+                [[-118, 82, '#ffd35a'], [118, 78, '#b48be0'], [-66, 72, '#ff8fab'], [68, 68, '#ff9d6b']].forEach(function (f, i) { stem(x, X, Y, f[0], f[1], Math.max(0, Skin.back(Skin.seg(p, i * 0.04, 0.3 + i * 0.04))), Math.max(0, Skin.back(Skin.seg(p, 0.14 + i * 0.05, 0.4 + i * 0.05))), good ? 0 : Skin.io(Skin.seg(p, 0.32, 0.62)), f[2]); }); });
+            if (good) { fx.rain('petal', { n: 38, cs: ['#ffb3c8', '#ffffff', '#ffe08a'] }); fx.burst('spark', X, Y, { n: 14, cs: ['#ffffff', '#ffe27a'], s: [8, 16], v: [120, 340], g: 30, life: [0.5, 1.1] }); }
+        }
 
         function submit() {
             if (locked) return;
@@ -194,7 +224,7 @@
             var below = 50 + sgn * score;                    /* 「線以下百分之幾」由成績推回去（玩家拿它減 50 會得到同一個誤差） */
             /* 揭曉：藍線不動，水從瓶底慢慢往上累積到藍線；水面下方顯示「目前水量與 50% 的差異」（−50.0000% 一路往上，過 0 變＋）；
                水面停住之後才出現綠線（真正的一半容量），再停 REVEAL_PAUSE_MS 才結算 */
-            var target = L; Wl = 0; paint();
+            var target = L; Wl = 0; paint(); pourShow();
             diffTxt.setAttribute('opacity', 1);
             function showDiff() {
                 var p = signedPct(cfg.cum, Wl);
@@ -206,12 +236,12 @@
             my.tween(RISE_MS, function (e) { Wl = target * e; paint(); showDiff(); }, kit.easeInOutCubic).then(function () {  /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
                 Wl = target; paint(); showDiff();
                 diffTxt.textContent = fmtSigned(sgn * score) + '（與 50% 的差）';   /* 水停住：換成最終成績 */
-                refHalfV.setAttribute('opacity', 1);
+                refHalfV.setAttribute('opacity', 1); bloom(real < 5);
                 msg.innerHTML = '';                     /* innerHTML = ''：把元素裡面的東西全部清掉 */
                 msg.appendChild(h('div', { text: '線以下 ' + below.toFixed(4) + '%　線以上 ' + (100 - below).toFixed(4) + '%' }));
                 msg.appendChild(h('div', { 'class': 'halfvol-msg__sub', text: '綠線＝真正的一半面積' }));
                 msg.classList.add('halfvol-msg--on');   /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-                my.after(REVEAL_PAUSE_MS, function () {
+                my.after(kit.endWait(REVEAL_PAUSE_MS), function () {
                     api.finish(real, {
                         score: score, sign: sgn, lines: [
                             '線以下的面積是 ' + below.toFixed(4) + '%（目標 50.0000%）',
@@ -232,8 +262,40 @@
         };
     }
 
+    /* ═══ 主題外觀（V1.73）：花店注水 ═══ 透明玻璃花瓶、可以拖的水位線（兩端是小雛菊）；按「確定」後灑水壺倒水，倒得準就開花。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            /* 背景全部是配角：淡綠色的牆、寬條壁紙、淡色檯面與兩盆花（只放在左右兩側，不擋花瓶） */
+            var S = Skin, i; x.fillStyle = '#eff6ea'; x.fillRect(0, 0, W, H); x.fillStyle = '#e4f0dd'; for (i = 0; i < W; i += 96) x.fillRect(i, 0, 48, H);
+            S.wood(x, 0, H - 106, W, 106, { c: '#f1dcba', line: '#dcc094', n: 2, seed: 6 });
+            S.side(function () {
+                S.line(x, [[0, H - 106], [W, H - 106]], S.INK, 2.5);
+                [[38, H - 100], [W - 38, H - 100]].forEach(function (p, k) {
+                    var px = p[0], py = p[1];
+                    for (i = 0; i < 7; i++) S.leaf(x, px + (i - 3) * 8, py - 58 + Math.abs(3 - i) * 5, 1.3, -Math.PI / 2 + (i - 3) * 0.32, '#6faf58');
+                    for (i = 0; i < 5; i++) S.flower(x, px + (i - 2) * 15, py - 88 - (i % 2) * 20, 12, k ? '#ffd35a' : '#ff9fb5', 6, '#f2a93b');
+                    S.poly(x, [[px - 27, py - 46], [px + 27, py - 46], [px + 20, py], [px - 20, py]]); S.box(x, '#e08a5c', 4);
+                    S.rr(x, px - 30, py - 54, 60, 12, 4); S.box(x, '#e08a5c', 4);
+                });
+            });
+        }
+    };
+    function daisyArt(x) { var S = Skin; S.flower(x, 23, 23, 19, '#ffffff', 8, '#ffc53a'); S.circ(x, 23, 23, 9); S.box(x, '#ffcb3d', 2.4); [-1, 1].forEach(function (d) { S.line(x, [[19.5, 23 + d * 1.4], [23, 23 + d * 4.8], [26.5, 23 + d * 1.4]], S.INK, 2.4); }); }
+    /* 灑水壺（壺嘴朝左下，壺嘴尖在原點） */
+    function can(x, px, py, rot, s) { var S = Skin; S.at0(x, px, py, rot, s, function () { var K = S.INK; S.line(x, [[4, 2], [44, 40]], K, 17); S.line(x, [[4, 2], [44, 40]], '#4fb5b0', 8); x.lineCap = 'round'; [[K, 15], ['#4fb5b0', 6]].forEach(function (q) { x.beginPath(); x.moveTo(98, 18); x.bezierCurveTo(130, 14, 130, 60, 98, 54); x.strokeStyle = q[0]; x.lineWidth = q[1]; x.stroke(); }); S.rr(x, 38, 6, 62, 62, 13); S.box(x, '#6fd0ca', 5); S.at0(x, 0, 0, 0.75, 1, function () { S.ell(x, 0, 0, 7, 13); S.box(x, '#3a9a97', 4); }); S.shine(x, 52, 24, 5, 9, 0.2); }); }
+    /* 一枝花：從瓶口 (px,py) 冒出來，往旁邊彎到 (dx,dy) 那麼遠；g 長出來的程度、open 開花程度、droop 垂頭喪氣的程度（都是 0～1）。往旁邊彎是為了不擋到上面的數字 */
+    function stem(x, px, py, dx, dy, g, open, droop, c) { var S = Skin, hx = px + dx * g, hy = py + (dy + droop * 70) * g; x.lineCap = 'round'; [[S.INK, 9], ['#5fae58', 4]].forEach(function (q) { x.strokeStyle = q[0]; x.lineWidth = q[1]; x.beginPath(); x.moveTo(px + dx * 0.05, py + 22); x.bezierCurveTo(px + dx * 0.1, py + 6, hx - dx * 0.25, py + 6, hx, hy); x.stroke(); }); S.leaf(x, px + dx * 0.46 * g, py + 16, 0.75 * g, dx < 0 ? Math.PI - 0.5 : 0.5, '#6faf58'); if (open > 0) S.flower(x, hx, hy, 23 * open, droop ? S.mix(c, '#a08a78', 0.55 * droop) : c, 7, '#ffc53a'); }
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: 66, y: fx.H - 4, h: 150 });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '容量一半',
         rule: '畫面上是一個花瓶。上下拖曳水位線，**讓線以下的花瓶面積剛好是一半**。注意：**一半的高度不等於一半的面積**！每次花瓶都不一樣，只有一次機會，按「確定」後水會升上來告訴你差了幾 %。限時 1 分半鐘，時間到就沒有成績。',

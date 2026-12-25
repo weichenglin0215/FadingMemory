@@ -169,3 +169,54 @@
 .eyebrow-info--bad {
     color: var(--c-bad);                                /* 文字顏色：主題變數 --c-bad */
 }
+
+/* ═══ 主題外觀（V1.73）：幫雪人貼樹枝眉 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 雪人：臉的外框改成淡藍色，原本的眼睛、鼻子由畫好的圖蓋掉 */
+.eyebrow-svg--snow .eyebrow-head {
+    stroke: var(--sk-ink);
+    stroke-width: 7;
+}
+
+.eyebrow-svg--snow .eyebrow-ear {
+    fill: hsl(4, 83%, 62%);
+    stroke: var(--sk-ink);
+    stroke-width: 6;
+}
+
+.eyebrow-svg--snow .eyebrow-eye,
+.eyebrow-svg--snow .eyebrow-pupil,
+.eyebrow-svg--snow .eyebrow-nose {
+    opacity: 0;
+}
+
+/* 嘴巴：一顆一顆的煤炭 */
+.eyebrow-svg--snow .eyebrow-mouth {
+    stroke: hsl(214, 12%, 20%);
+    stroke-width: 11;
+    stroke-dasharray: 0.1 16.4;
+}
+
+.eyebrow-cheek {
+    fill: hsl(350, 92%, 78%);
+    opacity: 0;
+    transition: opacity 0.4s ease-out;
+}
+
+.eyebrow-svg--happy .eyebrow-cheek {
+    opacity: 0.7;
+}
+
+.eyebrow-axis {
+    stroke: hsl(4, 70%, 50%);
+}
+
+/* 左邊的眉毛翻過去（正確答案）：紅色的絲帶 */
+.eyebrow-ghost {
+    stroke: hsl(356, 82%, 55%);
+}
+
+.eyebrow-tip,
+.eyebrow-info {
+    text-shadow: var(--sk-textline);
+}

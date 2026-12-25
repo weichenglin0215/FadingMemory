@@ -220,11 +220,15 @@
         var W = stage.clientWidth || 472, H = stage.clientHeight || 640;
         var count = 0, plate = null, view = null, phase = 'play', last = null, bubbles = 0;
         api.info = { get count() { return count; }, get plate() { return plate; }, get phase() { return phase; } };
+        var sponge = null, foamT = 0;                                      // 海綿（跟著手指走）、上次冒泡泡的時間
+        if (window.Skin) { sponge = h('img', { 'class': 'dishes-sponge', alt: '' }); sponge.src = Skin.sprite('dishes-sponge', 78, 54, spongeArt, 3); }
+        function moveSponge(e) { if (!sponge) return; var r = field.getBoundingClientRect(), k = field.clientWidth / r.width; sponge.style.transform = 'translate(' + ((e.clientX - r.left) * k - 39).toFixed(1) + 'px,' + ((e.clientY - r.top) * k - 27).toFixed(1) + 'px)'; sponge.classList.add('dishes-sponge--on'); }
         S.score = 0; api.setInfo('洗了 0 個');
         console.log('[洗盤子] 開始：限時 ' + TIME_S + ' 秒；第 0 個盤子 ' + spotsFor(0) + ' 塊污漬 → 到頂 ' + spotsFor(RAMP_LEVELS) + ' 塊');  /* 在瀏覽器主控台（按 F12）印出這一關的出題內容，方便除錯與驗證 */
 
         var field = h('div', { 'class': 'dishes-field' });
         stage.appendChild(field);                       /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
+        if (sponge) field.appendChild(sponge);
         var tip = h('div', { 'class': 'qz-note dishes-tip', text: '用手指在污漬上來回刷，花紋刷不掉' });
         field.appendChild(tip);
         var holder = h('div', { 'class': 'dishes-holder' }); field.appendChild(holder);   /* 盤子的位置每個盤子不一樣，在 newPlate 裡設 */
@@ -241,24 +245,31 @@
             if (first && kit.once('dishes.hint')) { var sp = plate.spots[0]; kit.hintOn(stage, null, { mode: 'drag', x: holder.offsetLeft + (150 + sp.x - 40) * SC, y: holder.offsetTop + (150 + sp.y) * SC, dx: 80 * SC, dy: 0, delay: 700, text: '在污漬上來回刷' }); }  /* 操作提示（手指圖示指出該點哪裡）：玩家第一次按下就消失 */
         }
         newPlate(true);
+        /* 開場示範：海綿滑進來，在第一塊污漬上來回刷幾下、冒出泡泡 */
+        if (window.Skin) Skin.intro(api.my, 'dishes', 350, function (fx) {
+            var s0 = plate.spots[0], o = Skin.sv(view.svg), cx = o.x + (150 + s0.x) * o.k, cy = o.y + (150 + s0.y) * o.k, im = new Image(), t0 = 0; im.src = Skin.sprite('dishes-sponge', 78, 54, spongeArt, 3);
+            fx.play(2100, function (x, p, t) { if (down || count) return false; var inn = Skin.out(Skin.seg(p, 0, 0.25)), out = Skin.seg(p, 0.85, 1), sx = Skin.lerp(540, cx, inn) + Math.sin(Skin.seg(p, 0.25, 0.85) * Math.PI * 6) * 44, sy = Skin.lerp(cy + 160, cy, inn); x.globalAlpha = 1 - out; x.drawImage(im, sx - 39, sy - 27, 78, 54); if (p > 0.25 && p < 0.85 && t - t0 > 90) { t0 = t; fx.burst('bubble', sx, sy, { n: 2, cs: ['#ffffff'], s: [8, 18], v: [20, 90], g: -60, life: [0.5, 1] }); } });
+        });
         function paintSpots() { plate.spots.forEach(function (s, i) { view.spots[i].setAttribute('opacity', spotAlpha(plate, s).toFixed(3)); }); }  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
         /* 手指：按住移動就是在刷；每個移動事件算移動的距離（盤子座標），套用 scrub */
         var down = null;
         field.addEventListener('pointerdown', function (e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
             if (phase !== 'play' || api.over || down) return;
             e.preventDefault(); try { field.setPointerCapture(e.pointerId); } catch (err) { }  /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
-            down = { id: e.pointerId }; last = toPlate(e);
+            down = { id: e.pointerId }; last = toPlate(e); moveSponge(e);
         });
         field.addEventListener('pointermove', function (e) {
+            if (down && e.pointerId === down.id) moveSponge(e);
             if (!down || e.pointerId !== down.id || phase !== 'play') return;
             var p = toPlate(e), len = Math.hypot(p.x - last.x, p.y - last.y); last = p;
             if (len <= 0 || Math.hypot(p.x, p.y) > plate.rb + 20) return;
             var onDirt = plate.spots.some(function (s) { return s.v > CLEAN_EPS && Math.hypot(p.x - s.x, p.y - s.y) <= s.r + BRUSH_R; });  /* some：陣列裡「只要有一個」元素符合條件就回傳 true */
             if (len > 3 && bubbles < 14) bubble(e, onDirt);
+            if (window.Skin && onDirt && e.timeStamp - foamT > 110) { foamT = e.timeStamp; var fr = Skin.at(field), fk = field.getBoundingClientRect(), fs = field.clientWidth / fk.width; Skin.fx().burst('bubble', fr.x + (e.clientX - fk.left) * fs, fr.y + (e.clientY - fk.top) * fs, { n: 2, cs: ['#ffffff'], s: [9, 20], v: [30, 120], ang: -Math.PI / 2, spread: 2, g: -40, life: [0.5, 1] }); }          // 刷到污漬才冒大泡泡
             var clean = scrub(plate, p.x, p.y, len); paintSpots();
             if (clean) washed();
         });
-        function up(e) { if (down && e.pointerId === down.id) { down = null; last = null; } }
+        function up(e) { if (down && e.pointerId === down.id) { down = null; last = null; if (sponge) sponge.classList.remove('dishes-sponge--on'); } }
         field.addEventListener('pointerup', up); field.addEventListener('pointercancel', up);
         /* 泡泡（裝飾）：刷的地方冒幾個泡泡 */
         function bubble(e, onDirt) {
@@ -269,6 +280,11 @@
         /* 洗乾淨了：自動換下一個盤子 */
         function washed() {
             if (phase !== 'play') return; phase = 'next';
+            if (window.Skin) {                                            // 洗乾淨：盤子中央閃一下十字星光，四周灑亮片
+                var o = Skin.sv(view.svg), cx = o.x + 150 * o.k, cy = o.y + 150 * o.k, fx = Skin.fx();
+                fx.burst('spark', cx, cy, { n: 16, cs: ['#ffffff', '#d7f4ff', '#ffe680'], s: [10, 20], v: [120, 380], g: 40, life: [0.4, 0.9] });
+                fx.play(520, function (x, p) { var a = Math.sin(p * Math.PI); x.globalAlpha = a; x.fillStyle = '#ffffff'; Skin.star(x, cx - 46, cy - 52, 54 * a, 4, 0.12, p * 0.8); x.fill(); Skin.star(x, cx + 58, cy + 38, 34 * a, 4, 0.12, -p); x.fill(); });
+            }
             count++; S.score = count; api.setInfo('洗了 ' + count + ' 個'); Sfx.play('ok'); info.textContent = '乾淨了！下一個～'; view.svg.classList.add('dishes-svg--out');  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             api.after(NEXT_MS, function () { if (api.over) return; info.textContent = ''; newPlate(false); phase = 'play'; });  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
         }
@@ -279,6 +295,13 @@
             if (phase === 'end' || api.over) return;
             var rem = phase === 'play' ? remaining(plate) : [];
             phase = 'end';
+            if (sponge) sponge.classList.remove('dishes-sponge--on');
+            if (window.Skin) {                                            // 結尾：洗好的盤子一個個疊起來，吉祥物舞獅在旁邊慶祝（一個都沒洗就哭）
+                var fx = Skin.fx(), base = fx.H - 74, n = Math.min(9, count), left = holder.offsetLeft + 165 > W / 2, sxp = left ? 72 : fx.W - 72, px = left ? 168 : fx.W - 168;
+                fx.play(3700, function (x, p) { var i; x.globalAlpha = p > 0.94 ? (1 - p) / 0.06 : 1; for (i = 0; i < n; i++) { var q = Skin.seg(p, 0.04 + i * 0.05, 0.11 + i * 0.05); if (q > 0) sidePlate(x, sxp + (i % 2 ? 2 : -2), base - i * 11 - (1 - Skin.out(q)) * 160, ['#3f76b8', '#e0735a', '#4f9d69'][i % 3]); } });
+                lion(n, px);
+                if (n) fx.rain('bubble', { n: 26, cs: ['#ffffff'], s: [12, 28] });
+            }
             if (rem.length) rem.forEach(function (s) { var c = kit.svg('circle', { 'class': 'dishes-ring', cx: s.x, cy: s.y, r: s.r + 8 }, view.g); void c; });
             var why = '時間到！一共洗了 ' + count + ' 個盤子' + (rem.length ? '；這個盤子還有 ' + rem.length + ' 塊污漬沒洗掉（紅圈）' : '');
             info.textContent = why; info.classList.add('dishes-info--end'); down = null; holder.classList.add('dishes-holder--big');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
@@ -290,8 +313,32 @@
         api.wrong = function () { timeUp(); };
     }
 
+    /* ═══ 主題外觀（V1.73）：泡泡水槽 ═══ 不鏽鋼水槽、青花瓷盤、海綿跟著手指走、洗乾淨會閃亮亮。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin, r = S.rnd(5), i; S.tiles(x, 0, 0, W, H, '#eaf6f7', 62, '#dcecee');
+            S.side(function () {          // 水槽、排水孔、角落的泡沫都是配角（水槽上緣在說明文字下面，線才不會壓到字）
+                S.rr(x, 6, 120, W - 12, H - 126, 34); S.box(x, '#c3d6df', 6);
+                S.circ(x, W / 2, H * 0.55, 42); S.box(x, '#dbe5ea', 5); x.fillStyle = S.INK; for (i = 0; i < 10; i++) { S.circ(x, W / 2 + Math.cos(i * 0.628) * 24, H * 0.55 + Math.sin(i * 0.628) * 24, 4); x.fill(); }
+                [[34, 154, 26], [70, 138, 18], [22, 198, 17], [W - 34, 154, 26], [W - 72, 140, 17], [W - 20, 198, 18], [W - 30, H - 34, 24], [W - 70, H - 24, 17], [30, H - 34, 24], [68, H - 24, 17]].forEach(function (q) { S.circ(x, q[0], q[1], q[2]); S.box(x, '#ffffff', 5); });
+            });
+        }
+    };
+    /* 海綿：上面綠色菜瓜布、下面黃色海綿 */
+    function spongeArt(x, w, h) { var S = Skin; S.rr(x, 5, 6, w - 10, h - 12, 12); x.fillStyle = '#ffd23a'; x.fill(); x.save(); x.clip(); x.fillStyle = '#4fae62'; x.fillRect(0, 0, w, h * 0.42); S.line(x, [[0, h * 0.42], [w, h * 0.42]], S.INK, 3.5, 'butt'); x.restore(); S.rr(x, 5, 6, w - 10, h - 12, 12); S.edge(x, 5); x.fillStyle = '#d99a14'; [[20, 32], [36, 38], [52, 31], [62, 38]].forEach(function (q) { S.circ(x, q[0], q[1], 2.6); x.fill(); }); }
+    /* 側面看的小盤子（結尾疊起來用） */
+    function sidePlate(x, cx, y, c) { var S = Skin; S.ell(x, cx, y, 46, 10); S.box(x, '#ffffff', 5); S.ell(x, cx, y, 32, 5); x.strokeStyle = c; x.lineWidth = 3; x.stroke(); }
+    /* 吉祥物舞獅：站在洗好的那一疊盤子旁邊；一個都沒洗好就哭 */
+    function lion(n, px) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: px, y: fx.H - 62, h: 150 });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '洗盤子',
         rule: '盤子一個一個送過來，有圓的、橢圓的、方的、長方的，擺的位置也不一樣，上面有七種顏色的污漬。**手指在污漬上來回刷（畫圈）**，污漬就慢慢淡掉；顏色越深的污漬越頑固，要刷的遍數越多。**整個盤子的污漬都洗掉，會自動換下一個盤子**。盤子上還有洗不掉的花紋——污漬是軟軟的、形狀不規則的一塊一塊，花紋是清楚的規則圖案、沿著盤緣排整齊，**刷花紋只是浪費時間**。限時 30 秒，看你能洗幾個盤子。',

@@ -176,7 +176,7 @@
                 gapEl.classList.add('mixcolor-gap--closed');
                 Sfx.play('click');
                 foot.style.visibility = 'hidden';
-                my.after(CLOSE_MS + 150, function () {
+                my.after(kit.endWait(CLOSE_MS + 150), function () {
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         num: '顏色差異度 ' + fmtPct(diff), isNew: isNew, score: diff, dock: 'bottom',
                         lines: ['你調到 rgb(' + shown.r + ', ' + shown.g + ', ' + shown.b + ')', '目標是 rgb(' + rd.target.r + ', ' + rd.target.g + ', ' + rd.target.b + ')'],

@@ -393,3 +393,55 @@
     font-size: var(--fs-sm);
     /* 字級：主題變數 --fs-sm */
 }
+
+/* ═══ 主題外觀（V1.73）：踩石頭過河 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 河面（圖由 js 貼上）；格子本身透明，看得到的是一塊一塊的石頭 */
+.followme-field {
+    background: var(--followme-river) center / 100% 100% no-repeat;
+    border-color: var(--sk-side);
+}
+
+.followme-cell--0,
+.followme-cell--1 {
+    fill: transparent;
+}
+
+/* 走過的路：淡淡的水痕；腳印由 js 貼上 */
+.followme-trail {
+    stroke: var(--followme-wet);
+    opacity: 0.38;
+}
+
+.followme-prints {
+    pointer-events: none;
+}
+
+.followme-startlbl {
+    fill: var(--followme-light);
+    paint-order: stroke;
+    stroke: var(--followme-ink);
+    stroke-width: 4;
+}
+
+.followme-flag__cloth {
+    fill: var(--c-red);
+}
+
+.followme-flag {
+    filter: none;
+}
+
+.followme-man image {
+    filter: none;
+}
+
+/* 到終點：小熊開心跳 */
+.followme-man--joy image {
+    animation: followme-joy 0.32s ease-out infinite alternate;
+}
+
+@keyframes followme-joy {
+    from { translate: 0 0; }
+    to { translate: 0 -13px; }
+}

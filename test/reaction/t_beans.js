@@ -59,7 +59,7 @@ ok(!T.isOut(0, 0) && !T.isOut(T.PLATE_R, 0) && T.isOut(T.PLATE_R + 1, 0) && T.is
 // 剩下的雜物
 { const p = T.makePlate(3, rnd), junk = p.items.filter(i => !i.good); const removed = {}; removed[junk[0].id] = true; ok(T.junkLeft(p, removed).length === junk.length - 1 && T.junkLeft(p, {}).length === junk.length, 'junkLeft'); }
 // 顏色和形狀的差異字典
-ok(T.LOOKS.every(t => T.DIFF[t] && T.NAME[t]) && T.EASY.every(t => T.DIFF[t] && T.NAME[t]) && T.NAME.red === '紅豆', '每種雜物都有名稱與差異說明');
+ok(T.LOOKS.every(t => T.DIFF[t] && T.NAME[t]) && T.EASY.every(t => T.DIFF[t] && T.NAME[t]) && T.NAME.red === '紅鈕扣', '每種雜物都有名稱與差異說明');
 
 // ── 程式裡的接線 ──
 { const rd = pth => require('fs').readFileSync(require('path').resolve(__dirname, pth), 'utf8'), src = rd('../../js/reaction_beans.js'), css = rd('../../css/games/reaction_beans.css').split(/\s+/).join(' '), boot = rd('../../js/boot.js'), theme = rd('../../css/theme.css');
@@ -76,7 +76,7 @@ ok(T.LOOKS.every(t => T.DIFF[t] && T.NAME[t]) && T.EASY.every(t => T.DIFF[t] && 
   const red = hsl('red'), rs = hsl('redstone'), pt = hsl('pinto'), gj = hsl('goji'), mg = hsl('mung'), hd = (x, y) => Math.min(Math.abs(x - y), 360 - Math.abs(x - y));
   ok(hd(rs[0], red[0]) <= 12 && hd(pt[0], red[0]) <= 12 && hd(gj[0], red[0]) <= 12 && hd(mg[0], red[0]) > 60, '像紅豆的雜物色相接近（' + [red[0], rs[0], pt[0], gj[0]].join('/') + '）、綠豆差很多（' + mg[0] + '）');
   ok(Math.abs(pt[2] - red[2]) >= 6 && Math.abs(rs[2] - red[2]) >= 4, '花豆明度更暗、紅色小石頭明度不同（' + red[2] + '/' + pt[2] + '/' + rs[2] + '）');
-  ok(boot.indexOf("'js/reaction_beans.js'") > 0 && /紅豆/.test(G.rule) && /枸杞/.test(G.rule) && !/赤小豆/.test(G.rule) && /往盤子外面拖/.test(G.rule) && /扣時間/.test(G.rule), 'boot.js 有載入、玩法說明提到紅豆、枸杞、往外拖、扣時間（赤小豆也是紅豆，不能當雜物）');
+  ok(boot.indexOf("'js/reaction_beans.js'") > 0 && /紅色、圓形、四個孔/.test(G.rule) && /長圓形/.test(G.rule) && !/赤小豆/.test(G.rule) && /往盒子外面拖/.test(G.rule) && /扣時間/.test(G.rule), 'boot.js 有載入、玩法說明提到要留下的鈕扣、雜物的樣子、往外拖、扣時間（V1.73 主題改成鈕扣盒大整理）');
   ok(T.LOOKS.indexOf('adz') < 0 && T.LOOKS.indexOf('goji') >= 0 && /\.beans-bean path\.beans-goji/.test(css), '雜物裡沒有赤小豆；枸杞的圖形點得到');
   ok(G.score.format === '{v} 關' && G.score.max === 90 && G.score.better === 'max', '成績規格：通過關數（越大越好、1～90）'); }
 ok(T.rating(2) !== T.rating(8) && T.rating(8) !== T.rating(15) && T.rating(15) !== T.rating(30) && T.rating(30) !== T.rating(50), '評語分級');

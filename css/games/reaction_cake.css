@@ -139,3 +139,77 @@
     padding: 0;                                         /* 內縮（padding，內容跟邊框的距離）：四邊都是 0 */
     font-size: var(--fs-md);                            /* 字級：主題變數 --fs-md */
 }
+
+/* ═══ 主題外觀（V1.73）：西瓜消暑會 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 桌面透明，露出後面的野餐布 */
+.cake-field {
+    background: transparent;
+    border-color: transparent;
+}
+
+.cake-cake {
+    stroke: var(--sk-ink);
+    stroke-width: 7;
+    filter: none;
+}
+
+/* 原本的奶油圈不用了（位置保留，只是看不見） */
+.sk-on .cake-icing {
+    opacity: 0;
+}
+
+/* 12 個時鐘刻度：白色小點，壓在瓜皮外圍看得清楚 */
+.cake-aid {
+    fill: hsl(45, 100%, 97%);
+    stroke: hsl(134, 52%, 20%);
+    stroke-width: 2;
+}
+
+.cake-center {
+    fill: hsl(45, 100%, 97%);
+    stroke: hsl(134, 52%, 20%);
+    stroke-width: 3;
+}
+
+/* 切線：外面加一圈白光，在紅色果肉上一眼就看到 */
+.cake-cutline {
+    stroke: hsl(208, 88%, 44%);
+    filter: drop-shadow(0 0 1.5px hsl(0, 0%, 100%)) drop-shadow(0 0 1.5px hsl(0, 0%, 100%));
+}
+
+.cake-cutline--first {
+    stroke: hsl(38, 100%, 52%);
+}
+
+.cake-handle {
+    fill: hsl(0, 0%, 100%);
+    stroke: hsl(208, 88%, 44%);
+}
+
+.cake-handle--drag {
+    fill: hsl(208, 88%, 60%);
+}
+
+/* 切好的每一塊：最大塊紅框、最小塊藍框 */
+.cake-slice__p {
+    stroke: hsl(45, 100%, 97%);
+}
+
+.cake-slice__p--max {
+    stroke: hsl(350, 90%, 34%);
+    stroke-width: 6;
+}
+
+.cake-slice__p--min {
+    stroke: hsl(208, 90%, 42%);
+    stroke-width: 6;
+}
+
+.cake-slice__t {
+    fill: hsl(0, 0%, 100%);
+    stroke: hsl(355, 60%, 18%);
+    stroke-width: 6;
+    paint-order: stroke;
+    stroke-linejoin: round;
+}

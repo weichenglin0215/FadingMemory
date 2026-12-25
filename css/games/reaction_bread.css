@@ -145,3 +145,56 @@
     flex: 1 1 auto;                                     /* 彈性縮放：放大比例 1、縮小比例 1、基本大小 auto（0 0 = 固定大小，1 1 auto = 有空間就長大） */
     width: auto;                                        /* 寬度：auto */
 }
+
+/* ═══ 主題外觀（V1.73）：早餐店切吐司 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 麵包區：砧板與檯面由 js 貼圖 */
+.bread-zone {
+    background: transparent;
+    border-color: transparent;
+}
+
+/* 吐司：酥脆的深色外皮＋柔軟的麵包體 */
+.bread-bread {
+    stroke: var(--sk-ink);
+    stroke-width: 7px;
+}
+
+/* 刀子：很窄的一條白線，兩側有細細的深色邊，在麵包上看得清楚又不擋視線 */
+.bread-knife__line {
+    stroke: hsl(0, 0%, 100%);
+    stroke-dasharray: none;
+    filter: drop-shadow(0 0 1px hsl(24, 60%, 12%)) drop-shadow(0 0 1px hsl(24, 60%, 12%));
+}
+
+.bread-knife__grip {
+    fill: hsl(24, 58%, 32%);
+    stroke: hsl(24, 64%, 18%);
+    stroke-width: 1.5;
+}
+
+/* 電子秤：白色烤漆機身＋不鏽鋼秤盤 */
+.bread-sbase {
+    fill: hsl(40, 60%, 97%);
+    stroke: var(--sk-side);
+    filter: none;
+}
+
+.bread-slcd {
+    fill: hsl(160, 30%, 12%);
+    stroke: var(--sk-side);
+    stroke-width: 3;
+}
+
+.bread-splat {
+    fill: hsl(205, 14%, 82%);
+    stroke: var(--sk-side);
+}
+
+.bread-vd,
+.bread-vw {
+    paint-order: stroke;
+    stroke: hsl(45, 90%, 97%);
+    stroke-width: 7;
+    stroke-linejoin: round;
+}

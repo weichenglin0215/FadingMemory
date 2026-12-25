@@ -36,7 +36,7 @@
     var MIN_VALID = 20;                         /* 放開時橫線短於這個長度就當作沒畫（重來，不算一次機會） */
     var CAP = 28, CAP_L = 100;                  /* 線兩端黑色記號的半長（線加粗成 24px，記號要比線寬）；CAP_L 只給測試用的預設線長 */
     /* 干擾用的動態條紋背景（共用元件 js/reaction_bgstripe.js，各欄位的意思見該檔開頭）：from 是從第幾關開始出現（想關掉改成 0，想晚一點出現就調大）；數字寫成 [起, 終] 會從第 from 關起漸漸變強 */
-    var BG = { from: 1, type: 'hex', diff: 2, width: 24, move: 'all', speed: 16, spin: 1 };  /* 單回合遊戲，一開始就有：六角形拼盤、亮度差 4%、六角形半徑 30px、全方向捲動 16px／秒 */
+    var BG = { from: 1, type: 'hex', hue: 36, sat: 52, light: 92, diff: 2, width: 24, move: 'all', speed: 16, spin: 1 };  /* 單回合遊戲，一開始就有：六角形拼盤、亮度差 4%、六角形半徑 30px、全方向捲動 16px／秒 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 出一題：W＝遊戲區寬度。回傳 { L 線長, a 方向角（弧度，從 x 軸往下量：正＝往右下、負＝往右上）, x, y 左端的位置 }；
@@ -82,7 +82,7 @@
         kit.single(root, ctx, {
             timeSec: 60,                                 /* 時間限制（秒，V1.58.0，給得很寬裕）：時間到還沒交卷就結算「時間到了」（沒有成績），見 kit.single 的 o.timeSec */
             id: ID, G: G, better: 'min', max: SCORE.max,
-            title: '從起點往右拖，畫出和上面斜線一樣長的橫線',
+            title: '從線軸往右拉，拉出和紅緞帶一樣長的藍緞帶',
             numText: function (v) { return v.toFixed(4) + '%'; },
             rating: rating,
             sfx: function (v) { return v < 2 ? 'perfect' : (v < 6 ? 'win' : 'fail'); },
@@ -113,6 +113,8 @@
         kit.svg('line', { x1: START.x, y1: sy - CAP, x2: START.x, y2: sy + CAP, 'class': 'samelen-cap' }, svg);
         var endCap = kit.svg('line', { x1: START.x, y1: sy - CAP, x2: START.x, y2: sy + CAP, 'class': 'samelen-cap', opacity: 0 }, svg);
         var dot = kit.svg('circle', { cx: START.x, cy: sy, r: 12, 'class': 'samelen-start' }, svg);
+        var fxOn = !!window.Skin, satR = function () { }, satM = function () { };
+        if (fxOn) { Skin.fx().clear(); satR = ribbon(refLine, 'red'); satR(); satM = ribbon(mine, 'blue'); satM(); Skin.img(svg, 'samelen-spool', START.x - 24, sy - 24, 48, 48, spoolArt, 3); }
         var msg = h('div', { 'class': 'samelen-msg' });
         stage.appendChild(msg);                         /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
 
@@ -122,14 +124,18 @@
         function say(t) { msg.textContent = t; msg.classList.toggle('samelen-msg--on', !!t); }  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
         /* 重畫畫面：依目前的狀態（選中了什麼、填了什麼、對或錯…）更新每個元素的外觀 */
         function paint() {
-            mine.setAttribute('x2', START.x + len);
+            mine.setAttribute('x2', START.x + len); satM();
             endCap.setAttribute('x1', START.x + len); endCap.setAttribute('x2', START.x + len); endCap.setAttribute('opacity', len > 0 ? 1 : 0);
         }
+        /* 開場示範：藍緞帶的影子從線軸往右拉出來、縮回去、再拉出來（長短隨便晃，不透露答案），線軸旁邊的箭頭指向右邊 */
+        if (fxOn) Skin.intro(my, 'samelen', 250, function (fx) {
+            fx.play(3000, function (x, p, t) { if (drawing || locked) return false; var o = Skin.sv(svg), X = o.x + START.x * o.k, Y = o.y + sy * o.k, L = (70 + 150 * (0.5 - 0.5 * Math.cos(p * Math.PI * 4))) * Math.min(1, p * 6), a = Math.min(1, p * 8, (1 - p) * 6); x.globalAlpha = a * 0.6; x.lineCap = 'round'; [[Skin.INK, 24], ['#4b9be0', 14]].forEach(function (c) { x.strokeStyle = c[0]; x.lineWidth = c[1]; x.beginPath(); x.moveTo(X + 16, Y); x.lineTo(X + 16 + L, Y); x.stroke(); }); x.globalAlpha = a; for (var i = 0; i < 3; i++) { var q = (t / 700 + i / 3) % 1; x.globalAlpha = a * Math.sin(q * Math.PI); Skin.line(x, [[X + 40 + L + q * 34, Y - 11], [X + 51 + L + q * 34, Y], [X + 40 + L + q * 34, Y + 11]], '#f08a2c', 6); } });
+        });
 
         stage.addEventListener('pointerdown', function (e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
             if (locked || drawing) return;
             var p = kit.localPt(e, stage), dx = p.x - START.x, dy = p.y - sy;
-            if (Math.sqrt(dx * dx + dy * dy) > START_R) { say('請從左下的起點開始拖'); return; }  /* Math.sqrt：開根號（算兩點距離時常用：勾股定理） */
+            if (Math.sqrt(dx * dx + dy * dy) > START_R) { say('請從左下的線軸開始拉'); return; }  /* Math.sqrt：開根號（算兩點距離時常用：勾股定理） */
             e.preventDefault();                         /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
             try { stage.setPointerCapture(e.pointerId); } catch (err) { }  /* setPointerCapture：手指移出元素範圍後，仍然持續收到這個元素的移動事件（拖曳才不會中斷） */
             drawing = true; pid = e.pointerId; hideHint(); say('');
@@ -142,7 +148,7 @@
         function end(e) {
             if (!drawing || e.pointerId !== pid) return;
             drawing = false;
-            if (len < MIN_VALID) { say('再往右拖長一點'); len = 0; paint(); Sfx.play('bad'); return; }  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
+            if (len < MIN_VALID) { say('再往右拉長一點'); len = 0; paint(); Sfx.play('bad'); return; }  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
             submit();
         }
         stage.addEventListener('pointerup', end);
@@ -152,6 +158,7 @@
             if (locked) return;
             locked = true; hideHint(); dot.setAttribute('opacity', 0);
             Sfx.play('click');
+            if (fxOn) { var so = Skin.sv(svg), ex = so.x + (START.x + len) * so.k, ey = so.y + sy * so.k; Skin.fx().play(620, function (x, p) { x.globalAlpha = p > 0.75 ? (1 - p) / 0.25 : 1; Skin.scissors(x, ex, ey + 46 - 34 * Skin.io(Math.min(1, p * 2.2)), 1.15, -Math.PI / 2, '#e2584a', p < 0.45 ? 0.5 : 0.04); }); my.after(290, function () { Skin.fx().burst('confetti', ex, ey, { n: 10, cs: ['#3f86d1', '#8cc8f5', '#ffffff'], s: [4, 8], v: [60, 200], life: [0.4, 0.8] }); }); }          // 剪刀從下面伸進來，喀嚓剪斷
             var real = errPct(len, cfg.L), tgt = sy - 70;
             /* 最終成績：第 3、4 位一律亂數（Leaderboard.fakeTail），只產生這一次；下面揭曉的文字都用它 */
             var score = Math.min(SCORE.max, Leaderboard.fakeTail(real));
@@ -162,7 +169,7 @@
             my.tween(1000, function (e) {               /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
                 var x = tx0 + (START.x - tx0) * e, y = ty0 + (tgt - ty0) * e, a = cfg.a * (1 - e);
                 refLine.setAttribute('x1', 0); refLine.setAttribute('y1', 0);
-                refLine.setAttribute('x2', cfg.L * Math.cos(a)); refLine.setAttribute('y2', cfg.L * Math.sin(a));
+                refLine.setAttribute('x2', cfg.L * Math.cos(a)); refLine.setAttribute('y2', cfg.L * Math.sin(a)); satR();
                 var ends = capEnds(a, cfg.L);
                 capT.setAttribute('x1', ends.t[0]); capT.setAttribute('y1', ends.t[1]); capT.setAttribute('x2', ends.t[2]); capT.setAttribute('y2', ends.t[3]);
                 capB.setAttribute('x1', ends.b[0]); capB.setAttribute('y1', ends.b[1]); capB.setAttribute('x2', ends.b[2]); capB.setAttribute('y2', ends.b[3]);
@@ -171,13 +178,18 @@
                 /* 兩個右端的對照線 */
                 kit.svg('line', { x1: START.x + cfg.L, x2: START.x + cfg.L, y1: tgt - 20, y2: sy + 20, 'class': 'samelen-guide samelen-guide--ref' }, gGuide);
                 kit.svg('line', { x1: START.x + len, x2: START.x + len, y1: tgt - 20, y2: sy + 20, 'class': 'samelen-guide samelen-guide--mine' }, gGuide);
-                say((shortBy ? '你畫短了 ' : '你畫長了 ') + score.toFixed(4) + '%');
-                my.after(1800, function () {
+                say((shortBy ? '你剪短了 ' : '你剪長了 ') + score.toFixed(4) + '%');
+                if (fxOn) {                                               // 差 6% 以內＝舞獅比 YA；差比較多＝先歪頭想、再哭
+                    var good = real < 6, fx = Skin.fx(), o = Skin.at(stage, 0, 0), X = o.x + W / 2, Y = o.y + 330;
+                    lion(good, X, Y + 6);
+                    if (good) { fx.burst('confetti', X, Y - 90, { n: 30, cs: ['#e2483d', '#3f86d1', '#ffd84d', '#ffffff'], s: [6, 12], v: [160, 460], life: [0.9, 1.6] }); fx.rain('petal', { n: 26, cs: ['#ffb3c8', '#a9d4f5', '#ffffff'] }); }
+                }
+                my.after(kit.endWait(1800), function () {
                     api.finish(real, {
                         score: score,
                         lines: [
-                            (shortBy ? '橫線比斜線短 ' : '橫線比斜線長 ') + diffPx.toFixed(4) + ' 像素',
-                            '斜線沒辦法直接跟橫線對齊著比，只能靠目測',
+                            (shortBy ? '藍緞帶比紅緞帶短 ' : '藍緞帶比紅緞帶長 ') + diffPx.toFixed(4) + ' 像素',
+                            '斜放的緞帶沒辦法直接對齊著比，只能靠目測',
                             '只有一次機會，想拚更準就再挑戰一次'
                         ]
                     });
@@ -202,11 +214,27 @@
         };
     }
 
+    /* ═══ 主題外觀（V1.73）：裁縫剪緞帶 ═══ 紅緞帶是題目，從線軸拉出一條一樣長的藍緞帶；放手就剪斷，再轉平了比一比。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { var S = Skin; x.fillStyle = '#fbf1df'; x.fillRect(0, 0, W, H); S.side(function () { S.gingham(x, 0, H - 44, W, 44, '#7fb2d9', 22); S.line(x, [[0, H - 45], [W, H - 45]], S.INK, 2.5); }); }          // 淡色工作桌、桌邊一條格子布（配角）
+    };
+    /* 緞帶：底下那條是粗的咖啡色邊線，上面疊一條純色，靠近左端一小段白色亮光；端點永遠跟原本的線一樣 */
+    function ribbon(base, name) { var p = base.parentNode, layers = ['mid', 'hi'].map(function (k) { return kit.svg('line', { 'class': 'samelen-sat samelen-sat--' + k + ' samelen-sat--' + name }, null); }), at = base.nextSibling; layers.forEach(function (l) { p.insertBefore(l, at); }); return function () { layers.forEach(function (l) { ['x1', 'y1', 'x2', 'y2'].forEach(function (a) { l.setAttribute(a, base.getAttribute(a)); }); }); }; }
+    function spoolArt(x) { var S = Skin; S.circ(x, 24, 24, 20); S.box(x, '#e2b275', 5); S.circ(x, 24, 24, 12); S.box(x, '#4b9be0', 4); S.circ(x, 24, 24, 4); x.fillStyle = S.INK; x.fill(); }
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass, px, py) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: px, y: py, h: 240 });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '畫一樣長',
-        rule: '上方有一條**斜放的線**（每次角度、位置都不同）。手指從左下角的起點出發，往右拖出一條橫線，**長度要和斜線一樣長**。放開手指就是答案，只有一次機會。限時 1 分鐘，時間到就沒有成績。',
+        rule: '上方有一條**斜放的紅緞帶**（每次角度、位置都不同）。手指從左下角的線軸出發，往右拉出一條藍緞帶，**長度要和紅緞帶一樣長**。放開手指就剪斷，只有一次機會。限時 1 分鐘，時間到就沒有成績。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */

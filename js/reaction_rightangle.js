@@ -163,7 +163,7 @@
             var mid = { x: (ix + ux) / 2, y: (iy + uy) / 2 };
             var done = function () {
                 say('差了 ' + score.toFixed(4) + ' 度（你的線偏' + side + '）');
-                my.after(2000, function () {
+                my.after(kit.endWait(2000), function () {
                     api.finish(real, {
                         score: score,
                         lines: [

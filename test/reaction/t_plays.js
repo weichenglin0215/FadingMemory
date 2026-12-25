@@ -279,7 +279,7 @@ const seeded = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 +
     ok(nw1.every(x => x.days === P.daysBetween(NW.filter(e => e.id === x.cell.id && e.kind === x.kind)[0].date, today0)), 'days 是「幾天前」');
     const nw1b = M.newestItems({ today: today0, rand: seeded(1) });
     ok(JSON.stringify(nw1.map(x => x.cell.id)) === JSON.stringify(nw1b.map(x => x.cell.id)), '同一組亂數 → 結果一樣（可重現）');
-    const seen = new Set(); for (let s = 1; s <= 30; s++) M.newestItems({ today: today0, rand: seeded(s) }).forEach(x => { if (x.kind === 'upd') seen.add(x.cell.id); });
+    const seen = new Set(); for (let s = 1; s <= 30; s++) M.newestItems({ today: vdate /* 用目前這一版的日期：舊的改版紀錄會被新版取代，寫死日期會越來越少 */, rand: seeded(s) }).forEach(x => { if (x.kind === 'upd') seen.add(x.cell.id); });
     ok(seen.size > 12, '改版的那幾款每次不一樣（30 次共出現 ' + seen.size + ' 款不同的，同一天改版很多款時才會輪到不同的）');
     ok(M.newestItems({ today: '2027-03-01' }).length === 0, '過了很久都沒新版：沒有東西可推薦（回傳 []，這種彈窗就不跳）');
     ok(M.newestItems({ today: '2026-10-01' }).length === 0, '日期比清單最舊的還早：還沒上架的不算');

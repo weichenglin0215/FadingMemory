@@ -127,10 +127,10 @@ ok(realWQ(G, 96) === false && realWQ(G, 97) === true, '我已經在榜上（96�
 // ── 程式裡的接線 ──
 const rx = rd('../../js/reaction.js'), k1 = rd('../../js/reaction_kit.js'), k2 = rd('../../js/reaction_kit2.js'), core = rd('../../js/reaction_core.js');
 ok(/Reaction\.onLeave && Reaction\.onLeave\(\) === true\) return;\s*\/\*[^*]*\*\/\s*if \(Reaction\.kit && Reaction\.kit\.settleOnLeave && Reaction\.kit\.settleOnLeave\(screen, game\) === true\) return;\s*Sfx\.stopBgm\(\)/.test(rx), 'reaction.js：返回鈕依序問 Reaction.onLeave、kit.settleOnLeave，都沒處理才離開');
-ok(/Reaction\.pendingBest = \{ id: id, val: val \}/.test(core), 'setBest 刷新時記下待結算');
+ok(/Reaction\.pendingBest = \{ id: id, val: val, beat: /.test(core), 'setBest 刷新時記下待結算');
 ok(/if \(o\.bgm !== false\) \{ Reaction\.pendingBest = null; Reaction\.leaveScore = null; \}/.test(k1), 'kit.result 結算時清掉待結算');
 ok(/leavePage[\s\S]*index\.html\?games=1/.test(k1) && /againText: '離開遊戲', onAgain: leavePage/.test(k1), '結算卡片上有「離開遊戲」鈕（回到選遊戲列表）');
-ok(/\} : function \(\) \{[\s\S]*kit\.leaveVerdict\(o\.id, score, 'max'\)[\s\S]*finish\(\{\}, false\);\s*return true;/.test(k2), 'kit.run 的一般闖關遊戲：按「返回」用已完成的關卡算成績、有機會進榜就 finish 結算');
+ok(/\} : function \(\) \{[\s\S]*kit\.leaveVerdict\(o\.id, score, 'max'\)[\s\S]*finish\(\{ now: true \}, false\);\s*return true;/.test(k2), 'kit.run 的一般闖關遊戲：按「返回」用已完成的關卡算成績、有機會進榜就 finish 結算');
 ok(/verdict === 'silent'[\s\S]*Reaction\.setBest\(o\.id, score, gt\)[\s\S]*kit\.noteLevel\(o\.id, S\.level\)/.test(k2), 'kit.run：進不了榜時也記下個人最佳與到過第幾關');
 ok(/S\.cleared < startAt/.test(k2.slice(k2.indexOf('} : function () {'))), 'kit.run：一題都還沒解開 → 直接離開');
 

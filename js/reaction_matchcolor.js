@@ -179,7 +179,7 @@
                 /* 結算彈窗（公版 kit.result）：貼在畫面下緣、背後不壓暗，兩個色塊靠攏的揭曉才看得到；
                    帶 score 會在彈窗出現之後自動送世界排行榜 */
                 Reaction.kit.result(root, {             /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
-                    num: '色差 ' + fmtDe(diff), isNew: isNew, score: diff, dock: 'bottom',
+                    num: '色差 ' + fmtDe(diff), isNew: isNew, score: diff, dock: 'bottom', reveal: CLOSE_MS + 300,
                     sfx: diff <= 0.8 ? 'perfect' : (diff <= 3 ? 'win' : 'neutral'), againText: '再玩一次', onAgain: round
                 });
             }

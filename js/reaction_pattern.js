@@ -361,7 +361,7 @@
                 ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))]));
                 T.setTip('答對了！');
                 if (level >= LEVEL_MAX) {
-                    my.after(900, function () {
+                    my.after(kit.endWait(900), function () {
                         kit.result(root, { score: bestLen, num: '最長 ' + bestLen + ' 點', label: '全部記住了，太厲害了！', sfx: 'perfect', isNew: newRec, onAgain: restart });  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                     });
                     return;
@@ -381,7 +381,7 @@
                 Array.prototype.forEach.call(gLines.children, function (l) { l.setAttribute('class', 'pattern-seg pattern-seg--bad'); });
                 for (var k = 1; k < target.length; k++) seg(target[k - 1], target[k], 'pattern-seg--answer');
                 nodes[target[0]].classList.add('pattern-node--start');
-                my.after(RESULT_DELAY_MS, function () {
+                my.after(kit.endWait(RESULT_DELAY_MS), function () {
                     kit.result(root, {
                         score: bestLen,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: bestLen ? '最長 ' + bestLen + ' 點' : '再試一次',

@@ -202,7 +202,7 @@
             /* n 這關杯子數 */
             var n = cupsFor(level);
             /* 建立畫面元素：最上方的資訊區（「第 N 關」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）、場地 */
-            var T = kit.top(root, { tip: '記住球在哪個杯子' });
+            var T = kit.top(root, { tip: '記住兔子在哪頂帽子' });
             T.setHead('第 ' + level + ' 關');
             var cd = null;                              /* cd：「球在哪個杯子」的倒數（kit.countdown 的回傳物件） */
             var field = h('div', { 'class': 'cups-field' });
@@ -214,6 +214,7 @@
             /* 圓環版面：n 個位置平均排在一個圓上（像時鐘，第 0 個在 12 點鐘、順時針）；CW 杯子寬、CH 杯子高；P[i] 是第 i 個位置的杯底座標 */
             var layout = ringLayout(n, FW, FH), CW = layout.CW, CH = layout.CH, P = [];
             for (var si = 0; si < n; si++) P.push(slotPoint(layout, si));
+            if (window.Skin) drawTable(svg, layout);        /* 主題：圓桌，圓心跟帽子圍成的圓一樣（帽子變多、圓圈變大變小，桌子也跟著） */
 
             /* 隨機決定球一開始在哪個位置，並先算好整串交換 */
             var ballSlot = kit.randInt(0, n - 1);       /* kit.randInt(最小, 最大, rand)：隨機整數（含最小與最大） */
@@ -235,7 +236,14 @@
                 }, lift);
                 kit.svg('ellipse', { 'class': 'cups-cup__rim', cx: 0, cy: 0, rx: CW / 2, ry: CW * 0.1 }, lift);
                 kit.svg('path', { 'class': 'cups-cup__shine', d: 'M' + (-CW * 0.2) + ' ' + (-CH * 0.25) + ' L' + (-CW * 0.14) + ' ' + (-CH * 0.8) }, lift);
-                cups.push({ g: g, lift: lift, ball: ballEl, id: c, y: 0 });
+                /* 主題：帽子的圖貼在會掀開的那一組裡（原本的杯子形狀留著、看不見）；有球的那一頂，帽子後面藏一隻兔子（三種表情，平常不顯示） */
+                var buns = null;
+                if (window.Skin) {
+                    g.classList.add('cups-cup--hat');
+                    Skin.img(lift, 'cups-hat', -CW / 2, -CH * CUP_TOP, CW, CH * CUP_TOP / 0.89, hatArt, 3);
+                    if (ballEl) { buns = {}; BUNNY.forEach(function (m) { var b = Skin.img(g, 'cups-bun-' + m, -48, -88, 96, 96, function (x) { Skin.cast.bunny(x, 48, 90, 0.84, { mood: m, t: 330 }); }, 3); b.style.display = 'none'; b.setAttribute('class', 'cups-bunny cups-bunny--' + m); buns[m] = b; }); }
+                }
+                cups.push({ g: g, lift: lift, ball: ballEl, id: c, y: 0, buns: buns, mood: 'idle' });
                 place(cups[c], P[c].x, P[c].y, 0);
             }
             sortZ();
@@ -244,6 +252,8 @@
                 cup.y = y;
                 cup.g.setAttribute('transform', 'translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ')');  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
                 cup.lift.setAttribute('transform', 'translate(0 ' + (-liftPx).toFixed(2) + ')');
+                /* 兔子只有在帽子掀開時才出現，而且是跟著帽子一起長高（帽子蓋著的時候完全看不到，不會洩漏答案） */
+                if (cup.buns) { var up = kit.clamp(liftPx / LIFT_PX, 0, 1); BUNNY.forEach(function (m) { var b = cup.buns[m]; b.style.display = up > 0.02 && m === cup.mood ? '' : 'none'; b.setAttribute('transform', 'translate(0 ' + (6 * (1 - up)).toFixed(1) + ') scale(' + (0.7 + 0.3 * up).toFixed(3) + ' ' + Math.max(0.05, up * (CW / CUP_W_MAX)).toFixed(3) + ')'); }); }
             }
             /* 前後遮擋：杯底越靠下（y 越大）的杯子越靠前、畫在上面。順序有變才重排 DOM，免得每個影格都動 DOM */
             function sortZ() {
@@ -298,7 +308,9 @@
 
             /* 整個流程用 Promise 串起來：掀開露出球 → 蓋回 → 逐步交換 → 讓玩家點。.then() 會等前一個動作完成才執行下一個 */
             /* ─── 流程：掀開露出球 → 蓋回 → 交換 → 玩家點 ─── */
-            my.wait(500)
+            /* 開場示範：魔法棒飛進來，在藏著兔子的帽子上點一下，帽子就掀開（告訴玩家：記住牠在哪一頂） */
+            if (window.Skin) { Skin.fx().clear(); Skin.fx().play(900, function (x, p) { var o = Skin.sv(svg), tx = o.x + P[ballSlot].x * o.k, ty = o.y + (P[ballSlot].y - CH * 1.05) * o.k, q = Skin.out(Skin.seg(p, 0, 0.5)), out = Skin.seg(p, 0.75, 1), wx = Skin.lerp(o.x + (tx < 250 ? 520 : -60), tx, q), wy = Skin.lerp(ty - 190, ty - 6, q) + Math.sin(Skin.seg(p, 0.5, 0.62) * Math.PI) * 10; x.globalAlpha = 1 - out; wand(x, wx, wy, tx < 250 ? 0.75 : -0.75); }); my.after(480, function () { var o = Skin.sv(svg); Skin.fx().burst('spark', o.x + P[ballSlot].x * o.k, o.y + (P[ballSlot].y - CH) * o.k, { n: 18, cs: ['#ffe27a', '#ffffff', '#ffb3d0'], s: [7, 15], v: [80, 240], g: 60, life: [0.5, 1] }); }); }
+        my.wait(500)
                 .then(function () { return setLift(ballCup, LIFT_PX, 350); })
                 .then(function () { Sfx.play('flip'); return my.wait(REVEAL_MS); })  /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 .then(function () { return setLift(ballCup, 0, 300); })
@@ -314,8 +326,8 @@
                 .then(function () {
                     state = 'pick';
                     /* 操作提示（只在第一次進遊戲時）：手指縮放，擺在「現在有球的那個杯子」上（第一關的正確答案） */
-                    if (Reaction.kit.once('cups.hint')) Reaction.kit.hintOn(root, cups[slotOf.indexOf(plan.finalBall)].g, { mode: 'tap', text: '請點擊有球的杯子' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
-                    T.setTip('球在哪個杯子？點一下！');
+                    if (Reaction.kit.once('cups.hint')) Reaction.kit.hintOn(root, cups[slotOf.indexOf(plan.finalBall)].g, { mode: 'tap', text: '請點擊有兔子的帽子' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+                    T.setTip('兔子在哪頂帽子？點一下！');
                     Sfx.play('go');
                     /* 時間限制（V1.58.0）：杯子停下來、可以點了才開始倒數（kit.countdown：時間橫條由左向右增長）；時間到就算猜錯 */
                     cd = kit.countdown(my, T.time, TIME_S * 1000, function () { pickSlot(-1); });
@@ -323,9 +335,30 @@
 
             /* 用「位置」選杯子：玩家看到的是位置，不是杯子編號 */
             /* 用「位置」選：玩家看到的是位置，不是杯子編號 */
-            function pickSlot(slot) {
+            /* 結尾表演：猜對＝兔子笑著揮手跳、灑星星與愛心；猜錯＝空帽子冒出一團灰塵，正確的帽子掀開後兔子在哭 */
+        function finale(slot) {
+            var good = slot === plan.finalBall, bc = cups[ballCup], o = Skin.sv(svg), fx = Skin.fx(), fp = P[plan.finalBall], X = o.x + fp.x * o.k, Y = o.y + (fp.y - 40) * o.k;
+            bc.mood = good ? 'happy' : 'cry'; lion(good, o.x + layout.cx * o.k, o.y + layout.cyBase * o.k);
+            if (good) {
+                my.after(230, function () { fx.burst('star', X, Y, { n: 20, cs: ['#ffd84d', '#ffffff', '#ff9fb8'], s: [8, 15], v: [150, 420], life: [0.8, 1.5] }); fx.burst('heart', X, Y - 30, { n: 8, cs: ['#ff6f8a', '#ffc0cd'], s: [10, 17], v: [90, 240], ang: -Math.PI / 2, spread: 1.4, g: 80, life: [0.9, 1.5] }); });
+                bubble(fx, X, Y - 74, '找到我了！', 350);
+            } else {
+                if (slot >= 0) fx.burst('puff', o.x + P[slot].x * o.k, o.y + (P[slot].y - 14) * o.k, { n: 12, cs: ['#ffffff', '#ead9d9'], s: [12, 24], v: [40, 130], g: -20, life: [0.5, 0.9] });
+                my.after(850, function () { bubble(fx, X, Y - 74, '我在這裡啦…', 0); fx.burst('drop', X, Y - 6, { n: 14, cs: ['#8fd0f2', '#bfe6fa'], s: [6, 10], v: [90, 220], ang: -Math.PI / 2, spread: 2.2, life: [0.6, 1.1] }); });
+            }
+        }
+        /* 對話泡泡（留在畫面裡，不會超出左右兩邊） */
+        function bubble(fx, x0, y0, text, delay) {
+            fx.play(1500, function (x, p) {
+                var k = Skin.back(Skin.seg(p, 0, 0.18)), w = text.length * 23 + 34, cx = Math.max(w / 2 + 8, Math.min(fx.W - w / 2 - 8, x0)); if (k <= 0) return;
+                x.globalAlpha = p > 0.88 ? (1 - p) / 0.12 : 1; Skin.at0(x, cx, Math.max(150, y0), 0, k, function () { Skin.drop(x, 8, 4, 0.35); Skin.rr(x, -w / 2, -24, w, 44, 20); Skin.box(x, '#ffffff', 4); var tx = x0 - cx; x.beginPath(); x.moveTo(tx - 9, 18.5); x.lineTo(tx, 32); x.lineTo(tx + 9, 18.5); x.fillStyle = '#ffffff'; x.fill(); Skin.edge(x, 4); x.fillStyle = '#7a2f4a'; x.font = '900 23px "Noto Sans TC", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 0, -1); });
+            }, { delay: delay || 0 });
+        }
+
+        function pickSlot(slot) {
                 if (state !== 'pick') return;
                 state = 'result';
+            if (window.Skin) finale(slot);
                 if (cd) cd.stop();                      /* 選了：停掉倒數；時間到（slot＝−1）就讓時間橫條停在整條紅色 */
                 if (slot >= 0) T.time.clear();
                 var cupIdx = slotOf.indexOf(slot);
@@ -338,20 +371,20 @@
                     var passed = level;
                     Reaction.setBest(ID, passed, function (v, b) { return v > b; });
                     ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))]));
-                    kit.passCard(my, { level: passed, host: root, hold: 1100 }, function () { round(level + 1); });
+                    kit.passCard(my, { level: passed, host: root, hold: 1100, reveal: 350 }, function () { round(level + 1); });
                 } else {
                     Sfx.play('bad');
-                    T.setTip(slot < 0 ? '時間到了…球在這裡' : '猜錯了…球在這裡');
+                    T.setTip(slot < 0 ? '時間到了…兔子在這裡' : '猜錯了…兔子在這裡');
                     my.after(500, function () { setLift(right, LIFT_PX + 10, 280); });
-                    my.after(1700, function () {
+                    kit.timedOut(slot < 0); my.after(kit.endWait(2500, 850), function () {
                         var passed = level - 1;
                         var isNew = passed > 0 && Reaction.getBest(ID) === passed && bestLevel !== passed;
                         var back = kit.resumeFrom(level);       /* 失敗後可以從「最佳關卡的前一關」繼續（V1.65 玩家意見：以前這款沒有「從第 N 關繼續」「從第 1 關重來」兩顆按鈕） */
                         kit.result(root, {              /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                             score: passed,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                             level: level,         /* 記下到過第幾關，下次進場從最佳關卡的前一關開始（kit.noteLevel） */
-                            num: '通過 ' + passed + ' 關', label: slot < 0 ? '時間到了，球在另一個杯子' : '猜錯了，球在另一個杯子', sfx: passed >= 5 ? 'win' : 'fail',
-                            lines: ['這一關有 ' + n + ' 個杯子、換了 ' + swapsFor(level) + ' 次'],
+                            num: '通過 ' + passed + ' 關', label: slot < 0 ? '時間到了，兔子在另一頂帽子' : '猜錯了，兔子在另一頂帽子', sfx: passed >= 5 ? 'win' : 'fail',
+                            lines: ['這一關有 ' + n + ' 頂帽子、換了 ' + swapsFor(level) + ' 次'],
                             isNew: isNew, onAgain: function () { bestLevel = Reaction.getBest(ID); round(1); },
                             resume: { level: back, run: function () { bestLevel = Reaction.getBest(ID); round(back); } }
                         });
@@ -386,11 +419,50 @@
         kit.enter(ID, round);
     }
 
+    /* ═══ 主題外觀（V1.73）：魔法帽兔子洞 ═══
+       杯子換成藍色的星星魔法帽，球換成小白兔；猜對了兔子會開心揮手，猜錯了兔子在正確的帽子下面哭。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin, i; x.fillStyle = '#fdeeee'; x.fillRect(0, 0, W, H); x.fillStyle = '#fbe5e6'; for (i = 0; i < 12; i += 2) x.fillRect(i * W / 12, 0, W / 12, H);          // 舞台布幕：很淡的直條
+        }
+    };
+    /* 圓形木桌（正圓形）：帽子圍成一圈放在上面。圓心＝帽子圍成的圓的圓心、半徑＝帽子那一圈再往外 TABLE_PAD；
+       桌子比畫面寬，左右兩側會超出畫面。桌子是配角：淡色＋細線 */
+    var TABLE_PAD = 66;
+    function drawTable(svg, L) {
+        var r = L.R + TABLE_PAD, d = 2 * r + 8;
+        Skin.img(svg, 'cups-table' + Math.round(r), L.cx - r - 4, L.cyBase - r - 4, d, d, function (x, w) {
+            var S = Skin, c = w / 2;
+            x.save(); S.circ(x, c, c, r); x.clip(); S.wood(x, 0, 0, w, w, { c: '#f8e4bd', line: '#e6cd9d', n: 8, seed: 15 }); x.restore();
+            S.side(function () { S.circ(x, c, c, r); S.edge(x, 7); S.circ(x, c, c, r - 13); x.strokeStyle = '#e6cd9d'; x.lineWidth = 2.5; x.stroke(); });      // 外緣一條邊線，裡面再一圈桌邊的線
+        }, 2);
+    }
+    /* 魔法帽：畫在 w×h 的框裡，底邊（帽簷）在 y＝h*0.9，寬度跟原本的杯子一樣 */
+    function hatArt(x, w, h) {
+        var S = Skin, b = h * 0.89 - 3, c = '#3f74d6'; x.lineJoin = 'round';
+        S.ell(x, w / 2, b, w * 0.47, w * 0.09); x.fillStyle = S.lg(x, 0, 0, w, 0, [S.sh(c, -0.1), S.sh(c, 0.22), S.sh(c, -0.25)]); x.fill(); x.strokeStyle = S.INK; x.lineWidth = 5; x.stroke();
+        x.beginPath(); x.moveTo(w * 0.13, b - 1); x.bezierCurveTo(w * 0.2, h * 0.55, w * 0.3, h * 0.3, w * 0.42, h * 0.1); x.quadraticCurveTo(w * 0.5, h * 0.01, w * 0.6, h * 0.07); x.quadraticCurveTo(w * 0.72, h * 0.12, w * 0.7, h * 0.19); x.quadraticCurveTo(w * 0.62, h * 0.16, w * 0.6, h * 0.2); x.bezierCurveTo(w * 0.72, h * 0.42, w * 0.82, h * 0.62, w * 0.87, b - 1); x.quadraticCurveTo(w / 2, b + w * 0.13, w * 0.13, b - 1); x.closePath();
+        x.fillStyle = S.lg(x, w * 0.15, 0, w * 0.9, 0, [S.sh(c, -0.12), S.sh(c, 0.26), c, S.sh(c, -0.3)]); x.fill(); x.stroke(); x.save(); x.clip();
+        x.fillStyle = '#ffd84d'; [[0.36, 0.52, 0.085, 0.3], [0.62, 0.42, 0.06, 0.9], [0.52, 0.24, 0.045, 0.2], [0.72, 0.66, 0.05, 0.4]].forEach(function (q) { S.star(x, w * q[0], h * q[1], w * q[2], 5, 0.45, q[3]); x.fill(); });
+        x.beginPath(); x.moveTo(0, h * 0.72); x.quadraticCurveTo(w / 2, h * 0.86, w, h * 0.72); x.lineTo(w, h * 0.82); x.quadraticCurveTo(w / 2, h * 0.96, 0, h * 0.82); x.closePath(); S.box(x, '#f0586c', 4); x.restore();
+    }
+    var BUNNY = ['idle', 'happy', 'cry'];
+    /* 魔法棒：棒頭在 (px,py)，往右上方斜 */
+    function wand(x, px, py, rot) { var S = Skin; S.at0(x, px, py, rot, 1, function () { S.rr(x, -5, -120, 10, 120, 4); S.box(x, '#6a5a8c', 4); S.rr(x, -5, -20, 10, 20, 3); S.box(x, '#ffffff', 4); S.star(x, 0, 0, 15, 5, 0.5, 0); S.box(x, '#ffd84d', 4); }); }
+    /* 吉祥物舞獅：站在圓桌正中間（cx, cy＝桌子的圓心；帽子圍在外圈，不會被蓋到）；兔子是主角，還是自己從帽子底下出來 */
+    function lion(pass, cx, cy) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: cx, y: cy + 66, h: 172, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '球在哪杯',
-        rule: '球藏在其中一個杯子下面。杯子像時鐘一樣**圍成一圈**。先看清楚球在哪裡，杯子蓋回後會**穿過圓圈中間，成對換到對面的位置**（出發的時間還會稍微錯開；杯子到 5 個之後，有時會三個杯子同時轉一圈），**眼睛盯緊**！**最後點出球在哪個杯子**。答對進下一關，杯子會變多（最多 12 個）、換得更多更快。杯子停下來後限時 30 秒。',
+        rule: '小白兔藏在其中一頂魔法帽下面。帽子像時鐘一樣**圍成一圈**。先看清楚兔子在哪裡，帽子蓋回後會**穿過圓圈中間，成對換到對面的位置**（出發的時間還會稍微錯開；帽子到 5 頂之後，有時會三頂帽子同時轉一圈），**眼睛盯緊**！**最後點出兔子在哪頂帽子**。答對進下一關，帽子會變多（最多 12 頂）、換得更多更快。帽子停下來後限時 30 秒。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

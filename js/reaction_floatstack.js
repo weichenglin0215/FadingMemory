@@ -208,7 +208,7 @@
             numText: function (v) { return v + ' 關'; },
             rating: rating,
             lines: function (S) { return ['通過 ' + S.cleared + ' 關']; },
-            stageClass: 'stackfield-stage',
+            stageClass: 'stackfield-stage floatstack-stage',
             setup: setup
         });
     }
@@ -224,7 +224,25 @@
         var q = makeLevel(level, W, ZH, api.rand), goal = q.goal;
         function curWall() { return wallOn ? q.wall : 0; }               /* 現在牆的高度：勾選框沒勾就是 0 */
         var sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP, outLimit: 1, wallH: curWall(), friction: FRICTION });   /* outLimit 1＝整塊滑出畫面才算掉了；wallH＝兩側牆高 */
-        var f = SU.field(api, { W: W, ZH: ZH, previewH: PREVIEW_H, trapTop: TRAP_TOP, guide: 'edges', noCeil: true });
+        var f = SU.field(api, { W: W, ZH: ZH, previewH: PREVIEW_H, trapTop: TRAP_TOP, guide: 'edges', noCeil: true, art: ART });
+        var fxOn = !!window.Skin; if (fxOn) { Skin.fx().clear(); ART.land = function (spec, cx, y) { var o = Skin.sv(f.svg); Skin.fx().burst('puff', o.x + cx * o.k, o.y + (y + spec.h / 2) * o.k, { n: 8, w: spec.w * o.k, cs: ['#f3e3c2', '#e0c79c'], s: [7, 13], v: [20, 90], g: -20, life: [0.3, 0.6] }); Skin.fx().burst('leaf', o.x + cx * o.k, o.y + y * o.k, { n: 3, cs: ['#79b356', '#a4cf6c'], s: [8, 13], v: [60, 180], g: 240, life: [0.6, 1.1] }); }; }
+        /* 松鼠爬樹的路線：從地面出發，一塊一塊踩著木板上去，最後跳到橡果旁邊（座標：svg 裡的 x、y） */
+        function climbPath() {
+            var SPh = Reaction.stackPhys, bs = sim.blocks.map(function (b) { return { x: b.x, y: SPh.topOf(b, TRAP_TOP) }; }).sort(function (a, b) { return a.y - b.y; }), d = goal.side === 'left' ? 1 : -1, path = [{ x: goal.x + d * 150, y: f.sy(0) }], last = 0;
+            bs.forEach(function (b) { if (b.y > last + 26 && b.y < goal.y + goal.r + 10) { last = b.y; path.push({ x: b.x, y: f.sy(b.y) }); } });
+            path.push({ x: goal.x + d * (goal.r + 24), y: Math.min(f.sy(goal.y) + 22, path[path.length - 1].y) }); return path;
+        }
+        /* 過關表演：松鼠一跳一跳爬上去，站在橡果旁邊開心揮手 */
+        function climb() {
+            if (!fxOn) return; var P = climbPath(), n = P.length - 1, fx = Skin.fx(), done = false, oL = Skin.sv(f.svg); lion(true, goal.side === 'left' ? 410 : 90, oL.y + f.sy(0) * oL.k);
+            fx.play(CLIMB_MS + 1500, function (x, p, t) {
+                var o = Skin.sv(f.svg), q = Math.min(1, t / CLIMB_MS) * n, i = Math.min(n - 1, Math.floor(q)), e = Math.min(1, q - i), a = P[i], b = P[i + 1], u = Skin.io(e), jump = Math.sin(Math.min(1, e) * Math.PI) * 34, top = q >= n;
+                if (top && !done) { done = true; fx.burst('star', o.x + goal.x * o.k, o.y + f.sy(goal.y) * o.k, { n: 22, cs: ['#ffd84d', '#ffffff', '#f2a65a'], s: [8, 15], v: [140, 400], life: [0.8, 1.4] }); fx.burst('leaf', o.x + goal.x * o.k, o.y + f.sy(goal.y) * o.k, { n: 14, cs: ['#79b356', '#c98a3a'], s: [9, 16], v: [120, 340], g: 260, life: [0.9, 1.6] }); }
+                Skin.cast.squirrel(x, o.x + Skin.lerp(a.x, b.x, u) * o.k, o.y + (Skin.lerp(a.y, b.y, u) - (top ? Math.abs(Math.sin(t / 150)) * 7 : jump)) * o.k, 0.62, { mood: 'happy', t: t, face: b.x < a.x ? -1 : 1 });
+            });
+        }
+        /* 失敗：松鼠站在地上抬頭看著橡果哭 */
+        function sob() { if (!fxOn) return; var o = Skin.sv(f.svg), d = goal.side === 'left' ? 1 : -1; lion(false, d > 0 ? 410 : 90, o.y + f.sy(0) * o.k); Skin.fx().play(2600, function (x, p, t) { x.globalAlpha = Math.min(1, p * 8); Skin.cast.squirrel(x, o.x + (goal.x + d * 120) * o.k, o.y + f.sy(0) * o.k, 0.66, { mood: 'cry', t: t }); }); }
         f.setWalls(curWall());
         var got = q.circles.map(function () { return false; }), idx = [], goalHit = false;
         /* 「終」只是感應區，沒有實體：方塊不能掛在它上面（V1.68） */              /* 「終」圓圈也是固定的實心圓：方塊可以靠在它上面 */
@@ -296,11 +314,11 @@
                     f.collect(goalIdx, '到終點！');
                     f.message('碰到終點了！', 'ok');
                     Sfx.play('pop');
-                    api.pass({ delay: END_DELAY_MS });  /* api.pass：宣告「過關」 */
+                    climb(); api.pass({ delay: END_DELAY_MS + (fxOn ? CLIMB_MS : 0) });
                     return;
                 }
                 if (left <= 0) {
-                    f.message('次數用完了', 'bad');
+                    f.message('次數用完了', 'bad'); sob();
                     api.fail({ delay: END_DELAY_MS, lines: ['次數用完了', '沒有碰到「終」圓圈'] });  /* api.fail：宣告「失敗」 */
                     return;
                 }
@@ -309,6 +327,11 @@
         }
         f.onDrop(drop);
         nextPiece();
+        /* 開場示範：松鼠在地上抬頭看，一串腳印往上跳到橡果 ＝ 把木板一路搭到那裡 */
+        if (fxOn) Skin.intro(api.my, 'floatstack', 350, function (fx) {
+            var d = goal.side === 'left' ? 1 : -1;
+            fx.play(2300, function (x, p, t) { if (f.locked()) return false; var o = Skin.sv(f.svg), gx = o.x + goal.x * o.k, gy = o.y + f.sy(goal.y) * o.k, sx = o.x + (goal.x + d * 150) * o.k, sy0 = o.y + f.sy(0) * o.k, i, n = 9, a = p > 0.88 ? (1 - p) / 0.12 : 1; x.globalAlpha = a * Math.min(1, p * 8); Skin.cast.squirrel(x, sx, sy0, 0.62, { mood: p > 0.55 ? 'happy' : 'wow', t: t, face: d > 0 ? -1 : 1 }); for (i = 1; i <= n; i++) { var q = Skin.seg(p, 0.12 + i * 0.045, 0.2 + i * 0.045), u = i / (n + 1); if (q <= 0) continue; x.globalAlpha = a * q; Skin.circ(x, Skin.lerp(sx, gx, u) + Math.sin(u * Math.PI) * d * 34, Skin.lerp(sy0 - 60, gy + 20, u), 5.5); x.fillStyle = '#ffffff'; x.fill(); x.strokeStyle = '#b9702f'; x.lineWidth = 2; x.stroke(); } var r = Skin.seg(p, 0.6, 0.95); if (r > 0) { x.globalAlpha = a * (1 - r); Skin.circ(x, gx, gy, 26 + r * 30); x.strokeStyle = '#f08a2c'; x.lineWidth = 5; x.stroke(); } });
+        });
         if (level === 1 && kit.once('floatstack.hint')) f.dragHint('拖曳決定位置，把方塊疊到「終」');  /* 操作提示：只在第一次進遊戲時 */
 
         /* 驗證用：solve 直接算碰到「終」而過關；wrong 把方塊數用到只剩 1 塊、放到最邊邊，直接結束 */
@@ -316,7 +339,7 @@
             if (api.over || f.locked()) return;
             f.lock(); api.stopTimer(); syncWallBox();
             goalHit = true; f.collect(goalIdx, '到終點！');
-            api.pass({ delay: END_DELAY_MS });
+            climb(); api.pass({ delay: END_DELAY_MS + (fxOn ? CLIMB_MS : 0) });
         };
         api.wrong = function () { if (api.over || f.locked()) return; left = 1; f.setX0(0); drop(); };
         api.state = function () { return { left: left, total: total, used: used, got: got.slice(), goalHit: goalHit, wall: curWall() }; };
@@ -324,8 +347,40 @@
         api.sim = sim;
     }
 
+    /* ═══ 主題外觀（V1.73）：小松鼠的樹屋路 ═══
+       方塊變成木板，一層一層搭上去；「終」是一顆橡果。過關時小松鼠踩著木板跳上去，站在橡果旁邊。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin; x.fillStyle = '#edf6dc'; x.fillRect(0, 0, W, H);
+            x.fillStyle = '#e3efcc'; [[60, 34], [176, 20], [300, 40], [418, 26]].forEach(function (q) { x.fillRect(q[0], 0, q[1], H); });          // 遠方的樹幹：很淡的直條
+            S.side(function () { [[8, 134, 0.5], [40, 120, 0.9], [4, 168, 0.1], [W - 8, 134, 2.6], [W - 40, 120, 2.2], [W - 4, 168, 3]].forEach(function (q) { S.leaf(x, q[0], q[1], 1.15, q[2], '#6fae58'); }); });          // 只在兩個角落留幾片葉子
+        }
+    };
+    /* 木板：把方塊的底色換成木頭色，再疊上年輪木紋 */
+    function plankGrain(x, w, h) { x.strokeStyle = '#c98f4e'; x.lineWidth = 2.4; x.lineCap = 'round'; [[8, 13, 58], [84, 13, 128], [40, 27, 112]].forEach(function (q) { x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(q[2], q[1]); x.stroke(); }); }          // 木板：幾道短短的木紋線
+    var ART = {
+        block: function (g, spec, pts) {
+            g.firstChild.style.fill = 'hsl(' + (33 + spec.hue % 8) + ',' + (72 + spec.hue % 10) + '%,' + (66 + spec.hue % 8) + '%)';
+            Reaction.kit.svg('polygon', { 'class': 'floatstack-grain', points: pts, fill: Skin.pat('floatstack-plank', 140, 40, plankGrain, { x: -70, y: -20 }) }, g);
+        },
+        circle: function (g, cx, cy, r, cls) {
+            if (cls.indexOf('goal') >= 0) { var im = Skin.img(g, 'floatstack-acorn', cx - r, cy - r, r * 2, r * 2, function (x, w) { Skin.cast.acorn(x, w / 2, w / 2 - 1.5, w / 80, 0.12); }, 4); g.insertBefore(im, g.firstChild.nextSibling); return; }          /* 橡果縮在圓圈裡：圓圈的邊就是真正「碰到」的範圍，不能畫得比它大 */
+            Reaction.kit.svg('ellipse', { 'class': 'floatstack-gloss', cx: cx - r * 0.28, cy: cy - r * 0.42, rx: r * 0.42, ry: r * 0.24, transform: 'rotate(-24 ' + (cx - r * 0.28) + ' ' + (cy - r * 0.42) + ')' }, g);
+        },
+        knob: function () { return Skin.sprite('floatstack-knob', 48, 48, function (x) { var S = Skin; S.circ(x, 24, 24, 20); S.box(x, '#ffd98f', 5); x.strokeStyle = S.INK; x.lineWidth = 4.5; x.lineCap = x.lineJoin = 'round'; [-1, 1].forEach(function (d) { x.beginPath(); x.moveTo(24 + d * 6, 17); x.lineTo(24 + d * 12, 24); x.lineTo(24 + d * 6, 31); x.stroke(); }); }, 3); }
+    };
+    var CLIMB_MS = 1900;                    // 過關時松鼠爬上去要幾毫秒
+    /* 吉祥物舞獅：松鼠是主角、在「終」那一邊；舞獅站在另一邊的地上加油 */
+    function lion(pass, px, foot) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: px, y: foot, h: 170, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '浮空疊疊樂',
         rule: '拖曳下方的橫桿決定方塊的左右位置，按「放下」就照真實物理掉落。把方塊一層層疊高，**讓停下來的方塊碰到「終」圓圈**（在上方的最左邊或最右邊）就過關；「終」只是感應區，撐不住方塊。**開局次數比直排疊到「終」需要的少**，要順路碰圓圈：藍色數字加次數，綠色 ×2／×3 把剩下的次數翻倍（用最後一次碰到還是 0），紅色負數扣次數（第 ' + NEG_FROM + ' 關起）。固定在空中的圓圈可以當踏腳石，但彼此隔得很開，不能從上面直接架上去。歪著、斜靠著都沒關係，**整塊滑出畫面才浪費掉**，次數用完就結束。兩側牆面擋著方塊，越後面越矮，第 ' + RAMP_LEVELS + ' 關起沒有牆，標題列的「開啟牆面」可以自己關掉。方塊兩側的虛線幫你看清楚寬度，每一塊限時 ' + TIME_S + ' 秒，時間到就放在目前的位置。',

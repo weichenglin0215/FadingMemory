@@ -231,9 +231,9 @@
             /* 每一關都慢動作重播衝過終點線的過程（不管對錯），播完才換下一關／結算 */
             var ms = replay();
             api.after(ms + 80, function () { tip.textContent = (ok ? '答對了！' : (lane < 0 ? '時間到！' : '不是那個！')) + q.hues[q.win].n + '色最先到'; });
-            if (ok) { api.pass({ delay: ms + 1100 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
+            if (ok) { api.pass({ delay: ms + 1100, reveal: ms + 350 }); return; }  /* api.pass({ delay })：宣告「過關」，delay 毫秒後進下一關（最後一關則進結算） */
             api.fail({                                  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
-                delay: ms + 1600, lines: [
+                delay: ms + 1600, reveal: ms + 350, lines: [
                     (lane < 0 ? '時間到！' : '你選了 ' + q.hues[lane].n + '色（' + q.T[lane].toFixed(4) + ' 秒）') + '，最先到的是 ' + q.hues[q.win].n + '色（' + q.T[q.win].toFixed(4) + ' 秒）',
                     '第一名領先第二名 ' + q.gap.toFixed(4) + ' 秒'
                 ]

@@ -87,7 +87,8 @@
             /* V1.35.0：做個記號「這個最佳紀錄是現行版本寫的（單位正確）」——只有帶記號的才會同步到帳號（見 js/identity.js），
                也不會再被下面的 migrateBest 當成舊單位的紀錄去換算。 */
             UI.store.set(Reaction.bestKey(id) + '.sync', true);
-            Reaction.pendingBest = { id: id, val: val };      /* 還沒結算送排行榜（kit.result 會清掉；按「返回」時 kit.settleOnLeave 會看這個） */
+            var pb = Reaction.pendingBest;                   /* beat：這一局「開始之前」就有紀錄、被這一局打破了（第一次玩不算）；同一局一直刷新時照第一次的 */
+            Reaction.pendingBest = { id: id, val: val, beat: pb && pb.id === id ? pb.beat : b != null };      /* 還沒結算送排行榜（kit.result 會清掉；按「返回」時 kit.settleOnLeave 會看這個） */
             if (global.Identity && global.Identity.noteBest) global.Identity.noteBest(id);
         }
         return isNew;

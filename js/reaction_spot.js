@@ -156,6 +156,7 @@
             grid.children[oddIdx].classList.add('spot-tile--ok');
             var isNew = Reaction.setBest(ID, level, function (v, b) { return v > b; });
             ctx.setMeta(fmtBest(Reaction.getBest(ID)));
+            Reaction.kit.timedOut(timeout);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
             UI.wait(700).then(function () {
                 /* 結算卡片疊在棋盤上（跟其他遊戲同一套 CSS：drop-result-overlay） */
                 /* 不清空畫面：保留剛剛那一格的提示（哪格答錯了、哪格才是真正不一樣的顏色）

@@ -229,3 +229,104 @@
 .layerdrink-bottle--bad .layerdrink-bottle__body {
     outline: 5px solid var(--c-bad-light);              /* 外框線：5px solid 主題變數 --c-bad-light */
 }
+
+/* ═══ 主題外觀（V1.73）：手作香氛蠟燭 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 玻璃燭杯 */
+.layerdrink-glass__bg {
+    fill: hsl(36, 40%, 98%);
+    opacity: 1;
+}
+
+.layerdrink-glass__edge {
+    stroke: var(--sk-ink);
+    stroke-width: 7;
+    opacity: 1;
+}
+
+.layerdrink-glass__foot {
+    fill: var(--sk-ink);
+}
+
+.layerdrink-glass {
+    filter: none;
+}
+
+.layerdrink-cap,
+.layerdrink-tip,
+.layerdrink-info {
+    text-shadow: var(--sk-textline);
+}
+
+/* 倒蠟壺：金屬光澤的壺身，壺口在上面（大小與位置不變） */
+.layerdrink-bottle {
+    filter: none;
+}
+
+.layerdrink-bottle__neck {
+    background: var(--lyd-c);
+    border-color: var(--sk-ink);
+}
+
+.layerdrink-bottle__body {
+    background: var(--lyd-c);
+    border-color: var(--sk-ink);
+    border-radius: 14px 14px 20px 20px;
+    text-shadow: none;
+}
+
+.layerdrink-c--yellow .layerdrink-bottle__body {
+    text-shadow: none;
+}
+
+/* 壺嘴（左上角的小尖嘴）與把手（右側的弧形）：只是裝飾，不影響點的範圍 */
+.layerdrink-bottle__neck {
+    position: relative;
+}
+
+.layerdrink-bottle__neck::before {
+    content: '';
+    position: absolute;
+    left: -13px;
+    top: -3px;
+    width: 14px;
+    height: 13px;
+    background: var(--lyd-c);
+    border: 3px solid var(--sk-ink);
+    border-right: none;
+    border-radius: 9px 0 0 12px;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+.layerdrink-bottle__body {
+    position: relative;
+}
+
+/* 壺身左上角一顆白色亮光點 */
+.layerdrink-bottle__body::before {
+    content: '';
+    position: absolute;
+    left: 9px;
+    top: 9px;
+    width: 9px;
+    height: 17px;
+    border-radius: 50%;
+    background: hsl(0, 0%, 100%);
+    transform: rotate(18deg);
+    pointer-events: none;
+}
+
+.layerdrink-bottle__body::after {
+    content: '';
+    position: absolute;
+    right: -11px;
+    top: 26px;
+    width: 9px;
+    height: 48px;
+    border: 4px solid var(--sk-ink);
+    border-left: none;
+    border-radius: 0 12px 12px 0;
+    box-sizing: border-box;
+    pointer-events: none;
+}

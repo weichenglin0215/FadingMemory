@@ -37,7 +37,7 @@
     var LEN_MIN = 200;                      /* 有效的筆畫長度下限（px） */
     var GOOD = 0.02, OK = 0.05;             /* 揭曉上色門檻（相對半徑） */
     /* 干擾用的動態條紋背景（共用元件 js/reaction_bgstripe.js，各欄位的意思見該檔開頭）：from 是從第幾關開始出現（想關掉改成 0，想晚一點出現就調大）；數字寫成 [起, 終] 會從第 from 關起漸漸變強 */
-    var BG = { from: 1, type: 'spiral', diff: 4, width: 64, move: 'none', spin: 40 };  /* 單回合遊戲，一開始就有：螺紋、亮度差 4%、帶寬 28px、不平移、每秒順時針轉 5 度 */
+    var BG = { from: 1, type: 'spiral', diff: 7, width: 64, move: 'none', spin: 40, hue: 250, sat: 46, light: 27 };  /* 單回合遊戲，一開始就有：螺紋、亮度差 4%、帶寬 28px、不平移、每秒順時針轉 5 度 */
 
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* 出一回合：隨機決定圓的半徑 R 與起點方位 ang（從圓心往右下的角度），算出起點座標（圓心 ＋ R×(cos, sin)，三角函數把「角度」換成「x、y 座標」） */
@@ -154,6 +154,13 @@
         kit.svg('line', { x1: cx, x2: cx, y1: cy - 16, y2: cy + 16, 'class': 'blindcircle-cross' }, svg);
         /* 起點：十字型的箭頭（150px），中心是真正的起點，再加一個小黑點標出正中心 */
         var dot = kit.svg('polygon', { points: arrowPoints(ARROW).map(function (p) { return (cfg.start.x + p[0]).toFixed(1) + ',' + (cfg.start.y + p[1]).toFixed(1); }).join(' '), 'class': 'blindcircle-start' }, svg);  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
+        var hero = null;
+        if (window.Skin) {
+            Skin.img(svg, 'bc-planet', cx - 36, cy - 36, 72, 72, planetArt);          // 圓心的行星（蓋在十字上）
+            /* 起點的太空人：貼圖，畫圈時會變半透明，不會擋住起點 */
+            hero = kit.svg('g', { 'class': 'blindcircle-hero' }, svg);
+            Skin.img(hero, 'bc-astro', cfg.start.x - 60, cfg.start.y - 60, 120, 120, function (x) { x.translate(60, 60); Skin.cast.astro(x, 0, 2, 0.98, { mood: 'happy', rot: -0.12 }); });
+        }
         kit.svg('circle', { cx: cfg.start.x, cy: cfg.start.y, r: 4, 'class': 'blindcircle-startdot' }, svg);
         var trail = kit.svg('polyline', { 'class': 'blindcircle-trail', points: '' }, svg);          /* 手指身後 160px 的黑色虛線軌跡 */
         var msg = h('div', { 'class': 'blindcircle-msg' });
@@ -165,9 +172,18 @@
 
         /* 操作提示（只在第一次進遊戲時）：手指＋箭頭，從起點出發，沿著圓的切線方向（順時針）重複移動 */
         var tx = -Math.sin(cfg.ang), ty = Math.cos(cfg.ang);
-        if (kit.once('blindcircle.hint')) hint = kit.fingerHint(stage, { mode: 'drag', x: cfg.start.x, y: cfg.start.y, dx: tx * 80, dy: ty * 80, delay: 300, text: '請繞著圓心畫一圈' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+        if (kit.once('blindcircle.hint')) hint = kit.fingerHint(stage, { mode: 'drag', x: cfg.start.x, y: cfg.start.y, dx: tx * 80, dy: ty * 80, delay: window.Skin ? 2300 : 300, text: '請繞著圓心畫一圈' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
         /* 拿掉操作提示 */
         function hideHint() { if (hint) { hint.remove(); hint = null; } }
+        /* 開場示範：流星從太空人的位置出發，繞行星一圈再回來 */
+        if (window.Skin) Skin.intro(my, 'blindcircle', 350, function (fx) {
+            var o = Skin.at(stage);
+            fx.play(2000, function (x, p) {
+                if (drawing || locked) return false;
+                var e = Skin.io(Skin.seg(p, 0, 0.92)); x.globalAlpha = p > 0.92 ? (1 - p) / 0.08 : 1;
+                comet(x, orbit(o.x + CENTER.x, o.y + CENTER.y, cfg.R, cfg.ang, e, 1.5), 13);
+            }, { done: function () { var s = Skin.at(stage); if (!drawing) Skin.fx().burst('spark', s.x + cfg.start.x, s.y + cfg.start.y, { n: 16, cs: ['#ffe9a0', '#ffffff', '#ffb86a'], s: [6, 13], v: [90, 260], g: 0, life: [0.4, 0.8] }); } });
+        });
         /* 在畫面上顯示一段提示文字（空字串就隱藏） */
         function say(t) { msg.textContent = t; msg.classList.toggle('blindcircle-msg--on', !!t); }  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
 
@@ -180,6 +196,7 @@
             e.preventDefault();                         /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
             try { stage.setPointerCapture(e.pointerId); } catch (err) { }  /* setPointerCapture：手指移出元素範圍後，仍然持續收到這個元素的移動事件（拖曳才不會中斷） */
             drawing = true; pid = e.pointerId; pts = [p]; hideHint(); say(''); paintTrail();
+            if (hero) hero.classList.add('blindcircle-hero--off');
         });
         stage.addEventListener('pointermove', function (e) {
             if (!drawing || e.pointerId !== pid) return;
@@ -190,6 +207,7 @@
         function end(e) {
             if (!drawing || e.pointerId !== pid) return;
             drawing = false; trail.setAttribute('points', '');
+            if (hero) hero.classList.remove('blindcircle-hero--off');
             var res = analyze(pts, CENTER, cfg.R);
             if (!res.valid) {
                 say(Math.abs(res.turn) < TURN_MIN ? '要繞圓心畫完整一圈，再畫一次' : (res.len < LEN_MIN ? '再畫大一點，再畫一次' : '畫太多圈了，再畫一次'));
@@ -213,9 +231,18 @@
                 var d = Math.abs(res.devs[i]);
                 kit.svg('line', { x1: s[i - 1].x, y1: s[i - 1].y, x2: s[i].x, y2: s[i].y, 'class': 'blindcircle-seg ' + (d <= GOOD ? 'blindcircle-seg--g' : (d <= OK ? 'blindcircle-seg--o' : 'blindcircle-seg--r')) }, gRev);
             }
+            if (window.Skin) {
+                var o = Skin.at(stage), fx = Skin.fx(), ox = o.x + cx, oy = o.y + cy, good = res.roundness >= 94;
+                hero.style.display = 'none'; lion(res.roundness, ox, oy);
+                fx.play(2300, function (x, p, t) {        // 揭曉：畫得圓，太空人沿著軌道飛一圈；不夠圓就在原地打轉
+                    if (good) { var pts2 = orbit(ox, oy, cfg.R, cfg.ang, Skin.io(Skin.seg(p, 0.05, 0.85)), 1.2), q = pts2[pts2.length - 1]; comet(x, pts2, 11); Skin.cast.astro(x, q[0], q[1], 0.8, { mood: 'happy', wave: true, t: t, rot: Math.sin(t / 200) * 0.2 }); }
+                    else Skin.cast.astro(x, o.x + cfg.start.x, o.y + cfg.start.y, 0.98, { mood: 'cry', t: t, rot: Math.sin(t / 260) * 0.7 });
+                });
+                if (good) fx.burst('star', ox, oy, { n: 34, cs: ['#ffd84d', '#fff3b0', '#8fd8e0', '#ffb0d0'], s: [7, 14], v: [160, 460], g: 60, life: [1, 1.8] });
+            }
             var more = res.meanR - cfg.R;
             say('平均半徑' + (more >= 0 ? '偏大 ' : '偏小 ') + Math.abs(more).toFixed(4) + ' 像素　首尾間距 ' + res.gap.toFixed(4) + ' 像素');
-            my.after(2300, function () {
+            my.after(kit.endWait(2300), function () {
                 api.finish(res.roundness, {
                     lines: [
                         '平均半徑' + (more >= 0 ? '偏大 ' : '偏小 ') + Math.abs(more).toFixed(4) + ' 像素',
@@ -250,8 +277,36 @@
         };
     }
 
+    /* ═══ 主題外觀（V1.73）：太空人繞星球 ═══
+       圓心是一顆有光環的小行星，太空人站在起點；開場有一顆流星從太空人的位置繞行星一圈。 */
+    var SKIN = {
+        ink: 'light', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin; x.fillStyle = '#2c2f6e'; x.fillRect(0, 0, W, H); S.stars(x, W, H, 70, 9);
+            /* 遠方的兩顆行星：配角，細線＋低彩度 */
+            S.circ(x, 452, 118, 26); x.fillStyle = '#c9a27c'; x.fill(); S.edge(x, 2.5); S.circ(x, 40, 730, 60); x.fillStyle = '#6f9cb8'; x.fill(); S.edge(x, 2.5);
+        }
+    };
+    /* 圓心的行星（中心點就是圓心；半徑 17，跟原本的十字差不多大） */
+    function planetArt(x, w) {
+        var S = Skin, c = w / 2; x.translate(c, c);
+        function halo(a, b) { x.save(); x.rotate(-0.38); x.lineCap = 'round'; x.beginPath(); x.ellipse(0, 0, 30, 9, 0, a, b); x.strokeStyle = S.INK; x.lineWidth = 8.5; x.stroke(); x.beginPath(); x.ellipse(0, 0, 30, 9, 0, a, b); x.strokeStyle = '#ffe08a'; x.lineWidth = 4; x.stroke(); x.restore(); }
+        halo(0, S.TAU); S.circ(x, 0, 0, 16); S.box(x, '#f5923e', 4); halo(0.15, Math.PI - 0.15); S.shine(x, -6, -8, 3.6, 2.2, -0.5); S.circ(x, 0, 0, 2.6); x.fillStyle = S.INK; x.fill();
+    }
+    /* 流星：頭在 (px,py)，後面拖著 pts 這串點的尾巴 */
+    function comet(x, pts, s) { var S = Skin, n = pts.length; for (var i = 1; i < n; i++) { var f = i / n; x.strokeStyle = 'rgba(255,' + Math.round(190 + 55 * f) + ',' + Math.round(110 + 120 * f) + ',' + (f * f * 0.85).toFixed(3) + ')'; x.lineWidth = Math.max(0.6, s * f); x.lineCap = 'round'; x.beginPath(); x.moveTo(pts[i - 1][0], pts[i - 1][1]); x.lineTo(pts[i][0], pts[i][1]); x.stroke(); } var h = pts[n - 1]; S.glow(x, h[0], h[1], s * 3.4, '#ffe9a0', 0.9); x.fillStyle = '#fff'; S.star(x, h[0], h[1], s * 1.05, 5, 0.5, n * 0.05); x.fill(); }
+    /* 繞圈：從角度 a0 出發，p＝走了多少（0～1），回傳尾巴的點 */
+    function orbit(cx, cy, R, a0, p, len) { var out = [], a1 = a0 + p * Math.PI * 2, from = Math.max(a0, a1 - len); for (var i = 0; i <= 26; i++) { var a = from + (a1 - from) * i / 26; out.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]); } return out; }
+    /* 吉祥物舞獅：站在圓的正中間（畫線的地方在外圈，不會被蓋到），圓度越高越開心 */
+    function lion(score, cx, cy) {
+        if (!window.Skin || !window.Mascot) return;
+        Reaction.kit.ownLion(Skin.fx(), { x: cx, y: cy + 88, h: 176 });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲登記資料：id 代號、name 選單上的名稱、rule 玩法說明（**包起來的是粗體重點）、mount 進場函式、score 成績規格、test 給單元測試用的內部函式。 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '盲畫一個圓',
         rule: '畫面上只有圓心的十字和右下方的起點。手指按住起點，**繞著圓心畫一圈回到起點**。**只看得到身後一小段虛線**，畫過的筆跡會消失！只有一次機會，放開手指後會告訴你圓度，目標是 100.0000%。限時 1 分鐘，時間到就沒有成績。',

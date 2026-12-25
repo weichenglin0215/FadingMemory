@@ -415,7 +415,8 @@
                         my.after(G.dev.reveal || REVEAL_MS, ask);
                     } else {
                         Sfx.play('bad');
-                        my.after(REVEAL_MS + 300, function () {
+                        kit.timedOut(idx === -1);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
+                        my.after(kit.endWait(REVEAL_MS + 300), function () {
                             kit.result(root, {          /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                                 score: streak,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                                 num: streak + ' 題', label: idx === -1 ? '時間到了' : '被錯覺騙到了',

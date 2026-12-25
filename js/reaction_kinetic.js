@@ -371,9 +371,9 @@
                 info.textContent = ok ? '答對了！號碼是 ' + q.number : (k >= 0 ? '正確是 ' + q.number + '，你選了 ' + q.options[k] : '時間到！號碼是 ' + q.number);
                 info.classList.add(ok ? 'kinetic-info--ok' : 'kinetic-info--bad');
             });
-            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: REVERSE_MS + ZOOM_MS + 1500 }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
+            if (ok) { kit.flash(stage, true, api.my); api.pass({ delay: REVERSE_MS + ZOOM_MS + 1500, reveal: REVERSE_MS + ZOOM_MS }); return; }  /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             kit.flash(stage, false, api.my);
-            api.fail({ delay: REVERSE_MS + ZOOM_MS + 2600, lines: ['正確的號碼是 ' + q.number + (k >= 0 ? '，你選了 ' + q.options[k] : '（時間到）'), '選項：' + q.options.join('、')] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
+            api.fail({ delay: REVERSE_MS + ZOOM_MS + 2600, reveal: REVERSE_MS + ZOOM_MS, lines: ['正確的號碼是 ' + q.number + (k >= 0 ? '，你選了 ' + q.options[k] : '（時間到）'), '選項：' + q.options.join('、')] });  /* api.fail({ delay, lines })：宣告「失敗」，delay 毫秒後進結算畫面，lines 是結算要多寫的說明行 */
         }
         /* 給測試／debug 用：api.solve 自動走出正解、api.wrong 故意走錯一步、api.state 回報目前狀態（瀏覽器自動測試會呼叫它們，玩家用不到）。 */
         api.solve = function () { if (phase === 'ask') judge(q.answerIdx); };

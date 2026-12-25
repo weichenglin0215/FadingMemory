@@ -62,3 +62,82 @@
     border-color: var(--c-bad);                         /* 邊框顏色：主題變數 --c-bad */
     background: var(--c-bad-soft);                      /* 背景：主題變數 --c-bad-soft */
 }
+
+/* ═══ 主題外觀（V1.73）：晾衣繩上的襪子 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 晾衣繩與夾子（圖由 js 貼上）：疊在方巾上面，不擋點擊 */
+.oddsock-rope {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 640px;
+    background: center top / 100% 100% no-repeat;
+    pointer-events: none;
+}
+
+/* 九塊方巾 */
+.oddsock-cell {
+    border-color: hsl(30, 26%, 70%);
+    border-radius: 5px 5px 14px 14px;
+    background: hsl(0, 0%, 100%);
+    box-shadow: none;
+    transform-origin: 50% 0;
+}
+
+.oddsock-cell--b {
+    background-color: hsl(46, 90%, 95%);
+}
+
+.oddsock-cell svg {
+    filter: none;
+}
+
+.oddsock-cell--odd {
+    border-color: hsl(128, 56%, 44%);
+    background-color: hsl(120, 66%, 88%);
+}
+
+.oddsock-cell--mate {
+    border-color: hsl(208, 80%, 52%);
+}
+
+.oddsock-cell--bad {
+    border-color: hsl(6, 82%, 56%);
+    background-color: hsl(8, 90%, 90%);
+}
+
+/* 風吹過，方巾輕輕擺一下 */
+.oddsock-cell--sway {
+    animation: oddsock-sway 1.5s ease-in-out;
+}
+
+@keyframes oddsock-sway {
+    0%, 100% { rotate: 0deg; }
+    25% { rotate: -3.4deg; }
+    55% { rotate: 2.4deg; }
+    80% { rotate: -1deg; }
+}
+
+/* 飛回來的另一隻襪子 */
+.oddsock-mate {
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    animation: oddsock-home 0.5s cubic-bezier(0.3, 1.2, 0.5, 1) both;
+}
+
+.oddsock-mate svg {
+    width: 80px;
+    height: 104px;
+    filter: none;
+}
+
+@keyframes oddsock-home {
+    from { translate: 120px -420px; rotate: 200deg; }
+    to { translate: 26px 6px; rotate: 0deg; }
+}
+
+.oddsock-tip {
+    color: hsl(212, 50%, 22%);
+}

@@ -262,3 +262,76 @@
 .pillbox-acts .btn {
     flex: 1 1 0;                                        /* 彈性縮放：放大比例 1、縮小比例 1、基本大小 0（0 0 = 固定大小，1 1 auto = 有空間就長大） */
 }
+
+/* ═══ 主題外觀（V1.73）：幫阿嬤分藥 ═══
+   只改顏色、花紋、陰影；位置與尺寸都沿用上面的設定。 */
+/* 吃藥單：夾在夾板上的紙 */
+.pillbox-sheet {
+    position: relative;
+    background: hsl(48, 70%, 97%);
+    border-color: var(--sk-ink);
+    box-shadow: none;
+}
+
+.pillbox-sheet::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -13px;
+    width: 96px;
+    height: 17px;
+    margin-left: -48px;
+    border-radius: 9px 9px 4px 4px;
+    box-sizing: border-box;
+    border: 3px solid var(--sk-ink);
+    background: hsl(205, 40%, 78%);
+    pointer-events: none;
+}
+
+/* 藥丸盤：白瓷盤 */
+.pillbox-tray {
+    background: hsl(0, 0%, 100%);
+    border-color: var(--sk-ink);
+    border-radius: 46px;
+    box-shadow: none;
+}
+
+.pillbox-tray::before {
+    display: none;
+}
+
+.pillbox-pill {
+    filter: none;
+}
+
+/* 藥盒的格子：藍色塑膠盒，右上角是時段圖示（圖由 js 貼上） */
+.pillbox-cell {
+    border-color: var(--sk-ink);
+    background: hsl(203, 78%, 90%) right 5px top 6px / 34px 34px no-repeat;
+    box-shadow: none;
+}
+
+.pillbox-cell--sel {
+    border-color: hsl(33, 96%, 54%);
+    background-color: hsl(46, 96%, 88%);
+}
+
+.pillbox-cell--over {
+    border-color: hsl(128, 56%, 44%);
+    background-color: hsl(122, 60%, 86%);
+}
+
+.pillbox-cell--bad {
+    border-color: hsl(6, 82%, 56%);
+    background-color: hsl(8, 88%, 88%);
+}
+
+.pillbox-cell--plop {
+    animation: pillbox-plop 0.28s ease-out;
+}
+
+@keyframes pillbox-plop {
+    0% { scale: 1; }
+    40% { scale: 1.035 0.965; }
+    100% { scale: 1; }
+}

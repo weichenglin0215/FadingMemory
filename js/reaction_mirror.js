@@ -345,6 +345,7 @@
                 kit.svg('path', { 'class': 'mirror-wall', d: d, 'stroke-width': hw * 2 + 8 }, svg);
                 kit.svg('path', { 'class': 'mirror-lane', d: d, 'stroke-width': hw * 2 - 4 }, svg);
                 var s = pts[0], g = pts[pts.length - 1];
+            if (fxOn) kit.svg('path', { 'class': 'mirror-shore', d: d, 'stroke-width': hw * 2 - 12 }, svg);          // 水道靠岸的淺水紋（在通道裡面，寬度不變）
                 drawHazards();
                 kit.svg('circle', { 'class': 'mirror-start', cx: s.x, cy: s.y, r: BALL_R + 8 }, svg);
                 goalEl = kit.svg('circle', { 'class': 'mirror-goal', cx: g.x, cy: g.y, r: GOAL_R }, svg);
@@ -353,6 +354,7 @@
                 /* ghost：跟著手指跑的小圓圈（顯示手指在哪，因為球的方向和手指相反） */
                 ghost = kit.svg('circle', { 'class': 'mirror-ghost', cx: -100, cy: -100, r: 18 }, svg);
                 ballEl = kit.svg('circle', { 'class': 'mirror-ball', r: BALL_R }, svg);
+            if (fxOn) { Skin.fx().clear(); var dk = Skin.img(svg, 'mirror-dock', g.x - GOAL_R, g.y - GOAL_R, GOAL_R * 2, GOAL_R * 2, dockArt, 3); svg.insertBefore(dk, goalEl); boat = kit.svg('g', { 'class': 'mirror-boat' }, svg); boatIn = kit.svg('g', {}, boat); Skin.img(boatIn, 'mirror-boat', -17.5, -17.5, 35, 35, function (x, w) { x.scale(w / 40, w / 40); boatArt(x); }, 3); var q = pts[Math.min(4, pts.length - 1)]; turnBoat(q.x - s.x, q.y - s.y, true); }
                 setBall(s.x, s.y);
             }
             /* 設定球的位置 */
@@ -365,7 +367,7 @@
                     if (hz.type === 'mill') {
                         for (k = 0; k < 4; k++) parts.push(kit.svg('line', { 'class': 'mirror-hz-arm', 'stroke-width': ARM_HALF * 2 }, grp));
                         kit.svg('circle', { 'class': 'mirror-hz-hub', cx: hz.x, cy: hz.y, r: 7 }, grp);
-                    } else parts.push(kit.svg('circle', { 'class': 'mirror-hz-ball', r: hz.r }, grp));
+                    } else { var hb = kit.svg('circle', { 'class': 'mirror-hz-ball', r: hz.r }, grp); if (fxOn && HZ_ART[hz.type]) { var hr = Math.round(hz.r * 10) / 10; hb._im = Skin.img(grp, 'mirror-' + hz.type + hr, -hr, -hr, hr * 2, hr * 2, HZ_ART[hz.type], 3); } parts.push(hb); }
                     return parts;
                 });
                 moveHazards(0);
@@ -375,6 +377,7 @@
                     var sh = shapesAt(hz, t);
                     hzEls[n].forEach(function (el, k) {
                         var s = sh[k];
+                    if (el._im) { el._im.setAttribute('display', s ? 'inline' : 'none'); if (s) { el._im.setAttribute('x', (s.x - s.r).toFixed(1)); el._im.setAttribute('y', (s.y - s.r).toFixed(1)); } }
                         if (!s) { el.setAttribute('display', 'none'); return; }
                         el.setAttribute('display', 'inline');
                         if (s.r != null) { el.setAttribute('cx', s.x.toFixed(1)); el.setAttribute('cy', s.y.toFixed(1)); }
@@ -383,7 +386,11 @@
                 });
             }
             function hzNow() { return (performance.now() - hzT0) / 1000; }
-            function setBall(x, y) { ball.x = x; ball.y = y; ballEl.setAttribute('cx', x.toFixed(1)); ballEl.setAttribute('cy', y.toFixed(1)); }  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
+        function setBall(x, y) { var mx = x - ball.x, my2 = y - ball.y; ball.x = x; ball.y = y; ballEl.setAttribute('cx', x.toFixed(1)); ballEl.setAttribute('cy', y.toFixed(1)); if (boat) { boat.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')'); if (state === 'play') { turnBoat(mx, my2); wake(x, y); } } }
+        /* 船頭慢慢轉到前進的方向；wake：船尾留下水紋 */
+        var boat = null, boatIn = null, boatA = 0, wakeAt = null, fxOn = !!window.Skin;
+        function turnBoat(dx, dy, now) { var d = Math.sqrt(dx * dx + dy * dy); if (!boatIn || d < 0.4) return; var a = Math.atan2(dx, -dy) * 180 / Math.PI, k = now ? 1 : Math.min(1, d / 14), q = ((a - boatA + 540) % 360) - 180; boatA += q * k; boatIn.setAttribute('transform', 'rotate(' + boatA.toFixed(1) + ')'); }
+        function wake(x, y) { if (wakeAt && Math.abs(wakeAt.x - x) + Math.abs(wakeAt.y - y) < 16) return; var o = Skin.sv(svg), px = o.x + x * o.k, py = o.y + y * o.k; wakeAt = { x: x, y: y }; Skin.fx().play(620, function (c, p) { c.globalAlpha = (1 - p) * 0.55; Skin.circ(c, px, py, 7 + 13 * p); c.strokeStyle = '#ffffff'; c.lineWidth = 2.4 * (1 - p) + 0.4; c.stroke(); }); }
 
             /* 開始一關 */
             function startLevel() {
@@ -395,9 +402,20 @@
                 shape = P.type; pts = P.pts; hw = P.hw;
                 hazards = makeHazards(level, P, Math.random); hzT0 = performance.now();
                 build();
-                state = 'play';
+            state = 'play'; wakeAt = null;
                 T.setHead('第 ' + level + ' 關');
-                T.setTip(P.name + '：' + (flipBoth(level) ? '連上下也是反的！' : '手指往右，球往左'));
+            /* 第一次開場示範：橘色的手往右划，影子小船卻往左漂（第 8 關起再示範上下也相反） */
+            if (fxOn) Skin.intro(my, 'mirror' + (flipBoth(level) ? 'V' : ''), 350, function (fx) {
+                var v = flipBoth(level); fx.play(3000, function (c, p) {
+                    if (state !== 'play' || drag) return false; var W2 = FW / 2, o = Skin.sv(svg), X = o.x + W2 * o.k, Y = o.y + FH * 0.5 * o.k, q = Skin.io(Math.min(1, ((p * 2) % 1) * 1.35)), a = Math.min(1, p * 9, (1 - p) * 7), m = 62 * (q - 0.5) * 2;
+                    c.globalAlpha = a * 0.93; Skin.rr(c, X - 168, Y - 92, 336, 184, 20); c.fillStyle = '#fffdf4'; c.fill(); c.strokeStyle = '#e58a2b'; c.lineWidth = 4; c.stroke(); c.globalAlpha = a;
+                    c.font = '900 24px "Noto Sans TC", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#4a3218'; c.fillText('你的手', X - 84, Y - 66); c.fillText('小船', X + 84, Y - 66);
+                    c.strokeStyle = 'rgba(120,90,50,0.25)'; c.lineWidth = 2; c.beginPath(); c.moveTo(X, Y - 74); c.lineTo(X, Y + 74); c.stroke();
+                    [[X - 84, 1, '#f08a2c'], [X + 84, -1, '#3f8fce']].forEach(function (z, i) { var hx = z[0] + (v ? 0 : z[1] * m), hy = Y + 14 + (v ? z[1] * m * 0.6 : 0); Skin.at0(c, z[0] + (v ? 52 : 0), Y + (v ? 14 : 62), v ? (z[1] > 0 ? Math.PI / 2 : -Math.PI / 2) : (z[1] > 0 ? 0 : Math.PI), 1, function () { Skin.line(c, [[-22, 0], [22, 0]], z[2], 6); Skin.line(c, [[12, -9], [23, 0], [12, 9]], z[2], 6); });
+                        if (i) Skin.at0(c, hx, hy, v ? (z[1] * 0 + Math.PI * 0) : -Math.PI / 2, 1.05, function () { c.translate(-20, -20); boatArt(c); }); else { Skin.circ(c, hx, hy, 17); c.fillStyle = '#ffd9b0'; c.fill(); c.strokeStyle = '#e58a2b'; c.lineWidth = 4; c.stroke(); Skin.circ(c, hx, hy, 6); c.fillStyle = '#e58a2b'; c.fill(); } });
+                });
+            });
+                T.setTip(P.name + '：' + (flipBoth(level) ? '連上下也是反的！' : '手指往右，船往左'));
                 meta();
                 /* 時間限制（V1.58.0）：kit.countdown 讓時間橫條由左向右增長；時間到還沒走到終點就結束 */
                 var id = lvId;
@@ -417,8 +435,9 @@
                 if (timeout === true) T.setTip('時間到了');
                 Sfx.play('bad');                        /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                 svg.classList.add('mirror-svg--bump');  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+            if (fxOn) { var o = Skin.sv(svg), px = o.x + ball.x * o.k, py = o.y + ball.y * o.k; if (timeout !== true) { Skin.fx().burst('drop', px, py, { n: 34, cs: ['#ffffff', '#a9e6f5', '#5cc3d6'], s: [6, 14], v: [150, 430], ang: -Math.PI / 2, spread: 2.4, g: 800, life: [0.6, 1.2] }); boat.classList.add('mirror-boat--sink'); } lion(false, px); }          // 撞到岸：翻船、濺起水花、舞獅哭
                 meta();
-                my.after(700, function () {
+                kit.timedOut(timeout === true); my.after(kit.endWait(700), function () {
                     var back = kit.resumeFrom(level);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: cleared,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
@@ -434,6 +453,7 @@
                 cleared = level;
                 if (Reaction.setBest(ID, cleared, function (v, b) { return v > b; })) newRec = true;
                 goalEl.classList.add('mirror-goal--ok');
+            if (fxOn) { var o = Skin.sv(svg), e = pts[pts.length - 1], px = o.x + e.x * o.k, py = o.y + e.y * o.k; boat.style.opacity = 0; lion(true, px); Skin.fx().burst('heart', px, py - 30, { n: 14, cs: ['#ff8fa3', '#ffd84d', '#ffffff'], s: [10, 17], v: [120, 340], life: [0.8, 1.4] }); Skin.fx().rain('petal', { n: 30, cs: ['#ffc4d8', '#ffffff'] }); }          // 靠岸：舞獅比 YA、蓮花瓣飄下來
                 Sfx.play('win');
                 level++;
                 meta();
@@ -469,6 +489,7 @@
                 drag = { id: e.pointerId, fx: p.x, fy: p.y, bx: ball.x, by: ball.y };
                 ghost.setAttribute('cx', p.x); ghost.setAttribute('cy', p.y);
             });
+        if (fxOn) field.style.backgroundImage = 'url(' + Skin.sprite('mirror-pond', 472, 600, pondArt, 1.5) + ')';
             /* 手指移動 */
             field.addEventListener('pointermove', function (e) {
                 if (!drag || e.pointerId !== drag.id) return;
@@ -527,11 +548,37 @@
         kit.enter(ID, round);
     }
 
+    /* ═══ 主題外觀（V1.73）：划著小船倒著走 ═══ 通道是池塘裡的水道，小雞划著小船；船臉朝後划，所以方向是反的。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) { var S = Skin, i; x.fillStyle = '#e4f3cf'; x.fillRect(0, 0, W, H); S.side(function () { [[16, 60], [W - 18, 92], [14, H - 12], [W - 20, H - 14]].forEach(function (q, i) { S.flower(x, q[0], q[1], 9, ['#ffffff', '#ffd95a', '#ff9fb5'][i % 3], 5, '#f2a93b'); }); }); void i; }
+    };
+    /* 池塘：睡蓮葉和蓮花（鋪在水道底下，水道會蓋過去） */
+    function pondArt(x, w, h) {
+        /* 池塘是配角：淡淡的水色＋淡彩的睡蓮葉（排得鬆一點，不要跟水道搶） */
+        var S = Skin, r = S.rnd(17), i; x.fillStyle = '#d5ece2'; x.fillRect(0, 0, w, h);
+        S.side(function () { for (i = 0; i < 30; i++) { var px = (i % 5 + 0.2 + r() * 0.6) * w / 5, py = (Math.floor(i / 5) + 0.2 + r() * 0.6) * h / 6, q = 17 + r() * 13, a = r() * 6.28; x.beginPath(); x.moveTo(px, py); x.arc(px, py, q, a + 0.3, a + 5.98); x.closePath(); S.box(x, '#7cc46a', 4); if (i % 5 === 2) S.flower(x, px, py, 9, '#ff9fc0', 6, '#ffd95a'); } });
+    }
+    /* 小船（船頭朝上，直徑約 32，中心在 20,20）＋小雞 */
+    function boatArt(x) { var S = Skin; x.beginPath(); x.moveTo(20, 2); x.bezierCurveTo(33, 8, 34, 26, 28, 37); x.lineTo(12, 37); x.bezierCurveTo(6, 26, 7, 8, 20, 2); x.closePath(); S.box(x, '#ef7d3c', 3.2); S.circ(x, 20, 21, 9.6); S.box(x, '#ffd84d', 2.4); [-1, 1].forEach(function (d) { S.circ(x, 20 + d * 3.8, 19.5, 1.7); x.fillStyle = '#33241a'; x.fill(); }); S.poly(x, [[17, 22.5], [23, 22.5], [20, 26.5]]); x.fillStyle = '#f0872a'; x.fill(); }
+    function dockArt(x, w) { var S = Skin, c = w / 2; x.save(); S.circ(x, c, c, c - 3); x.clip(); S.wood(x, 0, 0, w, w, { c: '#e2b275', n: 4, seed: 3 }); x.restore(); S.circ(x, c, c, c - 3); S.edge(x, 5); }
+    function rockArt(x, w) { var S = Skin, c = w / 2; S.circ(x, c, c, c - 1.6); S.box(x, '#b3b1a8', 3.2); S.shine(x, c * 0.68, c * 0.6, c * 0.22, c * 0.13, -0.5); }
+    function crabbyArt(x, w) { var S = Skin, c = w / 2; S.circ(x, c, c, c - 1.6); S.box(x, '#f0574a', 3.2); [-1, 1].forEach(function (d) { S.circ(x, c + d * c * 0.36, c * 0.8, c * 0.26); x.fillStyle = '#fff'; x.fill(); S.circ(x, c + d * c * 0.33, c * 0.84, c * 0.14); x.fillStyle = '#241410'; x.fill(); }); x.beginPath(); x.arc(c, c * 1.6, c * 0.32, Math.PI * 1.15, Math.PI * 1.85); x.strokeStyle = S.INK; x.lineWidth = 2; x.stroke(); }
+    function turtleArt(x, w) { var S = Skin, c = w / 2; S.circ(x, c, c, c - 1.6); S.box(x, '#4b9fdc', 3.2); S.star(x, c, c, c * 0.52, 6, 0.86, 0); S.box(x, '#8fcbf2', 2); }
+    var HZ_ART = { rock: rockArt, runner: crabbyArt, crosser: turtleArt };
+    /* 過關、失敗：請吉祥物舞獅出場 */
+    function lion(pass, px) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx(); Reaction.kit.ownLion(fx, { x: px < fx.W / 2 ? fx.W - 84 : 84, y: fx.H - 8, h: 176, moods: ['yeah'] });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '左右顛倒',
-        rule: '**手指往右，球卻往左**（左右是反的）。拖動手指，帶小球沿著彎彎曲曲的通道走到終點。**碰到牆就結束**！通道有 S 型、螺旋、迴紋針…越後面越窄，**第 8 關起上下也反**。路上還會出現**小石頭、沿邊滾動的球、十字風車、橫越通道的球**，撞到一樣結束。每一關限時 1 分鐘。',
+        rule: '**手指往右，小船卻往左**（左右是反的）。拖動手指，帶小船沿著彎彎曲曲的水道划到終點碼頭。**碰到岸就結束**！水道有 S 型、螺旋、迴紋針…越後面越窄，**第 8 關起上下也反**。路上還會出現**小石頭、沿著岸邊跑的紅球怪、十字木槳、橫越水道的藍烏龜**，撞到一樣結束。每一關限時 1 分鐘。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

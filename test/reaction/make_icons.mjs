@@ -37,6 +37,8 @@ const WAIT = {
   
   dicechange: 1500,     // 誰被換掉了（原骰子少一點）：前 2.6 秒是亮出 emoji 圖案的記憶階段，之後會縮小消失
   whosaid: 1900,        // 誰說的：第一個小人在 0.5～1.4 秒說話，第二個 1.6～2.5 秒
+  flashlight: 1300,     // 手電筒猜圖：開場示範的手電筒正照著石牆（之後牆是全黑的，要玩家自己照）
+  mirror: 4600,         // 左右顛倒：等開場的「你的手／小船」示範板收起來
   tapback: 1300,        // 倒著點：圓圈依序亮起
   nthshape: 1300,       // 第幾個出現：圖形一個個閃現（0.7 秒起第一個，每個亮 0.8 秒）
   racefirst: 3700,      // 誰先衝線：V1.29 起開跑前有 3、2、1 倒數（約 2.8 秒），之後小人約 1 秒跑完——拍在半途，四個小人的位置才不一樣
@@ -46,6 +48,7 @@ const WAIT = {
 };
 // 有些遊戲剛開始幾乎是空的（例如六角著色第 1 關只有幾格有顏色）：拍之前先執行一段 JavaScript 把畫面布置得有特色一點（從按下「開始挑戰」起算，等 WAIT 之後才執行）
 const PREP = {
+  lights: `(function(){ var d = Reaction.current.debug, t = d.state().targets; for (var i = 0; i < t.length - 1; i++) d.tap(t[i]); })()`,        // 點燈記憶：先點對幾扇窗，拍窗戶亮起來的樣子（不然是一片黑）
   sumten: `(async function(){
     Reaction.current.debug.goto(10);                                  // 第 10 關
     for (var t = 0; t < 40 && !(Reaction.current.debug.api().preview); t++) await new Promise(function (r) { setTimeout(r, 50); });

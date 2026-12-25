@@ -102,18 +102,30 @@
             var field = h('div', { 'class': 'balloon-field' });
             root.appendChild(hint);                     /* appendChild：把一個元素放進另一個元素裡（放進去，畫面上才看得到） */
             root.appendChild(field);
+            if (window.Skin) Skin.attach(root);          // 這款沒有用 kit.top，主題背景自己掛
             /* SVG 畫布與氣球的各個部分（本體、高光、結、繩子） */
             var svg = kit.svg('svg', { 'class': 'balloon-svg', viewBox: '0 0 400 600', preserveAspectRatio: 'xMidYMid meet' }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
             var CX = 200, BASE_Y = 330;                        /* 氣球中心 */
+            /* 打氣筒：底座、風箱、上踏板（上踏板與風箱會隨著打氣上下動）；放在氣球後面，氣球再大也不會被它蓋住 */
+            var pump = null;
+            if (window.Skin) {
+                var gPump = kit.svg('g', { transform: 'translate(252 500)' }, svg);
+                Skin.img(gPump, 'bal-base', 0, 0, 130, 90, pumpBase);
+                var bel = Skin.img(gPump, 'bal-bel', 14, 22, 100, 46, pumpBellows); bel.setAttribute('preserveAspectRatio', 'none');
+                var topP = Skin.img(gPump, 'bal-top', 0, 0, 130, 30, pumpTop);
+                pump = function (d) { var y = d * 30; topP.setAttribute('y', y.toFixed(1)); bel.setAttribute('y', (20 + y).toFixed(1)); bel.setAttribute('height', (47 - y).toFixed(1)); };
+                pump(0);
+            }
             var gBalloon = kit.svg('g', {}, svg);
             var string = kit.svg('path', { 'class': 'balloon-string' }, svg);
+            var tube = pump ? kit.svg('path', { 'class': 'balloon-tube' }, svg) : null;       // 管子裡面的顏色（疊在咖啡色粗線上，看起來就有邊線）
             var body = kit.svg('ellipse', { 'class': 'balloon-body' }, gBalloon);
             var shine = kit.svg('ellipse', { 'class': 'balloon-shine' }, gBalloon);
             var knot = kit.svg('polygon', { 'class': 'balloon-knot' }, gBalloon);
             var pieces = kit.svg('g', {}, svg);
 
             /* 顏色：亮度越高越淡，cue（0～1）代表進度線索 */
-            function color(lightPct) { return 'hsl(4, 82%, ' + lightPct.toFixed(1) + '%)'; }
+            function color(lightPct) { return 'hsl(4, 92%, ' + lightPct.toFixed(1) + '%)'; }
 
             /* 畫氣球：r 半徑，jx/jy/js 是晃動，cue 是顏色線索 */
             /* 畫氣球：r 半徑，jx/jy/js 晃動，cue 顏色線索 0~1 */
@@ -123,11 +135,15 @@
                 body.setAttribute('cx', CX + jx); body.setAttribute('cy', cy + jy);  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
                 body.setAttribute('rx', rx.toFixed(2)); body.setAttribute('ry', ry.toFixed(2));
                 body.setAttribute('fill', color(52 + 22 * cue));
-                shine.setAttribute('cx', CX + jx - rx * 0.38); shine.setAttribute('cy', cy + jy - ry * 0.42);
-                shine.setAttribute('rx', (rx * 0.2).toFixed(2)); shine.setAttribute('ry', (ry * 0.12).toFixed(2));
+                /* 光滑表面的亮光點：左上方一顆斜斜的白色橢圓（大小跟著氣球一起變） */
+                var hx = CX + jx - rx * 0.44, hy = cy + jy - ry * 0.46;
+                shine.setAttribute('cx', hx.toFixed(2)); shine.setAttribute('cy', hy.toFixed(2));
+                shine.setAttribute('rx', (rx * 0.13).toFixed(2)); shine.setAttribute('ry', (ry * 0.21).toFixed(2));
+                shine.setAttribute('transform', 'rotate(40 ' + hx.toFixed(2) + ' ' + hy.toFixed(2) + ')');
                 var ky = cy + jy + ry;
                 knot.setAttribute('points', (CX + jx - 9) + ',' + (ky + 12) + ' ' + (CX + jx + 9) + ',' + (ky + 12) + ' ' + (CX + jx) + ',' + (ky - 2));
-                string.setAttribute('d', 'M ' + (CX + jx) + ' ' + (ky + 12) + ' q -14 40 8 70 t -4 90');
+                if (pump) string.setAttribute('d', 'M ' + (CX + jx) + ' ' + (ky + 10) + ' C ' + (CX + jx - 6) + ' ' + (ky + 70) + ' ' + (CX - 30) + ' 590 262 574'), tube.setAttribute('d', string.getAttribute('d'));     // 主題：線換成接到打氣筒的管子
+                else string.setAttribute('d', 'M ' + (CX + jx) + ' ' + (ky + 12) + ' q -14 40 8 70 t -4 90');
             }
             drawBalloon(R0, 0, 0, 1, 0);
 
@@ -142,6 +158,7 @@
                 if (now - lastNoiseAt > 220) { cueNoise = (Math.random() - 0.5) * 2 * CUE_NOISE; lastNoiseAt = now; }
                 var cue = kit.clamp(t / burstT + cueNoise, 0, 1);  /* kit.clamp(值, 最小, 最大)：把數值限制在範圍內（太小就取最小、太大就取最大） */
                 drawBalloon(radiusAt(t), jx, jy, js, cue);
+                if (pump) pump(0.5 - 0.5 * Math.cos(t * 18));          // 踏板快速上下踩
             }
 
             /* kit.hold：「按住／放開」的輸入處理，切到背景或失焦一律視為放開 */
@@ -169,6 +186,16 @@
             my.onDispose(function () { holder.destroy(); Sfx.inflateStop(); });
             /* 操作提示（只在第一次進遊戲時）：手指按住不放 → 「請持續按住螢幕」，放在場地下方 */
             if (Reaction.kit.once('balloon.hint')) Reaction.kit.hintOn(root, field, { mode: 'hold', fy: 0.82, text: '請持續按住螢幕' });  /* kit.once(key)：同一個頁面只有第一次回傳 true（用來讓提示只出現一次） */
+            /* 開場示範：打氣筒自己踩兩下，氣球跟著鼓一點點又縮回去，讓玩家知道「按住＝打氣」 */
+            if (pump) Skin.intro(my, 'balloon', 450, function (fx) {
+                var o = Skin.at(svg), k = svg.clientWidth && svg.clientHeight ? Math.min(svg.clientWidth / 400, svg.clientHeight / 600) : 1, ox = o.x + (svg.clientWidth - 400 * k) / 2, oy = o.y + (svg.clientHeight - 600 * k) / 2;
+                fx.play(1900, function (x, p) {
+                    if (state !== 'ready') return false;
+                    var c = 0.5 - 0.5 * Math.cos(p * Math.PI * 4); pump(c); drawBalloon(R0 * (1 + 0.2 * Math.sin(p * Math.PI)), 0, 0, 1, 0);
+                    x.translate(ox, oy); x.scale(k, k); Skin.ring(x, 316, 542, 84, (p * 2) % 1);        // 打氣筒外面的圓圈：踩一下、擴大一圈
+                    if (p > 0.96) { pump(0); drawBalloon(R0, 0, 0, 1, 0); }
+                });
+            });
 
             /* 結算：burst 為 true 表示氣球爆了 */
             function finish(t, burst) {
@@ -181,12 +208,15 @@
                 if (burstNow) {
                     Sfx.play('pop');                    /* Sfx.play(名稱)：播放音效（ok 答對、bad 答錯、click 點擊…；音效是程式即時合成的） */
                     explode();
-                    my.after(1100, function () { showResult(0, true); });
+                    lion(true, 0);
+                    my.after(kit.endWait(window.Skin ? 1700 : 1100), function () { showResult(0, true); });
                 } else {
                     /* 沒爆：容量＝放手那一刻對應的容量 */
                     var cap = capacityAt(tHeld * speed);
                     drawBalloon(radiusAt(tHeld), 0, 0, 1, kit.clamp(tHeld / burstT, 0, 1));
                     hint.textContent = '放手了！看看容量…';
+                    lion(false, cap / BB.capBurst);
+                    if (window.Skin) { pump(0); Skin.fx().rain('confetti', { n: 46, s: [8, 14] }); }
                     my.after(500, function () { showResult(cap, false); });
                 }
                 G.debug.last = { held: tHeld, burst: burstNow, burstT: burstT, speed: speed, cap: burstNow ? 0 : capacityAt(tHeld * speed) };
@@ -195,8 +225,13 @@
             /* 爆炸動畫：14 片碎片往四周飛散（CSS transition 做出飛出去的效果） */
             function explode() {
                 gBalloon.style.display = 'none';
-                string.style.display = 'none';
+                string.style.display = 'none'; if (tube) tube.style.display = 'none';
                 var r = radiusAt(burstT), cy = BASE_Y - r * 1.15 * 0.25;
+                if (window.Skin) {                      // 主題：「砰」的白煙＋破掉的橡膠片往外噴
+                    var c0 = Skin.at(field, 0.5, 0.47), fx = Skin.fx();
+                    fx.play(420, function (x, p) { x.globalAlpha = 1 - p; Skin.star(x, c0.x, c0.y, 90 + 190 * Skin.out(p), 12, 0.7, p); Skin.box(x, '#fff6dc', 4); });
+                    fx.burst('petal', c0.x, c0.y, { n: 26, cs: ['#e8705f', '#e23b30'], s: [10, 24], v: [260, 640], life: [0.8, 1.4] });
+                }
                 for (var i = 0; i < 14; i++) {
                     var a = (i / 14) * Math.PI * 2 + Math.random() * 0.4, d = r * (0.8 + Math.random() * 1.2);
                     var p = kit.svg('polygon', { 'class': 'balloon-piece', points: '0,-14 12,10 -10,12' }, pieces);
@@ -226,17 +261,20 @@
                 ];
                 if (!burst) lines.push('拿到極限的 ' + fracShown.toFixed(4) + '%');
                 state = 'result';
-                var res = kit.result(root, {            /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
+                kit.result(root, {            /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                     score: burst ? null : Math.round(cap),        /* 世界排行榜成績：畫面上看到的整數容量；爆掉不算成績（null 不送） */
                     num: '0', label: burst ? '砰！氣球爆了' : rating(frac),
-                    lines: lines, isNew: isNew, sfx: burst ? 'fail' : (frac >= 0.8 ? 'perfect' : 'win'), onAgain: round
+                    lines: lines, isNew: isNew, sfx: burst ? 'fail' : (frac >= 0.8 ? 'perfect' : 'win'), onAgain: round,
+                    onOpen: countUp
                 });
-                /* 數字從 0 數上來 */
+                /* 彈窗出現的那一刻（舞獅表演完）：數字從 0 數上來 */
+                function countUp(res) {
                 var numEl = res.querySelector('.rx-result__num');  /* querySelector：用 CSS 選擇器在網頁裡找元素 */
                 if (!burst && numEl) {
                     var t0 = performance.now(), dur = 900;
                     /* my.tween 在 900 毫秒內逐步改變數字，easeOutCubic 讓速度先快後慢 */
                     my.tween(dur, function (e) { numEl.textContent = fmtNum(cap * e); }, kit.easeOutCubic);  /* my.tween(毫秒, 函式)：動畫補間：在這段時間內，函式每一幀會收到 0→1 的進度 */
+                }
                 }
             }
 
@@ -262,8 +300,59 @@
         round();
     }
 
+    /* ═══ 主題外觀（V1.73）：生日派對打氣筒 ═══
+       按住畫面＝踩打氣筒，空氣順著管子灌進氣球；放手時吉祥物舞獅跳出來歡呼，爆掉了就被炸暈。
+       flat: true＝純色模式：全部用純色塊＋咖啡色邊線，沒有漸層、陰影、暈光。 */
+    var SKIN = {
+        ink: 'dark', flat: true,
+        bg: function (x, W, H) {
+            var S = Skin; x.fillStyle = '#fdf6e2'; x.fillRect(0, 0, W, H);
+            x.fillStyle = '#fcf1d6'; for (var i = 0; i < W; i += 100) x.fillRect(i, 0, 50, H);       // 牆上的寬條紋壁紙（很淡）
+            S.side(function () {                                                                  // 三角旗、桌子、蛋糕、禮物都是配角：細線＋淡彩（主角是氣球）
+            S.bunting(x, -10, 62, W + 10, 58, 46, 9, ['#e8705f', '#f8cf57', '#7cc48a', '#6fa8dc'], 19);
+            /* 桌子與桌上的杯子蛋糕、禮物 */
+            S.wood(x, 0, H - 96, W, 96, { c: '#f3e2c4', line: '#e0c9a3', n: 3 }); S.line(x, [[0, H - 96], [W, H - 96]], S.INK, 1.5, 'butt');
+            cupcake(x, 74, H - 66, 1.05); gift(x, 150, H - 58, 0.8, '#6fa8dc', '#fff6dc'); gift(x, 474, H - 66, 0.7, '#7cc48a', '#f8cf57');
+            });
+        }
+    };
+    /* 杯子蛋糕：紙杯＋三層奶油＋櫻桃 */
+    function cupcake(x, px, py, s) {
+        Skin.at0(x, px, py, 0, s, function () {
+            var S = Skin; S.poly(x, [[-26, -8], [26, -8], [19, 30], [-19, 30]]); S.box(x, '#e9a866', 3);
+            [-13, 0, 13].forEach(function (i) { S.line(x, [[i * 1.05, -4], [i * 0.8, 29]], S.INK, 1, 'butt'); });
+            [[0, -14, 30, 13], [0, -27, 23, 12], [0, -39, 14, 10]].forEach(function (q) { S.ell(x, q[0], q[1], q[2], q[3]); S.box(x, '#f9bccb', 3); });
+            S.circ(x, 0, -52, 7); S.box(x, '#e8705f', 3);
+            [[-16, -15, '#f8cf57'], [9, -28, '#6fa8dc'], [13, -12, '#7cc48a'], [-9, -30, '#fff6dc']].forEach(function (q) { S.circ(x, q[0], q[1], 2.6); x.fillStyle = S.tone(q[2]); x.fill(); });
+        });
+    }
+    /* 禮物盒：盒身＋盒蓋＋緞帶＋蝴蝶結（c 盒子、r 緞帶的顏色） */
+    function gift(x, px, py, s, c, r) {
+        Skin.at0(x, px, py, 0, s, function () {
+            var S = Skin;[-1, 1].forEach(function (d) { S.ell(x, d * 11, -36, 11, 7.5, d * 0.5); S.box(x, r, 3.4); });
+            x.beginPath(); x.rect(-28, -16, 56, 44); S.box(x, c, 3.4); x.beginPath(); x.rect(-6, -16, 12, 44); S.box(x, r, 2.6);
+            S.rr(x, -33, -28, 66, 14, 2); S.box(x, c, 3.4); x.beginPath(); x.rect(-6, -28, 12, 14); S.box(x, r, 2.6);
+        });
+    }
+    /* 腳踏打氣筒：兩片踏板＋中間的風箱；風箱會被上下壓扁，所以邊線畫在每一摺上（400×600 的 SVG 座標） */
+    /* 打氣筒是配角：三個零件都包在 S.side 裡，細線＋淡彩 */
+    function pumpBase(x) { var S = Skin; S.side(function () { S.rr(x, 6, 66, 116, 16, 8); S.box(x, '#6fa8dc', 3.4); }); }
+    function pumpBellows(x, w, h) { var S = Skin; S.side(function () { for (var i = 0; i < 4; i++) { S.rr(x, i % 2 ? 11 : 15, i * h / 4 + 1, i % 2 ? w - 22 : w - 30, h / 4 - 1, 4); S.box(x, '#f8cf57', 3); } }); }
+    function pumpTop(x) { var S = Skin; S.side(function () { S.rr(x, 4, 6, 120, 15, 7); S.box(x, '#e8705f', 3.4);[34, 49, 64, 79, 94].forEach(function (i) { S.line(x, [[i, 10], [i, 17]], S.INK, 1.2); }); }); }
+    /* 吉祥物舞獅（js/mascot.js）看結果出場。
+       爆掉：氣球不見了、中間空出來，舞獅站在正中央大大一隻，先嚇一跳、再昏倒；
+       放手：氣球還在，舞獅站在左下角小一點，先歪頭等容量揭曉，再依「拿到極限的幾成」換表情（跟結算的評語同一套門檻，見 rating） */
+    function lion(burst, frac) {
+        if (!window.Skin || !window.Mascot) return;
+        var fx = Skin.fx();
+        if (burst) { Reaction.kit.ownLion(fx, { h: 330 }); return; }
+        Reaction.kit.ownLion(fx, { x: 92, h: 224 });
+    }
+    /* ═══ 主題外觀結束 ═══ */
+
     /* 遊戲身分證 */
     var G = {
+        skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '吹氣球',
         rule: '**按住畫面開始充氣，放手就結算氣球的「容量」**。畫面上不會顯示任何數字，氣球還會一直晃動干擾你，而且每一局灌氣的快慢都不一樣，只能憑感覺決定什麼時候放手。**吹太久氣球會爆**，爆了就是 0 分。每局只有一次機會！',

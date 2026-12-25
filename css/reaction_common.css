@@ -1104,3 +1104,90 @@ html.rx-frozen #screen *:not(.dlg):not(.dlg *) {
 /* ═══ END（新款 CSS 加在這一行之前）═══ */
 
 /* ═══ END（新款 CSS 加在這一行之前）═══ */
+
+/* ═══ 主題外觀（V1.73；js/skin.js）═══
+   有主題的遊戲，#screen 會多一個 sk-on class（背景偏暗的主題再多 sk-light）。這裡只管「看起來怎樣」，不會動到任何元件的位置與尺寸。 */
+.sk-on {
+    isolation: isolate;
+    /* 自成一層：背景畫布用 z-index: -1 墊在最底下，但不會跑到整個舞台的後面 */
+}
+
+/* 主題背景：一張畫好的畫布，鋪滿標題列以下 */
+.sk-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    pointer-events: none;
+}
+
+/* 特效層：透明畫布，蓋在遊戲上面、手指提示（z-index 15）下面，不接收點擊 */
+.sk-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 14;
+    pointer-events: none;
+}
+
+/* 最上方的資訊區（第幾關、時間橫條、說明）：墊一塊半透明的底，花俏的背景上文字才看得清楚；用 box-shadow 往外擴，不改變尺寸 */
+.sk-on > .rx-top {
+    border-radius: 6px;
+    background: var(--sk-plate);
+    box-shadow: 0 0 0 7px var(--sk-plate), 0 6px 14px 4px hsla(28, 45%, 12%, 0.22);
+    --sk-plate: hsla(45, 90%, 97%, 0.9);
+}
+
+/* 純色模式（主題寫 flat: true）：資訊區不要方框、不要底色，文字和時間橫條直接放在背景上（背景要夠淡，字才看得清楚） */
+.sk-flat > .rx-top {
+    background: none;
+    box-shadow: none;
+}
+
+/* 純色模式的邊線顏色：--sk-ink 主角（深咖啡色）、--sk-side 配角（淡咖啡色）；各遊戲的 css 用這兩個變數，顏色才會一致 */
+.sk-flat {
+    --sk-ink: hsl(28, 60%, 22%);
+    --sk-side: hsl(30, 26%, 54%);
+    /* 字壓在圖案上面的時候用：一圈實心的米白色邊（八個方向各描一次，沒有模糊） */
+    --sk-textline: 3px 0 hsl(45, 100%, 97%), -3px 0 hsl(45, 100%, 97%), 0 3px hsl(45, 100%, 97%), 0 -3px hsl(45, 100%, 97%), 2px 2px hsl(45, 100%, 97%), -2px 2px hsl(45, 100%, 97%), 2px -2px hsl(45, 100%, 97%), -2px -2px hsl(45, 100%, 97%);
+}
+
+/* 背景偏暗的主題：資訊區改成深色底＋白字 */
+.sk-light > .rx-top {
+    --sk-plate: hsla(226, 34%, 14%, 0.74);
+}
+
+.sk-light > .rx-top .rx-head,
+.sk-light > .rx-top .rx-tip {
+    color: hsl(45, 90%, 95%);
+}
+
+.sk-light > .rx-top .rx-head__info {
+    color: hsl(43, 90%, 76%);
+}
+
+/* 主題裡的說明文字小牌子：沒有自己的底色的文字，壓在花俏的背景上時加這個 class（不改變位置與尺寸，只多一圈淡色光暈） */
+.sk-halo {
+    text-shadow: 0 0 5px hsl(45, 100%, 97%), 0 0 5px hsl(45, 100%, 97%), 0 0 10px hsl(45, 100%, 97%), 0 0 14px hsl(45, 100%, 97%);
+}
+
+.sk-halo--dark {
+    color: hsl(45, 90%, 95%);
+    text-shadow: 0 0 5px hsl(226, 40%, 10%), 0 0 5px hsl(226, 40%, 10%), 0 0 12px hsl(226, 40%, 10%);
+}
+
+/* 純色模式：背景夠淡，字不用光暈 */
+/* 說明文字：背景偏亮的主題加一圈實心米白邊，壓在雲、花、線條上也看得清楚 */
+.sk-flat:not(.sk-light) > .rx-top .rx-tip,
+.sk-flat:not(.sk-light) > .rx-top .rx-head__info {
+    text-shadow: var(--sk-textline);
+}
+
+.sk-flat .sk-halo,
+.sk-flat .sk-halo--dark {
+    text-shadow: none;
+}
