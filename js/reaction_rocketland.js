@@ -35,25 +35,25 @@
     var RAMP_LEVELS = 30;                               /* 第幾關起難度到頂 */
     var MAX_LEVEL = 90;                                 /* 最後一關 */
     var GRAVITY = 150;                                  /* 重力加速度（px／秒²） */
-    var A_MAX = [2.0, 1.66];                            /* 滿油門的往上加速度是重力的幾倍（越後面越重：只比重力大一點點） */
-    var SPOOL_UP = [0.25, 0.75];                         /* 按住時油門從 0 加到 1 要幾秒（越後面越慢） */
-    var SPOOL_DOWN = [0.2, 0.6];                        /* 放手後油門從 1 降到 0 要幾秒 */
+    var A_MAX = [3.0, 1.66];                            /* 滿油門的往上加速度是重力的幾倍（越後面越重：只比重力大一點點） */
+    var SPOOL_UP = [0.33, 0.66];                         /* 按住時油門從 0 加到 1 要幾秒（越後面越慢） */
+    var SPOOL_DOWN = [0.3, 0.6];                        /* 放手後油門從 1 降到 0 要幾秒 */
     var FUEL_S = [30, 120];                              /* 燃料：滿油門能噴幾秒 */
     var SIDE_A = [256, 512];                            /* 手指按在最旁邊時，往左右推的加速度（px／秒²；越後面火箭越重、推得越慢） */
     var DRAG_X = 0.8;                                   /* 左右方向的空氣阻力（每秒減掉速度的幾倍；風吹久了速度會穩定在 風力 ÷ DRAG_X） */
-    var WIND = [64, 256];                                 /* 風的最大強度（px／秒²）：每關再乘 0.6～1 的隨機倍率 */
-    var GUST = 0.5, GUST_W = 1.3;                      /* 陣風：強度在 ±35% 之間變動，變動的快慢（弧度／秒） */
-    var WIND_LOW = 0.6, WIND_H = 220;                   /* 越靠近地面風越小：貼地只剩 30%，離地 WIND_H px 以上才是全部的風（右上角的風向旗顯示高空的風） */
+    var WIND = [48, 160];                                 /* 風的最大強度（px／秒²）：每關再乘 0.6～1 的隨機倍率 */
+    var GUST = 0.33, GUST_W = 1.6;                      /* 陣風：強度在 ±35% 之間變動，變動的快慢（弧度／秒） */
+    var WIND_LOW = 0.33, WIND_H = 220;                   /* 越靠近地面風越小：貼地只剩 30%，離地 WIND_H px 以上才是全部的風（右上角的風向旗顯示高空的風） */
     var V0 = [30, 60];                                  /* 一開始往下掉的速度（px／秒） */
     var X_OFF = [60, 200];                              /* 火箭一開始離標靶中心的水平距離（px，隨機往左或右） */
-    var SAFE_VY = [60, 6];                            /* 落地時往下的速度不能超過這個（px／秒），太快就墜毀（第 1 關 → 第 30 關） */
-    var TILT_OK = [10, 2];                              /* 著地時火箭傾斜不能超過幾度，太斜就傾倒爆炸（第 1 關 → 第 30 關） */
+    var SAFE_VY = [90, 6];                            /* 落地時往下的速度不能超過這個（px／秒），太快就墜毀（第 1 關 → 第 30 關） */
+    var TILT_OK = [10, 3];                              /* 著地時火箭傾斜不能超過幾度，太斜就傾倒爆炸（第 1 關 → 第 30 關） */
     var TOPPLE_S = 0.8;                                 /* 傾倒動畫幾秒（倒到地上才爆炸） */
     var SLACK = 3;                                      /* 「完全在標靶裡」的容許誤差（px）：第 30 關火箭跟標靶一樣寬，留一點點才辦得到 */
     var MAX_TILT = 22;                                  /* 手指按在最旁邊時，火箭傾斜幾度（只是表示往左右推的力道） */
     var TOP_MIN = 24;                                   /* 火箭下緣離天空上緣至少多遠（px）：一直按住也不會飛出去 */
     var BAR_H = 40;                                     /* 最上方留給燃料條的高度（px）：天空（畫布）從這條下面開始，火箭不會被燃料條擋住 */
-    var GROUND_GAP = 50;                                /* 地面（標靶的中心線）離畫面下緣多遠（px） */
+    var GROUND_GAP = 150;                               /* 地面（標靶的中心線）離畫面下緣多遠（px）；下面留給手指按壓、左右拖曳，不擋住火箭與標靶 */
     var PAD_FRAC = 0.25;                                /* 標靶寬度＝畫面寬度的幾分之幾 */
     var BASE_FRAC = [0.1, 0.25];                        /* 火箭下緣（連腳）的寬度＝畫面寬度的幾分之幾 */
     /* 5 種火箭（越後面越大越寬，有升級的感覺）：from＝從第幾關開始用、hk＝高度是下緣寬度的幾倍 */
@@ -222,7 +222,7 @@
         cv.addEventListener('pointermove', function (e) { if (pointers[e.pointerId]) lastX = kit.localPt(e, cv).x; });
         function up(e) { delete pointers[e.pointerId]; }
         cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-        if (api.level <= 2 && kit.once('rocketland.hint')) kit.hintOn(stage, null, { mode: 'hold', x: W * 0.5, y: H * 0.7, delay: READY_MS, text: '按住噴火，按左右邊可以移動' });  /* 操作提示（手指圖示指出該按哪裡）：玩家第一次按下就消失 */
+        if (api.level <= 2 && kit.once('rocketland.hint')) kit.hintOn(stage, null, { mode: 'hold', x: W * 0.5, y: BAR_H + P.groundY + 26, delay: READY_MS, text: '按住噴火，按左右邊可以移動' });  /* 操作提示（手指圖示指出該按哪裡）：玩家第一次按下就消失 */
         api.after(upgrade ? READY_MS + 500 : READY_MS, function () { phase = 'fly'; msg.textContent = ''; msg.classList.remove('rocketland-msg--ok'); });  /* api.after(毫秒, 函式)：過幾毫秒再執行；這一關結束後會自動作廢（不會跑到下一關去） */
 
         my.loop(function (now, dt) {                    /* my.loop(函式)：每個畫面更新（約每秒 60 次）就執行一次函式；函式回傳 false 就停止 */

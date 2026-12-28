@@ -910,13 +910,24 @@
             for (var i9 = 0; i9 < n; i9++) { if (pz.given[i9] < 0 && !hinted[i9]) paint[i9] = -1; marks[i9] = null; }
             flagged = -1; closePop(); say(tipDefault); paintAll();
         }
-        /* 時間到：把正確答案塗上去（虛線框的是補上的），結算 */
+        /* 在盤面最上層替補上正確答案的格子畫紅色粗虛線框（底下墊一圈白邊，紅色格子上也看得清楚）。
+           另外畫在最上層，才不會被隔壁格子的邊線蓋掉一半 */
+        function drawAnswerFrames() {
+            ['hexcolor-answer hexcolor-answer--halo', 'hexcolor-answer'].forEach(function (cls) {
+                Object.keys(revealed).forEach(function (j) {
+                    var c = centerOf(pz.cells[j]);
+                    svg('path', { d: roundHexPath(0.84, 0.2), 'class': cls, transform: 'translate(' + c.x.toFixed(3) + ' ' + c.y.toFixed(3) + ')' }, board);
+                });
+            });
+        }
+        /* 時間到：把正確答案塗上去（紅色虛線框的是補上的），結算 */
         function timeUp() {
             if (solved || dead) return;
             dead = true; tool = -1; flagged = -1; closePop();
             for (var j2 = 0; j2 < n; j2++) if (paint[j2] !== pz.sol[j2] && pz.given[j2] < 0) { paint[j2] = pz.sol[j2]; revealed[j2] = true; }
             paintAll();
-            say(pz.unique ? '時間到了！虛線框的是正確答案' : '時間到了！這是其中一種塗法');
+            drawAnswerFrames();
+            say(pz.unique ? '時間到了！紅框的是正確答案' : '時間到了！紅框是其中一種塗法');
             kit.flash(stage, false, api.my);            /* kit.flash(舞台, 對或錯, 計時器)：畫面閃一下綠光（答對）或紅光（答錯） */
             api.fail({ delay: FAIL_HOLD_MS, lines: ['時間到了'] });   /* api.fail：宣告失敗，delay 毫秒後進結算畫面 */
         }

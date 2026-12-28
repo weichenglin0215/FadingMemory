@@ -21,6 +21,8 @@
     --hexcolor-empty-edge: hsl(44, 50%, 56%);           /* 空格的邊線：比空格深一點的米黃 */
     --hexcolor-warn: hsl(0, 62%, 30%);                  /* 「！」警示格的暗紅底 */
     --hexcolor-warn-edge: hsl(0, 70%, 20%);             /* 「！」警示格的邊線：更深的紅 */
+    --hexcolor-answer: hsl(0, 76%, 50%);                /* 時間到之後補上的正確答案：紅色虛線框（主題的 --c-bad 偏橘，這裡要正紅） */
+    --hexcolor-answer-halo: hsl(0, 0%, 100%);           /* 紅框底下的白邊 */
     --hexcolor-dim: hsla(40, 30%, 15%, 0.18);           /* 記號彈窗後面那層淡淡的暗色（點它＝關掉彈窗） */
     position: absolute;                                 /* 脫離一般排版，貼著舞台擺放 */
     inset: 0;                                           /* 上下左右都貼齊舞台 */
@@ -114,11 +116,21 @@
     stroke-width: 0.14;                                 /* 邊線加粗 */
 }
 
-/* 時間到之後補上的正確答案：虛線外框 */
-.hexcolor-cell--revealed .hexcolor-hex {
-    stroke: var(--c-ink);                               /* 邊線：墨色 */
-    stroke-width: 0.08;                                 /* 邊線粗細 */
-    stroke-dasharray: 0.16 0.12;                        /* 虛線：畫 0.16、空 0.12 */
+/* 時間到之後補上的正確答案：紅色粗虛線框（畫在盤面最上層） */
+.hexcolor-answer {
+    fill: none;                                         /* 只畫框，看得到底下的顏色 */
+    stroke: var(--hexcolor-answer);                     /* 紅色 */
+    stroke-width: 0.17;                                 /* 邊線粗細：半徑的 17% */
+    stroke-dasharray: 0.28 0.14;                        /* 虛線：畫 0.28、空 0.14 */
+    stroke-linejoin: round;                             /* 邊線轉角：圓的 */
+    pointer-events: none;                               /* 不擋點擊 */
+}
+
+/* 紅框底下的白邊（紅色格子上也分得出來） */
+.hexcolor-answer--halo {
+    stroke: var(--hexcolor-answer-halo);                /* 白色 */
+    stroke-width: 0.27;                                 /* 比紅線寬，兩側各露出一點 */
+    stroke-dasharray: none;                             /* 實線 */
 }
 
 /* 提示說「塗錯了、要收回」的那一格：一閃一閃 */

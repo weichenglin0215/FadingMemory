@@ -7,7 +7,6 @@
 /* ═══ 挑豆子（.beans-）═══ */
 .beans-stage {
     overflow: visible;                                  /* 超出的內容照樣顯示 */
-    /* 盤子直徑 480px，比遊戲區（472px）寬一點點，兩邊各多出 4px 不要被切掉 */
     touch-action: none;                                 /* 關掉瀏覽器內建的觸控手勢（捲動、縮放），改由程式處理拖曳 */
     user-select: none;                                  /* 文字不能被選取（避免拖曳時誤選） */
     -webkit-user-select: none;                          /* 文字不能被選取（避免拖曳時誤選） */
@@ -37,9 +36,10 @@
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
 
-/* 木盤子 */
+/* 失敗時的提示：疊在鈕扣上面，才不會被拖出去的那顆蓋住 */
 .beans-tip--bad {
     color: var(--c-bad);                                /* 文字顏色：主題變數 --c-bad */
+    z-index: 10002;                                     /* 疊放順序：比拖曳中的鈕扣、紅圈都高 */
 }
 
 /* 「beans-plate」這個元素的樣式 */
@@ -53,7 +53,7 @@
     transition: border-color 0.15s;                     /* 狀態改變時的過渡動畫（屬性、時間、緩動）：border-color 0.15s */
 }
 
-/* 拖到紅豆：盤緣閃一下紅色（扣時間） */
+/* 紅豆被拖出去：盤緣閃一下紅色 */
 .beans-plate--hit {
     border-color: var(--c-bad-light);                   /* 邊框顏色：主題變數 --c-bad-light */
 }
@@ -74,11 +74,10 @@
     pointer-events: none;                               /* 不接收點擊／觸控（點下去會穿過去） */
 }
 
-/* 「beans-item」的「drag」變化版的樣式 */
+/* 拖曳中的鈕扣：只放大，不加陰影濾鏡（濾鏡在手機上移動時會留下黑色殘影） */
 .beans-item--drag {
     transition: none;                                   /* 狀態改變時的過渡動畫（屬性、時間、緩動）：none */
-    transform: scale(1.5);                              /* 變形：縮放 1.5 倍 */
-    filter: drop-shadow(0 6px 5px var(--bns-shadow));   /* 濾鏡效果：drop-shadow(0 6px 5px var(--bns-shadow)) */
+    transform: scale(1.2);                              /* 變形：縮放 1.2 倍（跟 js 的 DRAG_SCALE 一樣） */
 }
 
 /* 「beans-item」在「消失（被拿走）時」的樣子的樣式 */

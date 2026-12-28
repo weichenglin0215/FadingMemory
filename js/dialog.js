@@ -235,11 +235,13 @@
     Dlg.ruleOpen = function () { return !!(ruleCtl && ruleCtl.isOpen()); };
 
     /* ═══ 三、小提示（toast） ═══ */
-    Dlg.toast = function (text) {
+    /* ms：停留幾毫秒後開始淡出（不給就是 3200） */
+    Dlg.toast = function (text, ms) {
+        ms = ms || 3200;
         var el = h('div', { 'class': 'dlg-toast', text: text });
         stageEl().appendChild(el);
-        global.setTimeout(function () { el.classList.add('is-out'); }, 3200);  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
-        global.setTimeout(function () { removeEl(el); }, 3700);
+        global.setTimeout(function () { el.classList.add('is-out'); }, ms);  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+        global.setTimeout(function () { removeEl(el); }, ms + 500);
     };
 
     /* ═══ 四、「我有話要說」意見彈窗 ═══

@@ -91,6 +91,7 @@
 }
 
 .ghostleg2-stage .gl-msg {
+    bottom: 0;                                          /* 往下挪 8px：讓出位置給放大成 200% 的黃魚 */
     color: var(--sk-ink);
     text-shadow: none;
 }

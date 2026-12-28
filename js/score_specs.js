@@ -4,7 +4,7 @@
         （格式化函式是 Leaderboard.fmt，跟遊戲裡、世界排行榜用的同一個）；min／max／st 是 js/grade.js 把成績換成「小學～博士」用的
         （選單格子右上角的階段、「我的強項」雷達圖）。 */
 window.FM_SCORE_SPECS = {
-    "speed": {"better":"min","decimals":4,"format":"{v} 秒","min":0,"max":60},
+    "speed": {"better":"min","decimals":4,"format":"{v} 秒","min":0,"max":60,"st":[1.8,1.5,1.2,0.9,0.6,0.3]},
     "drop": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":200},
     "spot": {"better":"max","decimals":0,"format":"第 {v} 關","min":1,"max":200},
     "impossible": {"better":"min","decimals":4,"format":"{v} 公分","min":0,"max":30},

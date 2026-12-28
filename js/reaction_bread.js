@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    reaction_bread.js — 秒反應・秤麵包重量
    樣式：css/games/reaction_bread.css（這款專屬的 class 一律以「bread-」開頭；共用元件在 css/reaction_common.css）
-   把一塊麵包垂直切成左右兩半，掉到左右兩個電子秤上，兩邊的重量差距要在標準以內才能過關。
+   把一塊麵包垂直切成左右兩半，掉到天平秤左右兩邊的秤盤上，兩邊的重量差距要在標準以內才能過關。
    麵包有各種形狀，而且一定左右不對稱：切在正中央不是剛好一半，越後面的關卡左右差得越多。
    ───────────────────────────────────────────────────────────────────
    · 過關標準：兩邊重量差距 = |左 − 右| ÷ 較重的那一邊。第 1 關 10.00%，之後線性收緊，
@@ -12,13 +12,14 @@
         「左右不對稱的程度」用「切在正中央時兩邊重量差距 %」來定：第 1 關約 7%，第 RAMP_LEVELS 關起約 40%（CENTER）。
         每一種形狀都有一個「偏重參數」k（−1～1），程式用二分搜尋找出剛好達到這一關差距的 k，哪一邊比較重是隨機的。
      每一關的總重量也不一樣（250~480 公克），所以不能背數字。
-   · 操作：在麵包上拖曳決定刀的位置——手指一碰，刀先跳到手指下面（粗調），之後手指移動時
-     刀的移動量依「手指速度」打折（慢慢移動 ×0.2，快速移動 ×1），所以可以微調到 0.1 個像素；
-     另外有 ◀ ▶ 兩顆按鈕，每按一次移動 0.5 px（按住會連續）。位置決定好按「切下去」才切。
-     過程中不顯示任何比例或重量，只能憑眼睛判斷。
+   · 操作：在麵包上拖曳決定刀的位置——刀一直停在手指所在的左右位置（1:1，玩家意見 2026-12：以前移動量依手指速度打折，
+     手指滑得比刀遠，兩者越差越多）；要微調就按 ◀ ▶ 兩顆按鈕，每按一次移動 0.5 px（按住會連續）。
+     位置決定好按「切下去」才切。過程中不顯示任何比例或重量，只能憑眼睛判斷。
+   · 天平秤（玩家意見 2026-12，取代原本的兩台電子秤）：兩個秤盤永遠水平、重量寫在秤盤下方；揭曉時橫桿晃幾下後停住，
+     重的那邊往下沉，差距越大傾斜越多（tiltFor）。
    · 判定：用多邊形裁切（Sutherland–Hodgman）算出左右兩塊的面積，換成公克（四捨五入到 0.1 g），
      用「顯示在秤上的數字」算差距，所以玩家看到的數字跟判定一致。
-   · 麵包掉到秤上、秤上的克數跳出來的同時，秤的正下方也會同時出現「差距 X.XXXX%」（數字跟著克數一起往上跳）
+   · 麵包掉到秤上、秤盤下的克數跳出來的同時，天平的正下方也會同時出現「差距 X.XXXX%」（數字跟著克數一起往上跳）
      與大大的「過關！／沒過關」，不用再另外找結果在哪裡看。
    · 成績＝通過幾關，只要有一關超過標準就結束。
    · 畫面上的百分比一律 4 位小數：兩邊重量差距是「用秤上顯示的兩個重量算出來的真實數字」，
@@ -55,10 +56,10 @@
     var BREAD_Y = 40;                                   /* 麵包上緣 y（麵包區的 SVG 座標） */
     /* ◀ ▶ 每按一次，刀移動 0.5px */
     var NUDGE = 0.5;                                    /* ◀ ▶ 每次移動多少 px */
-    /* 手指速度快到 1px/ms 以上時，刀的移動量不打折（gain=1）；慢的時候最多打到 0.2 折，方便微調 */
-    var GAIN_MIN = 0.2, GAIN_MAX = 1, SPEED_FULL = 1.0; /* 手指速度（px/ms）到 SPEED_FULL 以上時 gain＝1 */
     var TIME_S = 60;                                /* 每一關的時間限制（秒，V1.58.0，給得很寬裕）：時間到就在刀子目前的位置切下去 */
     var FALL_MS = 650;                              /* 麵包掉下去的動畫時間（毫秒） */
+    var SWING_MS = 1200;                            /* 麵包落到秤盤後，天平晃動到停住、克數跳完的時間（毫秒） */
+    var TILT_DEG = [1.5, 15], TILT_FULL = 30;       /* 天平傾斜角度（度）：只要兩邊不一樣重至少 TILT_DEG[0]；差距到 TILT_FULL % 以上時 TILT_DEG[1] */
     var NEXT_MS = 2000;                             /* 答完一題後停多久才出下一題（毫秒，2000 毫秒＝2 秒） */
 
     /* 這一關的過關標準 */
@@ -68,6 +69,13 @@
     /* 最佳紀錄文字 */
     function fmtBest(v) { return v == null ? '' : '最佳 ' + v + ' 關'; }
 
+    /* 天平傾斜角度（度）：正＝右邊往下沉、負＝左邊往下沉、一樣重＝0。用開根號放大小差距，1% 的差也看得出哪邊重 */
+    function tiltFor(wL, wR) {
+        if (wL === wR) return 0;
+        var d = Math.abs(wL - wR) / Math.max(wL, wR) * 100;
+        var a = TILT_DEG[0] + (TILT_DEG[1] - TILT_DEG[0]) * Math.sqrt(Math.min(1, d / TILT_FULL));
+        return wR > wL ? a : -a;
+    }
     /* 純函式（也給 Node 測試用） */
     /* ═══ 純函式（也給 Node 測試用）═══ */
     /* ─── 麵包的形狀 ───
@@ -241,29 +249,40 @@
             root.appendChild(zone);
             root.appendChild(ctrl);
 
-            /* 整個場景畫在一個 SVG：上面麵包、下面兩個電子秤 */
-            /* 整個場景畫在一個 SVG：上面麵包、下面兩個秤 */
+            /* 整個場景畫在一個 SVG：上面麵包、下面天平秤 */
             var SW = 468, SH = 560;
             var svg = kit.svg('svg', { 'class': 'bread-svg', viewBox: '0 0 ' + SW + ' ' + SH, preserveAspectRatio: 'xMidYMid meet' }, zone);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
             /* 麵包左上角在 SVG 裡的位置（水平置中） */
             var OX = (SW - W) / 2;                       /* 麵包左上角在 SVG 的位置 */
             if (window.Skin) Skin.img(svg, 'bread-counter', 0, 0, SW, SH, counterArt);
             var gBread = kit.svg('g', { transform: 'translate(' + OX + ' ' + BREAD_Y + ')' }, svg);
-            /* 秤的位置：平台在 y=350（以前是 400，往上移 50），秤的下面留出約 100 個單位的空間顯示「差距 X.XXXX%」與「過關！／沒過關」 */
+            /* 天平秤：秤盤高度在 y=350（下面留出空間顯示「差距 X.XXXX%」與「過關！／沒過關」）。中間一根支柱撐著橫桿，
+               橫桿兩端各頂著一個秤盤（秤盤永遠水平），秤盤下方掛著重量牌；傾斜時只有橫桿旋轉，秤盤整組上下移動。 */
             var PLAT_W = 200, PLAT_Y = 350, SCALE_CX = [SW * 0.25, SW * 0.75];
-            /* 畫兩個電子秤（底座、螢幕、克數文字、秤盤） */
+            var FX = SW / 2, FY = PLAT_Y + 68, ARM = SCALE_CX[1] - FX;       /* 支點位置、支點到秤盤中心的水平距離 */
+            kit.svg('rect', { 'class': 'bread-sbase', x: FX - 10, y: FY, width: 20, height: 40 }, svg);                  /* 支柱 */
+            kit.svg('rect', { 'class': 'bread-sbase', x: FX - 74, y: PLAT_Y + 98, width: 148, height: 18, rx: 9 }, svg);    /* 底座 */
+            var beam = kit.svg('rect', { 'class': 'bread-beam', x: FX - ARM - 10, y: FY - 7, width: 2 * ARM + 20, height: 14, rx: 7 }, svg);
             var scaleEls = SCALE_CX.map(function (cx) { /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
                 var g = kit.svg('g', {}, svg);
-                kit.svg('rect', { 'class': 'bread-sbase', x: cx - 105, y: PLAT_Y + 14, width: 210, height: 96, rx: 14 }, g);
-                kit.svg('rect', { 'class': 'bread-slcd', x: cx - 80, y: PLAT_Y + 34, width: 160, height: 56, rx: 8 }, g);
-                var txt = kit.svg('text', { 'class': 'bread-sgram', x: cx, y: PLAT_Y + 74, 'text-anchor': 'middle' }, g);
+                kit.svg('rect', { 'class': 'bread-sbase', x: cx - 7, y: PLAT_Y + 12, width: 14, height: FY - PLAT_Y - 12 }, g);    /* 秤盤的立柱，下端接著橫桿 */
+                kit.svg('rect', { 'class': 'bread-slcd', x: cx - 72, y: PLAT_Y + 19, width: 144, height: 40, rx: 8 }, g);
+                var txt = kit.svg('text', { 'class': 'bread-sgram', x: cx, y: PLAT_Y + 49, 'text-anchor': 'middle' }, g);
                 txt.textContent = '0.0 g';              /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-                var plat = kit.svg('rect', { 'class': 'bread-splat', x: cx - PLAT_W / 2, y: PLAT_Y, width: PLAT_W, height: 14, rx: 6 }, g);
-                return { cx: cx, txt: txt, plat: plat };
+                kit.svg('rect', { 'class': 'bread-splat', x: cx - PLAT_W / 2, y: PLAT_Y, width: PLAT_W, height: 14, rx: 6 }, g);
+                return { cx: cx, g: g, txt: txt };
             });
+            kit.svg('circle', { 'class': 'bread-beam', cx: FX, cy: FY, r: 12 }, svg);      /* 支點 */
+            var panY = [0, 0];                          /* 左、右秤盤目前比水平時低多少（負的＝抬高） */
+            function tilt(deg) {
+                var dy = ARM * Math.sin(deg * Math.PI / 180);
+                panY = [-dy, dy];
+                beam.setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' ' + FX + ' ' + FY + ')');
+                scaleEls.forEach(function (s, i) { s.g.setAttribute('transform', 'translate(0 ' + panY[i].toFixed(2) + ')'); });
+            }
             /* 判定結果（秤的正下方）：第一行差距百分比、第二行「過關！／沒過關」；平常是空的（透明），秤重時才出現 */
-            var diffTxt = kit.svg('text', { 'class': 'bread-vd', x: SW / 2, y: PLAT_Y + 142, 'text-anchor': 'middle' }, svg);
-            var wordTxt = kit.svg('text', { 'class': 'bread-vw', x: SW / 2, y: PLAT_Y + 186, 'text-anchor': 'middle' }, svg);
+            var diffTxt = kit.svg('text', { 'class': 'bread-vd', x: SW / 2, y: PLAT_Y + 148, 'text-anchor': 'middle' }, svg);
+            var wordTxt = kit.svg('text', { 'class': 'bread-vw', x: SW / 2, y: PLAT_Y + 192, 'text-anchor': 'middle' }, svg);
             /* 清掉上一塊麵包的判定結果 */
             function clearVerdict() {
                 diffTxt.textContent = ''; diffTxt.setAttribute('class', 'bread-vd');  /* setAttribute：設定元素的 HTML 屬性（例如 aria-label、data-xxx） */
@@ -286,7 +305,8 @@
                 clearVerdict();
                 B = makeBread(level, Math.random, B && B.type);
                 grams = Math.round(kit.randFloat(G_MIN, G_MAX) * 10) / 10;  /* kit.randFloat(最小, 最大, rand)：隨機小數 */
-                scaleEls.forEach(function (s) { s.txt.textContent = '0.0 g'; s.txt.classList.remove('bread-sgram--on'); s.plat.setAttribute('y', PLAT_Y); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
+                tilt(0);
+                scaleEls.forEach(function (s) { s.txt.textContent = '0.0 g'; s.txt.classList.remove('bread-sgram--on'); });  /* classList.add／remove／toggle：加上／拿掉 CSS class，元素的外觀就跟著變（class 的樣式寫在 css 檔裡） */
                 var poly = kit.svg('polygon', { 'class': 'bread-bread', points: B.pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') }, gBread);
                 if (window.Skin) { Skin.fx().clear(); poly.style.fill = Skin.pat('bread-crumb', 120, 120, crumbPat); poly.setAttribute('filter', 'none'); }
                 /* 麵包上的紋路，單純裝飾 */
@@ -333,8 +353,7 @@
                 gKnife.setAttribute('transform', 'translate(' + knife.toFixed(2) + ' 0)');
             }
 
-            /* 操作：拖曳（速度打折）＋ ◀ ▶ 微調 */
-            /* ─── 操作：拖曳（速度打折）＋ ◀ ▶ 微調 ─── */
+            /* ─── 操作：拖曳（刀跟著手指，1:1）＋ ◀ ▶ 微調 ─── */
             var drag = null;
             /* 把手指螢幕座標轉成 SVG 座標 */
             function svgX(e) {
@@ -343,23 +362,18 @@
                 var left = r.left + (r.width - SW * s) / 2;
                 return (e.clientX - left) / s - OX;
             }
-            /* 手指按下：刀先跳到手指位置（粗調） */
+            /* 手指按下：刀跳到手指位置 */
             zone.addEventListener('pointerdown', function (e) {  /* 指標事件（pointer）：手指與滑鼠通用，分成按下、移動、放開三種 */
                 if (state !== 'aim' || drag) return;
                 e.preventDefault();                     /* preventDefault：取消瀏覽器的預設動作（例如拖曳時的捲動、文字選取） */
                 try { zone.setPointerCapture(e.pointerId); } catch (err) { }  /* setPointerCapture：手指移出元素範圍後，仍然持續收到這個元素的移動事件（拖曳才不會中斷） */
-                drag = { id: e.pointerId, x: svgX(e), t: performance.now() };  /* performance.now()：高精度的時間（毫秒），計時用 */
-                moveKnife(drag.x);                 /* 粗調：刀先跳到手指下面 */
+                drag = { id: e.pointerId };
+                moveKnife(svgX(e));
             });
-            /* 手指移動：移動量依手指速度打折（慢速精細、快速粗略） */
+            /* 手指移動：刀一直在手指所在的左右位置 */
             zone.addEventListener('pointermove', function (e) {
                 if (state !== 'aim' || !drag || e.pointerId !== drag.id) return;
-                var x = svgX(e), now = performance.now();
-                var dx = x - drag.x, dt = Math.max(1, now - drag.t);
-                var speed = Math.abs(dx) / dt;                              /* px/ms */
-                var gain = GAIN_MIN + (GAIN_MAX - GAIN_MIN) * Math.min(1, speed / SPEED_FULL);
-                moveKnife(knife + dx * gain);
-                drag.x = x; drag.t = now;
+                moveKnife(svgX(e));
             });
             function endDrag(e) { if (drag && e.pointerId === drag.id) drag = null; }
             zone.addEventListener('pointerup', endDrag);
@@ -412,7 +426,6 @@
                     var ty = PLAT_Y - BREAD_Y - maxY;
                     pt.g = g; pt.tx = tx; pt.ty = ty; pt.dir = pt.side ? 1 : -1;
                 });
-                var plat = scaleEls;
                 /* 掉落動畫：先往兩側分開（水平緩動），同時重力下墜（垂直 e² 加速） */
                 if (window.Skin) {           // 刀子切下去的瞬間：一道白光、麵包屑往兩邊噴
                     var kq = Skin.sv(svg), kx0 = kq.x + (OX + c) * kq.k, ky0 = kq.y + (BREAD_Y + HB / 2) * kq.k;
@@ -428,18 +441,19 @@
                 }, kit.linear).then(function () {
                     if (my.dead) return;
                     Sfx.play('flip');
-                    scaleEls.forEach(function (s) { s.plat.setAttribute('y', PLAT_Y + 4); });
-                    /* 秤上的數字從 0 跳到實際重量 */
-                    var targets = [wc.wL, wc.wR];
-                    /* 秤上的數字從 0 逐漸跳到實際重量；差距百分比跟著一起往上跳，跳完的那一刻就是真實的差距 */
-                    return my.tween(600, function (e) {
+                    /* 天平晃幾下後停在傾斜角度；秤盤上的麵包跟著上下。克數與差距百分比從 0 往上跳，比晃動早一點跳完 */
+                    var targets = [wc.wL, wc.wR], deg = tiltFor(wc.wL, wc.wR);
+                    return my.tween(SWING_MS, function (e) {
+                        var n = kit.easeOutCubic(Math.min(1, e * 1.6));
                         scaleEls.forEach(function (s, i) {
-                            s.txt.textContent = (targets[i] * e).toFixed(1) + ' g';
+                            s.txt.textContent = (targets[i] * n).toFixed(1) + ' g';
                             s.txt.classList.add('bread-sgram--on');
                         });
-                        diffTxt.textContent = '差距 ' + (wc.diff * e).toFixed(4) + '%';
+                        diffTxt.textContent = '差距 ' + (wc.diff * n).toFixed(4) + '%';
                         diffTxt.setAttribute('class', 'bread-vd bread-vd--on');
-                    }, kit.easeOutCubic);
+                        tilt(deg * (1 - Math.pow(1 - e, 3) * Math.cos(4 * Math.PI * e)));
+                        parts.forEach(function (pt) { pt.g.setAttribute('transform', 'translate(' + pt.tx.toFixed(2) + ' ' + (pt.ty + panY[pt.side]).toFixed(2) + ')'); });
+                    }, kit.linear);
                 }).then(function () {
                     if (my.dead) return;
                     verdict(c, bal, wc);
@@ -461,9 +475,9 @@
                     var fx = Skin.fx(), lv0 = level, vL = Skin.sv(svg); lion(pass, vL.y + 232 * vL.k);
                     fx.play(pass ? 2600 : 1700, function (x, p, t) {
                         if (state !== 'verdict' || level !== lv0) return false;
-                        Skin.onSv(x, svg, function () { SCALE_CX.forEach(function (cx, i) { var hop = pass ? Math.abs(Math.sin(t / 160 + i)) * 7 : 0, m = pass ? 'happy' : ((wc.wL < wc.wR) === !i ? 'cry' : 'wow'); x.globalAlpha = Math.min(1, t / 250); Skin.cast.face(x, cx, PLAT_Y - 34 - hop, 15, 6, { mood: m, t: t }, { my: 14, mw: 7, ink: '#5a2f14' }); }); });
+                        Skin.onSv(x, svg, function () { SCALE_CX.forEach(function (cx, i) { var hop = pass ? Math.abs(Math.sin(t / 160 + i)) * 7 : 0, m = pass ? 'happy' : ((wc.wL < wc.wR) === !i ? 'cry' : 'wow'); x.globalAlpha = Math.min(1, t / 250); Skin.cast.face(x, cx, PLAT_Y - 34 - hop + panY[i], 15, 6, { mood: m, t: t }, { my: 14, mw: 7, ink: '#5a2f14' }); }); });
                     });
-                    if (pass) { var vq = Skin.sv(svg); SCALE_CX.forEach(function (cx) { fx.burst('heart', vq.x + cx * vq.k, vq.y + (PLAT_Y - 60) * vq.k, { n: 12, cs: ['#e8564a', '#ff9f9a', '#ffd24d'], s: [8, 15], v: [150, 360], ang: -Math.PI / 2, spread: 1.6, life: [0.9, 1.5] }); }); }
+                    if (pass) { var vq = Skin.sv(svg); SCALE_CX.forEach(function (cx, i) { fx.burst('heart', vq.x + cx * vq.k, vq.y + (PLAT_Y - 60 + panY[i]) * vq.k, { n: 12, cs: ['#e8564a', '#ff9f9a', '#ffd24d'], s: [8, 15], v: [150, 360], ang: -Math.PI / 2, spread: 1.6, life: [0.9, 1.5] }); }); }
                 }
                 if (pass) {
                     cleared = level;
@@ -546,14 +560,14 @@
         skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '秤麵包重量',
-        rule: '把麵包切成左右兩半，兩半會掉到左右兩個電子秤上秤重。拖曳手指決定刀的位置（慢慢移動可以微調，也可以按 ◀ ▶），按「切下去」就切。**兩邊重量差距要在標準以內才能過關**：第 1 關 10%，之後慢慢收緊（第 30 關起 1%）。麵包有方塊、三角形、菱形、香蕉、葫蘆、啞鈴、雲朵、波浪等各種形狀，而且左右不對稱，**越後面兩邊差得越多**，不能直接切正中間！每一關限時 1 分鐘，時間到就在刀子目前的位置切下去。',
+        rule: '把麵包切成左右兩半，兩半會掉到天平秤左右兩邊的秤盤上秤重，重的那一邊往下沉。拖曳手指決定刀的位置（刀跟著手指走，要微調按 ◀ ▶），按「切下去」就切。**兩邊重量差距要在標準以內才能過關**：第 1 關 10%，之後慢慢收緊（第 30 關起 1%）。麵包有方塊、三角形、菱形、香蕉、葫蘆、啞鈴、雲朵、波浪等各種形狀，而且左右不對稱，**越後面兩邊差得越多**，不能直接切正中間！每一關限時 1 分鐘，時間到就在刀子目前的位置切下去。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* dev 是開發用設定 */
         dev: { next: null },          /* 開發驗證用：延長過關畫面停留時間，正式遊戲不會設定 */
         /* test 匯出純函式給 Node 自動測試 */
-        test: { thrFor: thrFor, THR: THR, RAMP_LEVELS: RAMP_LEVELS, centerFor: centerFor, CENTER: CENTER, CENTER_JIT: CENTER_JIT, SHAPES: SHAPES, typeFor: typeFor, shapeMaker: shapeMaker, toPoints: toPoints, lopsided: lopsided, centerDiff: centerDiff, solveK: solveK, makeBread: makeBread, polyArea: polyArea, clipV: clipV, areaLeft: areaLeft, balanceX: balanceX, weighCut: weighCut, W: W, HB: HB }
+        test: { thrFor: thrFor, THR: THR, RAMP_LEVELS: RAMP_LEVELS, centerFor: centerFor, CENTER: CENTER, CENTER_JIT: CENTER_JIT, SHAPES: SHAPES, typeFor: typeFor, shapeMaker: shapeMaker, toPoints: toPoints, lopsided: lopsided, centerDiff: centerDiff, solveK: solveK, makeBread: makeBread, polyArea: polyArea, clipV: clipV, areaLeft: areaLeft, balanceX: balanceX, weighCut: weighCut, tiltFor: tiltFor, TILT_DEG: TILT_DEG, TILT_FULL: TILT_FULL, W: W, HB: HB }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);

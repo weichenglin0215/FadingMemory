@@ -493,6 +493,7 @@
             /* 失敗：沒鋪到的格子閃紅，再用綠線慢慢畫出一條正確的路，畫完停格 3 秒才跳出結算 */
             var miss = 0;
             for (var k = 0; k < n * n; k++) if (st.vis[k] === 0) { cells[k].classList.add('carpet-cell--miss'); miss++; }
+            svg.appendChild(solLine);                   /* 挪到最後面＝畫在最上層，不被地毯和地毯捲蓋住 */
             solLine.setAttribute('d', pathD(q.solution));
             solLine.style.animationDuration = solDrawMs(q.solution.length) + 'ms';            /* CSS 預設 1.6 秒，這裡依路的長度放慢 */
             solLine.classList.add('carpet-sol--draw');

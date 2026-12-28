@@ -10,7 +10,8 @@
    盤面上固定在空中、不會動的圓圈有三種（碰到一次就生效）：
      · 藍色數字：次數加上那個數字；· 綠色 ×2／×3：剩下的次數翻倍（用最後一次碰到＝0×2＝0）；
      · 紅色負數（第 NEG_FROM 關起）：扣次數。同一次放下碰到好幾個時，先加、再乘、最後扣。
-   圓圈不一定要碰，也可以當踏腳石往上疊。
+   圓圈不一定要碰，也可以當踏腳石往上疊。標題列的「穿過圓圈」（玩家意見 2026-12 測試新玩法，預設不勾）勾起來，圓圈就沒有實體：
+   方塊穿得過去、不能踩，停穩後跟圓圈重疊一樣算碰到（下落途中穿過不算，不然從上面丟就能吃到）。
    只有「整塊滑出畫面」或「超過天花板」的方塊才浪費掉、從盤面上拿掉；歪著、倒下、斜靠著都留在盤面上（可以拿來疊）。
    （玩家意見 V1.63：以前用傾斜角度判定滑落，斜靠在方塊和圓形上卻被拿掉，很不合理。）
    【牆面】畫面左右兩側各有一道牆擋著方塊、避免滑出畫面：第 1 關牆一路高到天花板虛線，越後面越矮，第 RAMP_LEVELS（30）關起牆高是 0（沒有牆，增加難度）。
@@ -22,10 +23,10 @@
    「終」圓圈：左右隨機選一邊，貼著畫面邊緣、頂端貼著天花板虛線下緣。
    其餘的浮空圓圈（踏腳石）直接照規則擺，不做藍圖、不用物理引擎試放：
    1. 高度：從「最低位置」CIRCLE_LOW 到天花板下面一層，平分成幾段（幾個圓圈就幾段），每段放一個。
-   2. 左右（V1.72，玩家意見：兩個相鄰的圓圈高度太接近，可以直接從上面投一塊架在兩個圓圈上，跳過「從地板往上堆」）：
-      實測兩個圓圈只要圓心距離小於「最寬的方塊＋圓圈直徑」左右，不論高低差多少都可能卡住一塊方塊，只拉大高低差沒有用。
-      所以圓圈排在幾條「直欄」上：欄跟欄至少相距 reach（放不到兩邊），同一欄的圓圈上下至少相距 COLUMN_DY（幾乎上下對齊，架不住）。
-      最左、最右兩欄貼著牆（方塊塞不進圓圈跟牆中間，不能靠「圓圈＋牆」卡住）。
+   2. 左右（玩家意見 V1.72：兩個圓圈太近，可以直接從上面投一塊架在上面，跳過「從地板往上堆」）：
+      任兩個圓圈要嘛幾乎上下對齊（上下至少 COLUMN_DY）、要嘛圓心距離至少 reach（最寬方塊＋圓圈直徑＋REACH_PAD），一塊方塊架不住；
+      有牆時圓圈跟牆中間要嘛貼著、要嘛寬過一塊方塊的對角線。
+      玩家意見 2026-12：以前排在固定的「直欄」、最左最右兩欄貼邊，結果圓圈大多擠在兩側。現在整個寬度隨機抽、中間優先（EDGE_SHARE）。
    3. 最低的那個一定是藍色（加次數）；其餘的種類隨機分配。
    發給玩家的方塊是隨機的長方形、梯形、三角形（前 NO_TRI_FIRST 塊不發三角形，底座才好打）。
    ═══════════════════════════════════════════════════════════════════ */
@@ -50,9 +51,10 @@
     var TRAP_TOP = 0.5;                         /* 梯形的頂寬是底寬的幾倍 */
     var CIRCLES = [3, 12];                       /* 浮空圓圈幾個（含三種）：第 1 關 → 到頂 */
     var CIRCLE_LOW = [2, 3];                    /* 浮空圓圈的最低位置：圓心離地至少幾「層」（1 層＝BLOCK_H，40px；可以用小數）：第 1 關 → 到頂 */
-    var REACH_PAD = 20;                         /* 兩欄的距離至少＝最寬方塊＋圓圈直徑＋這麼多 px */
-    var COLUMN_DY = 60;                         /* 同一欄的圓圈上下至少相距幾 px */
-    var COLUMN_JITTER = 6;                      /* 中間欄的圓圈左右抖動幾 px（看起來不要太整齊） */
+    var REACH_PAD = 20;                         /* 不是上下對齊的兩個圓圈，圓心距離至少＝最寬方塊＋圓圈直徑＋這麼多 px */
+    var COLUMN_DY = 60;                         /* 上下對齊的兩個圓圈，上下至少相距幾 px */
+    var COLUMN_JITTER = 6;                      /* 左右差幾 px 的兩倍以內算「上下對齊」 */
+    var EDGE_SHARE = 0.12;                      /* 每個圓圈有幾成機率先試「貼著畫面左右邊」的位置（其餘優先放中間） */
     var OPEN_INSET = 20;                        /* 沒有牆的關卡，最左、最右兩欄往內縮幾 px（貼邊的話，靠邊的方塊一碰就滑出畫面） */
     var W_MIN = [60, 30], W_MAX = [120, 70];   /* 方塊寬度範圍（px）：[第 1 關, 到頂]，越後面越窄 */
     var TRAP_P = [0.15, 0.3];                   /* 梯形的比例（發給玩家的方塊）：第 1 關 → 到頂 */
@@ -73,12 +75,13 @@
     var CIRCLE_R = BLOCK_H / 2 - 1;             /* 圓形半徑（比一層的一半小 1px） */
     var CIRCLE_SIDE = 0;                        /* 圓圈離畫面左右邊至少幾 px（0＝貼著牆） */
     var CIRCLE_SPACE = 6;                       /* 任兩個圓形之間至少空幾 px */
-    var PLACE_TRIES = 60;                       /* 擺不下（會重疊）時，同一個圓形最多重抽幾次左右位置 */
+    var PLACE_TRIES = 160;                      /* 擺不下（會重疊）時，同一個圓形最多重抽幾次左右位置 */
     var LAYOUT_TRIES = 30;                      /* 有圓形擠不下時，整關最多重排幾次 */
     var PREVIEW_H = 60;                         /* 上方預覽區的高度（px） */
     var BAR_H = 56;                             /* 橫桿區高度（px） */
     var BELOW_H = 78;                           /* 橫桿以外下方要留的高度（px）：矮版「放下」鈕＋地板＋間距 */
     var END_DELAY_MS = 1100;                    /* 過關或失敗後，看一下盤面再往下走（毫秒） */
+    var passOn = false;                         /* 「穿過圓圈」勾選框的狀態（玩家意見 2026-12 測試新玩法）：預設不勾；勾了圓圈沒有實體，停穩後重疊一樣算碰到 */
     var wallOn = true;                          /* 「開啟牆面」勾選框的狀態：整個遊戲共用，預設開啟；玩家改了，換關之後也維持（不存檔，重開遊戲回到預設開啟） */
     var BG = { from: 0, type: 'dots', diff: [3, 6], width: 40, move: 'all', speed: 16 };  /* 干擾用的動態背景（js/reaction_bgstripe.js）；from: 0 ＝ 不用 */
 
@@ -114,43 +117,50 @@
         if (noTri && kind === 'tri') kind = 'rect';
         return piece(kind, kit.randInt(p.wMin, p.wMax, rand), rand);  /* kit.randInt(最小, 最大, rand)：隨機整數 */
     }
-    /* 圓圈直欄的左右位置：最左、最右兩欄貼著畫面邊緣（沒有牆的關卡往內縮 OPEN_INSET），中間的欄隨機分配多出來的空間，相鄰兩欄至少相距 p.reach */
-    function columnsFor(p, W, rand) {
-        rand = rand || Math.random;
-        var lo = CIRCLE_R + CIRCLE_SIDE + (p.wall > 0 ? 0 : OPEN_INSET), hi = W - lo, span = hi - lo;
-        var n = Math.max(2, Math.floor(span / p.reach) + 1), slack = Math.max(0, span - (n - 1) * p.reach), s = [], i;
-        for (i = 0; i < n - 2; i++) s.push(rand() * slack);
-        s.sort(function (a, b) { return a - b; });
-        var xs = [lo];
-        for (i = 0; i < n - 2; i++) xs.push(lo + (i + 1) * p.reach + s[i]);
-        xs.push(hi);
-        return xs;
+    /* 這個位置可不可以放一個圓圈：跟每一個已經放好的圓圈，不是「幾乎上下對齊、上下至少 COLUMN_DY」（一塊方塊只搆得到上面那個），
+       就是「圓心距離至少 p.reach」（比一塊方塊兩頭搆得到的距離還遠，架不住）。goal＝「終」圓圈，不可以靠近它 */
+    function fits(circles, x, y, p, goal) {
+        if (goal && Math.hypot(goal.x - x, goal.y - y) < GOAL_KEEP) return false;
+        return circles.every(function (c) {
+            var dx = Math.abs(c.x - x), dy = Math.abs(c.y - y);
+            return (dx <= 2 * COLUMN_JITTER && dy >= COLUMN_DY) || Math.hypot(dx, dy) >= p.reach;
+        });
     }
-    /* 擺一次圓圈（由低到高）；擠不下的那一個會少放。goal＝「終」圓圈（踏腳圓圈不可以靠近它） */
-    function layout(p, W, ZH, rand, goal) {
+    /* 左右可以放的範圍：edge＝貼邊的兩個位置（沒有牆的關卡往內縮 OPEN_INSET），in＝中間區。
+       有牆的時候，圓圈跟牆中間要嘛沒有縫（貼邊）、要嘛寬到一塊方塊卡不住（一塊方塊最長的對角線以上） */
+    function xRange(p, W) {
+        var edge = CIRCLE_R + CIRCLE_SIDE + (p.wall > 0 ? 0 : OPEN_INSET);
+        var inner = p.wall > 0 ? Math.ceil(CIRCLE_R + Math.hypot(p.wMax, BLOCK_H)) : edge;
+        return { edge: [edge, W - edge], inner: [inner, W - inner] };
+    }
+    /* 擺一次圓圈（由低到高）；擠不下的那一個會少放。高度：最低位置到天花板下一層平分成幾段，每段一個。
+       左右（玩家意見 2026-12：以前圓圈大多貼在螢幕兩側、中間很少）：整個寬度隨機抽，中間區優先；
+       只有 EDGE_SHARE 的機率先試貼邊，或中間真的擠不下才貼邊。 */
+    function layout(p, W, ZH, rand, goal, columns) {
         var n = p.circles;
         var top = ZH - BLOCK_H;                         /* 最高的圓心高度：天花板下面一層 */
         var low = Math.min(p.low, top - 2 * CIRCLE_R);  /* 畫面很矮時，最低位置往下調 */
-        var band = (top - low) / n;
-        var xs = columnsFor(p, W, rand), lastY = xs.map(function () { return -Infinity; }), used = xs.map(function () { return 0; }), prev = -1;
+        var band = (top - low) / n, xr = xRange(p, W);
         var circles = [];
+        /* columns：整片隨機擠不下時的退路——圓圈只放在幾條間隔 reach 的直欄上，塞得最滿 */
+        var cols = null;
+        if (columns) {
+            var span = xr.edge[1] - xr.edge[0], m = Math.floor(span / p.reach) + 1, slack = span - (m - 1) * p.reach, shift = rand() * slack;
+            cols = [];
+            for (var c = 0; c < m; c++) cols.push(Math.round(c === 0 ? xr.edge[0] : (c === m - 1 ? xr.edge[1] : xr.edge[0] + c * p.reach + shift)));
+        }
         for (var i = 0; i < n; i++) {
+            var wantEdge = rand() < EDGE_SHARE;
             for (var t = 0; t < PLACE_TRIES; t++) {
-                var y = Math.round(low + band * (i + rand()));
-                var free = [];                          /* 這個高度可以放的欄 */
-                for (var k = 0; k < xs.length; k++) {
-                    if (y - lastY[k] < COLUMN_DY) continue;
-                    if (goal && Math.hypot(goal.x - xs[k], goal.y - y) < GOAL_KEEP + COLUMN_JITTER) continue;
-                    free.push(k);
-                }
-                if (!free.length) continue;
-                /* 優先放在圓圈最少的欄，而且盡量不跟前一個同欄 */
-                var min = Math.min.apply(null, free.map(function (k) { return used[k]; }));
-                var best = free.filter(function (k) { return used[k] === min; });
-                if (best.length > 1) best = best.filter(function (k) { return k !== prev; });
-                var col = kit.pick(best, rand), inner = col > 0 && col < xs.length - 1;
-                circles.push({ x: Math.round(xs[col] + (inner ? kit.randFloat(-COLUMN_JITTER, COLUMN_JITTER, rand) : 0)), y: y, r: CIRCLE_R });
-                lastY[col] = y; used[col]++; prev = col;
+                var y = Math.round(low + band * (i + rand())), x;
+                var side = rand() < 0.5 ? 0 : 1;
+                if (cols) x = kit.pick(cols, rand);
+                else if (wantEdge && t < 4) x = xr.edge[side];
+                else if (t < PLACE_TRIES * 0.6) x = Math.round(kit.randFloat(xr.inner[0], xr.inner[1], rand));
+                else if (t < PLACE_TRIES * 0.85 && circles.length) x = kit.pick(circles, rand).x;     /* 疊在某個圓圈的正上方 */
+                else x = xr.edge[side];
+                if (x < xr.edge[0] || x > xr.edge[1] || !fits(circles, x, y, p, goal)) continue;
+                circles.push({ x: x, y: y, r: CIRCLE_R });
                 break;
             }
         }
@@ -186,8 +196,8 @@
     function makeLevel(level, W, ZH, rand) {
         rand = rand || Math.random;                     /* 沒有傳亂數函式就用 Math.random（測試時可以傳固定的亂數） */
         var p = paramsFor(level), best = null, goal = makeGoal(W, ZH, rand);
-        for (var t = 0; t < LAYOUT_TRIES && (!best || best.length < p.circles); t++) {
-            var circles = layout(p, W, ZH, rand, goal);
+        for (var t = 0; t < LAYOUT_TRIES * 2 && (!best || best.length < p.circles); t++) {
+            var circles = layout(p, W, ZH, rand, goal, t >= LAYOUT_TRIES);   /* 前半整片隨機抽；還放不滿才改用直欄 */
             if (!best || circles.length > best.length) best = circles;
         }
         return { circles: assignKinds(best, p, rand), goal: goal, wall: wallPx(p, ZH), start: startBlocks(ZH, p), params: p };
@@ -223,7 +233,7 @@
         var ZH = Math.max(240, H - PREVIEW_H - BAR_H - BELOW_H);        /* 疊塔區高度：扣掉預覽、橫桿、「放下」鈕、地板與間距 */
         var q = makeLevel(level, W, ZH, api.rand), goal = q.goal;
         function curWall() { return wallOn ? q.wall : 0; }               /* 現在牆的高度：勾選框沒勾就是 0 */
-        var sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP, outLimit: 1, wallH: curWall(), friction: FRICTION });   /* outLimit 1＝整塊滑出畫面才算掉了；wallH＝兩側牆高 */
+        var sim = SP.create({ W: W, ZH: ZH, trapTop: TRAP_TOP, outLimit: 1, wallH: curWall(), friction: FRICTION, solidCircles: !passOn });   /* outLimit 1＝整塊滑出畫面才算掉了；wallH＝兩側牆高 */
         var f = SU.field(api, { W: W, ZH: ZH, previewH: PREVIEW_H, trapTop: TRAP_TOP, guide: 'edges', noCeil: true, art: ART });
         var fxOn = !!window.Skin; if (fxOn) { Skin.fx().clear(); ART.land = function (spec, cx, y) { var o = Skin.sv(f.svg); Skin.fx().burst('puff', o.x + cx * o.k, o.y + (y + spec.h / 2) * o.k, { n: 8, w: spec.w * o.k, cs: ['#f3e3c2', '#e0c79c'], s: [7, 13], v: [20, 90], g: -20, life: [0.3, 0.6] }); Skin.fx().burst('leaf', o.x + cx * o.k, o.y + y * o.k, { n: 3, cs: ['#79b356', '#a4cf6c'], s: [8, 13], v: [60, 180], g: 240, life: [0.6, 1.1] }); }; }
         /* 松鼠爬樹的路線：從地面出發，一塊一塊踩著木板上去，最後跳到橡果旁邊（座標：svg 裡的 x、y） */
@@ -270,7 +280,26 @@
                 sim.setWalls(curWall()); f.setWalls(curWall());
             });
         }
-        function syncWallBox() { if (wallBox) wallBox.disabled = q.wall <= 0 || f.locked() || api.over; }
+        /* 「穿過圓圈」勾選框（在「開啟牆面」右邊，預設不勾）：一樣只能在放下方塊之前改 */
+        var passBox = null;
+        function paintPass() { stage.classList.toggle('floatstack-pass', passOn); }
+        if (api.top && api.top.lv) {
+            var popt = UI.h('label', { 'class': 'stackfield-wallopt' });
+            passBox = UI.h('input', { attrs: { type: 'checkbox' } });
+            passBox.checked = passOn;
+            popt.appendChild(passBox); popt.appendChild(UI.h('span', { text: '穿過圓圈' }));
+            api.top.lv.appendChild(popt);
+            passBox.addEventListener('change', function () {
+                if (f.locked() || api.over) { passBox.checked = passOn; return; }
+                passOn = passBox.checked;
+                sim.setSolidCircles(!passOn); paintPass();
+            });
+        }
+        paintPass();
+        function syncWallBox() {
+            if (wallBox) wallBox.disabled = q.wall <= 0 || f.locked() || api.over;
+            if (passBox) passBox.disabled = f.locked() || api.over;
+        }
         paintSteps();
 
         function nextPiece() {
@@ -383,15 +412,15 @@
         skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '浮空疊疊樂',
-        rule: '拖曳下方的橫桿決定方塊的左右位置，按「放下」就照真實物理掉落。把方塊一層層疊高，**讓停下來的方塊碰到「終」圓圈**（在上方的最左邊或最右邊）就過關；「終」只是感應區，撐不住方塊。**開局次數比直排疊到「終」需要的少**，要順路碰圓圈：藍色數字加次數，綠色 ×2／×3 把剩下的次數翻倍（用最後一次碰到還是 0），紅色負數扣次數（第 ' + NEG_FROM + ' 關起）。固定在空中的圓圈可以當踏腳石，但彼此隔得很開，不能從上面直接架上去。歪著、斜靠著都沒關係，**整塊滑出畫面才浪費掉**，次數用完就結束。兩側牆面擋著方塊，越後面越矮，第 ' + RAMP_LEVELS + ' 關起沒有牆，標題列的「開啟牆面」可以自己關掉。方塊兩側的虛線幫你看清楚寬度，每一塊限時 ' + TIME_S + ' 秒，時間到就放在目前的位置。',
+        rule: '拖曳下方的橫桿決定方塊的左右位置，按「放下」就照真實物理掉落。把方塊一層層疊高，**讓停下來的方塊碰到「終」圓圈**（在上方的最左邊或最右邊）就過關；「終」只是感應區，撐不住方塊。**開局次數比直排疊到「終」需要的少**，要順路碰圓圈：藍色數字加次數，綠色 ×2／×3 把剩下的次數翻倍（用最後一次碰到還是 0），紅色負數扣次數（第 ' + NEG_FROM + ' 關起）。固定在空中的圓圈可以當踏腳石，但彼此隔得很開，不能從上面直接架上去；勾選標題列的「穿過圓圈」，圓圈就不擋方塊（停穩後跟圓圈重疊一樣算碰到）。歪著、斜靠著都沒關係，**整塊滑出畫面才浪費掉**，次數用完就結束。兩側牆面擋著方塊，越後面越矮，第 ' + RAMP_LEVELS + ' 關起沒有牆，標題列的「開啟牆面」可以自己關掉。方塊兩側的虛線幫你看清楚寬度，每一塊限時 ' + TIME_S + ' 秒，時間到就放在目前的位置。',
         mount: mount,
         score: SCORE,
         /* test：把內部函式與參數交給單元測試（test/reaction/ 底下的 t_*.js）使用，遊戲本身不會用到。 */
         test: {
-            paramsFor: paramsFor, makeLevel: makeLevel, makePiece: makePiece, columnsFor: columnsFor, assignKinds: assignKinds, labelOf: labelOf, applyHits: applyHits, startBlocks: startBlocks, rating: rating, makeGoal: makeGoal, wallPx: wallPx,
+            paramsFor: paramsFor, makeLevel: makeLevel, makePiece: makePiece, fits: fits, xRange: xRange, assignKinds: assignKinds, labelOf: labelOf, applyHits: applyHits, startBlocks: startBlocks, rating: rating, makeGoal: makeGoal, wallPx: wallPx,
             WALL: WALL, GOAL_R: GOAL_R, GOAL_GAP: GOAL_GAP,
             SHORT: SHORT, MIN_START: MIN_START, TIME_S: TIME_S, RAMP_LEVELS: RAMP_LEVELS, MAX_LEVEL: MAX_LEVEL, BLOCK_H: BLOCK_H, TRAP_TOP: TRAP_TOP,
-            CIRCLES: CIRCLES, CIRCLE_LOW: CIRCLE_LOW, COLUMN_DY: COLUMN_DY, COLUMN_JITTER: COLUMN_JITTER, REACH_PAD: REACH_PAD, NEG_FROM: NEG_FROM, NEGS: NEGS, MULTS: MULTS, PENALTY_MIN: PENALTY_MIN, PENALTY_MAX: PENALTY_MAX, CIRCLE_R: CIRCLE_R, CIRCLE_SIDE: CIRCLE_SIDE, CIRCLE_SPACE: CIRCLE_SPACE, OPEN_INSET: OPEN_INSET,
+            CIRCLES: CIRCLES, CIRCLE_LOW: CIRCLE_LOW, COLUMN_DY: COLUMN_DY, COLUMN_JITTER: COLUMN_JITTER, REACH_PAD: REACH_PAD, EDGE_SHARE: EDGE_SHARE, NEG_FROM: NEG_FROM, NEGS: NEGS, MULTS: MULTS, PENALTY_MIN: PENALTY_MIN, PENALTY_MAX: PENALTY_MAX, CIRCLE_R: CIRCLE_R, CIRCLE_SIDE: CIRCLE_SIDE, CIRCLE_SPACE: CIRCLE_SPACE, OPEN_INSET: OPEN_INSET,
             BONUS_MIN: BONUS_MIN, BONUS_MAX: BONUS_MAX, NO_TRI_FIRST: NO_TRI_FIRST, PREVIEW_H: PREVIEW_H, FRICTION: FRICTION, GOAL_KEEP: GOAL_KEEP
         }
     };

@@ -5,8 +5,8 @@
    按著的時候，檯面上緣顯示那顆珠子，珠子下緣往最上面那排釘子畫一條白色細線（落點提示，長度見 AIM_LINE）。
    **每一格都至少要有一顆彈珠**才過關：一填滿就過關（不用把珠子用完）；珠子投完還有空格就失敗。
    ───────────────────────────────────────────────────────────────────
-   【版面】檯面大小、釘子的高度與左右間隔、收集格高度，都跟「看不到彈珠」（js/reaction_bounce.js）一樣，
-     差別只在釘子排數：難度低的關卡只有最下面那一排，之後往上加（看不到彈珠固定 8 排）。
+   【版面】檯面大小、釘子的高度、收集格高度，都跟「看不到彈珠」（js/reaction_bounce.js）一樣；釘子往兩側拉開的幅度
+     跟著各自的珠子大小走（EDGE_GAP_D）。另一個差別是釘子排數：難度低的關卡只有最下面那一排，之後往上加（看不到彈珠固定 8 排）。
    【難度】每三關一輪：收集格 3 → 5 → 7（珠子 4 → 7 → 10 顆）；每走完一輪，釘子多一排。
      第 1～3 關 1 排、第 4～6 關 2 排、第 7～9 關 3 排……到 8 排為止。
    【怎麼做的】放珠子的那一刻就把整段路徑先算好（固定時間步長，不受畫面更新快慢影響），再照著播放；
@@ -25,7 +25,8 @@
     var BALL_CYCLE = [4, 7, 10];                /* 對應的珠子顆數 */
     var LEVELS_PER_ROW = 3;                     /* 幾關多一排釘子 */
     var MAX_LEVEL = 24;
-    var TIME_S = 60;                            /* 每一關的時間（秒）；時間到，手上剩下的珠子就不能投了，直接結算 */
+    var TIME_S = 90;                            /* 每一關的時間（秒）；時間到，手上剩下的珠子就不能投了，直接結算 */
+    var EDGE_GAP_D = 1 / 3;                     /* 最旁邊的釘子跟檯面邊緣的空隙＝珠子直徑的幾倍（小於 1：珠子不會卡在牆和釘子中間） */
 
     /* 彈力（碰撞後速度剩幾成）。釘子原本 0.5，V1.70 依玩家意見降成 66% ＝ 0.33 */
     var E_PEG = 0.33;                           /* 釘子 */
@@ -57,6 +58,7 @@
     var HIT_DOT_R = 9, HIT_FLASH_S = 0.18;      /* 撞到釘子時的綠色光點：大小、珠子離開後再亮幾秒 */
     var DT = 1 / 240, MAX_SIM_S = 12;
     var SOFT_V = 45;                            /* 撞擊速度比這個慢就不反彈（停在珠子上時不會一直抖） */
+    var STUCK_S = 1.2;                          /* 沒有東西托住、又超過這麼久（秒）沒有再往下掉，才算卡住 */
 
     /* ── 純函式 ── */
     function plan(level) {
@@ -64,13 +66,16 @@
         var rows = Math.min(ALL_ROWS, Math.floor((Math.max(1, level) - 1) / LEVELS_PER_ROW) + 1);
         return { level: level, slots: SLOT_CYCLE[i], balls: BALL_CYCLE[i], rows: rows };
     }
-    /* 釘子：取「看不到彈珠」那 8 排裡最下面的 rows 排。由上往下數第 1、3、5、7 排在 (k+0.5)×64（7 根），其他排在 k×64（6 根） */
+    /* 釘子的左右位置：以檯面中線為準往兩側平均拉開，讓最旁邊那根跟邊緣的空隙剛好是 EDGE_GAP_D 倍的珠子直徑 */
+    var PEG_SPREAD = (BW / 2 - (2 * BALL_R * EDGE_GAP_D + PEG_R)) / (BW / 2 - PEG_W / 2);
+    function pegX(x) { return BW / 2 + (x - BW / 2) * PEG_SPREAD; }
+    /* 釘子：取「看不到彈珠」那 8 排裡最下面的 rows 排。由上往下數第 1、3、5、7 排 7 根（原位置 (k+0.5)×64），其他排 6 根（k×64），再往兩側拉開 */
     function makePegs(rows) {
         var pegs = [];
         for (var r = ALL_ROWS - rows; r < ALL_ROWS; r++) {
             var y = TOP_Y + r * ROW_GAP;
-            if (r % 2 === 0) for (var k = 0; k < BW / PEG_W; k++) pegs.push({ x: (k + 0.5) * PEG_W, y: y, row: r });
-            else for (var j = 1; j < BW / PEG_W; j++) pegs.push({ x: j * PEG_W, y: y, row: r });
+            if (r % 2 === 0) for (var k = 0; k < BW / PEG_W; k++) pegs.push({ x: pegX((k + 0.5) * PEG_W), y: y, row: r });
+            else for (var j = 1; j < BW / PEG_W; j++) pegs.push({ x: pegX(j * PEG_W), y: y, row: r });
         }
         return pegs;
     }
@@ -80,7 +85,7 @@
     function simulate(x0, vx0, slots, pegs, rest) {
         rest = rest || [];
         var x = kit.clamp(x0, BALL_R, BW - BALL_R), y = DROP_Y, vx = vx0, vy = 0, t = 0, W = BW / slots;
-        var xs = [x], ys = [y], hits = [], lastHit = {}, markX = x, markY = y, held = false, settled = false;
+        var xs = [x], ys = [y], hits = [], lastHit = {}, markX = x, markY = y, held = false, leaning = false, settled = false, lowY = y, lowT = 0;
         /* 撞上一個圓（中心 px,py、半徑 r）：重疊就推出去，正在靠近就反彈。沒碰到回傳 null，碰到回傳「往上托的程度」（法線的 y，負的＝從下面托住） */
         function bump(px, py, r, e) {
             var rr = BALL_R + r;
@@ -98,6 +103,7 @@
             for (i = 1; i < slots; i++) bump(i * W, kit.clamp(y, DIV_Y, BH), DIV_R, E_DIV);
             for (i = 0; i < rest.length; i++) {
                 n = bump(rest[i].x, rest[i].y, BALL_R, E_BALL);
+                if (n !== null) leaning = true;                     /* 靠著停住的珠子（不一定托得住） */
                 if (n !== null && n < -0.2) up = true;
             }
             if (x < BALL_R) { x = BALL_R; if (vx < 0) vx = -vx * E_WALL; }
@@ -118,10 +124,14 @@
             if (solids()) up = true;            /* 再解一次：同時碰到好幾樣東西時，才不會留下重疊 */
             if (up) { held = true; vx *= 1 - 3 * DT; }      /* 靠在珠子或底上：有一點摩擦力 */
             t += DT; xs.push(x); ys.push(y);
+            /* 保險：卡在釘子或隔板尖上（停住或原地晃）才往中央推一下。慢慢滾下釘頂不到 1 秒，不推——
+               玩家意見：被看不見的力量推走，感覺遊戲作弊 */
+            if (up || y > lowY + 3) { lowY = y; lowT = t; }
+            else if (t - lowT > STUCK_S && y < DIV_Y) { vx = (x < BW / 2 ? 1 : -1) * 170; vy = -60; lowT = t; }
             if (step % 48 === 47) {             /* 每 0.2 秒看一次 */
-                if (held && Math.abs(x - markX) < 1.5 && Math.abs(y - markY) < 1.5) { settled = true; break; }   /* 被托著、幾乎沒動：停穩了 */
-                if (!held && y - markY < 3 && y < DIV_Y) { vx = (x < BW / 2 ? 1 : -1) * 170; vy = -60; }        /* 卡在釘子、牆或隔板尖上：往中央推一下 */
-                markX = x; markY = y; held = false;
+                /* 被托著、或靠著別的珠子（例如夾在隔板尖和珠子中間），而且幾乎沒動：停穩了 */
+                if ((held || leaning) && Math.abs(x - markX) < 1.5 && Math.abs(y - markY) < 1.5) { settled = true; break; }
+                markX = x; markY = y; held = false; leaning = false;
             }
         }
         var n = xs.length - 1, k = n;
@@ -280,6 +290,7 @@
         function newBall(sim) { return { sim: sim, el: kit.svg('circle', { 'class': 'pinball-ball', cx: sim.xs[0], cy: sim.ys[0], r: BALL_R }, ballLayer), t0: null }; }
         function drop(x) {
             if (!canDrop()) return false;
+            zoneT.textContent = '';                                 /* 投下第一顆就把「左右拖曳，放開投珠」收掉，免得拿文字的位置當準星 */
             left--; tip(); info();
             var sim = simulate(x, kit.randFloat(-VX_JITTER, VX_JITTER, api.rand), q.slots, pegs, rest);
             var b = flying = newBall(sim);
@@ -349,7 +360,7 @@
         test: {
             plan: plan, boardPoint: boardPoint, makePegs: makePegs, simulate: simulate, pathAt: pathAt, activeHits: activeHits, replayPlan: replayPlan, emptySlots: emptySlots,
             SLOT_CYCLE: SLOT_CYCLE, BALL_CYCLE: BALL_CYCLE, MAX_ROWS: ALL_ROWS, MAX_LEVEL: MAX_LEVEL, TIME_S: TIME_S,
-            BW: BW, BH: BH, BALL_R: BALL_R, PEG_R: PEG_R, DIV_Y: DIV_Y, SLOT_H: SLOT_H, ROW0_Y: ROW0_Y, ROW_GAP: ROW_GAP, DROP_Y: DROP_Y, VX_JITTER: VX_JITTER,
+            BW: BW, BH: BH, EDGE_GAP_D: EDGE_GAP_D, BALL_R: BALL_R, PEG_R: PEG_R, DIV_Y: DIV_Y, SLOT_H: SLOT_H, ROW0_Y: ROW0_Y, ROW_GAP: ROW_GAP, DROP_Y: DROP_Y, VX_JITTER: VX_JITTER,
             E_PEG: E_PEG, REPLAY_S: REPLAY_S, REPLAY_MIN_MS: REPLAY_MIN_MS, REPLAY_MAX_MS: REPLAY_MAX_MS
         }
     };

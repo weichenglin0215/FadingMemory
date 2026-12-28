@@ -405,7 +405,7 @@
         stage.addEventListener('pointercancel', up);
 
         function flash(text) { msg.textContent = text; }  /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
-        /* 熊貓：平常坐在起點上面，搭好之後沿著路線走回地面 */
+        /* 熊貓：作答時一直坐在起點上（蓋住起點的方框沒關係，玩家意見 2026-12），搭好之後沿著路線走回地面 */
         var panda = null;
         if (window.Skin) {
             Skin.fx().clear();
@@ -413,10 +413,11 @@
             ['idle', 'happy', 'cry'].forEach(function (m) { panda.face[m] = Skin.img(panda.el, 'ghostleg-panda-' + m, -26, -29, 52, 56, pandaArt(m), 3); });
             panda.mood = function (m) { for (var k in panda.face) panda.face[k].style.display = k === m ? '' : 'none'; };
             panda.to = function (x, y, a) { panda.el.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (a || 0).toFixed(1) + ')'); };
-            panda.mood('idle'); panda.el.style.display = 'none';
-            /* 開場示範：熊貓在起點探頭跳兩下，看向綠色終點；終點冒出一圈圈光（只告訴玩家從哪到哪） */
+            var rest = function (hop) { panda.to(colX(q.start), Y_TOP - 28 - (hop || 0), 0); };     /* 坐在起點上；hop＝往上跳幾 px */
+            panda.mood('idle'); rest();
+            /* 開場示範：起點的熊貓跳兩下，綠色終點冒出一圈圈光（只告訴玩家從哪到哪） */
             Skin.intro(my, 'ghostleg', 350, function (fx) {
-                fx.play(2300, function (x, p, t) { if (drag || placed.length || locked) return false; var o = Skin.sv(board.svg), sx = o.x + colX(q.start) * o.k, sy = o.y + (Y_TOP - 28) * o.k, ex = o.x + colX(q.target) * o.k, ey = o.y + (Y_BOT + 30) * o.k, a = Math.min(1, p * 10) * (p > 0.88 ? (1 - p) / 0.12 : 1); x.globalAlpha = a; Skin.cast.panda(x, sx, sy - Math.abs(Math.sin(t / 190)) * 9, 0.58, { mood: 'happy', t: t }); for (var i = 0; i < 3; i++) { var u = (p * 2.6 + i / 3) % 1; x.globalAlpha = a * (1 - u); Skin.rr(x, ex - 24 - u * 16, ey - 24 - u * 16, 48 + u * 32, 48 + u * 32, 10 + u * 6); x.strokeStyle = '#2f9e4f'; x.lineWidth = 5 * (1 - u) + 1; x.stroke(); } });
+                fx.play(2300, function (x, p, t) { if (drag || placed.length || locked) { if (!locked) rest(); return false; } rest(p < 0.96 ? Math.abs(Math.sin(t / 190)) * 9 : 0); var o = Skin.sv(board.svg), ex = o.x + colX(q.target) * o.k, ey = o.y + (Y_BOT + 30) * o.k, a = Math.min(1, p * 10) * (p > 0.88 ? (1 - p) / 0.12 : 1); x.globalAlpha = a; for (var i = 0; i < 3; i++) { var u = (p * 2.6 + i / 3) % 1; x.globalAlpha = a * (1 - u); Skin.rr(x, ex - 24 - u * 16, ey - 24 - u * 16, 48 + u * 32, 48 + u * 32, 10 + u * 6); x.strokeStyle = '#2f9e4f'; x.lineWidth = 5 * (1 - u) + 1; x.stroke(); } });
             });
         }
         function syncSteps() { api.steps(NEED, Math.max(0, NEED - placed.length)); }       /* 步數倒數橫條：還要畫幾條橫線（畫一條少一格，刪掉一條加回一格） */

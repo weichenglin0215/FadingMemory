@@ -117,16 +117,15 @@ ok(stats[30].short > stats[1].short * 1.2 && stats[30].turns > stats[1].turns + 
   ok(!T.validRope(fine, { x0: 60, x1: 300, y0: 0, y1: 400 }), 'leaving the box is rejected'); }
 // 球的位置
 { const L = T.makeLevel(5, H, rnd, W); const pts = L.L.pts; const mid = pts[pts.length >> 1]; const q = T.pointAt(pts, mid.s); ok(Math.abs(q.x - mid.x) < 1e-6 && Math.abs(q.y - mid.y) < 1e-6, 'pointAt'); ok(T.pointAt(pts, -1) === pts[0] && T.pointAt(pts, 1e9) === pts[pts.length - 1], 'pointAt ends'); }
-// 虛線的紅/白段長度，左右明顯不同
-// V1.43.0：左右兩條虛線的紅白間距要接近、段數（長度 ÷ 週期）幾乎一樣，沒辦法靠數段數猜哪條短
-for (let k = 0; k < 400; k++) {
-  const lenS = 600 + rnd() * 900, ratio = 1 + (0.03 + rnd() * 0.27), shortIsL = rnd() < 0.5, lenL = shortIsL ? lenS : lenS * ratio, lenR = shortIsL ? lenS * ratio : lenS;
-  const d = T.dashFor(rnd, lenL, lenR), pL = d.L[0] + d.L[1], pR = d.R[0] + d.R[1], nL = lenL / pL, nR = lenR / pR;
-  ok(Math.abs(nL / nR - 1) <= 0.075, '兩條的虛線段數只差幾 %：' + (nL / nR).toFixed(3));
-  ok(Math.abs(pL / pR - 1) <= 0.4, '兩條的紅白週期接近：' + (pL / pR).toFixed(3));
-  ok(d.L[0] >= 2 && d.L[1] >= 2 && d.R[0] >= 2 && d.R[1] >= 2, '紅段、白段都看得見');
-}
-{ let longMore = 0, shortMore = 0; for (let k = 0; k < 400; k++) { const d = T.dashFor(rnd, 1000, 1100), nS = 1000 / (d.L[0] + d.L[1]), nLg = 1100 / (d.R[0] + d.R[1]); if (nLg > nS) longMore++; else shortMore++; } ok(longMore > 40 && shortMore > 40, '段數有時長的多、有時短的多（誤導）：' + longMore + '/' + shortMore); }
+// 虛線的紅/白段長度：兩條要明顯不同，而且哪一條長跟繩子長短無關（2026-12 玩家意見）
+{ let leftBig = 0;
+  for (let k = 0; k < 400; k++) {
+    const d = T.dashFor(rnd), pL = d.L[0] + d.L[1], pR = d.R[0] + d.R[1], big = Math.max(pL, pR), small = Math.min(pL, pR);
+    ok(big / small >= T.DASH_RATIO[0] - 0.02 && big / small <= T.DASH_RATIO[1] + 0.02, '兩條的紅白週期明顯不同：' + (big / small).toFixed(2));
+    ok(small >= T.DASH_PERIODS[0] - 0.2 && d.L[0] >= 16 && d.L[1] >= 12 && d.R[0] >= 16 && d.R[1] >= 12, '紅段、白段都夠長：' + d.L + ' / ' + d.R);
+    if (pL > pR) leftBig++;
+  }
+  ok(leftBig > 160 && leftBig < 240, '左右各約一半拿長週期：' + leftBig); }
 // 揭曉的鏡頭：剩下那一段路很短才放大；框跟場地同寬高比、不超出場地、一定框得住那一段路
 {
   const FW = 472, FH = 560;

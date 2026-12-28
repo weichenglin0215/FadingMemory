@@ -939,10 +939,13 @@
     };
     /* kit.entryNotice(id, from)：從第 from 關開場（from > 1）時，在畫面下方跳一個小提示告訴玩家「這次是從哪一關開始」。
        Dlg.toast 是彈窗公版的短暫小提示（見 js/dialog.js）；在 Node 測試環境沒有 Dlg 就什麼都不做。 */
+    var ENTRY_NOTICE_MS = 1000;                  /* 停多久就淡出（玩家意見：太久會遮住遊戲畫面） */
     kit.entryNotice = function (id, from) {
         if (!(from > 1) || !global.Dlg || !Dlg.toast) return;
         if (global.DevMode && global.DevMode.on()) { Dlg.toast('測試模式：從第 ' + from + ' 關開始，不記錄成績'); return; }
-        Dlg.toast('你最高玩到第 ' + kit.levelBest(id) + ' 關，這次從第 ' + from + ' 關開始');
+        /* from 是「已經過了的最佳關卡」。玩家自己從主選單挑了更前面的關卡時，就不說「接續最佳成績」 */
+        var picked = from < kit.levelBest(id) - kit.ENTRY_BACK;
+        Dlg.toast((picked ? '從第 ' : '接續從最佳成績第 ') + from + ' 關開始', ENTRY_NOTICE_MS);
     };
 
     /* 匯出 REDUCED，並把 kit 掛到 Reaction 底下 */

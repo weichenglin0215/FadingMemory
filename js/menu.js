@@ -99,7 +99,7 @@
         { id: 'illusion', name: '錯覺大師', cat: 'visual', img: 'img/reaction/illusion.png' },
         { id: 'diff', name: '哪裡怪怪的', cat: 'visual', img: 'img/reaction/diff.png' },
         { id: 'findsquare', name: '找正方形', cat: 'visual', img: 'img/reaction/findsquare.png' },
-        { id: 'candy', name: '幾顆糖', cat: 'guess', img: 'img/reaction/candy.png' },
+        { id: 'candy', name: '幾條魚', cat: 'guess', img: 'img/reaction/candy.png' },
         { id: 'bread', name: '秤麵包重量', cat: 'guess', img: 'img/reaction/bread.png' },
         { id: 'numline', name: '數線落點', cat: 'number', img: 'img/reaction/numline.png' },
         { id: 'curves', name: '誰先到？', cat: 'guess', img: 'img/reaction/curves.png' },
@@ -262,23 +262,27 @@
     var UPD_DAYS = 14;           /* 改版幾天內算「改版了」 */
     var NEW_MAX = 3;             /* 一次最多放幾款「新上架」（其餘名額給改版；改版的不夠，才用更多新上架補滿） */
     var NEWEST = [
+        { id: 'mergechar', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'colorrecall', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'beans', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'bread', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'candy', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'floatstack', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'rocketland', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'curves', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'fridge', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'pinball', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
+        { id: 'bounce', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
         { id: 'area', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'balloon', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
-        { id: 'beans', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'blindcircle', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
-        { id: 'bounce', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
-        { id: 'bread', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'cake', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
-        { id: 'candy', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'catroad', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
-        { id: 'colorrecall', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'cups', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
-        { id: 'curves', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'diff', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'dishes', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'eyebrow', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'flashlight', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
-        { id: 'floatstack', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'followme', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'ghostleg', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
         { id: 'ghostleg2', kind: 'upd', date: '2026-12-26', ver: 'V1.73.0.0' },
@@ -466,8 +470,11 @@
     var LONG_PRESS_MOVE = 10;                   /* 手指按住後移動超過幾個螢幕像素，就當作是在捲動、不算長按 */
     var LV_COLS = 5;                            /* 「選擇關卡」矩陣每一排幾格 */
     var ENTRY_BACK = 1;                         /* 優待關卡＝最佳關卡 − ENTRY_BACK（要跟 js/reaction_kit.js 的 kit.ENTRY_BACK 一樣；t_entrylevel.js 檢查） */
+    /* 不分關卡、一定從頭開始的遊戲：以前玩過留下的關卡紀錄不算，長按不出「選擇關卡」 */
+    var NO_LEVEL_PICK = { fridge: true };
     /* 這款遊戲玩家到過的最高關卡（沒玩過、或不是闖關遊戲＝0） */
     function levelBestOf(id) {
+        if (NO_LEVEL_PICK[id]) return 0;
         var v = UI.store.get('fm.reaction.lvbest.' + id, 0);
         return typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0;
     }

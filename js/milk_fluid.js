@@ -5,6 +5,9 @@
      · 畫面只輸出「牛奶顏色＋透明度」疊在茶的上面——混出來的顏色一定介於茶色和牛奶色之間，不會比茶深、不會灰濁。
      · 牛奶雲會慢慢淡掉（參數 fade），最後整杯就是遊戲算出來的那個均勻混色。
    用法：var F = MilkFluid(canvas, 參數); F.reset(); 每個畫格 F.frame(dt, 是否正在倒, 暫時改掉的參數或 null); F.draw(牛奶色, 液面在畫布高度的比例)
+   彩色顏料（記色調色，js/reaction_colorrecall.js）：reset 之後設 F.o.mode = 1（整格都是液體、沒有液面），自己往 F.src 放色點
+   { x, y, r, c:[r,g,b] 0～1 }，F.frame 的第 4 個參數可以給「手指攪動」{ x, y, r, vx, vy }，畫面用 F.drawColor(模擬裡的上緣 y, 高度)
+   （畫布對到模擬的 x 100～400）。染料的 rgb 是「顏色 × 濃度」、alpha 是濃度，牛奶只用 r，不受影響。
    ═══════════════════════════════════════════════════════════════════ */
 (function (g) {
   'use strict';
@@ -53,8 +56,8 @@ void main(){I=ivec2(gl_FragCoord.xy);vec4 m=mk(ivec2(0));vec2 v=texelFetch(V,I,0
     var pN = G.prog(null, HEAD + `uniform float uSt,uK;uniform vec2 uW;out vec4 o;void main(){ivec2 i=ivec2(gl_FragCoord.xy),z=textureSize(Q,0);vec4 c=texelFetch(Q,i,0),m=texture(M,uv);o=c;if(uK<=0.)return;bool sd=m.r<0.;if(sd||m.a>.5)return;vec4 s=vec4(0.);
   for(int k=0;k<4;k++){ivec2 e=(k==0?ivec2(1,0):k==1?ivec2(-1,0):k==2?ivec2(0,1):ivec2(0,-1))*int(uSt),j=i+e;if(j.x<0||j.y<0||j.x>=z.x||j.y>=z.y)continue;vec4 n=texture(M,(vec2(j)+.5)/vec2(z));if(n.a>.5)continue;if(n.r<0.){if(uW.x>.5)s+=uW.y*(vec4(n.yz,0.,0.)-c);continue;}s+=texelFetch(Q,j,0)-c;}
   o=c+uK*s;}`);
-    var pS = G.prog(null, HEAD + `uniform float uLn,uKeep;uniform vec4 uSp[4];uniform vec3 uSc[4];uniform float uIn;out vec4 o;void main(){vec2 p=uv*S;vec4 c=texture(Q,uv);if(uMode==2&&p.y<uSurf+2.)c=texture(Q,vec2(p.x,uSurf+3.)/S);for(int i=0;i<4;i++)if(uSp[i].w>0.)c.rgb=mix(c.rgb,uSc[i],uSp[i].w*smoothstep(uSp[i].z,uSp[i].z*.75,distance(p,uSp[i].xy)));
-  if(uMode==0&&p.y<12.){float k=floor((p.x-7.)/uLn),f=fract((p.x-7.)/uLn);float on=smoothstep(.0,.12,f)*smoothstep(1.,.88,f);int q=int(mod(k,6.));c.rgb=uIn<1.?vec3(0.):on*vec3(q==0,q==2,q==4);}c.rgb*=uKeep;o=c;}`);
+    var pS = G.prog(null, HEAD + `uniform float uLn,uKeep;uniform vec4 uSp[4];uniform vec3 uSc[4];uniform float uIn;out vec4 o;void main(){vec2 p=uv*S;vec4 c=texture(Q,uv);if(uMode==2&&p.y<uSurf+2.)c=texture(Q,vec2(p.x,uSurf+3.)/S);for(int i=0;i<4;i++)if(uSp[i].w>0.)c=mix(c,vec4(uSc[i],1.),uSp[i].w*smoothstep(uSp[i].z,uSp[i].z*.75,distance(p,uSp[i].xy)));
+  if(uMode==0&&p.y<12.){float k=floor((p.x-7.)/uLn),f=fract((p.x-7.)/uLn);float on=smoothstep(.0,.12,f)*smoothstep(1.,.88,f);int q=int(mod(k,6.));c.rgb=uIn<1.?vec3(0.):on*vec3(q==0,q==2,q==4);}c*=uKeep;o=c;}`);
     var pV = G.prog(null, `uniform sampler2D D;uniform vec3 uMilk;uniform float uTop,uSurf,uDen,uAlpha;out vec4 o;
 void main(){float y=1.-uv.y;if(y<uTop){o=vec4(0.);return;}vec2 p=vec2(100.+uv.x*300.,uSurf+(y-uTop)/(1.-uTop)*(770.-uSurf));
   float d=max(texture(D,p/vec2(500.,850.)).r,0.);float a=(1.-exp(-d*uDen))*uAlpha;o=vec4(uMilk*a,a);}`);
@@ -80,7 +83,7 @@ void main(){float y=1.-uv.y;if(y<uTop){o=vec4(0.);return;}vec2 p=vec2(100.+uv.x*
       F.o = { mode: 2, buoy: PARAM.buoy, vort: PARAM.vort, damp: PARAM.damp, inflow: 0, surf: SURF }; F.bodies = []; F.jet = null; F.src = []; F.T = 0; F.left = 0; F.au = 0; F.t = 0;
     };
     /* 一個畫格：pouring＝正在倒牛奶（牛奶從液面上方左右稍微擺動著沖下去） */
-    F.frame = function (dt, pouring, over) {
+    F.frame = function (dt, pouring, over, stir) {
       P = over ? Object.assign({}, PARAM, over) : PARAM;
       dt = Math.min(Math.min(dt, 1 / 30) * P.speed, 1 / 12); F.t += dt;     /* 一步最多走 1/12 秒，時間快慢調很大也不會爆掉 */
       var o = F.o;
@@ -90,10 +93,16 @@ void main(){float y=1.-uv.y;if(y<uTop){o=vec4(0.);return;}vec2 p=vec2(100.+uv.x*
         var x = 250 + P.pourSway * Math.sin(F.t * 1.1 - 1);
         F.jet = { x: x, y: o.surf + 16, r: P.pourR, vx: 0, vy: P.pourSpeed, rate: P.pourRate };
         F.src.push({ x: x, y: o.surf + 15, r: P.pourR * .75, c: [1, 0, 0] });
-      } else F.jet = null;
+      } else F.jet = stir || null;
       F.step(dt);
     };
     F.draw = function (milk, top) { G.draw(pV, null, { D: dye.a, uMilk: [milk[0] / 255, milk[1] / 255, milk[2] / 255], uTop: top, uSurf: SURF, uDen: PARAM.density, uAlpha: PARAM.alpha }); };
+    var pC = null;                                  /* 彩色顏料的畫法（用到才編譯） */
+    F.drawColor = function (y0, h) {
+      if (!pC) pC = G.prog(null, `uniform sampler2D D;uniform float uY0,uH,uDen,uAlpha;out vec4 o;void main(){vec2 p=vec2(100.+uv.x*300.,uY0+(1.-uv.y)*uH);
+  vec4 c=texture(D,p/vec2(500.,850.));float d=max(c.a,0.);float a=(1.-exp(-d*uDen))*uAlpha;o=vec4(clamp(c.rgb/max(d,1e-4),0.,1.)*a,a);}`);
+      G.draw(pC, null, { D: dye.a, uY0: y0, uH: h, uDen: PARAM.density, uAlpha: PARAM.alpha });
+    };
     F.reset();
     return F;
   };

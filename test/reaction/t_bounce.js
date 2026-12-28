@@ -13,16 +13,17 @@ ok(T.BALL_R * 2 < T.W && T.BALL_R * 2 > 0.5 * T.W, 'ball is narrower than a slot
 ok(T.W - 2 * T.PEG_R > 2 * T.BALL_R, 'gap between two pegs is wider than the ball');
 const rows = {}; T.PEGS.forEach(p => { (rows[p.row] = rows[p.row] || []).push(p.x); });
 ok(Object.keys(rows).length === T.ROWS, 'peg rows');
+// 玩家意見（2026-12）：釘子往兩側平均拉開，最旁邊那根跟邊緣的空隙＝珠子直徑的 1/3
+const edgeX = 2 * T.BALL_R * T.EDGE_GAP_D + T.PEG_R, spread = (T.BW / 2 - edgeX) / (T.BW / 2 - T.W / 2);
+ok(near(T.EDGE_GAP_D, 1 / 3) && spread > 1, '空隙是珠子直徑的 1/3，釘子比原本更靠外側');
 Object.keys(rows).forEach(r => {
   const xs = rows[r].slice().sort((a, b) => a - b);
-  for (let i = 1; i < xs.length; i++) ok(near(xs[i] - xs[i - 1], T.W), 'peg spacing = slot width in row ' + r);
-  /* 單數排（程式的 r＝0,2,4,6＝畫面第 1、3、5、7 排）在收集口中央、雙數排在分隔線上（錯開半格）*/
-  xs.forEach(x => ok(near(((x / T.W) % 1 + 1) % 1, r % 2 === 0 ? 0.5 : 0), 'peg offset row ' + r + ' x=' + x));
-  // 第 1、3、5、7 排最左與最右也有一根釘子（跟其他釘子一樣相隔 w）：共 7 根，從 w/2 到 BW − w/2；其他排 6 根
-  if (r % 2 === 0) ok(xs.length === 7 && near(xs[0], T.W / 2) && near(xs[6], T.BW - T.W / 2), 'rows 1,3,5,7 (r=' + r + ') include pegs at both walls: ' + xs.join(','));
-  else ok(xs.length === 6 && near(xs[0], T.W) && near(xs[5], T.BW - T.W), 'rows 2,4,6,8 (r=' + r + ') have 6 pegs');
+  for (let i = 1; i < xs.length; i++) ok(near(xs[i] - xs[i - 1], T.W * spread), 'peg spacing is even in row ' + r);
+  ok(near(xs[0] + xs[xs.length - 1], T.BW), 'row ' + r + ' is centred');
+  if (r % 2 === 0) ok(xs.length === 7 && near(xs[0], edgeX) && near(xs[6], T.BW - edgeX), 'rows 1,3,5,7 (r=' + r + ') reach the walls: ' + xs.join(','));
+  else ok(xs.length === 6 && xs[0] - T.PEG_R > 2 * T.BALL_R, 'rows 2,4,6,8 (r=' + r + ') have 6 pegs, and the ball fits between them and the wall');
 });
-ok(T.PEGS.every(p => p.x > T.BALL_R && p.x < T.BW - T.BALL_R), 'no peg inside the wall margin');
+ok(T.PEGS.every(p => p.x - T.PEG_R > 0 && p.x + T.PEG_R < T.BW), 'every peg is inside the board');
 
 // ═══ 關卡：簾子高度的基數從第 1 關的 CURTAIN_BASE[0] 線性升到第 RAMP_LEVELS 關的 CURTAIN_BASE[1]，之後維持；最後一關是 LAST_LEVEL ═══
 const stepB = (T.CURTAIN_BASE[1] - T.CURTAIN_BASE[0]) / (T.RAMP_LEVELS - 1);
@@ -146,7 +147,8 @@ ok(near(p0.x, 224) && near(p0.y, T.BALL_R + 4) && pEnd.y >= T.DIV_Y - 1e-6 && pM
   const iLayout = src.indexOf('layoutCurtain(hiddenH(level + 1));'), iStart = src.indexOf('my.after(400, startLevel)');
   ok(iLayout > 0 && iStart > iLayout, '開局版面在 400 毫秒的 startLevel 之前就擺好了');
   ok(/T\.setHead\('第 ' \+ \(level \+ 1\) \+ ' 關'\)/.test(src), '開局標題一開始就有字（檯子不會往上偏；V1.58.0 改成資訊區 kit.top 的 T.setHead）');
-  ok(/y: curtainY\(level \+ 1\), width: BW, height: hiddenH\(level \+ 1\)/.test(src), '簾子一開始就是這一關的高度');
+  ok(/cloth\.forEach\(function \(r\) \{ r\.setAttribute\('y', cy\); r\.setAttribute\('height', hh\); \}\);/.test(src) && !/Skin\.pat\('bounce-curtain'/.test(src), '簾子一開始就由 layoutCurtain 擺成這一關的高度（矩形、不用圖片花紋）');
+  ok(/if \(marbleEl\) ball\.style\.display = 'none';/.test(src), '有玻璃珠圖時，舊的橘色圓藏起來');
   ok(/function choose\(s\) \{\s*if \(state !== 'fall' \|\| !armed\) return;/.test(src), '還沒 armed（珠子沒掉完）時點了沒反應');
   ok(/if \(t >= cur\.sim\.tLand\) \{\s*setArmed\(true\);/.test(src), '珠子掉到底（tLand）才 setArmed(true)（V1.58.0：同一個時間點開始猜收集口的倒數）');
   ok(/classList\.toggle\('bounce-slot--wait', !on\)/.test(src) && /\.bounce-slot--wait \{[^}]*opacity: 0\.35;[^}]*pointer-events: none;/.test(css), '還沒掉完：收集口按鈕半透明、點不到');
@@ -167,6 +169,8 @@ ok(T.flashRows(1) === T.ROWS && T.flashRows(5) === T.ROWS && T.flashRows(6) === 
     last.forEach(i => { if (T.PEGS[i].row >= T.ROWS - 2) badRow++; });
   }
   ok(touched > 200 && badRow === 0 && early === 0, '模擬記下碰到釘子的時段（平均每顆 ' + (touched / 200).toFixed(1) + ' 次）；碰到才亮、被排除的排不亮'); }
+// 珠子正正地掉在任何一根釘子正上方（沒有左右速度）也不會永遠頂在上面
+T.PEGS.forEach(p => { const s = T.simulate(Math.max(T.BALL_R, Math.min(T.BW - T.BALL_R, p.x)), 0, T.G_FALL, 1); ok(s.ys[s.ys.length - 1] >= T.DIV_Y - 1, '掉在釘子正上方也掉得下去 x=' + p.x.toFixed(1) + ' y=' + p.y); });
 ok(T.DIV_TOPS.length === T.SLOTS - 1 && T.DIV_TOPS.every(p => p.y === T.DIV_Y && p.x % T.W === 0), '每條分隔線頂端有一個撞擊點');
 { let overlap = 0, n = 0;
   for (let k = 0; k < 600; k++) {

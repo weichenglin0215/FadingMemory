@@ -1247,7 +1247,7 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('invoice',      '對發票', 'max', 1, 500),
     ('diff',         '哪裡怪怪的', 'max', 1, 200),
     ('bread',        '秤麵包重量', 'max', 1, 200),
-    ('candy',        '幾顆糖', 'max', 1, 500),
+    ('candy',        '幾條魚', 'max', 1, 500),
     ('curves',       '誰先到？', 'max', 1, 200),
     ('rps',          '猜拳必贏', 'max', 1, 200),
     ('balloon',      '吹氣球', 'max', 1, 130000),

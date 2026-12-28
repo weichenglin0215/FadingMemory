@@ -58,14 +58,21 @@
     fill: var(--c-bad);                                 /* SVG 圖形的填色：主題變數 --c-bad */
 }
 
-/* 秤的底座 */
+/* 天平的支柱、底座、秤盤立柱 */
 .bread-sbase {
     fill: #D8D2C0;                                      /* SVG 圖形的填色：#D8D2C0 */
     stroke: var(--c-ink-soft);                          /* SVG 線條顏色：主題變數 --c-ink-soft */
     stroke-width: 4px;                                  /* SVG 線條粗細：4px */
 }
 
-/* 秤的液晶螢幕 */
+/* 天平的橫桿與支點 */
+.bread-beam {
+    fill: #B9B29C;                                      /* SVG 圖形的填色：#B9B29C */
+    stroke: var(--c-ink-soft);                          /* SVG 線條顏色：主題變數 --c-ink-soft */
+    stroke-width: 3px;                                  /* SVG 線條粗細：3px */
+}
+
+/* 秤盤下方的重量牌 */
 .bread-slcd {
     fill: #263238;                                      /* SVG 圖形的填色：#263238 */
 }
@@ -73,7 +80,7 @@
 /* 秤上的克數 */
 .bread-sgram {
     fill: #8FA29A;                                      /* SVG 圖形的填色：#8FA29A */
-    font-size: 34px;                                    /* 字級：34px */
+    font-size: 30px;                                    /* 字級：30px */
     font-weight: 800;                                   /* 字重（粗細）800（400 一般、700 粗體） */
     font-family: var(--font-ui);                        /* 字型：主題變數 --font-ui */
     font-variant-numeric: tabular-nums;                 /* 數字等寬顯示（數字跳動時版面不抖） */
@@ -119,7 +126,7 @@
     opacity: 1;                                         /* 透明度 1（1＝完全不透明、0＝全透明） */
 }
 
-/* 切下來的麵包片 */
+/* 秤盤 */
 .bread-splat {
     fill: #B9B29C;                                      /* SVG 圖形的填色：#B9B29C */
     stroke: var(--c-ink-soft);                          /* SVG 線條顏色：主題變數 --c-ink-soft */
@@ -173,11 +180,16 @@
     stroke-width: 1.5;
 }
 
-/* 電子秤：白色烤漆機身＋不鏽鋼秤盤 */
+/* 天平秤：白色烤漆立柱與底座＋黃銅橫桿＋不鏽鋼秤盤 */
 .bread-sbase {
     fill: hsl(40, 60%, 97%);
     stroke: var(--sk-side);
     filter: none;
+}
+
+.bread-beam {
+    fill: hsl(42, 72%, 62%);
+    stroke: var(--sk-side);
 }
 
 .bread-slcd {

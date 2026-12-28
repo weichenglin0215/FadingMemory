@@ -437,6 +437,7 @@ var PRECACHE = [
     'js/mascot.js',
     'js/menu.js',
     'js/menu_nav.js',
+    'js/mergechar_bank.js',
     'js/messages.js',
     'js/milk_fluid.js',
     'js/numgrid_help.js',

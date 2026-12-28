@@ -6,11 +6,11 @@
    ───────────────────────────────────────────────────────────────────
    · 幾何（單位：檯面座標 px，w＝收集口寬度＝64）：
         - 檯面寬 7w＝448；收集口 7 個；珠子直徑＝0.8w（半徑 25.6）；
-        - 釘子很小（半徑 4），同一列的釘子相隔 w；奇偶列錯開半格（單數列在收集口中央，雙數列在收集口分隔線上），
-          所以珠子上下兩列永遠「正對著」一根釘子，一定會被彈開；兩根釘子的間隙 w − 8 = 56 > 珠子直徑 51.2，
+        - 釘子很小（半徑 4），同一列的釘子間隔一樣；奇偶列錯開半格，
+          所以珠子上下兩列永遠「正對著」一根釘子，一定會被彈開；兩根釘子的間隙比珠子直徑大，
           珠子對準縫隙時過得去，只是不容易剛好。
-        - 從上面數下來的第 1、3、5、7 排（在收集口中央的那幾排）最左與最右也各放一根釘子（一樣相隔 w），
-          不然珠子貼著左右牆時會一路直直掉到最底下，變得太好猜。
+        - 從上面數下來的第 1、3、5、7 排有 7 根、其他排 6 根。整排以檯面中線為準往兩側平均拉開（玩家意見 2026-12），
+          最旁邊那根跟邊緣的空隙＝珠子直徑的 1/3（EDGE_GAP_D）：貼牆的珠子碰到它會自己往中央滾，不會卡在上面。
         - 簾子蓋住的高度＝收集口高度 SLOT_H ＋ LEAD_BALLS × 基數 × 珠子半徑（基數隨關卡變高，見下面）。
    · 關卡（單位：關）：簾子高度的「基數」第 1 關是 CURTAIN_BASE[0]（1），線性升高，第 RAMP_LEVELS 關起是 CURTAIN_BASE[1]（11）；
      最後一關是第 LAST_LEVEL（32）關，沒人過得了。
@@ -22,9 +22,8 @@
      玩家意見：只有前者的話，珠子看起來已經撞上直立隔板卻沒有彈開，撞擊點比看到的低。
    · 釘子提示（降低低關卡的難度）：珠子碰到釘子的那一刻，釘子上閃一下綠色圓點，畫在簾子上面（被蓋住的釘子也看得到）。
      第 1～5 關每一排都會閃；之後每 HIT_ROW_EVERY 關，最下面多一排不閃（第 6 關起最下面 1 排、第 11 關起 2 排、第 16 關起 3 排……）。
-   · 為了不會卡住：珠子若幾乎沒有往下掉，就給一個朝檯面中央的推力。最左最右的釘子離牆只有 32px，珠子可能
-     「靠著牆停在釘子頂端」（夾在牆和釘子之間），要約 100 px/秒以上的水平速度才爬得過釘子頂，所以這種情況
-     每 0.25 秒檢查、直接推 130 px/秒（一般卡住還是每 0.5 秒推 70 px/秒；只推 70 的話夾住的珠子永遠推不動）。
+   · 為了不會卡住（保險）：珠子每 0.5 秒檢查一次，左右上下都完全沒動才朝檯面中央推一下。慢慢滾下釘頂的不推
+     （玩家意見 2026-12：被看不見的力量推走，感覺遊戲作弊；釘子移到邊上之後，模擬裡不推也不會卡住）。
    · V1.39.0（玩家回饋）：
         - 開局的畫面不再「閃一下」：標題、提示文字、簾子與收集口按鈕在 mount 當下就擺好（以前要等 400 毫秒的 startLevel 才擺，
           那之前收集口按鈕是壓扁的、疊在檯子最上緣，標題與提示是空的所以檯子整個往上偏）。
@@ -64,6 +63,7 @@
     var DIV_R = 2;                                  /* 直立隔板頂端那個撞擊點的半徑（px，＝隔板線條粗細的一半） */
     /* 釘子列距 52px、第一列的 y、共 8 列 */
     var ROW_GAP = 52, ROW0_Y = 70, ROWS = 8;
+    var EDGE_GAP_D = 1 / 3;                         /* 最旁邊的釘子跟檯面邊緣的空隙＝珠子直徑的幾倍（小於 1：珠子不會卡在牆和釘子中間） */
     var SLOT_H = 60, LEAD_BALLS = 1.5;              /* SLOT_H：下方收集口的高度（px）；LEAD_BALLS：簾子除了蓋住收集口，再多蓋「幾顆珠子的高度」的倍數（簾子高度＝SLOT_H ＋ LEAD_BALLS × 基數 × 珠子半徑） */
     var BH = 560;                                   /* 檯面（珠子彈來彈去的地方）的高度（px） */
     /* 簾子高度的「基數」：第 1 關 → 第 RAMP_LEVELS 關線性升高，之後維持最高。
@@ -81,9 +81,8 @@
     var DROP_MIN = W * 1.0;                     /* 珠子從上方掉下來的位置：離左右牆至少一個收集口寬（太靠牆的落點會讓結果偏向兩邊）*/
     /* DT：物理模擬的時間步長（1/240 秒）；MAX_SIM_S 最多模擬 12 秒（保險） */
     var DT = 1 / 240, MAX_SIM_S = 12;
-    /* 防卡住的推力：NUDGE_V＝一般卡住時的推力（px/秒）；夾在牆和邊上那根釘子之間時，每 WALL_STEPS 步（60 步＝0.25 秒）檢查一次，推 NUDGE_WALL px/秒 */
     var TIME_S = 45;                            /* 珠子掉完之後，猜哪一個收集口的時間限制（秒，V1.58.0，給得很寬裕）：時間到就算猜錯 */
-    var NUDGE_V = 70, NUDGE_WALL = 130, WALL_STEPS = 60;
+    var NUDGE_V = 70, STUCK_STEPS = 120, STUCK_PX = 0.5;     /* 每 STUCK_STEPS 步（120＝0.5 秒）看一次，移動不到 STUCK_PX 才推 NUDGE_V px/秒 */
     /* 釘子提示：碰到時閃綠點 */
     var HIT_ROW_EVERY = 5;                      /* 每過幾關，最下面多一排釘子不再閃（前 HIT_ROW_EVERY 關每一排都閃） */
     var HIT_FLASH_S = 0.18;                     /* 珠子離開之後綠點再亮多久（秒）：碰撞只有一瞬間，不多亮一下眼睛看不到 */
@@ -106,16 +105,19 @@
     function hiddenH(level) { return SLOT_H + LEAD_BALLS * baseAt(level) * BALL_R; }
     /* 這一關簾子上緣的 y 座標 */
     function curtainY(level) { return BH - hiddenH(level); }
+    /* 釘子的左右位置：以檯面中線為準往兩側平均拉開（玩家意見 2026-12），讓最旁邊那根跟邊緣的空隙剛好是 EDGE_GAP_D 倍的珠子直徑。
+       珠子貼著牆時中心一定在那根釘子的內側，碰到會自己往中央滾，不會卡在釘子上等著被推 */
+    var PEG_SPREAD = (BW / 2 - (2 * BALL_R * EDGE_GAP_D + PEG_R)) / (BW / 2 - W / 2);
+    function pegX(x) { return BW / 2 + (x - BW / 2) * PEG_SPREAD; }
     /* 全部釘子的位置：單數列（第 1、3、5、7 排）在收集口中央、雙數列在分隔線上，這樣上下兩列互相錯開半格，珠子一定會碰到釘子 */
     /* 全部釘子：程式裡 r＝0,2,4,6 那幾排（畫面上第 1、3、5、7 排）在收集口中央 (k+0.5)w，k=0..6（含最左最右）；其他排在分隔線 k·w，k=1..6 */
     function makePegs() {
         var pegs = [];
         for (var r = 0; r < ROWS; r++) {
             var y = ROW0_Y + r * ROW_GAP;
-            /* 收集口中央那幾排：最左（x=32）與最右（x=416）也放一根，跟其他釘子一樣相隔 w；
-               不放的話珠子貼著牆就會直接掉到底（離牆 32px 的釘子會讓珠子停在釘子頂端靠著牆，靠 simulate 的推力解決） */
-            if (r % 2 === 0) for (var k = 0; k < SLOTS; k++) pegs.push({ x: (k + 0.5) * W, y: y, row: r });
-            else for (var k2 = 1; k2 < SLOTS; k2++) pegs.push({ x: k2 * W, y: y, row: r });
+            /* 7 根的那幾排：最左與最右那根靠近牆邊，不放的話珠子貼著牆就會直接掉到底 */
+            if (r % 2 === 0) for (var k = 0; k < SLOTS; k++) pegs.push({ x: pegX((k + 0.5) * W), y: y, row: r });
+            else for (var k2 = 1; k2 < SLOTS; k2++) pegs.push({ x: pegX(k2 * W), y: y, row: r });
         }
         return pegs;
     }
@@ -137,7 +139,7 @@
        tSee（珠子最後一次「整顆都在簾子上緣之上」的時間＝玩家看到的最後位置，揭曉的分界點）, steps, hits（碰到釘子的時段） } */
     function simulate(x0, vx0, g, level) {
         var cy = curtainY(level || 1);
-        var x = x0, y = BALL_R + 4, vx = vx0, vy = 0, xs = [x], ys = [y], t = 0, yMark = y, yMarkW = y, tHide = null, tSee = 0, tCross = null, nudged = 0;
+        var x = x0, y = BALL_R + 4, vx = vx0, vy = 0, xs = [x], ys = [y], t = 0, xMark = x, yMark = y, tHide = null, tSee = 0, tCross = null, nudged = 0;
         var hits = [], lastHit = {};                    /* hits：碰到釘子的時段；lastHit[釘子編號]＝這根釘子最近一筆在 hits 裡的位置（連續碰著就延長同一筆） */
         /* 珠子撞上一個圓形撞擊點（中心 p、半徑 r）：重疊就把珠子推出去，正在靠近的話讓速度沿碰撞方向反彈。回傳有沒有碰到 */
         function bump(p, r) {
@@ -170,7 +172,7 @@
             }
             /* 直立隔板的頂端（第二個撞擊點；第一個是下面「中心越過 DIV_Y 就算掉進去」） */
             for (var j = 0; j < DIV_TOPS.length; j++) bump(DIV_TOPS[j], DIV_R);
-            /* 釘子把珠子往外推的時候，貼牆的珠子可能被推進牆裡（最左最右的釘子離牆只有 32px），所以再擋一次牆：珠子絕不出界 */
+            /* 釘子把珠子往外推的時候，貼牆的珠子可能被推進牆裡（最左最右的釘子就在牆邊），所以再擋一次牆：珠子絕不出界 */
             if (x < BALL_R) x = BALL_R;
             if (x > BW - BALL_R) x = BW - BALL_R;
             t += DT;
@@ -178,18 +180,10 @@
             if (tHide == null && y - BALL_R >= cy) tHide = t;
             if (y + BALL_R <= cy) tSee = t;                 /* 珠子底緣還沒碰到簾子上緣：整顆都看得到（反彈回來又露出來的話，以最後一次為準） */
             if (y >= DIV_Y) { tCross = t; break; }
-            /* 防卡住（兩種，都只看位置，所以結果永遠一樣）：
-               ① 夾在牆和最左／最右那根釘子之間：珠子貼著牆（x 被牆擋住）、而且每 0.25 秒往下掉不到 3px，
-                  就馬上朝檯面中央推 NUDGE_WALL px/秒。要有約 100 px/秒以上才爬得過釘子頂，太小的推力推一百次也沒用；
-               ② 其他地方卡住：每 0.5 秒看一次，沒往下掉 4px 就朝檯面中央推 NUDGE_V px/秒（跟舊版一樣）。 */
-            if (step % WALL_STEPS === WALL_STEPS - 1) {
-                var onWall = x <= BALL_R + 0.01 || x >= BW - BALL_R - 0.01;
-                if (onWall && y - yMarkW < 3) { vx += (x < BW / 2 ? 1 : -1) * NUDGE_WALL; nudged++; }
-                yMarkW = y;
-            }
-            if (step % 120 === 119) {
-                if (y - yMark < 4) { vx += (x < BW / 2 ? 1 : -1) * NUDGE_V; nudged++; }
-                yMark = y;
+            /* 防卡住（保險，只看位置，所以結果永遠一樣）：這段時間完全沒動才朝檯面中央推一下 */
+            if (step % STUCK_STEPS === STUCK_STEPS - 1) {
+                if (Math.abs(x - xMark) < STUCK_PX && Math.abs(y - yMark) < STUCK_PX) { vx += (x < BW / 2 ? 1 : -1) * NUDGE_V; nudged++; }
+                xMark = x; yMark = y;
             }
         }
         if (tCross == null) tCross = t;
@@ -287,13 +281,16 @@
             var ball = kit.svg('circle', { 'class': 'bounce-ball', cx: -100, cy: -100, r: BALL_R }, svg);
             /* 主題：玻璃珠的圖蓋在原本的圓上，跟著一起移動，還會依照走過的距離滾動 */
             var marbleEl = window.Skin ? Skin.img(svg, 'bounce-marble', -BALL_R, -BALL_R, BALL_R * 2, BALL_R * 2, function (x, w) { x.translate(w / 2, w / 2); marble(x, w / 2 - 0.5); }) : null;
+            if (marbleEl) ball.style.display = 'none';
             function placeMarble(x, y) { if (marbleEl) marbleEl.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (x / BALL_R * 57.3).toFixed(1) + ')'); }
             placeMarble(-100, -100);
             var seenTxt = kit.svg('text', { 'class': 'bounce-seen__t', x: -100, y: -100, 'text-anchor': 'middle' }, svg);
             seenTxt.textContent = '最後看到';               /* textContent：設定元素裡的文字（安全，不會被當成 HTML 解析） */
             /* 簾子（遮住最下面的收集口）：高度每一關不一樣，位置在 layoutCurtain 裡設定 */
-            var curtain = kit.svg('rect', { 'class': 'bounce-curtain', x: 0, y: curtainY(level + 1), width: BW, height: hiddenH(level + 1) }, svg);
-            if (window.Skin) curtain.style.fill = Skin.pat('bounce-curtain', W * 2, 40, curtainArt);
+            /* 一個收集口一條布，直接畫矩形（以前用圖片花紋鋪滿，有手機在第一次畫的時候下緣沒鋪到、露出收集口） */
+            var curtain = kit.svg('g', { 'class': 'bounce-curtain' }, svg), cloth = [], seams = [];
+            for (var c = 0; c < SLOTS; c++) { var cl = kit.svg('rect', { x: c * W, width: W }, curtain); if (window.Skin) cl.style.fill = c % 2 ? '#fff6e6' : '#e4564a'; cloth.push(cl); }
+            if (window.Skin) for (var m = 0; m <= SLOTS; m++) seams.push(kit.svg('line', { x1: m * W, x2: m * W, stroke: Skin.INK, 'stroke-width': 3 }, curtain));
             var slotEls = [], slotBgs = [], slotTxts = [];
             /* 7 個收集口：用立即執行函式 (function (s) {...})(s) 讓每個按鈕記住自己的編號 s（var 沒有區塊範圍，不這樣寫所有按鈕都會共用最後一個 s） */
             for (var s = 0; s < SLOTS; s++) {
@@ -335,7 +332,8 @@
             /* 依這一關的簾子高度，擺好簾子與 7 個收集口按鈕（按鈕蓋滿簾子的範圍，數字在簾子正中間） */
             function layoutCurtain(hh) {
                 var cy = BH - hh;
-                curtain.setAttribute('y', cy); curtain.setAttribute('height', hh);
+                cloth.forEach(function (r) { r.setAttribute('y', cy); r.setAttribute('height', hh); });
+                seams.forEach(function (l) { l.setAttribute('y1', cy); l.setAttribute('y2', BH); });
                 for (var i = 0; i < SLOTS; i++) {
                     slotBgs[i].setAttribute('y', cy + 14); slotBgs[i].setAttribute('height', hh - 20);
                     slotTxts[i].setAttribute('y', cy + hh / 2 + 6);
@@ -512,8 +510,6 @@
     function boardArt(x, w, h) {
         var S = Skin; S.wood(x, 0, 0, w, h, { v: 1, c: '#f8e4bd', line: '#e6cd9d', n: 5, seed: 12 });
     }
-    /* 紅白布簾：一塊花紋＝左紅右白兩條，每條剛好跟一個收集口一樣寬，所以 7 個收集口由左到右是 紅白紅白紅白紅；條與條之間一條邊線 */
-    function curtainArt(x, w, h) { for (var i = 0; i < 2; i++) { x.fillStyle = i ? '#fff6e6' : '#e4564a'; x.fillRect(i * w / 2, 0, w / 2, h); } x.fillStyle = Skin.INK; x.fillRect(0, 0, 1.5, h); x.fillRect(w / 2 - 1.5, 0, 3, h); x.fillRect(w - 1.5, 0, 1.5, h); }
     function marble(x, r, mood, t) {     // 玻璃彈珠：純色＋一條白色彩帶＋一顆亮光點；mood 有給就畫表情
         var S = Skin; S.circ(x, 0, 0, r - 2); x.fillStyle = '#ff9a2e'; x.fill(); x.save(); x.clip(); x.lineWidth = r * 0.36; x.strokeStyle = '#fff0c4'; x.beginPath(); x.moveTo(-r, r * 0.55); x.bezierCurveTo(-r * 0.3, -r * 0.4, r * 0.2, r * 1, r, -r * 0.25); x.stroke(); x.restore(); S.circ(x, 0, 0, r - 2); S.edge(x, 4);
         if (mood) S.cast.face(x, 0, -r * 0.05, r * 0.34, r * 0.17, { mood: mood, t: t }, { my: r * 0.3, mw: r * 0.2 });
@@ -540,7 +536,7 @@
             flashRows: flashRows, activeHits: activeHits, DIV_TOPS: DIV_TOPS, DIV_R: DIV_R, HIT_ROW_EVERY: HIT_ROW_EVERY, HIT_FLASH_S: HIT_FLASH_S,
             baseAt: baseAt, hiddenH: hiddenH, curtainY: curtainY, PEGS: PEGS, makePegs: makePegs, simulate: simulate, pathAt: pathAt, makeRound: makeRound, rating: rating,
             motionAt: motionAt, trailPoints: trailPoints, revealMs: revealMs, REST_Y: REST_Y, REVEAL_SPEED: REVEAL_SPEED, REVEAL_MIN_MS: REVEAL_MIN_MS, REVEAL_MAX_MS: REVEAL_MAX_MS, REVEAL_SEEN_MS: REVEAL_SEEN_MS,
-            SLOTS: SLOTS, W: W, BW: BW, BH: BH, BALL_R: BALL_R, PEG_R: PEG_R, DIV_Y: DIV_Y, SLOT_H: SLOT_H, LEAD_BALLS: LEAD_BALLS, ROW_GAP: ROW_GAP, ROW0_Y: ROW0_Y, ROWS: ROWS, DT: DT,
+            SLOTS: SLOTS, W: W, BW: BW, BH: BH, BALL_R: BALL_R, PEG_R: PEG_R, EDGE_GAP_D: EDGE_GAP_D, DIV_Y: DIV_Y, SLOT_H: SLOT_H, LEAD_BALLS: LEAD_BALLS, ROW_GAP: ROW_GAP, ROW0_Y: ROW0_Y, ROWS: ROWS, DT: DT,
             LAST_LEVEL: LAST_LEVEL, CURTAIN_BASE: CURTAIN_BASE, RAMP_LEVELS: RAMP_LEVELS, G_FALL: G_FALL, VX_MAX: VX_MAX, SCORE_MAX: SCORE.max
         }
     };

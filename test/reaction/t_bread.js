@@ -62,6 +62,12 @@ ok(Object.keys(typeSeen).length === T.SHAPES.length && sideSeen[1] && sideSeen[-
 }
 // weighCut 的差距用顯示值（0.1 g）
 { const w = T.weighCut([[0, 0], [360, 0], [360, 140], [0, 140]], 180, 333.3); ok(w.wL === 166.7 || w.wL === 166.6, 'round to 0.1: ' + w.wL + ',' + w.wR); }
+// 天平傾斜：一樣重不傾斜、重的那邊往下（右邊重為正）、差距越大越斜、不超過上限
+{ ok(T.tiltFor(200, 200) === 0, '一樣重：水平');
+  ok(T.tiltFor(190, 210) > 0 && T.tiltFor(210, 190) === -T.tiltFor(190, 210), '右邊重往右沉、左右對稱');
+  ok(T.tiltFor(199.9, 200) >= T.TILT_DEG[0], '差一點點也看得出哪邊重');
+  ok(T.tiltFor(198, 200) < T.tiltFor(180, 200) && T.tiltFor(180, 200) < T.tiltFor(150, 200), '差距越大越斜');
+  ok(Math.abs(T.tiltFor(10, 400) - T.TILT_DEG[1]) < 1e-9, '差很多：最大角度'); }
 // V1.25：「切下去」按下去之後按鈕立刻變成不能按，一直到下一塊麵包（drawBread）才恢復（用原始碼檢查接線）
 { const src = require('fs').readFileSync(require('path').resolve(__dirname, '../../js/reaction_bread.js'), 'utf8');
   const cutBody = src.slice(src.indexOf('function cut()'), src.indexOf('function verdict('));

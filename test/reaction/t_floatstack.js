@@ -58,6 +58,24 @@ for (const lv of LEVELS) for (let k = 0; k < 60; k++) {
   }
 }
 console.log('出題 ' + n + ' 次，少放圓圈 ' + short + ' 次，最慢 ' + maxMs + 'ms');
+// 左右分布（玩家意見 2026-12：以前圓圈大多貼在兩側）：貼邊的少、中間三分之一不比兩側少
+{ const dr = rng(99); let edge = 0, mid = 0, total = 0;
+  for (const lv of LEVELS) for (let k = 0; k < 60; k++) for (const c of T.makeLevel(lv, W, 480, dr).circles) { total++; if (c.x <= 45 || c.x >= W - 45) edge++; if (c.x > W / 3 && c.x < W * 2 / 3) mid++; }
+  console.log('貼邊 ' + (edge * 100 / total).toFixed(1) + '%，中間三分之一 ' + (mid * 100 / total).toFixed(1) + '%');
+  ok(edge < total * 0.3, '貼邊的圓圈少於三成'); ok(mid > total * 0.3, '中間三分之一有三成以上的圓圈'); }
+// 穿過圓圈：圓圈沒有實體、不能當支撐，但重疊一樣偵測得到；中途切換、重做結果一樣
+{ const c = { x: 206, y: 70, r: T.CIRCLE_R }, c2 = { x: 266, y: 70, r: T.CIRCLE_R };
+  const solid = SP.create({ W, ZH: 430 }); solid.addCircle(c); solid.addCircle(c2); SP.drop(solid, { kind: 'rect', w: 100, h: 40 }, 186, { removeFallen: true, noCeiling: true });
+  ok(solid.blocks[0] && solid.blocks[0].y > 90, '實心：方塊停在圓圈上面');
+  const thru = SP.create({ W, ZH: 430, solidCircles: false }); thru.addCircle(c); thru.addCircle(c2); SP.drop(thru, { kind: 'rect', w: 100, h: 40 }, 186, { removeFallen: true, noCeiling: true }); thru.commit();
+  ok(Math.abs(thru.blocks[0].y - 20) < 2, '穿過：方塊落到地板 y=' + thru.blocks[0].y.toFixed(1));
+  ok(thru.touching(c).length === 0, '圓心高 70、方塊頂 40：還沒碰到');
+  SP.drop(thru, { kind: 'rect', w: 60, h: 40 }, 206, { removeFallen: true, noCeiling: true }); thru.commit();
+  ok(thru.touching(c).length >= 1, '穿過模式：停穩後跟圓圈重疊 → 算碰到');
+  thru.setSolidCircles(true); SP.drop(thru, { kind: 'rect', w: 60, h: 40 }, 20, { removeFallen: true, noCeiling: true });
+  ok(thru.blocks.every(b => b.y < 70), '變回實心時，被方塊蓋住的圓圈不會把方塊彈飛');
+  const rp = SP.replay(thru); ok(rp.solid === true && rp.blocks.length === thru.blocks.length && rp.blocks.every((b, i) => Math.abs(b.x - thru.blocks[i].x) < 1e-6 && Math.abs(b.y - thru.blocks[i].y) < 1e-6), 'replay 重做（含中途切換）結果一樣');
+  ok(SP.fromSnapshot(SP.create({ W, ZH: 430, solidCircles: false }).snapshot()).solid === false, 'snapshot 帶著穿過圓圈的設定'); }
 ok(sig.size === n, '每次出題的位置都不一樣：' + sig.size + '／' + n);
 ok(sides.left > n * 0.35 && sides.right > n * 0.35, '終點左右隨機出現：' + JSON.stringify(sides));
 ok(short <= n * 0.05, '幾乎不會少放圓形');
@@ -164,6 +182,7 @@ ok(T.rating(1) !== T.rating(4) && T.rating(4) !== T.rating(8) && T.rating(8) !==
   ok(G.rule.indexOf('「終」') > 0 && G.rule.indexOf('牆面') > 0 && G.rule.indexOf('開啟牆面') > 0 && G.rule.indexOf('天花板') < 0 && G.rule.indexOf('撐不住') > 0, '玩法說明有講終點、牆面、開啟牆面勾選框（沒有天花板）');
   ok(src.indexOf("guide: 'edges'") > 0 && src.indexOf('steps: true') > 0 && src.indexOf('api.timer(TIME_S * 1000') > 0, '兩側虛線、步數橫條、每塊限時');
   ok(src.indexOf('stackfield-wallopt') > 0 && src.indexOf("'開啟牆面'") > 0 && src.indexOf('var wallOn = true') > 0, '標題列有「開啟牆面」勾選框，預設開啟');
+  ok(src.indexOf("'穿過圓圈'") > src.indexOf("'開啟牆面'") && src.indexOf('var passOn = false') > 0 && G.rule.indexOf('穿過圓圈') > 0, '「開啟牆面」右邊有「穿過圓圈」勾選框，預設不勾');
   ok(src.indexOf('noCeiling: true') > 0 && src.indexOf('sim.addCircle({ x: goal.x') < 0 && src.indexOf("'stackfield-circle--goal'") > 0, '終點只是感應區、沒有天花板'); }
 // V1.68：沒有天花板就不拿掉高處的方塊；摩擦係數可調、重做結果一樣；「終」附近沒有踏腳圓形
 { const sim = SP.create({ W, ZH: 110, friction: T.FRICTION }); [20, 60, 100].forEach(y => sim.place({ kind: 'rect', w: 100, h: 40, x: 110, y, a: 0 }));

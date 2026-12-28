@@ -13,10 +13,12 @@ for (let r = 1; r <= T.MAX_ROWS; r++) {
   ok(new Set(pegs.map(p => p.y)).size === r && Math.max(...pegs.map(p => p.y)) === T.ROW0_Y, r + ' 排釘子，從最下面往上加');
   ok(Math.min(...pegs.map(p => p.y)) - T.PEG_R > T.DROP_Y + T.BALL_R, '放下的珠子不會一出現就卡在最上面那排');
 }
-// 版面跟「看不到彈珠」一樣（檯面、釘子高度與左右間隔、收集格高度）
+// 版面跟「看不到彈珠」一樣（檯面、釘子高度與排法、收集格高度）；釘子往兩側拉開的幅度跟著各自的珠子大小走
 const B = game('reaction_bounce.js').test;
-const key = a => a.map(p => p.x + ',' + p.y).sort().join(' ');
-ok(key(T.makePegs(T.MAX_ROWS)) === key(B.PEGS) && T.BH === B.BH && T.BW === B.BW && T.PEG_R === B.PEG_R && T.SLOT_H === B.SLOT_H && T.DIV_Y === B.DIV_Y, '版面跟看不到彈珠一樣');
+const key = a => a.map(p => p.y + ',' + p.row).sort().join(' ');
+ok(key(T.makePegs(T.MAX_ROWS)) === key(B.PEGS) && T.BH === B.BH && T.BW === B.BW && T.PEG_R === B.PEG_R && T.SLOT_H === B.SLOT_H && T.DIV_Y === B.DIV_Y && T.EDGE_GAP_D === B.EDGE_GAP_D, '版面跟看不到彈珠一樣');
+{ const xs = T.makePegs(T.MAX_ROWS).map(p => p.x), edge = 2 * T.BALL_R / 3 + T.PEG_R;
+  ok(Math.abs(Math.min(...xs) - edge) < 1e-9 && Math.abs(Math.max(...xs) - (T.BW - edge)) < 1e-9, '最旁邊的釘子跟邊緣空隙＝珠子直徑的 1/3：' + Math.min(...xs).toFixed(2)); }
 ok(Math.abs(T.E_PEG - 0.5 * 0.66) < 0.001, '釘子彈力是原本 0.5 的 66%');
 // 一顆接一顆放（停住的珠子是障礙物）：都停得下來、不重疊、不出界
 function overlap(rest) { for (let a = 0; a < rest.length; a++) for (let b = a + 1; b < rest.length; b++) { const d = Math.hypot(rest[a].x - rest[b].x, rest[a].y - rest[b].y); if (d < 2 * T.BALL_R - 1.5) return d; } return 0; }
@@ -50,6 +52,8 @@ for (const s of [0.6, 0.78, 1, 1.5]) {
   const a = T.boardPoint(30, 120, box), b = T.boardPoint(30 + T.BW * s, 120 + T.BH * s, box), m = T.boardPoint(30 + T.BW * s * 0.9, 120, box);
   ok(Math.abs(a.x) < 1e-9 && Math.abs(a.y) < 1e-9 && Math.abs(b.x - T.BW) < 1e-9 && Math.abs(b.y - T.BH) < 1e-9 && Math.abs(m.x - T.BW * 0.9) < 1e-9, '點擊位置換算 ×' + s);
 }
+// 珠子正正地掉在任何一根釘子正上方（沒有左右速度）也停得到格子裡
+for (const p of T.makePegs(T.MAX_ROWS)) { const s = T.simulate(p.x, 0, 7, T.makePegs(T.MAX_ROWS), []); ok(s.settled && s.y >= T.DIV_Y - 1, '掉在釘子正上方也掉得下去 x=' + p.x.toFixed(1) + ' y=' + p.y); }
 ok(T.emptySlots([1, 0, 2, 0]).join() === '1,3' && T.emptySlots([1, 1]).length === 0, 'emptySlots');
 // 每一格都有辦法投進去；手有誤差（±10px）的機器人有機會過關（珠子停住會擋路，也算進去）
 const rates = [];

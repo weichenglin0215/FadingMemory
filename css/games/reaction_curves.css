@@ -202,11 +202,6 @@
     filter: none;
 }
 
-.curves-tube--rim {
-    stroke: var(--sk-ink);
-    stroke-width: 22px;
-}
-
 .curves-tube--L {
     stroke: hsl(205, 84%, 55%);
 }

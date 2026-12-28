@@ -10,6 +10,7 @@
      （TRICKY_START → TRICKY_END，第 1 → RAMP_LEVELS 張）。
    · 判定：點下面三顆按鈕（pointerdown），沒有滑動手勢。
    · 每張限時 3.0 → 1.2 秒（線性），答錯或超時就結束（沒有「機會」次數）。成績＝連續放對的張數。
+   · 不分關卡（玩家意見 2026-12）：每一局都從第一張（最簡單）開始，沒有「從最佳成績接續」，看能一口氣放對幾張。
    ═══════════════════════════════════════════════════════════════════ */
 
 /* （檔案結構說明見 js/reaction_sticks.js 開頭的「新手導讀」） */
@@ -126,16 +127,15 @@
     function mount(root, ctx) {
         var R = null;
 
-        /* startAt：從第幾關開始（失敗後可從前 5 關繼續）*/
-        /* round：開一局 */
-        function round(startAt) {
+        /* round：開一局（一定從第一張開始） */
+        function round() {
             if (R) R.dispose();
             R = kit.round();
             var my = R;
             root.innerHTML = '';                        /* innerHTML = ''：把元素裡面的東西全部清掉 */
 
             /* n 目前第幾張；right 連續答對數；history 已出過的食物；cur 目前這張；cardId 每張 +1，讓舊計時器知道自己過期 */
-            var n = (startAt || 1) - 1, right = n, newRec = false, state = 'idle', history = [], cur = null, cardId = 0, cd = null;     /* cd：這一張的倒數（kit.countdown 的回傳物件） */
+            var n = 0, right = 0, newRec = false, state = 'idle', history = [], cur = null, cardId = 0, cd = null;     /* cd：這一張的倒數（kit.countdown 的回傳物件） */
 
             /* 建立畫面元素：三個答案區（冷藏室、冷凍庫、櫥櫃）、題目卡片、時間條、提示 */
             /* 最上方的資訊區（「第 N 張」＋時間倒數橫條＋說明文字，V1.58.0 統一，見 kit.top）；放錯時說明文字會變兩行（「…要放冷凍庫（…）」），但那時遊戲已經結束，版面跳一下沒關係 */
@@ -209,14 +209,11 @@
                 meta();
                 kit.timedOut(zone == null);          /* 時間到：成績不好時舞獅用昏倒的臉（見 kit.lionMood） */
                 my.after(kit.endWait(1800), function () {
-                    /* kit.resumeFrom：失敗後可從前 5 張繼續 */
-                    var back = kit.resumeFrom(n);
                     kit.result(root, {                  /* kit.result：顯示結算卡片（成績、評語、再玩一次…），並自動記最佳紀錄、送世界排行榜 */
                         score: right,        /* 世界排行榜成績（跟 setBest 存的同一個數字） */
                         num: right + ' 張', label: right >= 20 ? '收納高手！' : (right >= 10 ? '很會整理！' : '再試一次，會更快！'),
                         lines: [cur.name + '要放' + ZONES[cur.zone] + (cur.tip ? '：' + cur.tip : '')],
-                        isNew: newRec, sfx: right >= 10 ? 'win' : 'fail', onAgain: function () { round(1); },
-                        resume: { level: back, run: function () { round(back); } }
+                        isNew: newRec, sfx: right >= 10 ? 'win' : 'fail', onAgain: function () { round(); }
                     });
                 });
             }
@@ -234,16 +231,14 @@
             my.after(400, nextCard);
         }
 
-        /* V1.34.0：從「個人最佳關卡 − 5」開始（沒玩過就是第 1 關），見 kit.enter（reaction_kit.js） */
-
-        kit.enter(ID, round);
+        round();
     }
 
     /* 遊戲身分證 */
     var G = {
         id: ID,
         name: '冰箱歸位',
-        rule: '買菜回來，東西一樣一樣出現在上面的大格子裡。下面有三顆按鈕：左上「冷藏室」、左下「冷凍庫」、右邊「櫥櫃（不用冰）」，**點一下把東西放進去**。**有些東西很容易放錯**，要在時間內放對喔，**放錯一次就結束**！',
+        rule: '買菜回來，東西一樣一樣出現在上面的大格子裡。下面有三顆按鈕：左上「冷藏室」、左下「冷凍庫」、右邊「櫥櫃（不用冰）」，**點一下把東西放進去**。**有些東西很容易放錯**，要在時間內放對喔，**放錯一次就結束**！每一局都從第一張開始，看你能一口氣放對幾張。',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,

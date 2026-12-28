@@ -671,16 +671,16 @@
 
         /* 點一下橫線＝拿掉它：原位留下淡淡的紅色虛線；在已經拿掉的橫線上再點一下＝放回去（V1.43.0）。拿滿 NEED 條（只有一次機會）才跑評審動畫 */
         var locked = false, removed = [];
-        /* 企鵝：敲完之後從起點沿著路線滑下去；魚在綠色終點 */
+        /* 企鵝：作答時一直站在起點上（可以遮住起點方塊，玩家意見 2026-12），敲完之後沿著路線滑下去；魚在綠色終點（玩家意見：放大成 200%） */
         var peng = null;
         if (window.Skin) {
             Skin.fx().clear();
-            Skin.img(board.svg, 'ghostleg2-fish', colX(q.target) - 19, C.rowY(15) + 63, 38, 24, fishArt, 3);
+            Skin.img(board.svg, 'ghostleg2-fish2', colX(q.target) - 38, C.rowY(15) + 57, 76, 48, function (x) { x.scale(2, 2); fishArt(x); }, 3);
             peng = { el: kit.svg('g', { 'class': 'ghostleg2-peng' }, board.svg), face: {} };
             ['idle', 'happy', 'cry'].forEach(function (m) { peng.face[m] = Skin.img(peng.el, 'ghostleg2-peng-' + m, -30, -44, 60, 60, function (x) { Skin.cast.penguin(x, 30, 56, 0.62, { mood: m, t: 330 }); }, 3); });
             peng.mood = function (m) { for (var k in peng.face) peng.face[k].style.display = k === m ? '' : 'none'; };
             peng.to = function (x, y, a) { peng.el.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + (a || 0).toFixed(1) + ')'); };
-            peng.mood('idle'); peng.el.style.display = 'none';
+            peng.mood('idle'); peng.to(colX(q.start), Y_TOP - 20, 0);
             /* 開場示範：小槌子在冰條上敲兩下（第 1 關敲提示的那一條；其他關輪流點三條，不透露答案） */
             Skin.intro(my, 'ghostleg2', 450, function (fx) {
                 var list = level === 1 ? [q.answer, q.answer] : q.rungs.filter(function (_, i) { return i % Math.max(1, Math.floor(q.rungs.length / 3)) === 0; }).slice(0, 3);

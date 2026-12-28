@@ -31,9 +31,14 @@
    · V1.43.0 玩家意見：
        ① **曲線儘量靠近左右兩側的邊緣、而且可以往上繞**（以前只是在中間左右扭動，很單調）：（當時的做法是把轉折點拉向兩側、加大上下打亂幅度；
          之後整個換過兩次畫法，現在見上面「怎麼畫」。）
-       ② **左右兩條虛線的紅白間距要接近**（以前一條 6／6、另一條 34／20，差太多，沒有誤導的作用）：兩條的虛線週期（紅段＋白段）
-         只差在「週期 × 長度」讓兩條的虛線**段數幾乎一樣**——長的那條週期乘上 長度比 × (1＋隨機 −4%～＋6%)，所以靠數紅白段數猜不出誰比較短
-         （段數差距比長度差距小，有時段數還是短的那條比較多），見 dashFor。
+       ② 左右兩條虛線的紅白間距當時改成很接近（段數幾乎一樣），2026-12 又改掉，見下一條。
+   · 玩家意見（2026-12）：
+       ① 紅白太密集、看起來不舒服 → 紅段／白段都拉長。
+       ② 兩條的紅白長度**要明顯不一樣**（故意混淆判斷）→ 一條用短週期、另一條是它的 DASH_RATIO 倍；哪一條長由亂數決定，
+          跟哪條繩子比較短無關，所以靠數段數猜不準（見 dashFor）。
+       ③ 滑道的黑（深咖啡）邊線拿掉。
+       ④ 小雞放大成 300%，上方留白 PAD_TOP 跟著加大。
+       ⑤ 玩家意見（2026-12）：拿掉泳圈；**小雞的下緣＝判定點**（下緣貼著路線走，下緣碰到終點就算到）。
    · 球的位置＝沿繩子走過的弧長（兩顆球速度相同），所以短的先到。速度預設 BALL_SPEED px/s，繩子太長時
      加快到「短的那條在 TRAVEL_MAX_S 秒內到」。判定在按按鈕的瞬間就決定了（比較兩條繩子的長度）。
    · 揭曉：短的那顆球一抵達終點，**長的那條繩子上的球立刻停在原地**（弧長相同，所以停的位置就是「還差多少」），
@@ -89,16 +94,17 @@
     var BALL_SPEED = 230;                                 /* 球的速度（px/秒）下限 */
     var TRAVEL_MAX_S = 5;                                 /* 短的那條最多滑幾秒（繩子太長就加快）*/
     var VW = 468;                                         /* SVG 寬 */
-    var PAD_TOP = 36, PAD_BOT = 36;                 /* PAD_TOP：曲線區上緣的留白（px）；PAD_BOT：下緣的留白（px） */
+    var PAD_TOP = 76, PAD_BOT = 36;                 /* PAD_TOP：曲線區上緣的留白（px，要容得下起點那隻放大的小雞）；PAD_BOT：下緣的留白（px） */
     var SIDE_PAD = 22;                                    /* 繩子離自己那半邊的左右邊緣至少這麼遠 */
     var STEP_PX = 3;                                      /* 取樣間隔 */
     /* 路徑不重疊：弧長相隔超過 SEP_PX 的兩點，距離要 ≥ CLEAR_PX */
     var CLEAR_PX = 24, SEP_PX = 70;                       /* 路徑不重疊：弧長相隔 > SEP_PX 的兩點距離 ≥ CLEAR_PX */
-    var DASH_PERIODS = [14, 18, 24];                      /* 虛線的基本週期（紅段＋白段，px）：短的那條用它 */
-    var DASH_JITTER = [-0.04, 0.06];                      /* 長的那條週期 ＝ 基本週期 × 長度比 × (1 ＋ 這個範圍的亂數)：段數只差幾 % */
+    var DASH_PERIODS = [36, 42, 48];                      /* 虛線的週期（紅段＋白段，px）：紅白比較密的那一條用它 */
+    var DASH_RATIO = [1.7, 2.1];                          /* 另一條的週期＝上面的 × 這個範圍的亂數倍（兩條要一眼看得出不一樣） */
     var DASH_RED = 0.55;                                  /* 紅段佔一個週期的比例 */
     /* 揭曉時的鏡頭放大：長繩子「球停住之後還沒走完的那一段」的長度（弧長）不超過 ZOOM_REST_MAX px（差距很小）才放大；
        放大的框是那一段路的外框（加 ZOOM_PAD 的邊），倍率至少 ZOOM_MIN（不到就不動）、最多 ZOOM_MAX 倍，花 ZOOM_MS 毫秒 */
+    var CHICK_X = 3;                                      /* 小雞放大倍率（1＝跟球差不多大） */
     var ZOOM_REST_MAX = 140, ZOOM_MIN = 1.35, ZOOM_MAX = 4.5, ZOOM_PAD = 44, ZOOM_MS = 900;
     var CTRL_FRAC = 0.99;                                 /* 控制點最多伸到半幅寬的這個比例（留一點空間給曲線過彎） */
 
@@ -402,17 +408,13 @@
     }
     /* 球的速度（px／秒） */
     function speedFor(shortLen) { return Math.max(BALL_SPEED, shortLen / TRAVEL_MAX_S); }
-    /* 虛線的紅段／白段長度（V1.43.0 玩家意見）：左右兩條的週期（紅＋白）要接近，讓玩家沒辦法靠紅白間距或段數猜哪條短。
-       做法：短的那條用基本週期 P（從 DASH_PERIODS 挑）；長的那條週期＝P × 長度比 × (1 ＋ δ)，δ 在 DASH_JITTER 範圍亂數，
-       所以兩條的「段數」（長度 ÷ 週期）幾乎一樣，只差 δ（有時長的那條段數反而比較少）。紅段佔週期的 DASH_RED 比例。
-       lenL、lenR＝左右兩條的長度；沒給長度就當作一樣長（只有紅白間距稍微不同）。回傳 { L:[紅,白], R:[紅,白] } */
-    function dashFor(rand, lenL, lenR) {
+    /* 虛線的紅段／白段長度：兩條的週期（紅＋白）明顯不同——一條從 DASH_PERIODS 挑，另一條是它的 DASH_RATIO 倍；
+       哪一邊拿長週期各半機率，跟繩子長短無關（不然看紅白長度就能猜答案）。紅段佔週期的 DASH_RED 比例。回傳 { L:[紅,白], R:[紅,白] } */
+    function dashFor(rand) {
         rand = rand || Math.random;
-        var P = kit.pick(DASH_PERIODS, rand), lL = lenL || 1, lR = lenR || 1;  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
-        var shortIsL = lL <= lR, ratio = Math.max(lL, lR) / Math.min(lL, lR);
-        var pS = P, pLong = P * ratio * (1 + kit.randFloat(DASH_JITTER[0], DASH_JITTER[1], rand));
-        function seg(p) { var red = Math.max(2, Math.round(p * DASH_RED * 10) / 10); return [red, Math.max(2, Math.round((p - red) * 10) / 10)]; }  /* Math.round：四捨五入成整數 */
-        return shortIsL ? { L: seg(pS), R: seg(pLong) } : { L: seg(pLong), R: seg(pS) };
+        var P = kit.pick(DASH_PERIODS, rand), Q = P * kit.randFloat(DASH_RATIO[0], DASH_RATIO[1], rand);  /* kit.pick(陣列, rand)：從陣列隨機挑一個元素 */
+        function seg(p) { var red = Math.round(p * DASH_RED * 10) / 10; return [red, Math.round((p - red) * 10) / 10]; }  /* Math.round：四捨五入成整數 */
+        return rand() < 0.5 ? { L: seg(P), R: seg(Q) } : { L: seg(Q), R: seg(P) };
     }
     /* 要不要放大鏡頭：剩下那一段路的長度（弧長）夠短（差距很小）才放大；差距大就一眼看得出來，不用放大 */
     function needZoom(restLen) { return restLen <= ZOOM_REST_MAX; }
@@ -480,8 +482,8 @@
 
             function meta() { ctx.setMeta(kit.meta(['第 ' + level + ' 關', fmtBest(Reaction.getBest(ID))])); }  /* Reaction.getBest／setBest：讀／寫這款遊戲的個人最佳紀錄（存在手機的 localStorage） */
             var chicks = null, chickR = 13;                      // 小雞的圖（跟著球走）與目前的半徑（鏡頭拉近時會縮小）
-            function setChick(i, mood) { var old = chicks && chicks[i], im = Skin.img(svg, 'cv-chick-' + mood + i, 0, 0, 26, 26, function (x, w) { chickArt(x, w, mood, i ? '#f6b21f' : '#2f8fe0'); }, 5); if (old) old.remove(); if (chicks) chicks[i] = im; return im; }
-            function moveChicks() { if (!chicks) return; chicks.forEach(function (im, i) { var r = chickR * 1.12; im.setAttribute('width', 2 * r); im.setAttribute('height', 2 * r); im.setAttribute('x', balls[i].getAttribute('cx') - r); im.setAttribute('y', balls[i].getAttribute('cy') - r); }); }
+            function setChick(i, mood) { var old = chicks && chicks[i], im = Skin.img(svg, 'cv-duck-' + mood, 0, 0, 80, 80, function (x, w) { chickArt(x, w, mood); }, 3); if (old) old.remove(); if (chicks) chicks[i] = im; return im; }
+            function moveChicks() { if (!chicks) return; chicks.forEach(function (im, i) { var r = chickR * 1.12, d = 2 * r * CHICK_X; im.setAttribute('width', d); im.setAttribute('height', d); im.setAttribute('x', balls[i].getAttribute('cx') - d / 2); im.setAttribute('y', +balls[i].getAttribute('cy') - d); }); }     // 圖的下緣＝小雞的下緣＝球心（路線上的判定點）
 
             /* 出下一關：產生左右兩條繩子並畫出來（有虛線就畫白底線疊紅色虛線） */
             function nextLevel() {
@@ -503,10 +505,9 @@
                 field.querySelectorAll('svg').forEach(function (s) { s.remove(); });  /* querySelector：用 CSS 選擇器在網頁裡找元素 */
                 svg = kit.svg('svg', { 'class': 'curves-svg', viewBox: '0 0 ' + W + ' ' + H }, field);  /* kit.svg(標籤, 屬性, 父元素)：建立 SVG 向量圖形元素（形狀、線條…），畫圖用，放大縮小不會糊 */
                 ptsL = Lv.L.pts; ptsR = Lv.R.pts;
-                var dash = level >= DASH_FROM ? dashFor(null, Lv.L.len, Lv.R.len) : null;
+                var dash = level >= DASH_FROM ? dashFor(null) : null;
                 [[ptsL, 'L'], [ptsR, 'R']].forEach(function (pr) {
                     var d = pr[0].map(function (p, i) { return (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1); }).join(' ');  /* map：把陣列的每個元素轉換成別的東西，回傳新陣列 */
-                    if (window.Skin) kit.svg('path', { 'class': 'curves-tube curves-tube--rim', d: d }, svg);                       // 主題：滑道的咖啡色邊線，墊在最下面
                     if (window.Skin) kit.svg('path', { 'class': 'curves-tube curves-tube--' + pr[1], d: d }, svg);          // 主題：滑道的外殼（左藍右黃），墊在原本的線下面
                     if (dash) {
                         kit.svg('path', { 'class': 'curves-line curves-line--white', d: d }, svg);
@@ -521,7 +522,7 @@
                     ends.push(kit.svg('circle', { 'class': 'curves-end', cx: pts[pts.length - 1].x, cy: pts[pts.length - 1].y, r: 7 }, svg));
                 });
                 balls = [kit.svg('circle', { 'class': 'curves-ball', r: 13, cx: ptsL[0].x, cy: ptsL[0].y }, svg), kit.svg('circle', { 'class': 'curves-ball', r: 13, cx: ptsR[0].x, cy: ptsR[0].y }, svg)];
-                /* 主題：球上面貼坐泳圈的小雞、終點貼小水池；小雞的位置跟著球走（球本身照舊移動，看不見） */
+                /* 主題：球上面貼小雞、終點貼小水池；小雞的位置跟著球走（球本身照舊移動，看不見） */
                 chicks = null;
                 if (window.Skin) {
                     Skin.fx().clear();
@@ -690,7 +691,7 @@
     }
 
     /* ═══ 主題外觀（V1.73）：水上樂園雙滑道 ═══
-       兩條路線變成兩條滑水道，兩顆球變成坐泳圈的小雞；誰先滑到底，水花就先濺起來。 */
+       兩條路線變成兩條滑水道，兩顆球變成小雞；誰先滑到底，水花就先濺起來。 */
     var SKIN = {
         ink: 'dark', flat: true,
         bg: function (x, W, H) {
@@ -701,8 +702,10 @@
             });
         }
     };
-    /* 坐泳圈的小雞（從上往下看的感覺，直徑 26 的圓：跟原本的球一樣大）；mood 表情 */
-    function chickArt(x, w, mood, ring) { var S = Skin, c = w / 2, k = w / 60; x.save(); x.translate(c, c); x.scale(k, k); S.circ(x, 0, 6, 21); x.lineWidth = 17; x.strokeStyle = S.INK; x.stroke(); x.lineWidth = 10; x.strokeStyle = '#ffffff'; x.stroke(); x.strokeStyle = ring; x.lineCap = 'butt'; for (var i = 0; i < 6; i++) { x.beginPath(); x.arc(0, 6, 21, i * Math.PI / 3, i * Math.PI / 3 + Math.PI / 6); x.stroke(); } S.cast.chick(x, 0, 24, 0.62, { mood: mood, t: 240, swim: true }); x.restore(); }
+    /* 路線上的小雞（沒有泳圈）。畫在 w×w 的圖裡，身體（含描邊）的最下緣剛好貼齊圖的下緣：擺放時「圖的下緣＝小雞的下緣＝判定點」。
+       DUCK_BOTTOM：Skin.cast.chick 的身體最下緣在腳底原點上方 3.8 單位（橢圓中心 −28、半徑 23、描邊一半 1.2）；mood 表情 */
+    var DUCK_BOTTOM = 3.8, DUCK_SCALE = 0.62;
+    function chickArt(x, w, mood) { var S = Skin, k = w / 60; x.save(); x.translate(w / 2, w); x.scale(k, k); S.cast.chick(x, 0, DUCK_BOTTOM * DUCK_SCALE, DUCK_SCALE, { mood: mood, t: 240, swim: true }); x.restore(); }
     function poolArt(x, w) { var S = Skin; S.ell(x, w / 2, w / 2, w * 0.44, w * 0.27); S.box(x, '#7fd3ea', 3); }
     /* 吉祥物舞獅：站在兩個終點中間（不會蓋到標示差距的那一段路） */
     function lion(pass) {
@@ -716,12 +719,12 @@
         skin: SKIN,                       // 主題外觀（背景與文字顏色；js/skin.js）
         id: ID,
         name: '誰先到？',
-        rule: '水上樂園有左右兩條彎彎曲曲的滑水道，**判斷哪一條比較短，按下方的按鈕**。按下去之後，兩隻小雞會用一樣的速度沿著滑道滑下來，**短的那顆一到終點，長的那顆就停住**，看它離終點還差多遠（差距很小的時候，鏡頭還會放大給你看）。第 1 關長度差 ' + DIFF[0] + '%，之後越縮越小（第 ' + RAMP_LEVELS + ' 關只差 ' + DIFF[1] + '%），後面還會變成虛線，**繩子越來越長**、轉彎越來越多！',
+        rule: '水上樂園有左右兩條彎彎曲曲的滑水道，**判斷哪一條比較短，按下方的按鈕**。按下去之後，兩隻小雞會用一樣的速度沿著滑道滑下來，**短的那隻下緣一碰到終點，長的那隻就停住**，看它離終點還差多遠（差距很小的時候，鏡頭還會放大給你看）。第 1 關長度差 ' + DIFF[0] + '%，之後越縮越小（第 ' + RAMP_LEVELS + ' 關只差 ' + DIFF[1] + '%），後面還會變成虛線，**繩子越來越長**、轉彎越來越多！',
         mount: mount,
         /* 世界排行榜的成績規格 */
         score: SCORE,
         /* test 匯出純函式給 Node 自動測試 */
-        test: { segDist: segDist, diffFor: diffFor, lenFor: lenFor, kBase: kBase, climbFor: climbFor, RAMP_LEVELS: RAMP_LEVELS, DIFF: DIFF, LEN: LEN, K: K, K_TOL: K_TOL, CLIMB: CLIMB, TRAP: TRAP, WIDTH: WIDTH, COLS: COLS, ROWS: ROWS, SEED: SEED, LEN_JITTER: LEN_JITTER, LEN_REF_H: LEN_REF_H, RELAX_TRIES: RELAX_TRIES, PLAIN_TRIES: PLAIN_TRIES, CTRL_GAP: CTRL_GAP, CTRL_FRAC: CTRL_FRAC, walkGrid: walkGrid, drawShape: drawShape, makeShape: makeShape, turnStats: turnStats, makeRope: makeRope, buildPath: buildPath, solveAlpha: solveAlpha, validRope: validRope, makeLevel: makeLevel, speedFor: speedFor, dashFor: dashFor, pointAt: pointAt, pathLen: pathLen, zoomCamera: zoomCamera, restPoints: restPoints, needZoom: needZoom, ZOOM_REST_MAX: ZOOM_REST_MAX, ZOOM_MIN: ZOOM_MIN, ZOOM_MAX: ZOOM_MAX, ZOOM_PAD: ZOOM_PAD, CLEAR_PX: CLEAR_PX, SEP_PX: SEP_PX, SIDE_PAD: SIDE_PAD, PAD_TOP: PAD_TOP, PAD_BOT: PAD_BOT, VW: VW }
+        test: { segDist: segDist, diffFor: diffFor, lenFor: lenFor, kBase: kBase, climbFor: climbFor, RAMP_LEVELS: RAMP_LEVELS, DIFF: DIFF, LEN: LEN, K: K, K_TOL: K_TOL, CLIMB: CLIMB, TRAP: TRAP, WIDTH: WIDTH, COLS: COLS, ROWS: ROWS, SEED: SEED, LEN_JITTER: LEN_JITTER, LEN_REF_H: LEN_REF_H, RELAX_TRIES: RELAX_TRIES, PLAIN_TRIES: PLAIN_TRIES, CTRL_GAP: CTRL_GAP, CTRL_FRAC: CTRL_FRAC, walkGrid: walkGrid, drawShape: drawShape, makeShape: makeShape, turnStats: turnStats, makeRope: makeRope, buildPath: buildPath, solveAlpha: solveAlpha, validRope: validRope, makeLevel: makeLevel, speedFor: speedFor, dashFor: dashFor, DASH_PERIODS: DASH_PERIODS, DASH_RATIO: DASH_RATIO, CHICK_X: CHICK_X, pointAt: pointAt, pathLen: pathLen, zoomCamera: zoomCamera, restPoints: restPoints, needZoom: needZoom, ZOOM_REST_MAX: ZOOM_REST_MAX, ZOOM_MIN: ZOOM_MIN, ZOOM_MAX: ZOOM_MAX, ZOOM_PAD: ZOOM_PAD, CLEAR_PX: CLEAR_PX, SEP_PX: SEP_PX, SIDE_PAD: SIDE_PAD, PAD_TOP: PAD_TOP, PAD_BOT: PAD_BOT, VW: VW }
     };
     /* 登記到遊戲清單 */
     Reaction.register(G);
