@@ -48,6 +48,9 @@ const WAIT = {
 };
 // 有些遊戲剛開始幾乎是空的（例如六角著色第 1 關只有幾格有顏色）：拍之前先執行一段 JavaScript 把畫面布置得有特色一點（從按下「開始挑戰」起算，等 WAIT 之後才執行）
 const PREP = {
+  chef: `(function(){ var d = Reaction.current.debug; d.goto(11); var a = d.api(), T = Reaction.current.test, P = a.info.pots, B = a.info.boards;
+    T.potAdd(P[0], 'tomato', true); T.potAdd(P[0], 'egg', false); P[0].state = 'done'; T.potAdd(P[1], 'rice', false); T.potAdd(P[1], 'shrimp', false); T.potAdd(P[2], 'carrot', true);
+    B[0].food = 'onion'; B[0].state = 'ready'; B[1].food = 'meat'; B[1].state = 'chop'; a.repaint(); })()`,   // 糊塗廚娘：擺出鍋子在煮、砧板在切的樣子（第 1 關剛開場是空的）
   lights: `(function(){ var d = Reaction.current.debug, t = d.state().targets; for (var i = 0; i < t.length - 1; i++) d.tap(t[i]); })()`,        // 點燈記憶：先點對幾扇窗，拍窗戶亮起來的樣子（不然是一片黑）
   sumten: `(async function(){
     Reaction.current.debug.goto(10);                                  // 第 10 關

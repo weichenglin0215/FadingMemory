@@ -1409,6 +1409,7 @@ insert into public."MF_games" (game_id, title, better, min_score, max_score) val
     ('multifill',    '多色填滿', 'max', 1, 90),
     ('numchain',     '連號長龍', 'max', 1, 90),
     ('sumten',       '拖曳湊十', 'max', 1, 90),
+    ('chef',         '糊塗廚娘', 'max', 1, 90),
     -- <<< 自動產生結束
     ('zz_test', '（測試用，可刪）', 'max', 0, 1000)
 on conflict (game_id) do update

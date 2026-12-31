@@ -1,0 +1,654 @@
+/* 秒反應・糊塗廚娘（js/reaction_chef.js）的樣式。class 一律以「chef-」開頭。
+   畫風：純色＋咖啡色邊線（--sk-ink 主角、--sk-side 配角），不用漸層、陰影、暈光。
+   位置與大小由 JS 的 layoutFor 給（放開手指時判斷落點也用同一份），這裡只管長相。 */
+
+/* 遊戲區鋪滿、不讓手指拖曳時捲動畫面 */
+.chef-field {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+/* 說明列右邊的分數 */
+.chef-score__num {
+    display: inline-block;
+    font-size: var(--fs-lg);
+    font-weight: 900;
+}
+
+.chef-score__num--up {
+    animation: chef-pop 0.4s ease-out;
+    color: var(--c-green);
+}
+
+.chef-score__num--down {
+    animation: chef-shake 0.4s ease-out;
+    color: var(--c-red);
+}
+
+/* ── 訂單：一張張的點菜單 ── */
+.chef-order {
+    position: absolute;
+    box-sizing: border-box;
+    background: var(--c-card);
+    border: 5px solid var(--sk-ink);
+    border-radius: 12px;
+}
+
+/* 點菜單上緣的夾子 */
+.chef-order::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -7px;
+    width: 34px;
+    height: 7px;
+    margin-left: -22px;
+    background: var(--c-orange);
+    border: 3px solid var(--sk-ink);
+    border-radius: 6px;
+}
+
+.chef-order--good {
+    background: var(--c-green-light);
+}
+
+.chef-order--bad {
+    background: var(--c-pink);
+    animation: chef-shake 0.4s ease-out 2;
+}
+
+.chef-order__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px 0 4px;
+    height: 40px;
+}
+
+.chef-order__reward {
+    font-size: var(--fs-lg);
+    font-weight: 900;
+    color: var(--c-ink);
+}
+
+/* 食材圖示：兩樣以內排一排，三、四樣排兩排 */
+.chef-order__list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: center;
+    justify-content: center;
+    column-gap: 6px;
+    height: 86px;
+}
+
+.chef-order__list--many {
+    row-gap: 0;
+    padding: 0 12px;
+}
+
+.chef-order__item {
+    position: relative;
+}
+
+/* 「要切」的小菜刀記號 */
+.chef-order__knife {
+    position: absolute;
+    right: -6px;
+    bottom: -2px;
+}
+
+/* ── 鍋子 ── */
+.chef-pot {
+    position: absolute;
+}
+
+.chef-pot--cooking,
+.chef-pot--done {
+    cursor: grab;
+}
+
+.chef-pot__art {
+    position: absolute;
+    left: 50%;
+    top: 14px;
+    margin-left: -54px;
+    overflow: visible;
+}
+
+.chef-pot__body,
+.chef-pot__rim,
+.chef-pot__handle,
+.chef-pot__stove {
+    stroke: var(--sk-ink);
+    stroke-width: 5;
+    stroke-linejoin: round;
+}
+
+.chef-pot__rim {
+    fill: #f6e7c6;
+}
+
+.chef-pot__handle {
+    fill: #8d6a4a;
+}
+
+.chef-pot__stove {
+    fill: #7d6a5d;
+}
+
+.chef-pot__shine {
+    fill: #fff;
+}
+
+/* 爐火：煮的時候才出現 */
+.chef-pot__fire {
+    position: absolute;
+    left: 50%;
+    top: 86px;
+    margin-left: -15px;
+    display: none;
+}
+
+.chef-pot--cooking .chef-pot__fire,
+.chef-pot--done .chef-pot__fire {
+    display: block;
+    animation: chef-flicker 0.5s ease-in-out infinite alternate;
+}
+
+/* 鍋子裡的食材 */
+.chef-pot__food {
+    position: absolute;
+    left: 50%;
+    top: 40px;
+    width: 80px;
+    height: 58px;
+    margin-left: -40px;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.chef-pot--burnt .chef-pot__food {
+    filter: brightness(0.35);
+}
+
+/* 蒸氣 */
+.chef-steam {
+    position: absolute;
+    left: 50%;
+    top: -6px;
+    width: 60px;
+    height: 36px;
+    margin-left: -30px;
+    display: none;
+    pointer-events: none;
+}
+
+.chef-steam i {
+    position: absolute;
+    bottom: 0;
+    width: 8px;
+    height: 20px;
+    border-radius: 8px;
+    background: #fff;
+    border: 3px solid var(--sk-side);
+    opacity: 0;
+    animation: chef-steam 1.2s ease-out infinite;
+}
+
+.chef-steam i:nth-child(1) {
+    left: 4px;
+}
+
+.chef-steam i:nth-child(2) {
+    left: 24px;
+    animation-delay: 0.4s;
+}
+
+.chef-steam i:nth-child(3) {
+    left: 44px;
+    animation-delay: 0.8s;
+}
+
+.chef-pot--cooking .chef-steam,
+.chef-pot--done .chef-steam {
+    display: block;
+}
+
+.chef-pot--burnt .chef-steam {
+    display: block;
+}
+
+.chef-pot--burnt .chef-steam i {
+    background: #6a5a52;
+    border-color: var(--sk-ink);
+}
+
+/* 鍋子、砧板下面的進度條 */
+.chef-bar {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 25px;
+    height: 12px;
+    background: var(--c-card);
+    border: 3px solid var(--sk-ink);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.chef-bar__fill {
+    width: 100%;
+    height: 100%;
+    background: var(--c-green);
+    transform: scaleX(0);
+    transform-origin: left center;
+}
+
+/* 煮好了：橘色倒數（燒焦前剩多少） */
+.chef-pot--done .chef-bar__fill {
+    background: var(--c-orange);
+}
+
+.chef-pot--hurry .chef-bar__fill {
+    background: var(--c-red);
+}
+
+.chef-pot--empty .chef-bar,
+.chef-board--empty .chef-bar,
+.chef-board--ready .chef-bar {
+    visibility: hidden;
+}
+
+.chef-pot__label,
+.chef-board__label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    text-align: center;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--c-ink);
+    white-space: nowrap;
+}
+
+.chef-pot--empty .chef-pot__label,
+.chef-board--empty .chef-board__label {
+    color: var(--c-ink-soft);
+}
+
+.chef-pot--done .chef-pot__label {
+    color: var(--c-green);
+    animation: chef-pop 0.6s ease-in-out infinite alternate;
+}
+
+.chef-pot--hurry .chef-pot__label,
+.chef-pot--burnt .chef-pot__label,
+.chef-pot--ruined .chef-pot__label {
+    color: var(--c-red);
+}
+
+/* ── 紅色 X：燒焦、報廢時閃 2 秒（0.5 秒閃一次 × 4） ── */
+.chef-x {
+    position: absolute;
+    left: 50%;
+    top: 64px;
+    width: 0;
+    height: 0;
+    display: none;
+    pointer-events: none;
+}
+
+.chef-x i {
+    position: absolute;
+    left: -52px;
+    top: -9px;
+    width: 104px;
+    height: 18px;
+    border-radius: 9px;
+    background: var(--c-red);
+    border: 3px solid var(--sk-ink);
+    transform: rotate(45deg);
+}
+
+.chef-x i:nth-child(2) {
+    transform: rotate(-45deg);
+}
+
+.chef-pot--burnt .chef-x,
+.chef-pot--ruined .chef-x {
+    display: block;
+    animation: chef-blink 0.5s steps(1) 4;
+}
+
+.chef-board .chef-x {
+    top: 38px;
+}
+
+.chef-flashx .chef-x {
+    display: block;
+    animation: chef-blink 0.35s steps(1) 2;
+}
+
+/* ── 砧板與流理台 ── */
+.chef-counter {
+    position: absolute;
+    left: -14px;
+    right: -14px;
+    height: 76px;
+    background: #efd9b4;
+    border-top: 4px solid var(--sk-side);
+    border-bottom: 4px solid var(--sk-side);
+}
+
+.chef-board {
+    position: absolute;
+}
+
+.chef-board--ready {
+    cursor: grab;
+}
+
+.chef-board__wood {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 2px;
+    height: 68px;
+    background: #e2ad6b;
+    border: 5px solid var(--sk-ink);
+    border-radius: 14px;
+}
+
+/* 砧板右邊的握把洞 */
+.chef-board__wood::after {
+    content: '';
+    position: absolute;
+    right: 8px;
+    top: 22px;
+    width: 8px;
+    height: 18px;
+    border-radius: 6px;
+    background: #efd9b4;
+    border: 3px solid var(--sk-ink);
+}
+
+.chef-board__food {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.chef-board__knife {
+    position: absolute;
+    right: 10px;
+    top: -14px;
+    display: none;
+    transform-origin: 85% 85%;
+    pointer-events: none;
+}
+
+.chef-board--chop .chef-board__knife {
+    display: block;
+    animation: chef-chop 0.25s ease-in infinite alternate;
+}
+
+.chef-board--ready .chef-board__wood {
+    background: #f0c184;
+}
+
+.chef-board--ready .chef-board__label {
+    color: var(--c-green);
+    animation: chef-pop 0.6s ease-in-out infinite alternate;
+}
+
+/* 切成三塊 */
+.chef-cut {
+    position: relative;
+    flex: none;
+}
+
+.chef-cut__s {
+    position: absolute;
+    top: 0;
+    overflow: hidden;
+}
+
+.chef-cut__s--0 {
+    transform: translate(-5px, 3px) rotate(-10deg);
+}
+
+.chef-cut__s--2 {
+    transform: translate(5px, 2px) rotate(10deg);
+}
+
+/* ── 提示訊息（左邊是糊塗廚娘）── */
+.chef-msg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: var(--fs-xs);
+    font-weight: 900;
+    white-space: nowrap;
+    pointer-events: none;
+    visibility: hidden;
+}
+
+.chef-msg--on {
+    visibility: visible;
+}
+
+/* 廚娘：一張臉＋畫上去的廚師帽 */
+.chef-cook {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    flex: none;
+}
+
+.chef-msg--bad .chef-cook {
+    animation: chef-shake 0.4s ease-out 2;
+}
+
+.chef-cook__hat {
+    position: absolute;
+    left: 7px;
+    top: -5px;
+    width: 30px;
+    height: 16px;
+    background: var(--c-on-accent);
+    border: 3px solid var(--sk-ink);
+    border-radius: 12px 12px 3px 3px;
+}
+
+.chef-msg--good {
+    color: var(--c-green);
+}
+
+.chef-msg--bad {
+    color: var(--c-red);
+}
+
+/* ── 食材區 ── */
+.chef-rowtitle {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 24px;
+    line-height: 24px;
+    text-align: center;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    color: var(--c-ink-soft);
+    pointer-events: none;
+}
+
+.chef-food {
+    position: absolute;
+    cursor: grab;
+}
+
+.chef-food__plate {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 72px;
+    height: 72px;
+    margin-left: -36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--c-card);
+    border: 5px solid var(--sk-ink);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.chef-food__knife {
+    position: absolute;
+    right: 10px;
+    top: -4px;
+    pointer-events: none;
+}
+
+.chef-food__name {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    text-align: center;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--c-ink);
+    pointer-events: none;
+}
+
+/* ── 拖曳 ── */
+.chef-ghost {
+    position: absolute;
+    z-index: 30;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+}
+
+.chef-ghost--pot .chef-pot__art {
+    left: -54px;
+    top: -55px;
+    margin-left: 0;
+}
+
+.chef-ghost--pot .chef-pot__food {
+    left: -40px;
+    top: -29px;
+    margin-left: 0;
+}
+
+/* 正被拿走的東西：原位變淡 */
+.chef-board.chef-lifted .chef-board__food,
+.chef-pot.chef-lifted .chef-pot__art,
+.chef-pot.chef-lifted .chef-pot__food {
+    opacity: 0.25;
+}
+
+/* 放開會放到這裡 */
+.chef-target {
+    outline: 5px dashed var(--c-orange);
+    outline-offset: -2px;
+    border-radius: 14px;
+}
+
+/* ── 動畫 ── */
+@keyframes chef-pop {
+    from {
+        transform: scale(1);
+    }
+
+    to {
+        transform: scale(1.18);
+    }
+}
+
+@keyframes chef-shake {
+    0%, 100% {
+        transform: translateX(0);
+    }
+
+    25% {
+        transform: translateX(-6px);
+    }
+
+    75% {
+        transform: translateX(6px);
+    }
+}
+
+@keyframes chef-flicker {
+    from {
+        transform: scale(0.85);
+    }
+
+    to {
+        transform: scale(1.1);
+    }
+}
+
+@keyframes chef-steam {
+    0% {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    30% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateY(-16px);
+    }
+}
+
+@keyframes chef-chop {
+    from {
+        transform: rotate(18deg) translateY(-6px);
+    }
+
+    to {
+        transform: rotate(-28deg) translateY(14px);
+    }
+}
+
+@keyframes chef-blink {
+    0% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.1;
+    }
+}

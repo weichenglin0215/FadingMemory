@@ -65,6 +65,7 @@
         { id: 'rainbow', name: '七彩陷阱', cat: 'reaction', img: 'img/reaction/rainbow.png' },
         { id: 'inkword', name: '字的顏色', cat: 'memory', img: 'img/reaction/inkword.png' },
         { id: 'speed', name: '零秒出手', cat: 'reaction', img: 'img/reaction/speed.png' },
+        { id: 'chef', name: '糊塗廚娘', cat: 'reaction', img: 'img/reaction/chef.png' },
         { id: 'impossible', name: '不可能任務', cat: 'reaction', img: 'img/reaction/impossible.png' },
         { id: 'shapes', name: '形形色色', cat: 'visual', img: 'img/reaction/shapes.png' },
         { id: 'racefirst', name: '誰先衝線', cat: 'visual', img: 'img/reaction/racefirst.png' },
@@ -262,6 +263,7 @@
     var UPD_DAYS = 14;           /* 改版幾天內算「改版了」 */
     var NEW_MAX = 3;             /* 一次最多放幾款「新上架」（其餘名額給改版；改版的不夠，才用更多新上架補滿） */
     var NEWEST = [
+        { id: 'chef', kind: 'new', date: '2027-01-01', ver: 'V1.75.0.0' },
         { id: 'mergechar', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
         { id: 'colorrecall', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },
         { id: 'beans', kind: 'upd', date: '2026-12-28', ver: 'V1.74.0.0' },

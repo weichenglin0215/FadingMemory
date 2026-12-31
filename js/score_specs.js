@@ -184,5 +184,6 @@ window.FM_SCORE_SPECS = {
     "blockfill": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":90},
     "multifill": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":90},
     "numchain": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":90},
-    "sumten": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":90}
+    "sumten": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":90},
+    "chef": {"better":"max","decimals":0,"format":"{v} 關","min":1,"max":90}
 };

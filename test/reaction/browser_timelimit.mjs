@@ -22,7 +22,7 @@ export const LIST = [
   'sudoku4', 'sudoku6e', 'sudoku6m', 'sudoku9e', 'sudoku9m', 'sudoku9h', 'sandwich', 'takuzu', 'nim', 'magicsq', 'sumdel',
   'piggybank', 'numline', 'colorrecall', 'stackup', 'bridge', 'twobags', 'halfcrowd', 'dough', 'eyebrow',
   'diff', 'curves', 'mirror', 'bounce', 'spot', 'shapes', 'bread', 'cake', 'mixcolor', 'matchcolor', 'cups', 'backnum',
-  'hangpic', 'chicks', 'followme', 'area', 'samelen', 'halfvol', 'rightangle', 'blindcircle', 'stamp'
+  'hangpic', 'chicks', 'followme', 'area', 'samelen', 'halfvol', 'rightangle', 'blindcircle', 'stamp', 'chef'
 ];
 
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : LIST;
